@@ -1,0 +1,5 @@
+# Line endings: LF everywhere, so hashes and canonical text are the same on every machine.
+* text=auto eol=lf
+
+# Test vectors are compared byte for byte: never convert them.
+packages/core/test/vectors/** -text
