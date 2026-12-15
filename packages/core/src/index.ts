@@ -4,6 +4,7 @@ export { utf8Decode, utf8Encode } from './encoding/utf8.ts';
 export { fromBase64Url, toBase64Url } from './encoding/base64url.ts';
 export { assertJson, canonicalBytes, canonicalJson, MAX_JSON_DEPTH, type Json } from './encoding/json.ts';
 export { hashJson, sha256 } from './crypto/hash.ts';
+export { DOMAINS, labelled, signedBodyDomain } from './crypto/domains.ts';
 export {
   isValidPublicKey,
   PUBLIC_KEY_LENGTH,

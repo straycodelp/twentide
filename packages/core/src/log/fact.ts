@@ -3,12 +3,13 @@ import { sha256 } from '../crypto/hash.ts';
 import { isValidPublicKey, sign, verify } from '../crypto/ed25519.ts';
 import { fromBase64Url, toBase64Url } from '../encoding/base64url.ts';
 import { canonicalBytes } from '../encoding/json.ts';
+import { DOMAINS, labelled } from '../crypto/domains.ts';
 import { verifyCommand } from './command.ts';
 import { LogError } from './errors.ts';
 import { assertCounter, assertIntegerJson } from './integers.ts';
 import type { Fact, Key, UnsignedFact } from './types.ts';
 
-const hashBytes = (fact: UnsignedFact): Uint8Array => sha256(canonicalBytes(fact));
+const hashBytes = (fact: UnsignedFact): Uint8Array => sha256(labelled(DOMAINS.factHash, canonicalBytes(fact)));
 
 const STATUSES = new Set(['accepted', 'rejected', 'pending']);
 
@@ -23,17 +24,17 @@ function checkFact(fact: UnsignedFact): void {
   if (fact.status !== 'accepted' && fact.effects.length > 0) throw new LogError('format', 'only an accepted fact has effects');
 }
 
-/** SHA-256 of the canonical fact without `sig`, base64url. */
+/** SHA-256 of the labelled canonical fact without `sig`, base64url. */
 export function hashFact(fact: Fact | UnsignedFact): string {
   const { sig: _sig, ...unsigned } = fact as Fact;
   return toBase64Url(hashBytes(unsigned));
 }
 
-/** The table signs the fact's hash. */
+/** The table signs the fact's hash, under its own label. */
 export function signFact(fact: UnsignedFact | Fact, tableSecret: Uint8Array): Fact {
   const { sig: _sig, ...unsigned } = fact as Fact;
   checkFact(unsigned);
-  return { ...unsigned, sig: toBase64Url(sign(hashBytes(unsigned), tableSecret)) };
+  return { ...unsigned, sig: toBase64Url(sign(labelled(DOMAINS.factSig, hashBytes(unsigned)), tableSecret)) };
 }
 
 export type ChainFailure = 'empty' | 'format' | 'first' | 'epoch' | 'seq' | 'prev' | 'sig' | 'command' | 'after-end';
@@ -55,7 +56,7 @@ function tableKeyOf(first: Fact): Key | null {
 
 function signedBy(fact: Fact, key: Uint8Array, hash: string): boolean {
   try {
-    return verify(fromBase64Url(fact.sig), fromBase64Url(hash), key);
+    return verify(fromBase64Url(fact.sig), labelled(DOMAINS.factSig, fromBase64Url(hash)), key);
   } catch {
     return false;
   }

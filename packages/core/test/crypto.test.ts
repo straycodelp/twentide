@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   EncodingError,
   hashJson,
+  labelled,
   sha256,
   sign,
   signingKeyFromSeed,
@@ -21,9 +22,11 @@ describe('SHA-256', () => {
   it('empty input', () => {
     expect(toHex(sha256(new Uint8Array()))).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   });
-  it('hashJson hashes the canonical bytes, so key order does not matter', () => {
-    expect(hashJson({ b: 1, a: [true, null] })).toEqual(sha256(utf8Encode('{"a":[true,null],"b":1}')));
-    expect(hashJson({ a: [true, null], b: 1 })).toEqual(hashJson({ b: 1, a: [true, null] }));
+  it('hashJson hashes the labelled canonical bytes, so key order does not matter', () => {
+    const label = 'twentide/test/hash/1';
+    expect(hashJson(label, { b: 1, a: [true, null] })).toEqual(sha256(labelled(label, utf8Encode('{"a":[true,null],"b":1}'))));
+    expect(hashJson(label, { a: [true, null], b: 1 })).toEqual(hashJson(label, { b: 1, a: [true, null] }));
+    expect(hashJson(label, { a: 1 })).not.toEqual(hashJson('twentide/other/hash/1', { a: 1 }));
   });
 });
 

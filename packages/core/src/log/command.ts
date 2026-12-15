@@ -1,6 +1,7 @@
 import { verify, sign, signingKeyFromSeed, PUBLIC_KEY_LENGTH } from '../crypto/ed25519.ts';
 import { fromBase64Url, toBase64Url } from '../encoding/base64url.ts';
 import { canonicalBytes } from '../encoding/json.ts';
+import { DOMAINS, labelled } from '../crypto/domains.ts';
 import { LogError } from './errors.ts';
 import { assertCounter, assertIntegerJson } from './integers.ts';
 import type { Command, CommandKey, UnsignedCommand } from './types.ts';
@@ -21,7 +22,7 @@ export function signCommand(command: UnsignedCommand, deviceSecret: Uint8Array):
   if (toBase64Url(signingKeyFromSeed(deviceSecret).publicKey) !== command.id.dev) {
     throw new LogError('not-author', 'the key does not belong to id.dev');
   }
-  return { ...command, sig: toBase64Url(sign(canonicalBytes(command), deviceSecret)) };
+  return { ...command, sig: toBase64Url(sign(labelled(DOMAINS.commandSig, canonicalBytes(command)), deviceSecret)) };
 }
 
 /** True when the command is well formed and signed by `id.dev`; never throws. */
@@ -31,7 +32,7 @@ export function verifyCommand(command: Command): boolean {
     checkCommand(unsigned);
     const key = fromBase64Url(command.id.dev);
     if (key.length !== PUBLIC_KEY_LENGTH) return false;
-    return verify(fromBase64Url(sig), canonicalBytes(unsigned), key);
+    return verify(fromBase64Url(sig), labelled(DOMAINS.commandSig, canonicalBytes(unsigned)), key);
   } catch {
     return false;
   }
