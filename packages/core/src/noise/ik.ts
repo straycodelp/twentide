@@ -53,7 +53,11 @@ function dh(own: NoiseKeyPair, remotePublic: Uint8Array): Uint8Array {
 
 class CipherState {
   private nonce = 0n;
-  constructor(private readonly key: Uint8Array | null = null) {}
+  private readonly key: Uint8Array | null;
+
+  constructor(key: Uint8Array | null = null) {
+    this.key = key;
+  }
 
   private nextNonce(): Uint8Array {
     if (this.nonce >= MAX_NONCE) throw new NoiseError('nonce-exhausted', 'too many messages on one key');
@@ -123,14 +127,19 @@ class SymmetricState {
 
 /** The channel after the handshake: in-order, authenticated, each message accepted once. */
 export class Transport {
-  constructor(
-    private readonly sending: CipherState,
-    private readonly receiving: CipherState,
-    /** Unique to this session; usable as a channel binding. */
-    readonly handshakeHash: Uint8Array,
-    /** The peer's authenticated X25519 static key. */
-    readonly remoteStatic: Uint8Array,
-  ) {}
+  private readonly sending: CipherState;
+  private readonly receiving: CipherState;
+  /** Unique to this session; usable as a channel binding. */
+  readonly handshakeHash: Uint8Array;
+  /** The peer's authenticated X25519 static key. */
+  readonly remoteStatic: Uint8Array;
+
+  constructor(sending: CipherState, receiving: CipherState, handshakeHash: Uint8Array, remoteStatic: Uint8Array) {
+    this.sending = sending;
+    this.receiving = receiving;
+    this.handshakeHash = handshakeHash;
+    this.remoteStatic = remoteStatic;
+  }
 
   encrypt(plaintext: Uint8Array): Uint8Array {
     if (plaintext.length > NOISE_MAX_MESSAGE - TAGLEN) throw new NoiseError('too-large', 'payload too large: split it');
