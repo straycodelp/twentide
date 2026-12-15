@@ -40,3 +40,16 @@ export type {
 export { commandKey, signCommand, verifyCommand } from './log/command.ts';
 export { hashFact, signFact, verifyEpoch, type ChainFailure, type EpochCheck } from './log/fact.ts';
 export { applyEffects, invertEffects } from './log/effects.ts';
+export {
+  RulesError,
+  type AbilityKey,
+  type ContentId,
+  type DerivedSheet,
+  type RulesCharacter,
+  type RulesEngine,
+  type RulesErrorCode,
+  type RulesPacks,
+  type RulesWarning,
+  type SpellcastingSheet,
+} from './rules/types.ts';
+export { srdEngine } from './rules/srd-engine.ts';
