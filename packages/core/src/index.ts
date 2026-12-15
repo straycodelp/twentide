@@ -56,3 +56,9 @@ export {
 export { srdEngine } from './rules/srd-engine.ts';
 export { indexIds, LANGS, PackError, packBytes, packHash, parsePack, toEnginePack } from './packs/index.ts';
 export type { EnginePack, IdIndex, Lang, PackErrorCode, TwentideEntry, TwentidePack } from './packs/index.ts';
+export * from './state/types.ts';
+export { emptyState } from './state/initial.ts';
+export { addCounter, isRecorded, MAX_DEDUP_RANGES } from './state/dedup.ts';
+export { StateError, type StateErrorCode } from './state/errors.ts';
+export { applyFact, replay, STATE_SCHEMA_VERSION, type Replayed } from './state/apply.ts';
+export { SNAPSHOT_EVERY, snapshotDue, stateHash, takeSnapshot, type Snapshot } from './state/snapshot.ts';
