@@ -48,7 +48,10 @@ export interface DerivedSheet {
 /** Packs parsed and indexed by one engine; opaque to everyone else. */
 export interface RulesPacks {
   readonly engine: string;
+  /** The live ids of the loaded packs. */
   readonly ids: ReadonlySet<ContentId>;
+  /** The live id an id stands for, through the packs' aliases, or null. */
+  resolve(id: ContentId): ContentId | null;
 }
 
 export interface RulesEngine {

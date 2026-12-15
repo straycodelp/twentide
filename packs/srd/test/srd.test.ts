@@ -89,8 +89,9 @@ describe('ids never change', () => {
     expect(new Set(snapshot).size).toBe(snapshot.length);
   });
 
-  it('no published id has disappeared or been renamed', () => {
-    expect(snapshot.filter((id) => !(id in committed.entries))).toEqual([]);
+  it('no published id has stopped working: each is still an entry, or an alias to one', () => {
+    const aliases = committed.aliases ?? {};
+    expect(snapshot.filter((id) => !(id in committed.entries) && !(id in aliases))).toEqual([]);
   });
 
   it('every id is in the snapshot (add new ones with `npm run ids:update -w @twentide/srd`)', () => {

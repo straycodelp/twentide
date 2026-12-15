@@ -26,6 +26,9 @@ const plainRecord = <K extends v.GenericSchema<string>, V extends v.GenericSchem
     v.record(key, value),
   );
 
+/** The kind in `pack:kind/slug`. */
+export const kindOf = (id: string): string => id.slice(id.indexOf(':') + 1, id.indexOf('/'));
+
 const contentId = v.pipe(v.string(), v.regex(CONTENT_ID, 'not a content id (`pack:kind/slug`)'));
 const lang = v.picklist(LANGS);
 
@@ -68,6 +71,8 @@ const packSchema = v.pipe(
     engine: v.optional(v.strictObject({ name: v.literal('srd-rules-engine'), format: v.string() })),
     entries: plainRecord(contentId, entrySchema),
     extends: v.optional(plainRecord(contentId, extensionSchema)),
+    /** Retired ids of this pack and what replaces them: an id never stops working. */
+    aliases: v.optional(plainRecord(contentId, contentId)),
   }),
   v.rawCheck(({ dataset, addIssue }) => {
     if (!dataset.typed) return;
@@ -81,6 +86,14 @@ const packSchema = v.pipe(
       }
       const parent = entry.parent;
       if (parent?.startsWith(`${pack.id}:`) && !(parent in pack.entries)) issue(`${id}: parent ${parent} is not in the pack`);
+    }
+    for (const [from, to] of Object.entries(pack.aliases ?? {})) {
+      // A pack retires only its own ids: otherwise it could take over another pack's entries.
+      if (!from.startsWith(`${pack.id}:`)) issue(`alias ${from}: a pack can retire only its own ids`);
+      if (from in pack.entries) issue(`alias ${from}: the id is still an entry of the pack`);
+      if (kindOf(from) !== kindOf(to)) issue(`alias ${from}: points to another kind (${to})`);
+      // Inside the pack the target is an entry, never another alias, so resolving takes one step.
+      if (to.startsWith(`${pack.id}:`) && !(to in pack.entries)) issue(`alias ${from}: ${to} is not an entry of the pack`);
     }
   }),
 );

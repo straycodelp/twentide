@@ -54,5 +54,5 @@ export {
   type SpellcastingSheet,
 } from './rules/types.ts';
 export { srdEngine } from './rules/srd-engine.ts';
-export { LANGS, PackError, packBytes, packHash, parsePack, toEnginePack } from './packs/index.ts';
-export type { EnginePack, Lang, PackErrorCode, TwentideEntry, TwentidePack } from './packs/index.ts';
+export { indexIds, LANGS, PackError, packBytes, packHash, parsePack, toEnginePack } from './packs/index.ts';
+export type { EnginePack, IdIndex, Lang, PackErrorCode, TwentideEntry, TwentidePack } from './packs/index.ts';

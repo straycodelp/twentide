@@ -16,6 +16,7 @@ import {
 } from 'srd-rules-engine';
 import { PackError } from '../packs/errors.ts';
 import { toEnginePack } from '../packs/engine.ts';
+import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { parsePack } from '../packs/schema.ts';
 import { RulesError, type DerivedSheet, type RulesCharacter, type RulesEngine, type RulesPacks } from './types.ts';
 
@@ -36,34 +37,63 @@ function inEngine<T>(run: () => T): T {
 
 function loadPacks(packs: readonly unknown[]): RulesPacks {
   return inEngine(() => {
-    const parsed = packs.map((pack, i) => {
+    const ours = packs.map((pack, i) => {
       try {
-        return withOriginRules(parseEnginePack(toEnginePack(parsePack(pack))));
+        return parsePack(pack);
       } catch (error) {
-        const why = error instanceof PackError ? error.message : error instanceof Error ? error.message : String(error);
-        throw new RulesError('bad-pack', `pack ${i}: ${why}`);
+        throw new RulesError('bad-pack', `pack ${i}: ${error instanceof Error ? error.message : String(error)}`);
       }
     });
+    const parsed = ours.map((pack) => {
+      try {
+        return withOriginRules(parseEnginePack(toEnginePack(pack)));
+      } catch (error) {
+        const why = error instanceof PackError ? error.message : error instanceof Error ? error.message : String(error);
+        throw new RulesError('bad-pack', `pack ${pack.id}: ${why}`);
+      }
+    });
+    let ids: IdIndex;
+    try {
+      ids = indexIds(ours);
+    } catch (error) {
+      throw new RulesError('bad-pack', error instanceof Error ? error.message : String(error));
+    }
     const index = indexPacks(...parsed);
-    const handle: RulesPacks = Object.freeze({ engine: VERSION, ids: new Set(index.keys()) });
+    const handle: RulesPacks = Object.freeze({
+      engine: VERSION,
+      ids: new Set(index.keys()),
+      resolve: (id: string) => ids.resolve(id),
+    });
     indexes.set(handle, index);
     return handle;
   });
 }
 
-function checkCharacter(character: RulesCharacter, packs: RulesPacks): void {
-  const known = (id: string | null, what: string): void => {
-    if (id !== null && !packs.ids.has(id)) throw new RulesError('unknown-content', `${what} ${id} is in no loaded pack`);
+/** The character with every content id resolved through aliases; an id no loaded pack resolves is refused. */
+function resolveCharacter(character: RulesCharacter, packs: RulesPacks): RulesCharacter {
+  const live = (id: string, what: string): string => {
+    const resolved = packs.resolve(id);
+    if (resolved === null) throw new RulesError('unknown-content', `${what} ${id} is in no loaded pack`);
+    return resolved;
   };
-  known(character.species, 'species');
-  known(character.background, 'background');
+  return {
+    ...character,
+    species: live(character.species, 'species'),
+    background: character.background === null ? null : live(character.background, 'background'),
+    classes: character.classes.map((cl) => ({
+      ...cl,
+      class: live(cl.class, 'class'),
+      subclass: cl.subclass === null ? null : live(cl.subclass, 'subclass'),
+    })),
+  };
+}
+
+function checkCharacter(character: RulesCharacter): void {
   for (const key of ABILITY_KEYS) {
     const score = character.abilities[key];
     if (!Number.isSafeInteger(score) || score < 1 || score > 30) throw new RulesError('bad-character', `${key} ${score}`);
   }
   for (const cl of character.classes) {
-    known(cl.class, 'class');
-    known(cl.subclass, 'subclass');
     if (!Number.isSafeInteger(cl.levels) || cl.levels < 1 || cl.levels > 20) {
       throw new RulesError('bad-character', `${cl.class}: ${cl.levels} levels`);
     }
@@ -106,9 +136,10 @@ function toEngine(character: RulesCharacter): Character {
 function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
   const index = indexes.get(packs);
   if (!index) throw new RulesError('bad-pack', 'packs not loaded by this engine');
-  checkCharacter(character, packs);
+  const resolved = resolveCharacter(character, packs);
+  checkCharacter(resolved);
   return inEngine(() => {
-    const sheet = deriveSheet(toEngine(character), index);
+    const sheet = deriveSheet(toEngine(resolved), index);
     return {
       level: sheet.level,
       proficiencyBonus: sheet.proficiencyBonus,
