@@ -1,5 +1,6 @@
-// Our pack to the rules engine's pack. Entries the engine computes carry its format in `rules`;
-// `data` is the engine's own `data`. The mapping loses nothing the engine reads and adds nothing.
+// Our pack to the rules engine's pack, for a pack that declares an `engine`: its entries carry the engine's
+// format, `rules` for the effects and `data` as the engine's own `data`. The mapping loses nothing the engine reads and
+// adds nothing. A pack without `engine` has nothing for the engine.
 import { PackError } from './errors.ts';
 import type { TwentidePack } from './schema.ts';
 
@@ -26,7 +27,9 @@ export function toEnginePack(pack: TwentidePack): EnginePack {
       throw new PackError('unsupported', `${id}: extends with data or rules is not applied yet`);
     }
   }
-  const entries = Object.keys(pack.entries)
+  // A pack declares `engine` when its entries carry rules in the engine's format. One that does not
+  // holds entries of our own, in kinds and shapes the engine does not know: the engine sees none of them.
+  const entries = (pack.engine === undefined ? [] : Object.keys(pack.entries))
     .toSorted()
     .map((id) => {
       const entry = pack.entries[id];

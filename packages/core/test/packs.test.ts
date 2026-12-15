@@ -23,6 +23,7 @@ const pack = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   attribution: 'Demo attribution',
   visibility: 'players',
   languages: ['en', 'it'],
+  engine: { name: 'srd-rules-engine', format: '1' },
   entries: {
     'demo:class/wizard': {
       kind: 'class',
@@ -119,6 +120,18 @@ describe('toEnginePack', () => {
       data: { hitDie: 6 },
     });
     expect(byId['demo:subclass/evoker']).toEqual({ id: 'demo:subclass/evoker', kind: 'subclass', parent: 'demo:class/wizard', effects: [], data: {} });
+  });
+
+  it('a pack that declares no engine has nothing for the engine: its entries are in any shape', () => {
+    const { engine: _engine, ...ours } = pack({
+      entries: {
+        'demo:rule/grappling': { kind: 'rule', text: { it: { name: 'Lotta' } }, data: { topic: 'combat', see: ['demo:rule/grappled'] } },
+        'demo:spell/odd': { kind: 'spell', text: {}, data: { level: 'third', school: 'odd' } },
+      },
+    });
+    const engine = toEnginePack(parsePack(ours));
+    expect(engine.entries).toEqual([]);
+    expect(engine.manifest.id).toBe('demo');
   });
 
   it('the SRD packs are the ruleset srd52', () => {

@@ -61,7 +61,8 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
     const index = indexPacks(...parsed);
     const handle: RulesPacks = Object.freeze({
       engine: VERSION,
-      ids: new Set(index.keys()),
+      // Every entry of every pack, whether or not the engine computes it: a character may use a text-only entry.
+      ids: new Set(ours.flatMap((pack) => Object.keys(pack.entries))),
       resolve: (id: string) => ids.resolve(id),
     });
     indexes.set(handle, index);
