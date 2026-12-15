@@ -12,7 +12,7 @@
     "vendor/*"
   ],
   "scripts": {
-    "typecheck": "npm run build -w srd-rules-engine && npm run typecheck -w @twentide/core -w @twentide/table",
+    "typecheck": "npm run build -w srd-rules-engine && npm run typecheck -w @twentide/core -w @twentide/table -w @twentide/srd",
     "lint": "oxlint",
     "test": "vitest run && npm run test -w srd-rules-engine",
     "check": "npm run typecheck && npm run lint && npm run test"

@@ -1,12 +1,12 @@
 // RulesEngine over the pinned rules engine: deterministic, no clock, no randomness, inputs untouched.
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { srdEngine, RulesError, type RulesCharacter } from '../src/index.ts';
 
-const dataDir = new URL('../../../vendor/srd-rules-engine/data/srd52/', import.meta.url);
-const rawPacks: unknown[] = readdirSync(dataDir)
-  .filter((f) => f.endsWith('.json'))
-  .map((f) => JSON.parse(readFileSync(new URL(f, dataDir), 'utf8')) as unknown);
+// The SRD pack in our format, as the app loads it (packs/srd).
+const rawPacks: unknown[] = [
+  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8')) as unknown,
+];
 
 const deepFreeze = <T>(value: T): T => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -64,6 +64,10 @@ describe('RulesEngine over the engine', () => {
     const second = srdEngine.derive(character, packs);
     expect(second).toEqual(first);
     expect(first.hitPoints.max).toBe(32);
+  });
+
+  it('loads every entry of the SRD pack, monsters included', () => {
+    expect(srdEngine.loadPacks(rawPacks).ids.size).toBe(1747);
   });
 
   it('refuses a malformed pack', () => {

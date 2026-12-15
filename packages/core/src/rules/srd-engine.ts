@@ -9,11 +9,14 @@ import {
   createStory,
   deriveSheet,
   indexPacks,
-  parsePack,
+  parsePack as parseEnginePack,
   withOriginRules,
   type Character,
   type PackIndex,
 } from 'srd-rules-engine';
+import { PackError } from '../packs/errors.ts';
+import { toEnginePack } from '../packs/engine.ts';
+import { parsePack } from '../packs/schema.ts';
 import { RulesError, type DerivedSheet, type RulesCharacter, type RulesEngine, type RulesPacks } from './types.ts';
 
 const VERSION = 'srd-rules-engine@1.47.0';
@@ -35,9 +38,10 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
   return inEngine(() => {
     const parsed = packs.map((pack, i) => {
       try {
-        return withOriginRules(parsePack(pack));
+        return withOriginRules(parseEnginePack(toEnginePack(parsePack(pack))));
       } catch (error) {
-        throw new RulesError('bad-pack', `pack ${i}: ${error instanceof Error ? error.message : String(error)}`);
+        const why = error instanceof PackError ? error.message : error instanceof Error ? error.message : String(error);
+        throw new RulesError('bad-pack', `pack ${i}: ${why}`);
       }
     });
     const index = indexPacks(...parsed);

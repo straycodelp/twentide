@@ -54,7 +54,7 @@ export interface RulesPacks {
 export interface RulesEngine {
   /** Name and pinned version, recorded in `epochStart.engine`. */
   readonly version: string;
-  /** Validates and indexes packs; throws RulesError on a malformed one. */
+  /** Validates and indexes pack files; throws RulesError on a malformed one. */
   loadPacks(packs: readonly unknown[]): RulesPacks;
   /** The derived sheet. Pure: no clock, no randomness, inputs untouched. */
   derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet;

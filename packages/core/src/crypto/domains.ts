@@ -13,6 +13,7 @@ export const DOMAINS = Object.freeze({
   factHash: 'twentide/fact/hash/1',
   factSig: 'twentide/fact/sig/1',
   genesisHash: 'twentide/genesis/hash/1',
+  packHash: 'twentide/pack/hash/1',
 } as const);
 
 /**

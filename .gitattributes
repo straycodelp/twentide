@@ -3,3 +3,6 @@
 
 # Test vectors are compared byte for byte: never convert them.
 packages/core/test/vectors/** -text
+
+# Pack files are hashed by their bytes: never convert them.
+packs/srd/*.twentide.json -text

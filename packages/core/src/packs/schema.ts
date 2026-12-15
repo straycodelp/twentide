@@ -1,0 +1,108 @@
+// The pack file, format 1, validated strictly: unknown fields are refused, because the file is hashed
+// and pinned by campaigns, and a field one build ignores must not be silently dropped by another.
+import * as v from 'valibot';
+import { assertJson } from '../encoding/json.ts';
+import { EncodingError } from '../errors.ts';
+import { PackError } from './errors.ts';
+
+export const LANGS = ['en', 'it'] as const;
+export type Lang = (typeof LANGS)[number];
+
+const PACK_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+// `pack:kind/slug`, as the engine's ids. In this format the pack prefix may have hyphens.
+const CONTENT_ID = /^[a-z0-9]+(-[a-z0-9]+)*:[a-z]+\/[a-z0-9]+(-+[a-z0-9]+)*$/;
+const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+
+/**
+ * A record that is an object, not a list. valibot accepts an array where a record is expected and rebuilds it as an
+ * empty object, so the input is checked before the record is built.
+ */
+const plainRecord = <K extends v.GenericSchema<string>, V extends v.GenericSchema>(key: K, value: V) =>
+  v.pipe(
+    v.custom<Record<string, unknown>>(
+      (input) => typeof input === 'object' && input !== null && !Array.isArray(input),
+      'expected an object',
+    ),
+    v.record(key, value),
+  );
+
+const contentId = v.pipe(v.string(), v.regex(CONTENT_ID, 'not a content id (`pack:kind/slug`)'));
+const lang = v.picklist(LANGS);
+
+/** The texts of one language: flat keys, relative to the entry (`name`, `desc`, `actions.1.name`...). */
+const entryText = plainRecord(v.string(), v.string());
+const texts = v.strictObject({ en: v.optional(entryText), it: v.optional(entryText) });
+const json = plainRecord(v.string(), v.unknown());
+
+const entrySchema = v.strictObject({
+  kind: v.pipe(v.string(), v.regex(/^[a-z]+$/, 'a kind is lowercase letters')),
+  parent: v.optional(contentId),
+  visibility: v.optional(v.literal('dm')),
+  text: texts,
+  data: json,
+  rules: v.optional(json),
+  media: v.optional(v.array(v.string())),
+});
+
+const extensionSchema = v.strictObject({
+  kind: v.optional(entrySchema.entries.kind),
+  parent: v.optional(contentId),
+  visibility: v.optional(v.literal('dm')),
+  text: v.optional(texts),
+  data: v.optional(json),
+  rules: v.optional(json),
+  media: v.optional(v.array(v.string())),
+});
+
+const packSchema = v.pipe(
+  v.strictObject({
+    format: v.literal(1),
+    id: v.pipe(v.string(), v.regex(PACK_ID, 'a pack id is lowercase letters, digits and hyphens')),
+    version: v.pipe(v.string(), v.regex(SEMVER, 'not a semantic version')),
+    title: plainRecord(lang, v.string()),
+    licence: v.pipe(v.string(), v.minLength(1)),
+    attribution: v.optional(v.string()),
+    visibility: v.picklist(['players', 'dm']),
+    languages: v.pipe(v.array(lang), v.minLength(1)),
+    requires: v.optional(v.array(v.strictObject({ id: v.string(), version: v.string() }))),
+    engine: v.optional(v.strictObject({ name: v.literal('srd-rules-engine'), format: v.string() })),
+    entries: plainRecord(contentId, entrySchema),
+    extends: v.optional(plainRecord(contentId, extensionSchema)),
+  }),
+  v.rawCheck(({ dataset, addIssue }) => {
+    if (!dataset.typed) return;
+    const pack = dataset.value;
+    const issue = (message: string) => addIssue({ message });
+    for (const [id, entry] of Object.entries(pack.entries)) {
+      if (!id.startsWith(`${pack.id}:`)) issue(`${id}: the id does not start with the pack id ${pack.id}`);
+      if (id.split(':')[1]?.split('/')[0] !== entry.kind) issue(`${id}: the id names another kind than ${entry.kind}`);
+      for (const code of Object.keys(entry.text)) {
+        if (!pack.languages.includes(code as Lang)) issue(`${id}: text in ${code}, which the pack does not declare`);
+      }
+      const parent = entry.parent;
+      if (parent?.startsWith(`${pack.id}:`) && !(parent in pack.entries)) issue(`${id}: parent ${parent} is not in the pack`);
+    }
+  }),
+);
+
+export type TwentidePack = v.InferOutput<typeof packSchema>;
+export type TwentideEntry = TwentidePack['entries'][string];
+
+/** Validates untrusted pack JSON. Throws PackError naming the first problems. */
+export function parsePack(input: unknown): TwentidePack {
+  const result = v.safeParse(packSchema, input);
+  if (!result.success) {
+    const problems = result.issues.slice(0, 5).map((issue) => {
+      const path = (issue.path ?? []).map((p) => String(p.key)).join('.');
+      return path ? `${path}: ${issue.message}` : issue.message;
+    });
+    throw new PackError('format', `not a pack: ${problems.join('; ')}`);
+  }
+  try {
+    assertJson(result.output);
+  } catch (error) {
+    if (error instanceof EncodingError) throw new PackError('format', `not a pack: ${error.message}`);
+    throw error;
+  }
+  return result.output;
+}
