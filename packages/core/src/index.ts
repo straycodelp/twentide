@@ -14,3 +14,6 @@ export {
   verify,
   type SigningKeyPair,
 } from './crypto/ed25519.ts';
+export { NoiseError, type NoiseErrorCode } from './noise/errors.ts';
+export { deviceKeyId, noiseKeyPairFromSeed, noisePublicKey, sameKey, X25519_KEY_LENGTH, type NoiseKeyPair } from './noise/keys.ts';
+export { IKHandshake, NOISE_MAX_MESSAGE, NOISE_PROTOCOL_NAME, Transport, type IKOptions } from './noise/ik.ts';
