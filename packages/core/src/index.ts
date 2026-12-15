@@ -17,3 +17,26 @@ export {
 export { NoiseError, type NoiseErrorCode } from './noise/errors.ts';
 export { deviceKeyId, noiseKeyPairFromSeed, noisePublicKey, sameKey, X25519_KEY_LENGTH, type NoiseKeyPair } from './noise/keys.ts';
 export { IKHandshake, NOISE_MAX_MESSAGE, NOISE_PROTOCOL_NAME, Transport, type IKOptions } from './noise/ik.ts';
+export { EffectError, LogError, type LogErrorCode } from './log/errors.ts';
+export type {
+  CampaignId,
+  Command,
+  CommandKey,
+  DeviceId,
+  Effect,
+  EpochId,
+  Fact,
+  Key,
+  LogPoint,
+  Path,
+  Reason,
+  Roll,
+  RuleId,
+  SystemEvent,
+  SystemFactType,
+  UnsignedCommand,
+  UnsignedFact,
+} from './log/types.ts';
+export { commandKey, signCommand, verifyCommand } from './log/command.ts';
+export { hashFact, signFact, verifyEpoch, type ChainFailure, type EpochCheck } from './log/fact.ts';
+export { applyEffects, invertEffects } from './log/effects.ts';
