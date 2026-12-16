@@ -1,0 +1,169 @@
+// View function. Player views are built from allowlists only.
+import { commandKey } from '../log/command.ts';
+import type { Command } from '../log/types.ts';
+import { cellFor } from '../permissions/matrix.ts';
+import type { DerivedSheet } from '../rules/types.ts';
+import type { CampaignState, Category, Character, Combat, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
+import { keyId } from '../trust/keys.ts';
+import type { CharacterSummary, CombatView, MonsterView, PendingView, PlayerView, View, ViewContext, Viewer } from './types.ts';
+
+const CATEGORIES: readonly Category[] = ['play', 'inventory', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'];
+const SCOPES: readonly Scope[] = ['mine', 'others', 'table'];
+
+/** The visibility setting that applies now. */
+export const visibilityNow = (state: CampaignState, viewer: Viewer): Visibility['during'] =>
+  viewer.session === 'open' ? state.campaign.settings.visibility.during : state.campaign.settings.visibility.outside;
+
+/** The person who signed `command`, as the state knows them; null for a device the state does not list. */
+export function authorPerson(state: CampaignState, command: Pick<Command, 'id'>): PersonId | null {
+  const id = keyId(command.id.dev);
+  if (id === null || !Object.hasOwn(state.devices, id)) return null;
+  return state.devices[id]?.person ?? null;
+}
+
+function ownRow(state: CampaignState, person: PersonId): PermissionRow {
+  const { table, players } = state.permissions;
+  const override = Object.hasOwn(players, person) ? players[person] : undefined;
+  return Object.fromEntries(
+    CATEGORIES.map((c) => [c, Object.fromEntries(SCOPES.map((s) => [s, cellFor(override, table, c, s)]))]),
+  ) as PermissionRow;
+}
+
+/** The combatants a player may see: all but hidden monsters. */
+function shownCombatants(combat: Combat | null): ReadonlySet<string> {
+  if (!combat) return new Set();
+  return new Set(
+    combat.order.filter((id) => {
+      const c = combat.combatants[id];
+      return c !== undefined && !(c.kind === 'monster' && c.reveal === 'hidden');
+    }),
+  );
+}
+
+/**
+ * An own character as stored, except that an unidentified item shows what it looks like, and a condition's
+ * source is removed when it is a combatant the player does not see.
+ */
+function ownCharacter(c: Character, shown: ReadonlySet<string>): Character {
+  const inventory = Object.fromEntries(
+    Object.entries(c.inventory).map(([id, item]) => [id, item.shownAs === null ? item : { ...item, entry: item.shownAs, shownAs: null }]),
+  );
+  const conditions = Object.fromEntries(
+    Object.entries(c.conditions).map(([id, cond]) => [id, cond.source === undefined || shown.has(cond.source) ? cond : {}]),
+  );
+  return { ...c, inventory, conditions };
+}
+
+function summary(c: Character, sheet: DerivedSheet | undefined, level: 'summary' | 'summary+resources'): CharacterSummary {
+  const base: CharacterSummary = {
+    id: c.id,
+    name: c.name,
+    owner: c.owner,
+    species: c.species,
+    classes: c.classes.map((x) => ({ class: x.class, levels: x.levels })),
+    conditions: Object.keys(c.conditions),
+    concentration: c.concentration?.spell ?? null,
+  };
+  if (!sheet) return base;
+  const max = sheet.hitPoints.max + c.hp.bonusMax;
+  const withSheet = { ...base, hp: { current: Math.max(0, max - c.hp.damage), max, temp: c.hp.temp }, ac: sheet.armorClass };
+  if (level !== 'summary+resources') return withSheet;
+  const slots = Object.fromEntries(
+    sheet.spellSlots.flatMap((count, i) => (count > 0 ? [[String(i + 1), { used: c.slots.used[String(i + 1)] ?? 0, max: count }]] : [])),
+  );
+  return { ...withSheet, slots };
+}
+
+function band(damage: number, max: number): MonsterView['band'] {
+  if (damage * 2 < max) return 'unhurt';
+  return damage * 4 < max * 3 ? 'bloodied' : 'nearDeath';
+}
+
+/** Combat as a player sees it: hidden monsters absent, the others by their reveal. */
+function combatView(combat: Combat, monsterMax: (entry: string) => number | null): CombatView {
+  const visible = shownCombatants(combat);
+  const shown = combat.order.filter((id) => visible.has(id));
+  const combatants = Object.fromEntries(
+    shown.map((id) => {
+      const c = combat.combatants[id];
+      if (!c || c.kind === 'character') return [id, c];
+      const named: MonsterView = { kind: 'monster', name: c.name, initiative: c.initiative };
+      const max = monsterMax(c.monster);
+      if (c.reveal === 'name' || max === null) return [id, named];
+      const banded = { ...named, band: band(c.damage, max) };
+      return [id, c.reveal === 'full' ? { ...banded, hp: { current: Math.max(0, max - c.damage), max }, entry: c.monster } : banded];
+    }),
+  );
+  const turn = combat.turn === null ? null : shown.includes(combat.turn) ? combat.turn : 'hidden';
+  return { round: combat.round, turn, order: shown, combatants, timers: combat.timers };
+}
+
+function pendingView(state: CampaignState, key: string): PendingView | null {
+  const p = state.pending[key];
+  if (!p) return null;
+  return {
+    command: key,
+    type: p.command.type,
+    args: p.command.args,
+    author: authorPerson(state, p.command),
+    why: p.why,
+    ...(p.exceptions ? { exceptions: p.exceptions } : {}),
+    at: p.at,
+  };
+}
+
+/** What `viewer` may see of the other characters now. */
+function others(state: CampaignState, viewer: Viewer, ctx: ViewContext): Record<string, CharacterSummary> {
+  const level = visibilityNow(state, viewer);
+  if (level === 'none') return {};
+  return Object.fromEntries(
+    Object.values(state.characters)
+      .filter((c) => c.owner !== viewer.person)
+      .map((c) => [c.id, summary(c, Object.hasOwn(ctx.derived, c.id) ? ctx.derived[c.id] : undefined, level)]),
+  );
+}
+
+function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext, monsterMax: (entry: string) => number | null): PlayerView {
+  const mine = Object.values(state.characters).filter((c) => c.owner === viewer.person);
+  const pending = Object.keys(state.pending)
+    .filter((key) => {
+      const p = state.pending[key];
+      return p !== undefined && authorPerson(state, p.command) === viewer.person && commandKey(p.command) === key;
+    })
+    .flatMap((key) => {
+      const p = pendingView(state, key);
+      return p ? [[key, p] as const] : [];
+    });
+  const member = Object.hasOwn(state.members, viewer.person) ? state.members[viewer.person] : undefined;
+  const { campaign } = state;
+  return {
+    kind: 'player',
+    at: ctx.at,
+    time: ctx.time,
+    campaign: {
+      id: campaign.id,
+      name: campaign.name,
+      settings: {
+        permissions: ownRow(state, viewer.person),
+        houseRules: Object.keys(campaign.houseRules).toSorted(),
+        visibility: campaign.settings.visibility,
+        conflictWinner: campaign.settings.conflictWinner,
+      },
+      packs: Object.fromEntries(Object.entries(campaign.packs).filter(([id]) => ctx.playerPacks.has(id))),
+      roomSecret: campaign.roomSecret,
+    },
+    me: { person: viewer.person, role: member?.role ?? 'player', characters: mine.map((c) => c.id) },
+    members: Object.fromEntries(Object.entries(state.members).map(([id, m]) => [id, { name: m.name, role: m.role }])),
+    characters: { ...others(state, viewer, ctx), ...Object.fromEntries(mine.map((c) => [c.id, ownCharacter(c, shownCombatants(state.combat))])) },
+    combat: state.combat ? combatView(state.combat, monsterMax) : null,
+    pending: Object.fromEntries(pending),
+  };
+}
+
+/**
+ * The view of `viewer`. `monsterMax` gives a monster entry's hit points, for the band and the full reveal.
+ */
+export function view(state: CampaignState, viewer: Viewer, ctx: ViewContext, monsterMax: (entry: string) => number | null = () => null): View {
+  if (viewer.isDm) return { kind: 'dm', at: ctx.at, time: ctx.time, state, derived: ctx.derived };
+  return playerView(state, viewer, ctx, monsterMax);
+}

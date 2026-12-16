@@ -14,6 +14,9 @@ import {
   makeGenesis,
   matrixPermission,
   openTrust,
+  predict,
+  view,
+  type PlayerView,
   processCommand,
   signCommand,
   signingKeyFromSeed,
@@ -315,5 +318,28 @@ describe('campaign commands', () => {
     ['closeTable', { extra: 1 }],
   ])('%s with bad arguments is rejected', (type, args) => {
     expect(campaign().dm(type, args)).toMatchObject({ status: 'rejected', reasons: [{ code: 'invalidArgs' }] });
+  });
+});
+
+const aliceView = (s: Session): PlayerView =>
+  view(s.state, { person: ALICE, isDm: false, session: 'open' }, { at: null, time: 0, derived: {}, playerPacks: new Set(['srd52']) }) as PlayerView;
+
+describe('prediction on the client matches the table', () => {
+  it.each<[string, string, Record<string, unknown>, 'applied' | 'waiting' | 'sent']>([
+    ['a note on their character', 'setText', { character: HERO, field: 'notes', value: 'Owes the innkeeper.' }, 'applied'],
+    ['a pick the engine offers', 'chooseFeature', { character: HERO, key: 'feats', value: [] }, 'applied'],
+    ['scores past 20', 'setAbilities', { character: HERO, abilities: { ...scores, cha: 22 } }, 'waiting'],
+    ['a level (approval by default)', 'gainLevel', { character: HERO, class: 'srd52:class/warlock' }, 'waiting'],
+    ['a rolled level, once levels are theirs', 'gainLevel', { character: HERO, class: 'srd52:class/warlock', hp: 'roll' }, 'sent'],
+    ['a note on a character that is not theirs', 'setText', { character: 'chr_other001', field: 'notes', value: 'x' }, 'sent'],
+    ['a campaign command', 'renameCampaign', { name: 'Mine' }, 'sent'],
+  ])('%s', (_name, type, args, expected) => {
+    const s = withHero();
+    if (type === 'gainLevel' && args['hp'] === 'roll') s.dm('setPermissions', { category: 'advance', scope: 'mine', value: 'yes' });
+    const predicted = predict(aliceView(s), { type, v: 1, args }, handlers, rules);
+    expect(predicted.kind).toBe(expected);
+    const fact = s.send(alice, type, args);
+    if (predicted.kind === 'applied') expect(fact).toMatchObject({ status: 'accepted', effects: predicted.effects });
+    if (predicted.kind === 'waiting') expect(fact.status).toBe('pending');
   });
 });

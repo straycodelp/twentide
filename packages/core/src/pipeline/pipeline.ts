@@ -66,7 +66,7 @@ export function scopesOf(state: CampaignState, person: PersonId, effects: readon
 
 const STRICTNESS: Record<PermissionValue, number> = { yes: 0, approval: 1, no: 2 };
 
-export function permissionFor(input: PipelineInput, author: Author, category: Category | 'campaign', effects: readonly Effect[]): PermissionValue {
+export function permissionFor(input: Pick<PipelineInput, 'state' | 'permission'>, author: Author, category: Category | 'campaign', effects: readonly Effect[]): PermissionValue {
   if (author.isDm) return 'yes';
   if (category === 'campaign') return 'no';
   return scopesOf(input.state, author.person, effects)
@@ -80,8 +80,15 @@ export interface Granted {
 }
 
 /** Resolves a command from a known author: version, handler, permission, rules. */
-export function evaluate(input: PipelineInput, command: Command, author: Author, { granted }: Granted): Resolution {
-  if (DECIDE_TYPES.has(command.type)) return decide(input, command, author, { granted });
+export function evaluate(input: PipelineInput, command: Command, author: Author, granted: Granted): Resolution {
+  if (DECIDE_TYPES.has(command.type)) return decide(input, command, author, granted);
+  return resolveCommand(input, command, author, granted);
+}
+
+export type ResolveInput = Pick<PipelineInput, 'state' | 'handlers' | 'permission' | 'rules' | 'dice'>;
+
+/** As `evaluate`, for any command but a decision. Needs no trust or log. */
+export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type' | 'v' | 'args'>, author: Author, { granted }: Granted): Resolution {
   const handler = input.handlers[command.type];
   if (!handler || command.v > handler.version) return { status: 'pending', reasons: [reason('version')], effects: [] };
   let args: Args = command.args;

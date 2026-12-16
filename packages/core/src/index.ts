@@ -87,8 +87,13 @@ export {
   type Trust,
 } from './trust/trust.ts';
 export { ArgsError, type Args, type Author, type DropCode, type Handler, type HandlerResult, type Outcome, type PermissionCheck, type PipelineInput, type Resolution, type RulesCheck } from './pipeline/types.ts';
-export { COUNTER_WINDOW, MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, scopesOf } from './pipeline/pipeline.ts';
+export { COUNTER_WINDOW, MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, resolveCommand, scopesOf, type ResolveInput } from './pipeline/pipeline.ts';
 export { DECIDE_TYPES } from './pipeline/decide.ts';
 export { cellFor, DEFAULT_PERMISSIONS, matrixPermission } from './permissions/matrix.ts';
 export { createHandlers } from './commands/index.ts';
 export { createRulesCheck } from './rules/check.ts';
+export type { CharacterSummary, CombatView, CommandResult, DmView, HistoryEntry, PendingView, PlayerView, PlayerVisibleSettings, View, ViewContext, Viewer } from './views/types.ts';
+export { authorPerson, view, visibilityNow } from './views/view.ts';
+export { filterReasons, history, historyEntry, NOT_POSSIBLE, resultFor, type ViewHistoryOptions } from './views/history.ts';
+export { applyViewPatch, diffViews, type JsonPatchOp } from './views/patch.ts';
+export { predict, type Prediction } from './views/predict.ts';

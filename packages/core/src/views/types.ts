@@ -1,0 +1,128 @@
+// View types.
+import type { CommandKey, LogPoint, Reason, RuleId } from '../log/types.ts';
+import type { DerivedSheet } from '../rules/types.ts';
+import type {
+  CampaignState,
+  Character,
+  CharacterId,
+  CombatantId,
+  PendingWhy,
+  PermissionRow,
+  PersonId,
+  Role,
+  Timer,
+  TimerId,
+  Visibility,
+} from '../state/types.ts';
+import type { ContentId } from '../rules/types.ts';
+
+/** Who receives the view, and whether a session is open (which visibility setting applies). */
+export interface Viewer {
+  readonly person: PersonId
+  readonly isDm: boolean
+  readonly session: 'open' | 'closed'
+}
+
+/** What the table adds to the state: derived sheets, the table clock, the pack ids players may see. */
+export interface ViewContext {
+  readonly at: LogPoint | null
+  readonly time: number
+  readonly derived: Readonly<Record<CharacterId, DerivedSheet>>
+  /** The ids of the campaign's packs whose visibility is `players`. */
+  readonly playerPacks: ReadonlySet<string>
+}
+
+export interface PlayerVisibleSettings {
+  /** The viewer's own row of the matrix, every cell filled. */
+  readonly permissions: PermissionRow
+  readonly houseRules: readonly RuleId[]
+  readonly visibility: Visibility
+  readonly conflictWinner: 'player' | 'dm' | 'ask'
+}
+
+export interface CharacterSummary {
+  readonly id: CharacterId
+  readonly name: string
+  readonly owner: PersonId | null
+  readonly species: ContentId
+  readonly classes: readonly { readonly class: ContentId, readonly levels: number }[]
+  readonly hp?: { readonly current: number, readonly max: number, readonly temp: number }
+  readonly ac?: number
+  readonly conditions?: readonly ContentId[]
+  readonly concentration?: ContentId | null
+  readonly slots?: Readonly<Record<string, { readonly used: number, readonly max: number }>>
+}
+
+export type MonsterView = {
+  readonly kind: 'monster'
+  readonly name: string
+  readonly initiative: number
+  readonly band?: 'unhurt' | 'bloodied' | 'nearDeath'
+  readonly hp?: { readonly current: number, readonly max: number }
+  readonly entry?: ContentId
+};
+
+export interface CombatView {
+  readonly round: number
+  readonly turn: CombatantId | 'hidden' | null
+  readonly order: readonly CombatantId[]
+  readonly combatants: Readonly<Record<CombatantId, { readonly kind: 'character', readonly character: CharacterId, readonly initiative: number } | MonsterView>>
+  readonly timers: Readonly<Record<TimerId, Timer>>
+}
+
+export interface PendingView {
+  readonly command: CommandKey
+  readonly type: string
+  readonly args: Readonly<Record<string, unknown>>
+  readonly author: PersonId | null
+  readonly why: readonly PendingWhy[]
+  readonly exceptions?: readonly RuleId[]
+  readonly at: LogPoint
+}
+
+export interface PlayerView {
+  readonly kind: 'player'
+  readonly at: LogPoint | null
+  readonly time: number
+  readonly campaign: {
+    readonly id: string
+    readonly name: string
+    readonly settings: PlayerVisibleSettings
+    readonly packs: Readonly<Record<string, string>>
+    readonly roomSecret: string
+  }
+  readonly me: { readonly person: PersonId, readonly role: Role, readonly characters: readonly CharacterId[] }
+  readonly members: Readonly<Record<PersonId, { readonly name: string, readonly role: Role }>>
+  readonly characters: Readonly<Record<CharacterId, Character | CharacterSummary>>
+  readonly combat: CombatView | null
+  readonly pending: Readonly<Record<CommandKey, PendingView>>
+}
+
+/** The DM's view: the whole state and every derived sheet. */
+export interface DmView {
+  readonly kind: 'dm'
+  readonly at: LogPoint | null
+  readonly time: number
+  readonly state: CampaignState
+  readonly derived: Readonly<Record<CharacterId, DerivedSheet>>
+}
+
+export type View = PlayerView | DmView;
+
+export interface CommandResult {
+  readonly command: CommandKey
+  readonly status: 'accepted' | 'rejected' | 'pending'
+  readonly reasons?: readonly Reason[]
+  readonly exceptions?: readonly RuleId[]
+  readonly at: LogPoint
+}
+
+export interface HistoryEntry {
+  readonly at: LogPoint
+  readonly time: number
+  readonly author: PersonId | 'table'
+  readonly type: string
+  readonly summary: Readonly<Record<string, string | number>>
+  readonly status: 'accepted' | 'rejected' | 'pending'
+  readonly undoable: boolean
+}
