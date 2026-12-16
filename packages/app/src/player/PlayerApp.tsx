@@ -186,6 +186,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   });
   const others = Object.values(view.characters).filter((c): c is CharacterSummary => !view.me.characters.includes(c.id));
   const send: Send = (type, args) => void session.client.submit(type, args);
+  const healing = view.campaign.settings.permissions.play?.others;
   return (
     <main>
       <header>
@@ -215,7 +216,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
                 </div>
               )}
               {c.conditions && c.conditions.length > 0 && <p className="muted small">{c.conditions.map((id) => nameOf(id, locale)).join(' · ')}</p>}
-              <HealOther character={c.id} send={send} disabled={session.status !== 'online'} />
+              {healing !== 'no' && <HealOther character={c.id} send={send} asks={healing === 'approval'} disabled={session.status !== 'online'} />}
             </div>
           ))}
         </section>

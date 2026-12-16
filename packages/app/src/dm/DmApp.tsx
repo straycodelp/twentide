@@ -9,8 +9,9 @@ import { Backups, Restore } from './Backups.tsx';
 import { Characters } from './Characters.tsx';
 import { useDesk } from './desk.ts';
 import { Players } from './JoinPanel.tsx';
+import { Permissions } from './Permissions.tsx';
 
-const TABS = ['join', 'characters', 'requests', 'history', 'backup'] as const;
+const TABS = ['join', 'characters', 'requests', 'history', 'permissions', 'backup'] as const;
 type Tab = (typeof TABS)[number];
 
 function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, readonly onCreated: (code: string) => void }) {
@@ -130,6 +131,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
         {tab === 'characters' && <Characters view={view} run={run} />}
         {tab === 'requests' && <Requests state={view.state} run={run} />}
         {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
+        {tab === 'permissions' && <Permissions state={view.state} run={run} />}
         {tab === 'backup' && <Backups bridge={bridge} status={snapshot.backup} />}
         <footer className="muted small">{content.attribution.join(' ')}</footer>
       </main>

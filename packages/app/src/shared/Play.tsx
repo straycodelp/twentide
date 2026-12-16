@@ -210,8 +210,13 @@ function Rests({ character, send, disabled }: Props) {
   );
 }
 
-/** Healing asked for another player's character: the DM decides. */
-export function HealOther({ character, send, disabled }: { readonly character: string, readonly send: Send, readonly disabled?: boolean }) {
+/** Healing another player's character; `asks` when the DM decides it. */
+export function HealOther({ character, send, asks, disabled }: {
+  readonly character: string
+  readonly send: Send
+  readonly asks: boolean
+  readonly disabled?: boolean
+}) {
   const { t } = useI18n();
   const [value, setValue] = useState('');
   const amount = typed(value, 1, MAX_AMOUNT);
@@ -235,7 +240,7 @@ export function HealOther({ character, send, disabled }: { readonly character: s
           setValue('');
         }}
       >
-        {t('play.askHeal')}
+        {t(asks ? 'play.askHeal' : 'play.heal')}
       </button>
     </div>
   );
