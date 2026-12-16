@@ -47,8 +47,8 @@ export { tableKey };
 const packs = srdEngine.loadPacks([
   JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8')) as unknown,
 ]);
-const handlers = createHandlers(packs);
-const rules = createRulesCheck(srdEngine, packs);
+export const handlers = createHandlers(packs);
+export const rules = createRulesCheck(srdEngine, packs);
 
 export const CAMPAIGN = 'cmp_gateway';
 export const SECRET = 'qr-secret';
@@ -90,7 +90,7 @@ export const character = (id: string, name: string) => ({
 export async function until(check: () => boolean, what: string, turns = 1000): Promise<void> {
   for (let i = 0; i < turns; i++) {
     if (check()) return;
-    await new Promise((done) => setTimeout(done, 0));
+    await new Promise((done) => setImmediate(done));
   }
   throw new Error(`timed out waiting for ${what}`);
 }
@@ -105,18 +105,21 @@ export class Room {
   readonly table: Table;
   readonly gateway: Gateway;
   readonly clock: ManualClock;
+  readonly storage: MemoryStorage;
 
-  constructor(table: Table, gateway: Gateway, clock: ManualClock) {
+  constructor(table: Table, gateway: Gateway, clock: ManualClock, storage: MemoryStorage) {
     this.table = table;
     this.gateway = gateway;
     this.clock = clock;
+    this.storage = storage;
     void this.#serve();
   }
 
   static async open(shown: Presented = presented, extra: Partial<GatewayOptions> = {}): Promise<Room> {
     const clock = new ManualClock(Date.parse('2026-12-16T20:00:00Z'));
+    const storage = new MemoryStorage();
     const table = await Table.open({
-      ports: { storage: new MemoryStorage(), clock, random: new SeededRandom(2) },
+      ports: { storage, clock, random: new SeededRandom(2) },
       campaign: CAMPAIGN,
       genesisHash: GENESIS_HASH,
       key: tableKey,
@@ -140,7 +143,7 @@ export class Room {
       playerPacks: new Set(['srd52']),
       ...extra,
     });
-    return new Room(table, gateway, clock);
+    return new Room(table, gateway, clock, storage);
   }
 
   async #serve(): Promise<void> {
@@ -151,7 +154,7 @@ export class Room {
     }
   }
 
-  client(device: SigningKeyPair, extra: { secret?: string, name?: string, state?: ClientState, packs?: NonNullable<ClientOptions['packs']> } = {}): TableClient {
+  client(device: SigningKeyPair, extra: Partial<Pick<ClientOptions, 'secret' | 'name' | 'packs' | 'predict'>> & { state?: ClientState } = {}): TableClient {
     const { state, ...rest } = extra;
     const client = new TableClient(state ?? newClientState(CAMPAIGN, pub(tableKey)), {
       key: device,

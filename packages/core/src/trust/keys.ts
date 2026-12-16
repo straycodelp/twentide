@@ -24,13 +24,23 @@ export function deriveAuthority(rootSeed: Uint8Array, campaign: CampaignId, coun
   return signingKeyFromSeed(hkdf(sha256, rootSeed, undefined, labelled(DOMAINS.authority, info), SEED_LENGTH));
 }
 
+const KEY_IDS_KEPT = 4096;
+/** Converting a key checks its point on the curve, which is slow; the answer never changes. */
+const keyIds = new Map<Key, string | null>();
+
 /** The X25519 identity of a key, or null when it is not a valid Ed25519 key. */
 export function keyId(key: Key): string | null {
+  const known = keyIds.get(key);
+  if (known !== undefined) return known;
+  let id: string | null;
   try {
-    return deviceKeyId(fromBase64Url(key));
+    id = deviceKeyId(fromBase64Url(key));
   } catch {
-    return null;
+    id = null;
   }
+  if (keyIds.size >= KEY_IDS_KEPT) keyIds.clear();
+  keyIds.set(key, id);
+  return id;
 }
 
 export function sameHolder(a: Key, b: Key): boolean {

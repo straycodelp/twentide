@@ -4,7 +4,7 @@ import { canonicalJson, type Json } from '../encoding/json.ts';
 import { EffectError } from './errors.ts';
 import type { Effect, Path } from './types.ts';
 
-type Tree = Readonly<Record<string, unknown>>;
+export type Tree = Readonly<Record<string, unknown>>;
 
 const FORBIDDEN = new Set(['__proto__', 'prototype', 'constructor']);
 const same = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);

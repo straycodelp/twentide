@@ -9,6 +9,7 @@ export const en = {
   'common.loading': 'Loading…',
   'common.language': 'Language',
   'common.unknown': 'Unknown',
+  'common.understood': 'Understood',
 
   'join.title': 'Join the table',
   'join.campaign': 'Campaign: {name}',
@@ -29,6 +30,7 @@ export const en = {
   'wait.code': 'Tell the DM this code. It must match the one on their screen.',
 
   'player.myCharacters': 'My characters',
+  'player.counterReused': 'This device signed numbers already used: it was restored from an older copy, or its key was copied. Nothing was lost, and the DM has been told.',
   'player.others': 'The party',
   'player.noCharacter': 'The DM has not given you a character yet.',
   'player.requests': 'My requests',
@@ -85,6 +87,7 @@ export const en = {
   'dm.waiting.admit': 'Admit',
   'dm.waiting.refuse': 'Refuse',
   'dm.waiting.compare': 'Admit only if the code is the same on the phone.',
+  'dm.counterReused': '{name}’s device signed numbers already used: it was restored from an older copy, or its key was copied. Nothing was lost; ask the player whether they restored it.',
   'dm.suspicious': 'Someone is trying to join repeatedly. Check the codes carefully.',
 
   'dm.members.title': 'Members',

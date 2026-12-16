@@ -101,7 +101,7 @@ class Program {
   snapshot(): DeskSnapshot {
     const host = this.#host;
     const dm = this.#dm;
-    if (!host || !dm) return { phase: 'new', campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false } };
+    if (!host || !dm) return { phase: 'new', campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false, reusedCounters: [] } };
     return {
       phase: 'open',
       campaign: { id: host.record.id, name: host.record.name },

@@ -92,6 +92,14 @@ export interface JoinAlerts {
   /** Pairs of waiting requests refused because they showed the same code. */
   readonly collisions: number
   readonly suspicious: boolean
+  /** Devices that signed counters already recorded with other content: restored from an older copy, or a copied key. */
+  readonly reusedCounters: readonly ReusedCounters[]
+}
+
+export interface ReusedCounters {
+  readonly key: Key
+  /** The member's name, or the device's own name. */
+  readonly name: string
 }
 
 /** A device waiting for the DM, shown with its comparison code. */
@@ -115,10 +123,12 @@ class Session {
   readonly code: string
   readonly name: string
   readonly alive: Keepalive
+  /** Grants and revocations presented to the gateway do not change while it runs. */
+  readonly isDm: boolean
   admitted: boolean
   last: View | null = null
 
-  constructor(channel: Channel, connection: Connection, hello: Hello, admitted: boolean, clock: Clock, onDrop: () => void) {
+  constructor(channel: Channel, connection: Connection, hello: Hello, admitted: boolean, isDm: boolean, clock: Clock, onDrop: () => void) {
     this.id = toBase64Url(channel.remoteStatic);
     this.key = hello.key;
     this.channel = channel;
@@ -126,6 +136,7 @@ class Session {
     this.code = comparisonCode(channel.handshakeHash);
     this.name = hello.name ?? '';
     this.admitted = admitted;
+    this.isDm = isDm;
     this.alive = keepalive(clock, () => this.send({ t: 'ping' }), () => this.queue.drop());
   }
 
@@ -146,6 +157,7 @@ export class Gateway {
   #strikes = 0;
   #attempts = 0;
   #collisions = 0;
+  readonly #reused = new Map<Key, ReusedCounters>();
 
   private constructor(options: GatewayOptions) {
     this.#options = options;
@@ -168,7 +180,7 @@ export class Gateway {
   }
 
   get alerts(): JoinAlerts {
-    return { attempts: this.#attempts, collisions: this.#collisions, suspicious: this.#attempts >= ATTEMPTS_ALERT };
+    return { attempts: this.#attempts, collisions: this.#collisions, suspicious: this.#attempts >= ATTEMPTS_ALERT, reusedCounters: [...this.#reused.values()] };
   }
 
   /** Calls `listener` when the waiting list or the alerts change. */
@@ -277,7 +289,9 @@ export class Gateway {
     const channel = new Channel(connection, noise.transport(), MAX_CLIENT_MESSAGE);
     const raw = await this.#within(channel.receive());
     if (raw === null || parseClientMessage(raw).t !== 'ready') return null;
-    const session = new Session(channel, connection, hello, admission === 'member', this.#options.clock, () => this.#forget(session));
+    const { trust, presented, clock } = this.#options;
+    const isDm = canActAsDm(trust, hello.key, presented);
+    const session = new Session(channel, connection, hello, admission === 'member', isDm, clock, () => this.#forget(session));
     this.#replaceOlder(session);
     this.#sessions.add(session);
     if (session.admitted) await this.#sendFull(session);
@@ -382,6 +396,7 @@ export class Gateway {
         continue;
       }
       const submitted = await this.#options.table.submit(command);
+      if (submitted.kind === 'drop' && submitted.code === 'counterReused') await this.#reusedCounters(session);
       if (submitted.kind === 'drop') session.send({ t: 'error', code: submitted.code, command: key });
       else if (submitted.kind === 'duplicate') this.#sendResults(session, submitted.fact ? [submitted.fact] : []);
     }
@@ -399,10 +414,21 @@ export class Gateway {
     }
   }
 
+  /** Tells the DM, once per opening of the table, about a device that reused its counters. */
+  async #reusedCounters(session: Session): Promise<void> {
+    if (this.#reused.has(session.key)) return;
+    const name = await this.#options.table.read((state) => {
+      const person = this.#personOf(session, state);
+      return (Object.hasOwn(state.members, person) ? state.members[person]?.name : undefined) ?? session.name;
+    });
+    this.#reused.set(session.key, { key: session.key, name });
+    this.#notify();
+  }
+
   #viewOf(session: Session, state: CampaignState): View {
-    const { table, trust, presented, playerPacks, monsterMax } = this.#options;
+    const { table, playerPacks, monsterMax } = this.#options;
     const person = this.#personOf(session, state);
-    const isDm = canActAsDm(trust, session.key, presented);
+    const { isDm } = session;
     const ctx = { at: table.at, time: 0, derived: this.#derived, playerPacks };
     return view(state, { person, isDm, session: table.closed ? 'closed' : 'open' }, ctx, monsterMax);
   }
@@ -426,7 +452,7 @@ export class Gateway {
   }
 
   #resultsFor(session: Session, facts: readonly Fact[]): CommandResult[] {
-    const viewer = { person: '', isDm: canActAsDm(this.#options.trust, session.key, this.#options.presented), session: 'open' as const };
+    const viewer = { person: '', isDm: session.isDm, session: 'open' as const };
     return facts.flatMap((f) => {
       const result = resultFor(f, viewer);
       if (!f.command || !result) return [];

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Character, CharacterSummary, PlayerView } from '@twentide/core';
-import { ATTRIBUTION, derive, idsOfKind, nameOf } from '../content.ts';
+import { ATTRIBUTION, derive, idsOfKind, nameOf, predictor } from '../content.ts';
 import { useI18n } from '../i18n/index.ts';
 import { commandLabel, reasonText } from '../shared/outcome.ts';
 import { classLine, Sheet, Stat } from '../shared/Sheet.tsx';
@@ -26,7 +26,7 @@ export function PlayerApp() {
     await from.saveInvitation(invitation, name);
     // The secret does not stay in the address bar or the history.
     history.replaceState(null, '', location.pathname);
-    setStart({ step: 'session', session: await PlayerSession.open(from, { invitation, name }) });
+    setStart({ step: 'session', session: await PlayerSession.open(from, { invitation, name }, { predict: predictor }) });
   }, []);
 
   useEffect(() => {
@@ -41,7 +41,7 @@ export function PlayerApp() {
       else if (hash.kind === 'ok') {
         if (saved && saved.invitation.campaign.id === hash.invitation.campaign.id) await enter(opened, hash.invitation, saved.name);
         else setStart({ step: 'name', invitation: hash.invitation });
-      } else if (saved) setStart({ step: 'session', session: await PlayerSession.open(opened, saved) });
+      } else if (saved) setStart({ step: 'session', session: await PlayerSession.open(opened, saved, { predict: predictor }) });
       else setStart({ step: 'noLink' });
     })();
     return () => {
@@ -140,10 +140,17 @@ function Table({ session }: { readonly session: PlayerSession }) {
       </div>
     );
   }
-  const view = client.view?.kind === 'player' ? client.view : null;
+  const shown = client.shown.view;
+  const view = shown?.kind === 'player' ? shown : null;
   return (
     <>
       {status !== 'online' && <p className="banner">{t(status === 'connecting' ? 'join.connecting' : 'join.lost')}</p>}
+      {client.state.counterReused && (
+        <div className="banner warning">
+          <p>{t('player.counterReused')}</p>
+          <button className="secondary" onClick={() => void client.dismissCounterReused()}>{t('common.understood')}</button>
+        </div>
+      )}
       {view ? <Home view={view} session={session} /> : <p className="center">{t('join.connecting')}</p>}
     </>
   );

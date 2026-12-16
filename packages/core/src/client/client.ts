@@ -1,4 +1,4 @@
-// The client's side of a table connection: handshake, checks of the table, outbox and confirmed view.
+// The client's side of a table connection: handshake, checks of the table, counters, outbox and confirmed view.
 import type { SigningKeyPair } from '../crypto/ed25519.ts';
 import { fromBase64Url, toBase64Url } from '../encoding/base64url.ts';
 import { utf8Decode, utf8Encode } from '../encoding/utf8.ts';
@@ -6,31 +6,31 @@ import { commandKey, signCommand } from '../log/command.ts';
 import type { CampaignId, Command, CommandKey, Key, LogPoint } from '../log/types.ts';
 import { IKHandshake } from '../noise/ik.ts';
 import { noiseKeyPairFromSeed, noisePublicKey } from '../noise/keys.ts';
-import { packHashOfBytes } from '../packs/file.ts';
-import type { Clock, Connection, Random, Storage } from '../ports/types.ts';
+import type { Clock, Connection, Random } from '../ports/types.ts';
 import { Channel, comparisonCode } from '../protocol/channel.ts';
 import { MAX_TABLE_MESSAGE } from '../protocol/frames.ts';
 import { keepalive, type Keepalive } from '../protocol/keepalive.ts';
-import {
-  MAX_COMMANDS_PER_SUBMIT,
-  MAX_PACK_PARTS,
-  PACK_PART,
-  PACK_WINDOW,
-  PROTOCOL_VERSION,
-  type Refusal,
-  type TableMessage,
-  type Welcome,
-} from '../protocol/messages.ts';
+import { PROTOCOL_VERSION, type Refusal, type TableMessage, type Welcome } from '../protocol/messages.ts';
 import type { DedupMark } from '../state/types.ts';
 import { addRotation, checkTable, openTrust, type Trust } from '../trust/trust.ts';
 import type { Genesis, Rotation } from '../trust/types.ts';
 import { applyViewPatch } from '../views/patch.ts';
 import type { CommandResult, View } from '../views/types.ts';
+import { PackReceiver, type PackStore, type PackTransfer } from './packs.ts';
+import { shownView, type Predictor, type Shown } from './shown.ts';
 
 /** How long a command stays in the outbox when no other device confirms it stored. */
 export const OUTBOX_MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000;
 /** How far the counter jumps at a start after signing. */
 export const COUNTER_JUMP = 1_000_000;
+/** Commands sent per second, under the table's limit of 30. */
+export const SUBMIT_PER_SECOND = 25;
+/** How long a command the table dropped as `rateLimited` waits before it is sent again. */
+export const RATE_LIMITED_RETRY_MS = 2000;
+/** How long the client waits for the answers to one batch before it sends the next anyway. */
+export const ANSWER_TIMEOUT_MS = 10_000;
+const RATE_WINDOW_MS = 1000;
+const ignore = (): void => {};
 
 export interface OutboxEntry {
   readonly command: Command
@@ -50,6 +50,8 @@ export interface ClientState {
   readonly signedSinceJump: boolean
   readonly outbox: readonly OutboxEntry[]
   readonly view: View | null
+  /** The table refused a counter it recorded with other content; cleared once the user has been told. */
+  readonly counterReused?: boolean
 }
 
 export interface ClientOptions {
@@ -61,18 +63,10 @@ export interface ClientOptions {
   readonly name?: string
   readonly save?: (state: ClientState) => Promise<void>
   /** Where received packs are kept by hash; without it the client asks for none. */
-  readonly packs?: Pick<Storage, 'getPack' | 'putPack'>
+  readonly packs?: PackStore
+  /** Predicts the player's own commands; without it they show as sent. */
+  readonly predict?: Predictor
 }
-
-/** A pack being received. */
-export interface PackTransfer {
-  readonly hash: string
-  readonly received: number
-  /** Unknown until the first part arrives. */
-  readonly parts: number | null
-}
-
-type PackPart = Extract<TableMessage, { t: 'pack' }>;
 
 export type ClientErrorCode = 'refused' | 'protocol' | 'table' | 'closed';
 
@@ -99,33 +93,25 @@ export const newClientState = (campaign: CampaignId, table: Key): ClientState =>
 
 const highestOf = (mark: DedupMark): number => mark.reduce((max, [, hi]) => Math.max(max, hi), 0);
 const samePoint = (a: LogPoint | null, b: LogPoint | null): boolean => (a === null ? b === null : b !== null && a.epoch === b.epoch && a.seq === b.seq);
-const packsOf = (v: View): string[] => Object.values(v.kind === 'dm' ? v.state.campaign.packs : v.campaign.packs);
-
-function join(chunks: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.length;
-  }
-  return out;
-}
 
 export class TableClient {
   readonly #options: ClientOptions;
   readonly #listeners = new Set<() => void>();
+  readonly #packs: PackReceiver | null;
   #state: ClientState;
   #channel: Channel | null = null;
   #admission: 'member' | 'waiting' | null = null;
   #code = '';
   #closedBy: string | null = null;
-  /** Packs known to be stored. */
-  readonly #have = new Set<string>();
-  /** Parts received so far; kept across reconnections, so a transfer resumes. */
-  readonly #incoming = new Map<string, { parts: number, chunks: Uint8Array[] }>();
-  /** Packs asked for on this connection, with the part the request started from. */
-  readonly #asked = new Map<string, number>();
-  readonly #failed = new Set<string>();
+  /** Commands waiting to be sent on this connection, oldest first. */
+  #queue: Command[] = [];
+  /** The connection the queue is being sent on. */
+  #pumping: Channel | null = null;
+  /** Commands sent and not yet answered. */
+  readonly #inflight = new Set<CommandKey>();
+  /** When the table answered each command of the last second: those are recorded, so they count against its limit. */
+  #answeredAt: number[] = [];
+  #shown: { readonly from: ClientState, readonly shown: Shown } | null = null;
 
   /** Starts from a saved state. A start after signing moves the counter up, so no number is reused. */
   constructor(state: ClientState, options: ClientOptions) {
@@ -133,14 +119,22 @@ export class TableClient {
     this.#state = state.signedSinceJump
       ? { ...state, next: (Math.floor((state.next - 1) / COUNTER_JUMP) + 1) * COUNTER_JUMP + 1, signedSinceJump: false }
       : state;
+    this.#packs = options.packs ? new PackReceiver(options.packs, (hash, from) => this.#send({ t: 'pack', hash, from }), () => this.#changed()) : null;
   }
 
   get state(): ClientState {
     return this.#state;
   }
 
+  /** The view the table confirmed. */
   get view(): View | null {
     return this.#state.view;
+  }
+
+  /** The confirmed view with this device's commands that have no outcome yet, as predicted. */
+  get shown(): Shown {
+    if (this.#shown?.from !== this.#state) this.#shown = { from: this.#state, shown: shownView(this.#state.view, this.#state.outbox, this.#options.predict) };
+    return this.#shown.shown;
   }
 
   get admission(): 'member' | 'waiting' | null {
@@ -162,21 +156,23 @@ export class TableClient {
   }
 
   get packTransfers(): readonly PackTransfer[] {
-    const hashes = new Set([...this.#asked.keys(), ...this.#incoming.keys()]);
-    return [...hashes].map((hash) => {
-      const incoming = this.#incoming.get(hash);
-      return { hash, received: incoming?.chunks.length ?? 0, parts: incoming?.parts ?? null };
-    });
+    return this.#packs?.transfers ?? [];
   }
 
   /** Packs the table could not give, or whose bytes did not match their hash. */
   get failedPacks(): readonly string[] {
-    return [...this.#failed];
+    return this.#packs?.failed ?? [];
   }
 
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  /** The user has been told that this device signed numbers already used. */
+  async dismissCounterReused(): Promise<void> {
+    const { counterReused: _seen, ...rest } = this.#state;
+    await this.#set(rest);
   }
 
   /**
@@ -214,14 +210,15 @@ export class TableClient {
     this.#admission = answer.admission;
     this.#code = comparisonCode(channel.handshakeHash);
     this.#closedBy = null;
-    this.#asked.clear();
+    this.#queue = [];
+    this.#packs?.reset();
     await channel.send({ p: PROTOCOL_VERSION, t: 'ready' });
     const alive = keepalive(
       this.#options.clock,
       () => void channel.send({ p: PROTOCOL_VERSION, t: 'ping' }).catch(() => {}),
       () => void this.#lost(channel, alive),
     );
-    if (answer.admission === 'member') await this.#resubmit();
+    if (answer.admission === 'member') this.#enqueue(this.#unanswered());
     this.#changed();
     void this.#read(channel, alive);
     return answer.admission;
@@ -261,18 +258,24 @@ export class TableClient {
 
   /** Signs a command, keeps it in the outbox and sends it when connected. */
   async submit(type: string, args: Readonly<Record<string, unknown>>, version = 1): Promise<Command> {
-    const { key, clock } = this.#options;
+    const now = await this.#options.clock.now();
+    // From signing to `#set` nothing awaits: two calls never take the same counter.
+    const entry = this.#sign(type, args, version, now);
+    await this.#set({ ...this.#state, next: entry.command.id.n + 1, signedSinceJump: true, outbox: [...this.#state.outbox, entry] });
+    this.#enqueue([entry.command]);
+    return entry.command;
+  }
+
+  /** A command under the next counter, on the confirmed view. */
+  #sign(type: string, args: Readonly<Record<string, unknown>>, version: number, now: number): OutboxEntry {
+    const { key } = this.#options;
     const base = this.#state.view?.at;
     if (!base) throw new ClientError('closed', 'no view yet');
-    const n = this.#state.next;
     const command = signCommand(
-      { v: version, id: { dev: toBase64Url(key.publicKey), n }, campaign: this.#state.campaign, type, args, base, at: new Date(await clock.now()).toISOString() },
+      { v: version, id: { dev: toBase64Url(key.publicKey), n: this.#state.next }, campaign: this.#state.campaign, type, args, base, at: new Date(now).toISOString() },
       key.secretKey,
     );
-    const entry: OutboxEntry = { command, created: await clock.now() };
-    await this.#set({ ...this.#state, next: n + 1, signedSinceJump: true, outbox: [...this.#state.outbox, entry] });
-    if (this.#channel && this.#admission === 'member') await this.#send({ t: 'submit', commands: [command] });
-    return command;
+    return { command, created: now };
   }
 
   /** Commands without a final outcome, oldest first: a pending one may have been decided while away. */
@@ -280,11 +283,59 @@ export class TableClient {
     return this.#state.outbox.filter((e) => !e.dropped && (!e.result || e.result.status === 'pending')).map((e) => e.command);
   }
 
-  async #resubmit(): Promise<void> {
-    const commands = this.#unanswered();
-    for (let i = 0; i < commands.length; i += MAX_COMMANDS_PER_SUBMIT) {
-      await this.#send({ t: 'submit', commands: commands.slice(i, i + MAX_COMMANDS_PER_SUBMIT) });
+  #enqueue(commands: readonly Command[]): void {
+    if (!this.#channel || this.#admission !== 'member') return;
+    const queued = new Set(this.#queue.map(commandKey));
+    this.#queue.push(...commands.filter((c) => !queued.has(commandKey(c))));
+    if (this.#pumping !== this.#channel) void this.#pump(this.#channel);
+  }
+
+  /**
+   * Sends the queue on `channel` while it is the connection, in order: a batch waits for the answers to the one
+   * before, and at most `SUBMIT_PER_SECOND` commands are answered in any second, however fast the table is.
+   */
+  async #pump(channel: Channel): Promise<void> {
+    const { clock } = this.#options;
+    this.#pumping = channel;
+    try {
+      while (this.#queue.length > 0 && this.#channel === channel) {
+        const now = await clock.now();
+        this.#answeredAt = this.#answeredAt.filter((at) => at > now - RATE_WINDOW_MS);
+        const room = SUBMIT_PER_SECOND - this.#answeredAt.length;
+        if (room <= 0) {
+          await clock.wait((this.#answeredAt[0] ?? now) + RATE_WINDOW_MS - now);
+          continue;
+        }
+        const batch = this.#queue.splice(0, room);
+        for (const command of batch) this.#inflight.add(commandKey(command));
+        await channel.send({ p: PROTOCOL_VERSION, t: 'submit', commands: batch });
+        await this.#answers(batch.map(commandKey), channel);
+        const at = await clock.now();
+        this.#answeredAt.push(...batch.map(() => at));
+      }
+    } catch {
+      // The connection is gone; the next one resubmits the outbox.
+    } finally {
+      if (this.#pumping === channel) this.#pumping = null;
     }
+  }
+
+  /** Resolves when the table has answered every command of `keys`, the connection ends, or the wait times out. */
+  #answers(keys: readonly CommandKey[], channel: Channel): Promise<void> {
+    return new Promise((done) => {
+      let stop = ignore;
+      const check = (): void => {
+        if (this.#channel === channel && keys.some((k) => this.#inflight.has(k))) return;
+        stop();
+        done();
+      };
+      stop = this.onChange(check);
+      void this.#options.clock.wait(ANSWER_TIMEOUT_MS).then(() => {
+        for (const k of keys) this.#inflight.delete(k);
+        check();
+      });
+      check();
+    });
   }
 
   resync(): Promise<void> {
@@ -323,7 +374,9 @@ export class TableClient {
     alive.stop();
     if (this.#channel === channel) {
       this.#channel = null;
-      this.#asked.clear();
+      this.#queue = [];
+      this.#inflight.clear();
+      this.#packs?.reset();
       this.#changed();
     }
     await channel.close().catch(() => {});
@@ -348,11 +401,15 @@ export class TableClient {
         this.#changed();
         break;
       case 'error':
-        if (message.command) await this.#dropped(message.command, message.code);
-        if (message.pack) this.#refusedPack(message.pack, message.code);
+        if (message.command) {
+          this.#inflight.delete(message.command);
+          await this.#dropped(message.command, message.code);
+          this.#changed();
+        }
+        if (message.pack) this.#packs?.refused(message.pack, message.code);
         break;
       case 'pack':
-        await this.#receivePack(message);
+        await this.#packs?.receive(message);
         break;
       case 'closing':
         this.#closedBy = message.reason;
@@ -367,6 +424,7 @@ export class TableClient {
 
   async #confirm(view: View, results: readonly CommandResult[]): Promise<void> {
     const byKey = new Map(results.map((r) => [r.command, r]));
+    for (const r of results) this.#inflight.delete(r.command);
     const now = await this.#options.clock.now();
     const outbox = this.#state.outbox
       .map((e) => {
@@ -375,78 +433,32 @@ export class TableClient {
       })
       .filter((e) => now - e.created < OUTBOX_MAX_AGE_MS);
     await this.#set({ ...this.#state, view, outbox });
-    await this.#askForPacks(view);
+    if (this.#admission === 'member') await this.#packs?.askFor(view);
   }
 
-  /** Asks for each pack the view pins that is not stored, from the part already received. */
-  async #askForPacks(view: View): Promise<void> {
-    const store = this.#options.packs;
-    if (!store || this.#admission !== 'member') return;
-    for (const hash of packsOf(view)) {
-      if (this.#have.has(hash) || this.#asked.has(hash) || this.#failed.has(hash)) continue;
-      if (await store.getPack(hash)) {
-        this.#have.add(hash);
-        continue;
-      }
-      await this.#askPack(hash, this.#incoming.get(hash)?.chunks.length ?? 0);
-    }
-  }
-
-  async #askPack(hash: string, from: number): Promise<void> {
-    this.#asked.set(hash, from);
-    this.#changed();
-    await this.#send({ t: 'pack', hash, from });
-  }
-
-  #refusedPack(hash: string, code: string): void {
-    this.#asked.delete(hash);
-    if (code === 'pack') {
-      this.#incoming.delete(hash);
-      this.#failed.add(hash);
-    }
-    this.#changed();
-  }
-
-  /** Keeps a part in order; the whole pack is stored only if its bytes match its hash. */
-  async #receivePack(message: PackPart): Promise<void> {
-    const { hash, part, parts, data } = message;
-    const from = this.#asked.get(hash);
-    if (from === undefined || !Number.isInteger(parts) || parts < 1 || parts > MAX_PACK_PARTS) return;
-    const transfer = this.#incoming.get(hash) ?? { parts, chunks: [] };
-    if (transfer.parts !== parts || part !== transfer.chunks.length) return;
-    const bytes = fromBase64Url(data);
-    if (bytes.length > PACK_PART) return;
-    transfer.chunks.push(bytes);
-    this.#incoming.set(hash, transfer);
-    if (transfer.chunks.length < parts) {
-      if (transfer.chunks.length === from + PACK_WINDOW) await this.#askPack(hash, transfer.chunks.length);
-      else this.#changed();
-      return;
-    }
-    this.#incoming.delete(hash);
-    this.#asked.delete(hash);
-    const whole = join(transfer.chunks);
-    if (packHashOfBytes(whole) === hash && this.#options.packs) {
-      await this.#options.packs.putPack(hash, whole);
-      this.#have.add(hash);
-    } else {
-      this.#failed.add(hash);
-    }
-    this.#changed();
-  }
-
-  /** A dropped command: re-signed under a new counter after `counterReused`, otherwise kept as dropped. */
+  /**
+   * A command the table did not log. `rateLimited` is sent again later; after `counterReused` (a restored copy or
+   * a copied key) it is signed again under a new counter and the user is told; anything else stays as dropped.
+   */
   async #dropped(key: CommandKey, code: string): Promise<void> {
     const entry = this.#state.outbox.find((e) => commandKey(e.command) === key);
     if (!entry) return;
+    if (code === 'rateLimited') {
+      void this.#options.clock.wait(RATE_LIMITED_RETRY_MS).then(() => {
+        if (this.#state.outbox.includes(entry)) this.#enqueue([entry.command]);
+      });
+      return;
+    }
     const others = this.#state.outbox.filter((e) => e !== entry);
-    if (code !== 'counterReused') {
+    if (code !== 'counterReused' || !this.#state.view) {
       await this.#set({ ...this.#state, outbox: [...others, { ...entry, dropped: code }] });
       return;
     }
-    await this.#set({ ...this.#state, outbox: others });
     const { type, args, v } = entry.command;
-    await this.submit(type, args, v);
+    const again = this.#sign(type, args, v, await this.#options.clock.now());
+    const outbox = this.#state.outbox.filter((e) => e !== entry);
+    await this.#set({ ...this.#state, next: again.command.id.n + 1, signedSinceJump: true, outbox: [...outbox, again], counterReused: true });
+    this.#enqueue([again.command]);
   }
 
   async #set(state: ClientState): Promise<void> {

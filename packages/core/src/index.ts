@@ -120,13 +120,18 @@ export {
   type Welcome,
 } from './protocol/messages.ts';
 export {
+  ANSWER_TIMEOUT_MS,
   ClientError,
   COUNTER_JUMP,
   newClientState,
   OUTBOX_MAX_AGE_MS,
+  RATE_LIMITED_RETRY_MS,
+  SUBMIT_PER_SECOND,
   TableClient,
   type ClientErrorCode,
   type ClientOptions,
   type ClientState,
   type OutboxEntry,
 } from './client/client.ts';
+export { type PackStore, type PackTransfer } from './client/packs.ts';
+export { shownView, type Predictor, type Shown, type ShownStatus } from './client/shown.ts';

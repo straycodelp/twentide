@@ -7,6 +7,7 @@ import {
   type ClientState,
   type Clock,
   type Connection,
+  type Predictor,
   type Random,
 } from '@twentide/core';
 import { browserClock, browserRandom, connectTable } from './browser-ports.ts';
@@ -44,9 +45,10 @@ export class PlayerSession {
   static async open(
     store: DeviceStore,
     joined: { readonly invitation: Invitation, readonly name: string },
-    ports: SessionPorts = { clock: browserClock, random: browserRandom, connect: () => connectTable() },
+    options: { readonly ports?: SessionPorts, readonly predict?: Predictor } = {},
   ): Promise<PlayerSession> {
     const { invitation, name } = joined;
+    const { predict, ports = { clock: browserClock, random: browserRandom, connect: () => connectTable() } } = options;
     const saved: ClientState = (await store.client(invitation.campaign.id)) ?? newClientState(invitation.campaign.id, invitation.table);
     const client = new TableClient(saved, {
       key: signingKeyFromSeed(await store.seed()),
@@ -54,6 +56,7 @@ export class PlayerSession {
       clock: ports.clock,
       secret: invitation.secret,
       ...(name ? { name } : {}),
+      ...(predict ? { predict } : {}),
       save: (state) => store.saveClient(state),
     });
     const session = new PlayerSession(client, ports);

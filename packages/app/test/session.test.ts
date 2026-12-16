@@ -55,7 +55,7 @@ async function table() {
 }
 
 async function session(invitation: Invitation, connect: () => Promise<Connection>) {
-  const opened = await PlayerSession.open(memoryStore(), { invitation, name: 'Alice' }, { clock: systemClock, random: systemRandom, connect });
+  const opened = await PlayerSession.open(memoryStore(), { invitation, name: 'Alice' }, { ports: { clock: systemClock, random: systemRandom, connect } });
   cleanups.push(() => opened.stop());
   return opened;
 }
