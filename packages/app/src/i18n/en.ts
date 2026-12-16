@@ -161,6 +161,9 @@ export const en = {
 
   'dm.history.empty': 'Nothing has happened yet.',
 
+  'history.undo': 'Undo',
+  'history.confirmUndo': 'Tap again: undo',
+
   'status.sent': 'Sending…',
   'status.accepted': 'Done',
   'status.pending': 'Waiting for the DM',
@@ -210,6 +213,9 @@ export const en = {
   'reason.noSlot': 'No spell slot of that level is left.',
   'reason.noHitDie': 'No hit die of that size is left.',
   'reason.dead': 'The character is dead.',
+  'reason.superseded': 'It was changed since: nothing was undone.',
+  'reason.alreadyUndone': 'Already undone.',
+  'reason.notApplied': 'It changed nothing, so there is nothing to undo.',
   'reason.other': 'Refused ({code}).',
 } as const;
 

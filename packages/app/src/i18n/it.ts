@@ -150,6 +150,9 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'dm.requests.deny': 'Nega',
   'dm.requests.from': 'Da {name}',
   'dm.history.empty': 'Non è ancora successo nulla.',
+  'history.undo': 'Annulla',
+  'history.confirmUndo': 'Tocca ancora: annulla',
+
   'status.sent': 'Invio…',
   'status.accepted': 'Fatto',
   'status.pending': 'In attesa del DM',
@@ -197,5 +200,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'reason.noSlot': 'Non restano slot di quel livello.',
   'reason.noHitDie': 'Non restano dadi vita di quel tipo.',
   'reason.dead': 'Il personaggio è morto.',
+  'reason.superseded': 'È stato cambiato nel frattempo: non ho annullato nulla.',
+  'reason.alreadyUndone': 'Già annullato.',
+  'reason.notApplied': 'Non aveva cambiato nulla: non c’è niente da annullare.',
   'reason.other': 'Rifiutata ({code}).',
 };

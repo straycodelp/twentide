@@ -125,4 +125,6 @@ export interface HistoryEntry {
   readonly summary: Readonly<Record<string, string | number>>
   readonly status: 'accepted' | 'rejected' | 'pending'
   readonly undoable: boolean
+  /** What `undo` takes for this entry; only when it is undoable. */
+  readonly command?: CommandKey
 }

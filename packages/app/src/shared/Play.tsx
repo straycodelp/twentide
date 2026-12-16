@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { Character, DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
+import { ConfirmButton } from './ConfirmButton.tsx';
 import { useContent } from './content-context.ts';
 
 export type Send = (type: string, args: Record<string, unknown>) => void;
@@ -199,24 +200,12 @@ function HitDice({ character, sheet, send, disabled }: Props) {
 /** A long rest asks twice: it gives back everything. */
 function Rests({ character, send, disabled }: Props) {
   const { t } = useI18n();
-  const [confirming, setConfirming] = useState(false);
   return (
     <div className="row">
       <button className="secondary" disabled={disabled} onClick={() => send('shortRest', { character: character.id })}>
         {t('play.shortRest')}
       </button>
-      <button
-        className={confirming ? '' : 'secondary'}
-        disabled={disabled}
-        onBlur={() => setConfirming(false)}
-        onClick={() => {
-          if (!confirming) return setConfirming(true);
-          setConfirming(false);
-          send('longRest', { character: character.id });
-        }}
-      >
-        {confirming ? t('play.confirmLongRest') : t('play.longRest')}
-      </button>
+      <ConfirmButton label={t('play.longRest')} confirm={t('play.confirmLongRest')} disabled={disabled} onConfirm={() => send('longRest', { character: character.id })} />
     </div>
   );
 }

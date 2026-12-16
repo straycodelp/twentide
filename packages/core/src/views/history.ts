@@ -1,7 +1,8 @@
 // History and command results, filtered per viewer.
 import { commandKey } from '../log/command.ts';
+import { decidedKey } from '../log/decision.ts';
 import type { Fact, Reason } from '../log/types.ts';
-import { DECIDE_TYPES } from '../pipeline/decide.ts';
+import { DECIDE_TYPES, isUndoOf } from '../pipeline/decide.ts';
 import type { CampaignState, Category } from '../state/types.ts';
 import type { CommandResult, HistoryEntry, Viewer } from './types.ts';
 import { authorPerson, visibilityNow } from './view.ts';
@@ -85,10 +86,28 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
   return { ...base, summary: Object.fromEntries(characters.map((id, i) => [i === 0 ? 'character' : `character${i + 1}`, id])) };
 }
 
-/** The entries of `facts` that `viewer` may see, oldest first. */
+/** The command a decision or an undo is about. */
+function targetOf(command: Fact['command']): string | null {
+  const target = command && DECIDE_TYPES.has(command.type) ? command.args['command'] : undefined;
+  return typeof target === 'string' ? target : null;
+}
+
+/**
+ * The entries of `facts` that `viewer` may see, oldest first. An entry that can be undone names the command to
+ * undo; for a decision or an undo the DM also reads what it was about, as `of` and that command's arguments.
+ */
 export function history(state: CampaignState, facts: readonly Fact[], viewer: Viewer, options: ViewHistoryOptions): HistoryEntry[] {
+  const commands = new Map(facts.flatMap((f) => (f.command ? [[commandKey(f.command), f.command] as const] : [])));
+  const undone = new Set(facts.flatMap((f) => (f.resolves !== undefined && isUndoOf(f, f.resolves) ? [f.resolves] : [])));
   return facts.flatMap((fact) => {
     const entry = historyEntry(state, fact, viewer, options);
-    return entry ? [entry] : [];
+    if (!entry || !fact.command) return entry ? [entry] : [];
+    const about = targetOf(fact.command);
+    const target = viewer.isDm && about !== null ? commands.get(about) : undefined;
+    const summary = target ? { ...scalars(target.args), of: target.type } : entry.summary;
+    // An approval is undone as the request it approved.
+    const key = decidedKey(fact.command) ?? commandKey(fact.command);
+    const undoable = entry.undoable && !undone.has(key);
+    return [{ ...entry, summary, undoable, ...(undoable ? { command: key } : {}) }];
   });
 }

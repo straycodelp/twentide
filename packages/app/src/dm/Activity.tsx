@@ -3,6 +3,7 @@ import { keyId, type CampaignState, type HistoryEntry, type LogPoint, type Pendi
 import type { DeskBridge } from '@twentide/desktop/bridge';
 import type { Content } from '../content.ts';
 import { useI18n, type Translate } from '../i18n/index.ts';
+import { ConfirmButton } from '../shared/ConfirmButton.tsx';
 import { useContent } from '../shared/content-context.ts';
 import { commandLabel } from '../shared/outcome.ts';
 import type { Run } from './desk.ts';
@@ -49,7 +50,12 @@ export function Requests({ state, run }: { readonly state: CampaignState, readon
   );
 }
 
-export function HistoryList({ bridge, state, at }: { readonly bridge: DeskBridge, readonly state: CampaignState, readonly at: LogPoint | null }) {
+export function HistoryList({ bridge, state, at, run }: {
+  readonly bridge: DeskBridge
+  readonly state: CampaignState
+  readonly at: LogPoint | null
+  readonly run: Run
+}) {
   const { t, locale } = useI18n();
   const content = useContent();
   const [entries, setEntries] = useState<readonly HistoryEntry[]>([]);
@@ -59,14 +65,22 @@ export function HistoryList({ bridge, state, at }: { readonly bridge: DeskBridge
   if (entries.length === 0) return <p className="muted">{t('dm.history.empty')}</p>;
   return (
     <ul className="list">
-      {entries.toReversed().map((e) => (
-        <li key={`${e.at.epoch}:${e.at.seq}`}>
-          <span className="muted small">{new Date(e.time).toLocaleTimeString(locale)}</span>
-          <span>{commandLabel(t, e.type)}</span>
-          <span className="muted small">{about(t, content, state, e.summary, locale)}</span>
-          {e.status !== 'accepted' && <span className={`badge ${e.status}`}>{t(`status.${e.status}`)}</span>}
-        </li>
-      ))}
+      {entries.toReversed().map((e) => {
+        const { command } = e;
+        const of = typeof e.summary['of'] === 'string' ? commandLabel(t, e.summary['of']) : null;
+        return (
+          <li key={`${e.at.epoch}:${e.at.seq}`}>
+            <span className="muted small">{new Date(e.time).toLocaleTimeString(locale)}</span>
+            <span>{commandLabel(t, e.type)}</span>
+            <span className="muted small">{[of, about(t, content, state, e.summary, locale)].filter(Boolean).join(' · ')}</span>
+            {e.status !== 'accepted' && <span className={`badge ${e.status}`}>{t(`status.${e.status}`)}</span>}
+            {/* Offered on what changed a character; the campaign's own commands have their screens. */}
+            {command !== undefined && typeof e.summary['character'] === 'string' && (
+              <ConfirmButton className="undo" label={t('history.undo')} confirm={t('history.confirmUndo')} onConfirm={() => void run('undo', { command })} />
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

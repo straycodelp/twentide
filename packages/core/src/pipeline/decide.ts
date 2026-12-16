@@ -84,7 +84,7 @@ function appliedFact(facts: readonly Fact[], target: string): Fact | undefined {
 }
 
 /** An accepted undo of `target`: direct, or an undo of it that the DM approved. */
-const isUndoOf = (f: Fact, target: string): boolean =>
+export const isUndoOf = (f: Fact, target: string): boolean =>
   f.resolves === target &&
   f.status === 'accepted' &&
   (f.command?.type === 'undo' || (f.command?.type === 'approve' && decidedKey(f.command) !== target));
