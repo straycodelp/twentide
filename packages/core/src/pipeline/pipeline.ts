@@ -7,17 +7,11 @@ import type { CampaignState, Category, PermissionValue, PersonId, Scope } from '
 import { keyId } from '../trust/keys.ts';
 import { canActAsDm } from '../trust/trust.ts';
 import { decide, DECIDE_TYPES } from './decide.ts';
-import { ArgsError, type Args, type DropCode, type Outcome, type PipelineInput, type Resolution } from './types.ts';
+import { ArgsError, type Args, type Author, type DropCode, type Outcome, type PipelineInput, type Resolution } from './types.ts';
 
 /** How far past the highest recorded counter a device may jump. */
 export const COUNTER_WINDOW = 2_000_000;
 export const MAX_PENDING_PER_DEVICE = 100;
-
-/** The verified author of a command. */
-export interface Author {
-  readonly person: PersonId
-  readonly isDm: boolean
-}
 
 const reason = (code: string, params?: Reason['params']): Reason => (params ? { code, params } : { code });
 const rejected = (reasons: readonly Reason[], extra: Partial<Resolution> = {}): Resolution => ({ status: 'rejected', reasons, effects: [], ...extra });
@@ -95,7 +89,7 @@ export function evaluate(input: PipelineInput, command: Command, author: Author,
 
   let result;
   try {
-    result = handler.resolve(input.state, args, input.dice);
+    result = handler.resolve(input.state, args, input.dice, author);
   } catch (error) {
     if (error instanceof ArgsError) return rejected([reason('invalidArgs')]);
     throw error;

@@ -4,8 +4,8 @@ import { commandKey } from '../log/command.ts';
 import { invertEffects } from '../log/effects.ts';
 import type { Command, Effect, Fact, Path, Reason } from '../log/types.ts';
 import type { CampaignState } from '../state/types.ts';
-import { authorOf, evaluate, permissionFor, type Author, type Granted } from './pipeline.ts';
-import type { PipelineInput, Resolution } from './types.ts';
+import { authorOf, evaluate, permissionFor, type Granted } from './pipeline.ts';
+import type { Author, PipelineInput, Resolution } from './types.ts';
 
 export const DECIDE_TYPES: ReadonlySet<string> = new Set(['approve', 'deny', 'withdraw', 'undo']);
 

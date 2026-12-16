@@ -18,6 +18,11 @@ export interface RulesCharacter {
     /** Hit points gained at each level of this class, rolled or average. */
     readonly hpRolls: readonly number[];
   }[];
+  /**
+   * Picks for the choices the engine asks about, keyed `<entry id>/<choice id>`, plus `feats` (ids of feats taken)
+   * and `asi` (one list of abilities per ability score improvement).
+   */
+  readonly choices?: Readonly<Record<string, unknown>>;
 }
 
 export interface SpellcastingSheet {
@@ -52,6 +57,8 @@ export interface RulesPacks {
   readonly ids: ReadonlySet<ContentId>;
   /** The live id an id stands for, through the packs' aliases, or null. */
   resolve(id: ContentId): ContentId | null;
+  /** Sides of the hit die of a class, or null when the id is not a class. */
+  hitDie(id: ContentId): number | null;
 }
 
 export interface RulesEngine {

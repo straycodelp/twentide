@@ -42,7 +42,7 @@ export interface CampaignInfo {
   readonly packs: Readonly<Record<string, string>>
   readonly engine: string
   readonly settings: CampaignSettings
-  /** A rule exception the DM turned into a setting. */
+  /** A rule exception the DM turned into a setting (`setHouseRule`): true per rule id. */
   readonly houseRules: Readonly<Record<RuleId, Json>>
   readonly roomSecret: string
 }

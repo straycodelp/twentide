@@ -86,7 +86,9 @@ export {
   type TableFailure,
   type Trust,
 } from './trust/trust.ts';
-export { ArgsError, type Args, type DropCode, type Handler, type HandlerResult, type Outcome, type PermissionCheck, type PipelineInput, type Resolution, type RulesCheck } from './pipeline/types.ts';
-export { COUNTER_WINDOW, MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, scopesOf, type Author } from './pipeline/pipeline.ts';
+export { ArgsError, type Args, type Author, type DropCode, type Handler, type HandlerResult, type Outcome, type PermissionCheck, type PipelineInput, type Resolution, type RulesCheck } from './pipeline/types.ts';
+export { COUNTER_WINDOW, MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, scopesOf } from './pipeline/pipeline.ts';
 export { DECIDE_TYPES } from './pipeline/decide.ts';
 export { cellFor, DEFAULT_PERMISSIONS, matrixPermission } from './permissions/matrix.ts';
+export { createHandlers } from './commands/index.ts';
+export { createRulesCheck } from './rules/check.ts';

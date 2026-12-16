@@ -21,7 +21,13 @@ export interface Handler {
   /** The schema version this table speaks; an older command is upgraded, a newer one waits. */
   readonly version: number
   readonly upgrade?: (fromVersion: number, args: Args) => Args
-  readonly resolve: (state: CampaignState, args: Args, dice: Dice) => HandlerResult
+  readonly resolve: (state: CampaignState, args: Args, dice: Dice, by: Author) => HandlerResult
+}
+
+/** The verified author of a command. */
+export interface Author {
+  readonly person: PersonId
+  readonly isDm: boolean
 }
 
 /** A player's permission for a category and a scope. */

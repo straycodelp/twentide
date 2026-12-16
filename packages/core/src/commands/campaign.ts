@@ -1,0 +1,153 @@
+// Campaign commands. The pipeline requires act-as-dm; handlers check only consistency.
+import * as v from 'valibot';
+import { keyId } from '../trust/keys.ts';
+import type { Handler } from '../pipeline/types.ts';
+import type { CampaignState, Category, PermissionRow } from '../state/types.ts';
+import { characterId, key, name, parseArgs } from './args.ts';
+import { done, drop, own, put, refuse, set } from './effects.ts';
+
+const CATEGORIES = ['play', 'inventory', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'] as const satisfies readonly Category[];
+const ruleId = v.pipe(v.string(), v.regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/));
+
+const handler = (resolve: Handler['resolve']): Handler => ({ category: 'campaign', version: 1, resolve });
+
+const createSchema = v.strictObject({
+  name,
+  dmName: name,
+  packs: v.record(v.pipe(v.string(), v.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)), v.string()),
+  engine: v.string(),
+  roomSecret: v.string(),
+});
+
+const createCampaign = handler((state, args, _dice, by) => {
+  const a = parseArgs(createSchema, args);
+  if (state.campaign.name !== '') return refuse('campaignExists');
+  const { campaign } = state;
+  return done(
+    set(['campaign', 'name'], a.name, campaign.name),
+    set(['campaign', 'packs'], a.packs, campaign.packs),
+    set(['campaign', 'engine'], a.engine, campaign.engine),
+    set(['campaign', 'roomSecret'], a.roomSecret, campaign.roomSecret),
+    put(['members', by.person], { name: a.dmName, role: 'dm' }, own(state.members, by.person)),
+  );
+});
+
+const closeTable = handler((_state, args) => {
+  parseArgs(v.strictObject({}), args);
+  return done();
+});
+
+const renameCampaign = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ name }), args);
+  return done(set(['campaign', 'name'], a.name, state.campaign.name));
+});
+
+const settingSchema = v.variant('key', [
+  v.strictObject({ key: v.literal('visibility.during'), value: v.picklist(['none', 'summary', 'summary+resources']) }),
+  v.strictObject({ key: v.literal('visibility.outside'), value: v.picklist(['none', 'summary']) }),
+  v.strictObject({ key: v.literal('conflictWinner'), value: v.picklist(['player', 'dm', 'ask']) }),
+]);
+
+const setSetting = handler((state, args) => {
+  const a = parseArgs(settingSchema, args);
+  const { settings } = state.campaign;
+  if (a.key === 'conflictWinner') return done(set(['campaign', 'settings', 'conflictWinner'], a.value, settings.conflictWinner));
+  const part = a.key === 'visibility.during' ? 'during' : 'outside';
+  return done(set(['campaign', 'settings', 'visibility', part], a.value, settings.visibility[part]));
+});
+
+const permissionSchema = v.strictObject({
+  player: v.optional(key),
+  category: v.picklist(CATEGORIES),
+  scope: v.picklist(['mine', 'others', 'table']),
+  value: v.nullable(v.picklist(['yes', 'no', 'approval'])),
+});
+
+/** `row` with one cell set, or removed when `value` is null; a category with no cell left is removed too. */
+function withCell(row: PermissionRow, category: Category, scope: 'mine' | 'others' | 'table', value: string | null): PermissionRow {
+  const { [scope]: _old, ...cells } = row[category] ?? {};
+  const next = value === null ? cells : { ...cells, [scope]: value };
+  const { [category]: _row, ...others } = row;
+  return Object.keys(next).length === 0 ? others : { ...others, [category]: next };
+}
+
+const setPermissions = handler((state, args) => {
+  const a = parseArgs(permissionSchema, args);
+  const { table, players } = state.permissions;
+  if (a.player === undefined) return done(set(['permissions', 'table'], withCell(table, a.category, a.scope, a.value), table));
+  if (!own(state.members, a.player)) return refuse('notAMember');
+  const before = own(players, a.player);
+  const after = withCell(before ?? {}, a.category, a.scope, a.value);
+  if (Object.keys(after).length === 0) return before ? done(drop(['permissions', 'players', a.player], before)) : done();
+  return done(put(['permissions', 'players', a.player], after, before));
+});
+
+const setHouseRule = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ rule: ruleId, allow: v.boolean() }), args);
+  const before = own(state.campaign.houseRules, a.rule);
+  if (a.allow) return done(put(['campaign', 'houseRules', a.rule], true, before));
+  return before === undefined ? done() : done(drop(['campaign', 'houseRules', a.rule], before));
+});
+
+const admitDevice = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ device: key, person: key }), args);
+  const id = keyId(a.device);
+  if (id === null) return refuse('invalidArgs');
+  const entry = own(state.devices, id);
+  if (entry?.revoked) return refuse('revoked');
+  if (entry) return refuse('exists');
+  if (!own(state.members, a.person)) return refuse('notAMember');
+  return done(put(['devices', id], { person: a.person }, undefined));
+});
+
+const revokeDevice = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ device: key }), args);
+  const id = keyId(a.device);
+  if (id === null) return refuse('invalidArgs');
+  const entry = own(state.devices, id);
+  if (!entry) return refuse('notAdmitted');
+  if (entry.revoked) return refuse('revoked');
+  return done(set(['devices', id], { ...entry, revoked: true }, entry));
+});
+
+const addMember = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ person: key, name }), args);
+  if (own(state.members, a.person)) return refuse('exists');
+  return done(put(['members', a.person], { name: a.name, role: 'player' }, undefined));
+});
+
+/** The characters of a member who leaves stay in the campaign, with no owner. */
+const unassign = (state: CampaignState, person: string) =>
+  Object.values(state.characters)
+    .filter((c) => c.owner === person)
+    .map((c) => set(['characters', c.id, 'owner'], null, person));
+
+const removeMember = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ person: key }), args);
+  const member = own(state.members, a.person);
+  if (!member) return refuse('notAMember');
+  if (member.role === 'dm') return refuse('isDm');
+  return done(...unassign(state, a.person), drop(['members', a.person], member));
+});
+
+const assignCharacter = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ character: characterId, person: v.nullable(key) }), args);
+  const character = own(state.characters, a.character);
+  if (!character) return refuse('noCharacter');
+  if (a.person !== null && !own(state.members, a.person)) return refuse('notAMember');
+  return done(set(['characters', a.character, 'owner'], a.person, character.owner));
+});
+
+export const campaignHandlers: Readonly<Record<string, Handler>> = {
+  createCampaign,
+  closeTable,
+  renameCampaign,
+  setSetting,
+  setPermissions,
+  setHouseRule,
+  admitDevice,
+  revokeDevice,
+  addMember,
+  removeMember,
+  assignCharacter,
+};

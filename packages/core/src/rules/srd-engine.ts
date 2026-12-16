@@ -59,11 +59,20 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       throw new RulesError('bad-pack', error instanceof Error ? error.message : String(error));
     }
     const index = indexPacks(...parsed);
+    const hitDice = new Map(
+      ours.flatMap((pack) =>
+        Object.entries(pack.entries).flatMap(([id, entry]) => {
+          const die = entry.data['hitDie'];
+          return entry.kind === 'class' && typeof die === 'number' ? [[id, die] as const] : [];
+        }),
+      ),
+    );
     const handle: RulesPacks = Object.freeze({
       engine: VERSION,
       // Every entry of every pack, whether or not the engine computes it: a character may use a text-only entry.
       ids: new Set(ours.flatMap((pack) => Object.keys(pack.entries))),
       resolve: (id: string) => ids.resolve(id),
+      hitDie: (id: string) => hitDice.get(ids.resolve(id) ?? '') ?? null,
     });
     indexes.set(handle, index);
     return handle;
@@ -105,7 +114,20 @@ function checkCharacter(character: RulesCharacter): void {
 }
 
 /** Our character in the engine's model: only the choices that derive a sheet. */
+const stringList = (value: unknown): value is string[] => Array.isArray(value) && value.every((v) => typeof v === 'string');
+
+/** Our `choices` record in the engine's three fields; anything of the wrong shape is left out. */
+function toSelections(choices: Readonly<Record<string, unknown>>) {
+  const { feats, asi, ...picks } = choices;
+  return {
+    selections: Object.fromEntries(Object.entries(picks).filter((e): e is [string, string[]] => stringList(e[1]))),
+    feats: stringList(feats) ? feats : [],
+    asi: Array.isArray(asi) ? asi.filter(stringList) : [],
+  };
+}
+
 function toEngine(character: RulesCharacter): Character {
+  const picked = toSelections(character.choices ?? {});
   return {
     id: character.id,
     schemaVersion: CHARACTER_SCHEMA_VERSION,
@@ -124,12 +146,12 @@ function toEngine(character: RulesCharacter): Character {
     inventory: [],
     abilityBase: { ...character.abilities },
     abilityMethod: 'manual',
-    selections: {},
+    selections: picked.selections,
     spells: {},
     play: createPlayState(),
     story: createStory(),
-    asi: [],
-    feats: [],
+    asi: picked.asi as Character['asi'],
+    feats: picked.feats,
     overrides: {},
   };
 }

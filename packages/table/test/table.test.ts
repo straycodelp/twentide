@@ -53,6 +53,15 @@ describe('opening, submitting, closing', () => {
     await expect(table.submit(command(3))).rejects.toMatchObject({ code: 'closed' });
   });
 
+  it('an accepted closeTable command ends the epoch after its own fact', async () => {
+    const ports = memoryPorts();
+    const table = await openTable(ports);
+    await table.submit({ ...command(1), type: 'closeTable' });
+    const log = await ports.storage.readFacts(null);
+    expect(log.map((f) => f.system?.type ?? f.command?.type)).toEqual(['epochStart', 'closeTable', 'epochEnd']);
+    await expect(table.submit(command(2))).rejects.toMatchObject({ code: 'closed' });
+  });
+
   it('gives each command a die from a seed drawn from the random port', async () => {
     const table = await openTable(memoryPorts());
     const first = recorded(await table.submit(command(1)));

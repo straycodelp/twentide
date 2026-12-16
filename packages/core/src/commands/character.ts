@@ -1,0 +1,197 @@
+// Character commands: choices, levels, text. Rules are checked in `rules/check.ts`; handlers check ids and
+// consistency.
+import * as v from 'valibot';
+import { kindOf } from '../packs/schema.ts';
+import type { Handler, HandlerResult } from '../pipeline/types.ts';
+import type { Dice } from '../rules/dice.ts';
+import type { Roll } from '../log/types.ts';
+import type { RulesPacks } from '../rules/types.ts';
+import type { Character, CharacterClass, CampaignState } from '../state/types.ts';
+import { abilities, abilityKey, characterId, contentId, freeText, name, parseArgs } from './args.ts';
+import { done, drop, own, put, refuse, set } from './effects.ts';
+
+const MAX_LEVELS = 20;
+
+const hp = v.optional(v.union([v.literal('roll'), v.literal('average'), v.pipe(v.number(), v.integer(), v.minValue(1))]), 'average');
+// `<entry id>/<choice id>`: the slash is required, so no key is a name such as `__proto__`.
+const choiceKey = v.pipe(v.string(), v.maxLength(200), v.regex(/^(feats|asi|[a-z0-9:_-]+\/[a-z0-9:/_-]+)$/));
+const strings = v.array(v.pipe(v.string(), v.maxLength(200)));
+const emptyText = { backstory: '', notes: '', appearance: '' };
+
+/** The id the packs know by, or null when it is not a `kind` of the campaign. */
+function known(packs: RulesPacks, id: string, kind: string): string | null {
+  const live = packs.resolve(id);
+  return live !== null && kindOf(live) === kind ? live : null;
+}
+
+interface HitPoints {
+  readonly value: number
+  readonly rolls: readonly Roll[]
+}
+
+/** Hit points of one level: the whole die at the first, otherwise the player's number, a roll or the average. */
+function hitPoints(die: number, first: boolean, wanted: 'roll' | 'average' | number, dice: Dice): HitPoints | null {
+  if (typeof wanted === 'number') return wanted <= die ? { value: wanted, rolls: [] } : null;
+  if (first) return { value: die, rolls: [] };
+  if (wanted === 'average') return { value: die / 2 + 1, rolls: [] };
+  const rolled = dice.roll(die);
+  return { value: rolled, rolls: [{ expr: `1d${die}`, results: [rolled], source: 'table' }] };
+}
+
+/** A character of the state, or the refusal. */
+function withCharacter(state: CampaignState, id: string, run: (c: Character) => HandlerResult): HandlerResult {
+  const character = own(state.characters, id);
+  return character ? run(character) : refuse('noCharacter');
+}
+
+const createSchema = v.strictObject({
+  id: characterId,
+  name,
+  species: contentId,
+  background: v.optional(v.nullable(contentId), null),
+  abilities,
+  class: contentId,
+  hp,
+});
+
+function createCharacter(packs: RulesPacks): Handler['resolve'] {
+  return (state, args, dice, by) => {
+    const a = parseArgs(createSchema, args);
+    if (own(state.characters, a.id)) return refuse('exists');
+    const species = known(packs, a.species, 'species');
+    const background = a.background === null ? null : known(packs, a.background, 'background');
+    const cls = known(packs, a.class, 'class');
+    const die = cls === null ? null : packs.hitDie(cls);
+    if (species === null || (a.background !== null && background === null) || cls === null || die === null) return refuse('unknownContent');
+    const points = hitPoints(die, true, a.hp, dice);
+    if (!points) return refuse('invalidHp');
+    const character: Character = {
+      id: a.id,
+      owner: by.isDm ? null : by.person,
+      rev: {},
+      name: a.name,
+      species,
+      background,
+      abilities: a.abilities,
+      classes: [{ class: cls, subclass: null, levels: 1, hpRolls: [points.value] }],
+      choices: {},
+      spells: { known: {}, prepared: {} },
+      text: emptyText,
+      hp: { damage: 0, temp: 0, bonusMax: 0 },
+      deathSaves: { successes: 0, failures: 0 },
+      exhaustion: 0,
+      conditions: {},
+      slots: { used: {}, pactUsed: 0 },
+      resources: {},
+      concentration: null,
+      inspiration: 0,
+      forms: { active: null },
+      inventory: {},
+      coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
+    };
+    return { effects: [put(['characters', a.id], character, undefined)], rolls: points.rolls };
+  };
+}
+
+const setAbilities: Handler['resolve'] = (state, args) => {
+  const a = parseArgs(v.strictObject({ character: characterId, abilities }), args);
+  return withCharacter(state, a.character, (c) => done(set(['characters', c.id, 'abilities'], a.abilities, c.abilities)));
+};
+
+function setOrigin(packs: RulesPacks, field: 'species' | 'background'): Handler['resolve'] {
+  return (state, args) => {
+    const a = parseArgs(v.strictObject({ character: characterId, [field]: field === 'background' ? v.nullable(contentId) : contentId }), args);
+    const wanted = (a as Record<string, string | null>)[field] as string | null;
+    const id = wanted === null ? null : known(packs, wanted, field);
+    if (wanted !== null && id === null) return refuse('unknownContent');
+    return withCharacter(state, a.character as string, (c) => done(set(['characters', c.id, field], id, c[field])));
+  };
+}
+
+const choiceSchema = v.strictObject({
+  character: characterId,
+  key: choiceKey,
+  value: v.nullable(v.union([strings, v.array(v.array(abilityKey))])),
+});
+
+const chooseFeature: Handler['resolve'] = (state, args) => {
+  const a = parseArgs(choiceSchema, args);
+  const nested = a.value?.some(Array.isArray) ?? false;
+  if (a.value !== null && a.value.length > 0 && nested !== (a.key === 'asi')) return refuse('invalidArgs');
+  return withCharacter(state, a.character, (c) => {
+    const before = own(c.choices, a.key);
+    const path = ['characters', c.id, 'choices', a.key];
+    if (a.value === null) return before === undefined ? done() : done(drop(path, before));
+    return done(put(path, a.value, before));
+  });
+};
+
+const levelSchema = v.strictObject({ character: characterId, class: contentId, subclass: v.optional(contentId), hp });
+
+const total = (classes: readonly CharacterClass[]): number => classes.reduce((sum, c) => sum + c.levels, 0);
+
+function gainLevel(packs: RulesPacks): Handler['resolve'] {
+  return (state, args, dice) => {
+    const a = parseArgs(levelSchema, args);
+    const cls = known(packs, a.class, 'class');
+    const die = cls === null ? null : packs.hitDie(cls);
+    const subclass = a.subclass === undefined ? null : known(packs, a.subclass, 'subclass');
+    if (cls === null || die === null || (a.subclass !== undefined && subclass === null)) return refuse('unknownContent');
+    return withCharacter(state, a.character, (c) => {
+      if (total(c.classes) >= MAX_LEVELS) return refuse('maxLevel');
+      const points = hitPoints(die, false, a.hp, dice);
+      if (!points) return refuse('invalidHp');
+      const old = c.classes.find((x) => x.class === cls);
+      const next: CharacterClass = old
+        ? { ...old, levels: old.levels + 1, hpRolls: [...old.hpRolls, points.value], subclass: subclass ?? old.subclass }
+        : { class: cls, subclass, levels: 1, hpRolls: [points.value] };
+      const classes = old ? c.classes.map((x) => (x === old ? next : x)) : [...c.classes, next];
+      return { effects: [set(['characters', c.id, 'classes'], classes, c.classes)], rolls: points.rolls };
+    });
+  };
+}
+
+const removeLevel: Handler['resolve'] = (state, args) => {
+  const a = parseArgs(v.strictObject({ character: characterId, class: contentId }), args);
+  return withCharacter(state, a.character, (c) => {
+    const old = c.classes.find((x) => x.class === a.class);
+    if (!old) return refuse('noSuchClass');
+    if (total(c.classes) <= 1) return refuse('lastLevel');
+    const classes =
+      old.levels === 1
+        ? c.classes.filter((x) => x !== old)
+        : c.classes.map((x) => (x === old ? { ...x, levels: x.levels - 1, hpRolls: x.hpRolls.slice(0, -1) } : x));
+    return done(set(['characters', c.id, 'classes'], classes, c.classes));
+  });
+};
+
+const textSchema = v.variant('field', [
+  v.strictObject({ character: characterId, field: v.literal('name'), value: name }),
+  v.strictObject({ character: characterId, field: v.picklist(['backstory', 'notes', 'appearance']), value: freeText }),
+]);
+
+const setText: Handler['resolve'] = (state, args) => {
+  const a = parseArgs(textSchema, args);
+  return withCharacter(state, a.character, (c) =>
+    a.field === 'name'
+      ? done(set(['characters', c.id, 'name'], a.value, c.name))
+      : done(set(['characters', c.id, 'text', a.field], a.value, c.text[a.field])),
+  );
+};
+
+const build = (resolve: Handler['resolve']): Handler => ({ category: 'build', version: 1, resolve });
+const advance = (resolve: Handler['resolve']): Handler => ({ category: 'advance', version: 1, resolve });
+
+/** The handlers that need the campaign's packs. */
+export function characterHandlers(packs: RulesPacks): Readonly<Record<string, Handler>> {
+  return {
+    createCharacter: build(createCharacter(packs)),
+    setAbilities: build(setAbilities),
+    setSpecies: build(setOrigin(packs, 'species')),
+    setBackground: build(setOrigin(packs, 'background')),
+    chooseFeature: build(chooseFeature),
+    gainLevel: advance(gainLevel(packs)),
+    removeLevel: advance(removeLevel),
+    setText: { category: 'text', version: 1, resolve: setText },
+  };
+}

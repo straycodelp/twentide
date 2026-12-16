@@ -144,7 +144,9 @@ export class Table {
       const outcome = this.#options.processor({ state: this.#state, command, dice, history });
       if (outcome.kind !== 'record') return outcome;
       if (!this.#limiter.allow(command.id.dev, await clock.now())) return { kind: 'drop', code: 'rateLimited' };
-      return { kind: 'recorded', fact: await this.#record({ kind: 'command', command, ...outcome.resolution }) };
+      const fact = await this.#record({ kind: 'command', command, ...outcome.resolution });
+      if (command.type === 'closeTable' && fact.status === 'accepted') await this.#end();
+      return { kind: 'recorded', fact };
     });
   }
 
@@ -176,10 +178,14 @@ export class Table {
   close(): Promise<void> {
     return this.#queue.run(async () => {
       this.#checkOpen();
-      await this.#record(this.#systemFact({ type: 'epochEnd', state: stateHash(this.#state) }));
-      this.#closed = true;
-      for (const queue of this.#connections) queue.finish();
+      await this.#end();
     });
+  }
+
+  async #end(): Promise<void> {
+    await this.#record(this.#systemFact({ type: 'epochEnd', state: stateHash(this.#state) }));
+    this.#closed = true;
+    for (const queue of this.#connections) queue.finish();
   }
 
   #checkOpen(): void {
