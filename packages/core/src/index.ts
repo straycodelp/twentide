@@ -66,3 +66,23 @@ export type { Clock, Connection, Random, Storage, Transport } from './ports/type
 export { ManualClock, MemoryStorage, MemoryTransport, SeededRandom } from './ports/memory.ts';
 export { createDice, DICE_SEED_LENGTH, seededBytes, type Dice } from './rules/dice.ts';
 export { ID_BYTES, newEpochId } from './log/ids.ts';
+export type * from './trust/types.ts';
+export { TrustError, type TrustErrorCode } from './trust/errors.ts';
+export { signObject, verifySigned } from './trust/signed.ts';
+export { deriveAuthority, keyId, sameHolder } from './trust/keys.ts';
+export {
+  addRotation,
+  canActAsDm,
+  checkLease,
+  checkTable,
+  currentAuthority,
+  holds,
+  makeGenesis,
+  openTrust,
+  revocableByDevice,
+  type HistoryOptions,
+  type LeaseCheck,
+  type LeaseFailure,
+  type TableFailure,
+  type Trust,
+} from './trust/trust.ts';
