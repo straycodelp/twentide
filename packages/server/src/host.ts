@@ -22,9 +22,10 @@ import {
   type Storage,
 } from '@twentide/core';
 import { Gateway, Table, type Processor, type Renderer } from '@twentide/table';
-import { genesisHashOf, keysOf, readCampaign, type CampaignRecord } from './campaign.ts';
+import { genesisHashOf, openKeys, readCampaign, type CampaignKeys, type CampaignRecord } from './campaign.ts';
 import { createHttpServer } from './http.ts';
 import { lanAddresses } from './addresses.ts';
+import type { KeySealer } from './sealer.ts';
 
 export const DEFAULT_PORT = 8787;
 export const HISTORY_LIMIT = 200;
@@ -53,6 +54,8 @@ export interface HostOptions {
   readonly clock: Clock
   readonly random: Random
   readonly packs: readonly PackFile[]
+  /** What sealed the campaign's keys when it was created. */
+  readonly sealer: KeySealer
   /** Version of this program, recorded in snapshots. */
   readonly code: string
   readonly appDir: string | null
@@ -76,6 +79,8 @@ const NO_RENDER: Renderer = { full: () => canonicalBytes(null), update: () => ca
 
 export class Host {
   readonly record: CampaignRecord;
+  /** The campaign's keys, opened for as long as the table runs. */
+  readonly keys: CampaignKeys;
   readonly table: Table;
   readonly gateway: Gateway;
   #server: Server;
@@ -92,6 +97,7 @@ export class Host {
 
   private constructor(
     record: CampaignRecord,
+    keys: CampaignKeys,
     table: Table,
     gateway: Gateway,
     listening: { readonly server: Server, readonly address: string, readonly listener: () => Server },
@@ -100,6 +106,7 @@ export class Host {
     readHistory: () => Promise<HistoryEntry[]>,
   ) {
     this.record = record;
+    this.keys = keys;
     this.#server = listening.server;
     this.#address = listening.address;
     this.#port = (listening.server.address() as AddressInfo).port;
@@ -115,7 +122,7 @@ export class Host {
     const { storage, clock, random, packs: files } = options;
     const record = await readCampaign(storage);
     if (!record) throw new Error('no campaign in this storage');
-    const keys = keysOf(record);
+    const keys = await openKeys(record, options.sealer);
     const trust = record.rotations.reduce(addRotation, openTrust(record.genesis, record.id));
     const packs = srdEngine.loadPacks(files.map((f) => f.json));
     const packFiles = files.map((f) => {
@@ -165,7 +172,7 @@ export class Host {
       const viewer = { person: '', isDm: true, session: 'open' as const };
       return historyOf(table.state, facts, viewer, { categoryOf: (type) => handlers[type]?.category }).slice(-HISTORY_LIMIT);
     };
-    const host = new Host(record, table, gateway, { server, address, listener }, secret, packHashes, readHistory);
+    const host = new Host(record, keys, table, gateway, { server, address, listener }, secret, packHashes, readHistory);
     void host.#serveLocal();
     return host;
   }
@@ -212,7 +219,7 @@ export class Host {
   }
 
   joinPayload(): JoinPayload {
-    return { v: JOIN_VERSION, table: toBase64Url(keysOf(this.record).table.publicKey), secret: this.#secret, campaign: { id: this.record.id, name: this.record.name } };
+    return { v: JOIN_VERSION, table: toBase64Url(this.keys.table.publicKey), secret: this.#secret, campaign: { id: this.record.id, name: this.record.name } };
   }
 
   /** The URLs to show as QR, for the address listened on first and then the others the DM may choose. */

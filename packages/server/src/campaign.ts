@@ -23,20 +23,20 @@ import {
   type SigningKeyPair,
   type Storage,
 } from '@twentide/core';
+import { openSeeds, sealSeeds, type KeySealer, type SealedSeeds } from './sealer.ts';
 
 const RECORD_KEY = 'campaign';
 const SEED_BYTES = 32;
 
-/** What the program keeps about the campaign. Seeds are base64url. */
+/** What the program keeps about the campaign. */
 export interface CampaignRecord {
   readonly id: string
   readonly name: string
   readonly genesis: Genesis
   readonly rotations: readonly Rotation[]
   readonly presented: Presented
-  readonly authority: string
-  readonly table: string
-  readonly dm: string
+  /** The authority's, the table's and the DM device's seeds, sealed. */
+  readonly keys: SealedSeeds
   /** A secret of the campaign, given to its members. */
   readonly roomSecret: string
 }
@@ -47,11 +47,15 @@ export interface CampaignKeys {
   readonly dm: SigningKeyPair
 }
 
-export const keysOf = (record: CampaignRecord): CampaignKeys => ({
-  authority: signingKeyFromSeed(fromBase64Url(record.authority)),
-  table: signingKeyFromSeed(fromBase64Url(record.table)),
-  dm: signingKeyFromSeed(fromBase64Url(record.dm)),
-});
+export async function openKeys(record: CampaignRecord, sealer: KeySealer): Promise<CampaignKeys> {
+  if (record.keys === undefined) throw new Error('this campaign was created by an earlier build that kept its keys unsealed: create it again');
+  const seeds = await openSeeds(record.keys, sealer);
+  return {
+    authority: signingKeyFromSeed(fromBase64Url(seeds.authority)),
+    table: signingKeyFromSeed(fromBase64Url(seeds.table)),
+    dm: signingKeyFromSeed(fromBase64Url(seeds.dm)),
+  };
+}
 
 export const genesisHashOf = (record: CampaignRecord): string => hashGenesis(record.genesis);
 
@@ -64,7 +68,10 @@ async function grant(random: Random, campaign: string, authority: SigningKeyPair
  * A new id with new keys: the genesis signed by a root that is not kept, the authority, and grants for this program's
  * table key and the DM's device key.
  */
-export async function createCampaign(storage: Storage, input: { readonly name: string, readonly random: Random, readonly now: Date }): Promise<{ readonly record: CampaignRecord, readonly code: string }> {
+export async function createCampaign(
+  storage: Storage,
+  input: { readonly name: string, readonly random: Random, readonly now: Date, readonly sealer: KeySealer },
+): Promise<{ readonly record: CampaignRecord, readonly code: string }> {
   if (await storage.get(RECORD_KEY)) throw new Error('this storage already holds a campaign');
   const { random } = input;
   const secret = await random.bytes(RECOVERY_BYTES);
@@ -87,9 +94,7 @@ export async function createCampaign(storage: Storage, input: { readonly name: s
       grants: [await grant(random, id, authority, table, ['run-table', 'issue-lease'], created), await grant(random, id, authority, dm, ['act-as-dm'], created)],
       revocations: [],
     },
-    authority: toBase64Url(authority.secretKey),
-    table: toBase64Url(tableSeed),
-    dm: toBase64Url(dmSeed),
+    keys: await sealSeeds({ authority: toBase64Url(authority.secretKey), table: toBase64Url(tableSeed), dm: toBase64Url(dmSeed) }, input.sealer),
     roomSecret: toBase64Url(await random.bytes(16)),
   };
   await storage.put(RECORD_KEY, record as unknown as Json);

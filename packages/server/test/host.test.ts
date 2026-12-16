@@ -18,7 +18,7 @@ import {
   type Connection,
   type OutboxEntry,
 } from '@twentide/core';
-import { createCampaign, Host, openDm, socketConnection, SqliteStorage, startCampaign, systemClock, systemRandom, type JoinPayload, type PackFile } from '../src/index.ts';
+import { createCampaign, Host, openDm, socketConnection, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type JoinPayload, type KeySealer, type PackFile } from '../src/index.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const packs: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
@@ -51,8 +51,11 @@ const outcome = async (client: TableClient, type: string, args: Record<string, u
   return find() as OutboxEntry;
 };
 
+/** A sealer for tests: not secret, but the database never holds the plain seeds. */
+const reversing: KeySealer = { kind: 'reversing', seal: async (b) => b.toReversed(), open: async (b) => b.toReversed() };
+
 const open = (storage: SqliteStorage) =>
-  Host.open({ storage, clock: systemClock, random: systemRandom, packs, code: 'test', appDir, port: 0, listen: '127.0.0.1' });
+  Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer: unsealed, code: 'test', appDir, port: 0, listen: '127.0.0.1' });
 
 describe('the program on the LAN', () => {
   it('creates a campaign, admits a phone joining by QR over WebSocket, and picks up again after a restart', async () => {
@@ -61,7 +64,7 @@ describe('the program on the LAN', () => {
     writeFileSync(join(appDir, 'index.html'), '<!doctype html><title>Twentide</title>');
     const path = join(dir, 'campaign.db');
     const storage = new SqliteStorage(path);
-    const { record, code } = await createCampaign(storage, { name: 'The Keep', random: systemRandom, now: new Date('2026-12-16T20:00:00Z') });
+    const { record, code } = await createCampaign(storage, { name: 'The Keep', random: systemRandom, now: new Date('2026-12-16T20:00:00Z'), sealer: unsealed });
     expect(code).toMatch(/^([0-9A-Z]{4}-){6}[0-9A-Z]{4}$/);
     expect(JSON.stringify(record)).not.toContain(code);
 
@@ -133,7 +136,7 @@ describe('the program on the LAN', () => {
 
   it('serves the app with its security headers, never a file outside it, and refuses a socket from another origin', async () => {
     const storage = new SqliteStorage(':memory:');
-    await createCampaign(storage, { name: 'Web', random: systemRandom, now: new Date() });
+    await createCampaign(storage, { name: 'Web', random: systemRandom, now: new Date(), sealer: unsealed });
     const host = await open(storage);
     try {
       const page = await fetch(`http://127.0.0.1:${listener.port}/characters/1`);
@@ -156,9 +159,26 @@ describe('the program on the LAN', () => {
     }
   });
 
+  it('keeps its keys sealed: the database alone does not hold them, and another sealer does not open them', async () => {
+    const path = join(dir, 'sealed.db');
+    const storage = new SqliteStorage(path);
+    const { record } = await createCampaign(storage, { name: 'Sealed', random: systemRandom, now: new Date(), sealer: reversing });
+    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer: reversing, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' });
+    const seeds = [host.keys.authority.secretKey, host.keys.table.secretKey, host.keys.dm.secretKey].map((k) => toBase64Url(k));
+    await host.stop();
+    storage.close();
+    const bytes = readFileSync(path).toString('latin1') + readFileSync(`${path}-wal`, { flag: 'a+' }).toString('latin1');
+    for (const seed of seeds) expect(bytes).not.toContain(seed);
+    expect(record.keys.sealer).toBe('reversing');
+
+    const again = new SqliteStorage(path);
+    await expect(Host.open({ storage: again, clock: systemClock, random: systemRandom, packs, sealer: unsealed, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' })).rejects.toThrow('sealed by "reversing"');
+    again.close();
+  });
+
   it('listens only on the address of the QR, and moves to another on the same port', async () => {
     const storage = new SqliteStorage(':memory:');
-    await createCampaign(storage, { name: 'Moving', random: systemRandom, now: new Date() });
+    await createCampaign(storage, { name: 'Moving', random: systemRandom, now: new Date(), sealer: unsealed });
     const host = await open(storage);
     const reach = async (address: string): Promise<boolean> =>
       fetch(`http://${address}:${listener.port}/`).then(() => true, () => false);

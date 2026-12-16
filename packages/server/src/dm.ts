@@ -1,13 +1,12 @@
 // The DM's device inside this program: it holds `act-as-dm` and reaches the table without the network.
 import { srdEngine, newClientState, TableClient, toBase64Url, type ClientState, type Clock, type Command, type Json, type Random, type Storage } from '@twentide/core';
-import { keysOf } from './campaign.ts';
 import type { Host } from './host.ts';
 
 const STATE_KEY = 'dm-client';
 
 export async function openDm(host: Host, ports: { readonly storage: Storage, readonly clock: Clock, readonly random: Random }): Promise<TableClient> {
   const { storage, clock, random } = ports;
-  const keys = keysOf(host.record);
+  const { keys } = host;
   const saved = (await storage.get(STATE_KEY)) as unknown as ClientState | null;
   const client = new TableClient(saved ?? newClientState(host.record.id, toBase64Url(keys.table.publicKey)), {
     key: keys.dm,

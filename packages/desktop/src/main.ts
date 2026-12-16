@@ -5,7 +5,8 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
 import { commandKey, type TableClient } from '@twentide/core';
-import { createCampaign, Host, lanAddresses, LOOPBACK, openDm, readCampaign, SqliteStorage, startCampaign, systemClock, systemRandom, type PackFile } from '@twentide/server';
+import { createCampaign, Host, lanAddresses, LOOPBACK, openDm, readCampaign, SqliteStorage, startCampaign, systemClock, systemRandom, type KeySealer, type PackFile } from '@twentide/server';
+import { systemSealer } from './sealer.ts';
 import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem } from './bridge.ts';
 
 const here = import.meta.dirname;
@@ -53,6 +54,7 @@ function whenView(dm: TableClient): Promise<void> {
 
 class Program {
   readonly #storage: SqliteStorage;
+  readonly #sealer: KeySealer;
   readonly #packs = readPacks();
   #host: Host | null = null;
   #dm: TableClient | null = null;
@@ -61,8 +63,9 @@ class Program {
   #network: ReturnType<typeof setInterval> | null = null;
   #addresses = '';
 
-  constructor(storage: SqliteStorage) {
+  constructor(storage: SqliteStorage, sealer: KeySealer) {
     this.#storage = storage;
+    this.#sealer = sealer;
   }
 
   async start(): Promise<void> {
@@ -77,6 +80,7 @@ class Program {
       clock: systemClock,
       random: systemRandom,
       packs: this.#packs,
+      sealer: this.#sealer,
       code: app.getVersion(),
       appDir: existsSync(APP_INDEX) ? APP_DIR : null,
       listen: lanAddresses()[0] ?? LOOPBACK,
@@ -97,7 +101,7 @@ class Program {
     const { name, dmName } = (input ?? {}) as { name?: unknown, dmName?: unknown };
     const campaignName = cleanName(name, 'the campaign name');
     const dm = cleanName(dmName, "the DM's name");
-    const { code } = await createCampaign(this.#storage, { name: campaignName, random: systemRandom, now: new Date() });
+    const { code } = await createCampaign(this.#storage, { name: campaignName, random: systemRandom, now: new Date(), sealer: this.#sealer });
     const opened = await this.#open();
     await whenView(opened.dm);
     await startCampaign(opened.dm, opened.host, dm);
@@ -231,7 +235,8 @@ else {
     const dir = join(app.getPath('userData'), 'campaigns');
     mkdirSync(dir, { recursive: true });
     try {
-      program = new Program(new SqliteStorage(join(dir, 'campaign.db')));
+      const sealer = await systemSealer();
+      program = new Program(new SqliteStorage(join(dir, 'campaign.db')), sealer);
       await program.start();
     } catch (error) {
       // For example the port is taken by another program.
