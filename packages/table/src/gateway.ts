@@ -61,6 +61,8 @@ export const SESSION_SEND_BYTES = 32 * 1024 * 1024;
 export const MAX_HALF_OPEN = 8;
 export const MAX_WAITING = 8;
 export const MAX_BACKOFF_MS = 60_000;
+/** Quiet time after which one abandoned attempt is forgiven. */
+export const STRIKE_DECAY_MS = 30_000;
 /** Abandoned attempts after which the DM is told that someone is trying to join. */
 export const ATTEMPTS_ALERT = 20;
 /** How long a request may wait for the DM before it is closed. */
@@ -167,8 +169,9 @@ export class Gateway {
   #derived: Readonly<Record<CharacterId, DerivedSheet>> = {};
   #halfOpen = 0;
   readonly #memberHalfOpen = new Map<string, Connection>();
-  /** Abandoned attempts since the last admission; sets the delay before answering the next stranger. */
+  /** Abandoned attempts not yet forgiven; sets the delay before answering the next stranger. */
   #strikes = 0;
+  #struckAt = 0;
   #attempts = 0;
   #collisions = 0;
   readonly #reused = new Map<Key, ReusedCounters>();
@@ -220,9 +223,17 @@ export class Gateway {
     this.#strikes++;
     this.#attempts++;
     this.#notify();
+    void this.#options.clock.now().then((now) => {
+      this.#struckAt = now;
+    });
   }
 
-  #backoff(): number {
+  async #backoff(): Promise<number> {
+    const forgiven = Math.floor(((await this.#options.clock.now()) - this.#struckAt) / STRIKE_DECAY_MS);
+    if (forgiven > 0 && this.#strikes > 0) {
+      this.#strikes = Math.max(0, this.#strikes - forgiven);
+      this.#struckAt += forgiven * STRIKE_DECAY_MS;
+    }
     return this.#strikes === 0 ? 0 : Math.min(MAX_BACKOFF_MS, 1000 * 2 ** (this.#strikes - 1));
   }
 
@@ -277,7 +288,7 @@ export class Gateway {
     if (this.#halfOpen >= MAX_HALF_OPEN || this.#waitingCount() >= MAX_WAITING) return null;
     this.#halfOpen++;
     try {
-      const delay = this.#backoff();
+      const delay = await this.#backoff();
       if (delay > 0) await this.#options.clock.wait(delay);
       const session = await this.#complete(connection, noise, hello, admission);
       if (!session) this.#abandoned();

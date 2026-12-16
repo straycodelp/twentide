@@ -137,6 +137,15 @@ describe('a table on the LAN', () => {
     expect(r.gateway.alerts).toMatchObject({ attempts: 1, suspicious: false });
   });
 
+  it('forgives an abandoned handshake after a quiet half minute', async () => {
+    const { room: r } = await campaign();
+    expect(await rawHello(r, stranger, SECRET)).not.toBeNull();
+    await r.clock.advance(30_000);
+    await until(() => r.gateway.alerts.attempts === 1, 'the abandoned handshake');
+    await r.clock.advance(30_000);
+    expect(await r.join(r.client(alice, { secret: SECRET }))).toBe('waiting');
+  });
+
   it('keeps at most eight requests waiting', async () => {
     const { room: r } = await campaign();
     const phones = Array.from({ length: 8 }, (_, i) => r.client(key(40 + i), { secret: SECRET }));
