@@ -48,6 +48,8 @@ function coinEffects(c: Character, coins: Readonly<Record<string, number | undef
 }
 
 const inventory = (resolve: Handler['resolve']): Handler => ({ category: 'inventory', version: 1, resolve });
+/** New items and coins: a category of its own, so the DM decides whether players may give themselves loot. */
+const acquire = (resolve: Handler['resolve']): Handler => ({ category: 'acquire', version: 1, resolve });
 
 const removeItem: Handler['resolve'] = (state, args) => {
   const a = parseArgs(v.strictObject({ character: characterId, instance: itemInstanceId, quantity }), args);
@@ -92,13 +94,13 @@ export function inventoryHandlers(packs: RulesPacks, players?: PlayerPacks): Rea
   };
 
   return {
-    addItem: inventory(addItem),
+    addItem: acquire(addItem),
     removeItem: inventory(removeItem),
     equip: inventory(flag('equipped', true)),
     unequip: inventory(flag('equipped', false)),
     attune: inventory(attune),
     unattune: inventory(flag('attuned', false)),
-    gainCoins: inventory(gainCoins),
+    gainCoins: acquire(gainCoins),
     spendCoins: inventory(spendCoins),
   };
 }

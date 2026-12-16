@@ -19,6 +19,7 @@ const base = emptyState('cmp_1');
 const DOC: Record<Category, [PermissionValue, PermissionValue, PermissionValue]> = {
   play: ['yes', 'approval', 'no'],
   inventory: ['yes', 'approval', 'no'],
+  acquire: ['approval', 'approval', 'no'],
   spells: ['yes', 'no', 'no'],
   build: ['yes', 'no', 'approval'],
   advance: ['approval', 'no', 'no'],

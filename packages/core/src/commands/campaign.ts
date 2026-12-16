@@ -6,7 +6,7 @@ import type { CampaignState, Category, PermissionRow } from '../state/types.ts';
 import { characterId, key, name, parseArgs } from './args.ts';
 import { done, drop, own, put, refuse, set } from './effects.ts';
 
-const CATEGORIES = ['play', 'inventory', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'] as const satisfies readonly Category[];
+const CATEGORIES = ['play', 'inventory', 'acquire', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'] as const satisfies readonly Category[];
 const ruleId = v.pipe(v.string(), v.regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/));
 
 const handler = (resolve: Handler['resolve']): Handler => ({ category: 'campaign', version: 1, resolve });

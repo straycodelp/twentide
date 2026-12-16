@@ -7,7 +7,7 @@ import type { CampaignState, Category, Character, CharacterId, Combat, Permissio
 import { keyId } from '../trust/keys.ts';
 import type { CharacterSummary, CombatView, MonsterView, PendingView, PlayerView, View, ViewContext, Viewer } from './types.ts';
 
-const CATEGORIES: readonly Category[] = ['play', 'inventory', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'];
+const CATEGORIES: readonly Category[] = ['play', 'inventory', 'acquire', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'];
 const SCOPES: readonly Scope[] = ['mine', 'others', 'table'];
 
 /** The visibility setting that applies now. */

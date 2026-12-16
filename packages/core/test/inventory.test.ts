@@ -92,6 +92,16 @@ describe('armor class and attacks', () => {
   });
 });
 
+describe('new items and coins', () => {
+  it('a player asks for them by default; the DM can let them in', () => {
+    const s = withHero();
+    expect(mine(s, 'addItem', { id: 'itm_sword001', item: 'srd52:item/longsword', quantity: 1 }).status).toBe('pending');
+    expect(mine(s, 'gainCoins', { coins: { gp: 100 } }).status).toBe('pending');
+    s.dm('setPermissions', { category: 'acquire', scope: 'mine', value: 'yes' });
+    expect(mine(s, 'addItem', { id: 'itm_sword002', item: 'srd52:item/longsword', quantity: 1 }).status).toBe('accepted');
+  });
+});
+
 describe('coins', () => {
   it('coins are gained and spent, never below what the character has', () => {
     const s = withHero();

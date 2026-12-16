@@ -17,7 +17,7 @@ const PLAYER_REASONS: ReadonlySet<string> = new Set([
 export const NOT_POSSIBLE = 'notPossible';
 
 /** Categories whose commands happen in plain sight at the table: others see that they happened. */
-const PUBLIC_CATEGORIES: ReadonlySet<Category | 'campaign'> = new Set(['play', 'inventory', 'combat']);
+const PUBLIC_CATEGORIES: ReadonlySet<Category | 'campaign'> = new Set(['play', 'inventory', 'acquire', 'combat']);
 
 export function filterReasons(reasons: readonly Reason[], viewer: Viewer): Reason[] {
   if (viewer.isDm) return [...reasons];

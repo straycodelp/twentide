@@ -15,7 +15,7 @@ export type PermissionValue = 'yes' | 'no' | 'approval';
 /** Whose thing a command touches: one's own character, another's, or the table's. */
 export type Scope = 'mine' | 'others' | 'table';
 /** The categories a matrix covers; `campaign` and `decide` are never in it. */
-export type Category = 'play' | 'inventory' | 'spells' | 'build' | 'advance' | 'text' | 'combat' | 'world' | 'homebrew';
+export type Category = 'play' | 'inventory' | 'acquire' | 'spells' | 'build' | 'advance' | 'text' | 'combat' | 'world' | 'homebrew';
 export type PermissionRow = { readonly [C in Category]?: { readonly [S in Scope]?: PermissionValue } };
 
 export interface PermissionMatrix {

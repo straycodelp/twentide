@@ -10,6 +10,7 @@ type FullRow = { readonly [C in Category]: { readonly [S in Scope]: PermissionVa
 export const DEFAULT_PERMISSIONS: FullRow = {
   play: { mine: 'yes', others: 'approval', table: 'no' },
   inventory: { mine: 'yes', others: 'approval', table: 'no' },
+  acquire: { mine: 'approval', others: 'approval', table: 'no' },
   spells: { mine: 'yes', others: 'no', table: 'no' },
   build: { mine: 'yes', others: 'no', table: 'approval' },
   advance: { mine: 'approval', others: 'no', table: 'no' },
