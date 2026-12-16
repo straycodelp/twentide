@@ -129,7 +129,7 @@ function CharacterCard({ character, view, run }: { readonly character: Character
   const sheet = view.derived[character.id] ?? null;
   return (
     <div className="card">
-      <Sheet character={character} sheet={sheet}>
+      <Sheet character={character} sheet={sheet} send={(type, args) => void run(type, args)}>
         {sheet && (
           <details className="help">
             <summary>{t('play.title')}</summary>

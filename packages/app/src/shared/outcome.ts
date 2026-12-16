@@ -8,6 +8,12 @@ export function commandLabel(t: Translate, type: string): string {
   return has(key) ? t(key) : t('command.other', { type });
 }
 
+/** The text of `prefix.slug`, or the slug itself when no locale has that key (a homebrew damage type). */
+export function slugText(t: Translate, prefix: string, slug: string): string {
+  const key = `${prefix}.${slug}`;
+  return has(key) ? t(key) : slug;
+}
+
 export function reasonText(t: Translate, code: string): string {
   const key = `reason.${code}`;
   return has(key) ? t(key) : t('reason.other', { code });

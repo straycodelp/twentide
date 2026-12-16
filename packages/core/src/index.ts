@@ -44,13 +44,17 @@ export { applyEffects, invertEffects } from './log/effects.ts';
 export {
   RulesError,
   type AbilityKey,
+  type AttackSheet,
+  type CheckSheet,
   type ContentId,
+  type DamageSheet,
   type DerivedSheet,
   type RulesCharacter,
   type RulesEngine,
   type RulesErrorCode,
   type RulesPacks,
   type RulesWarning,
+  type SkillSheet,
   type SpellcastingSheet,
 } from './rules/types.ts';
 export { srdEngine } from './rules/srd-engine.ts';

@@ -229,7 +229,7 @@ function OwnCharacter({ character, session }: { readonly character: Character, r
   const sheet = derive(character);
   return (
     <div className="card">
-      <Sheet character={character} sheet={sheet}>
+      <Sheet character={character} sheet={sheet} disabled={!online} send={(type, args) => void session.client.submit(type, args)}>
         {sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={(type, args) => void session.client.submit(type, args)} />}
       </Sheet>
       <div className="row">

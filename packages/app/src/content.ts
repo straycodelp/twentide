@@ -14,9 +14,14 @@ import {
 } from '@twentide/core';
 import type { Locale } from './i18n/index.ts';
 
+interface EntryText {
+  readonly name?: string
+  readonly desc?: string
+}
+
 interface PackEntry {
   readonly kind: string
-  readonly text: { readonly en?: { readonly name?: string }, readonly it?: { readonly name?: string } }
+  readonly text: { readonly en?: EntryText, readonly it?: EntryText }
 }
 
 interface PackFile {
@@ -26,7 +31,11 @@ interface PackFile {
 
 export interface Content {
   readonly nameOf: (id: string, locale: Locale) => string
+  /** The entry's description in `locale`, else in English; empty when it has none. */
+  readonly descOf: (id: string, locale: Locale) => string
   readonly idsOfKind: (kind: string) => string[]
+  /** Whether an item asks for attunement. */
+  readonly attunement: (id: string) => boolean
   readonly derive: (character: Character) => DerivedSheet | null
   /** Shows the player's own commands before the table answers. */
   readonly predict: Predictor
@@ -46,7 +55,12 @@ export function loadContent(packs: readonly unknown[]): Content {
       const name = entry?.text[locale]?.name ?? entry?.text.en?.name;
       return name ?? id.slice(id.indexOf('/') + 1);
     },
+    descOf: (id, locale) => {
+      const entry = Object.hasOwn(entries, id) ? entries[id] : undefined;
+      return entry?.text[locale]?.desc ?? entry?.text.en?.desc ?? '';
+    },
     idsOfKind: (kind) => Object.keys(entries).filter((id) => entries[id]?.kind === kind),
+    attunement: (id) => loaded.attunement(id),
     derive: (character) => sheetOf(srdEngine, loaded, character),
     predict: (view, command) => {
       pipeline ??= { handlers: createHandlers(srdEngine, loaded), rules: createRulesCheck(srdEngine, loaded) };

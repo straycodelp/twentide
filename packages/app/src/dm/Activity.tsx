@@ -15,15 +15,35 @@ function authorName(state: CampaignState, pending: Pending): string | null {
   return person ? (state.members[person]?.name ?? null) : null;
 }
 
-/** The character and class a command names, as words. */
+const COIN_KEYS = { pp: 'coin.pp', gp: 'coin.gp', ep: 'coin.ep', sp: 'coin.sp', cp: 'coin.cp' } as const;
+
+/** The item a command names: a new entry, or an instance the character carries. */
+function itemOf(content: Content, state: CampaignState, args: Readonly<Record<string, unknown>>, locale: 'en' | 'it'): string | undefined {
+  if (typeof args['item'] === 'string') return content.nameOf(args['item'], locale);
+  if (typeof args['character'] !== 'string' || typeof args['instance'] !== 'string') return undefined;
+  const entry = state.characters[args['character']]?.inventory[args['instance']]?.entry;
+  return entry === undefined ? undefined : content.nameOf(entry, locale);
+}
+
+function coinsOf(t: Translate, coins: unknown): string | undefined {
+  if (typeof coins !== 'object' || coins === null) return undefined;
+  const parts = Object.entries(coins).flatMap(([coin, n]) => (typeof n === 'number' && Object.hasOwn(COIN_KEYS, coin) ? [`${n} ${t(COIN_KEYS[coin as keyof typeof COIN_KEYS])}`] : []));
+  return parts.length > 0 ? parts.join(' ') : undefined;
+}
+
+
+/** The character and what else a command names, as words. */
 function about(t: Translate, content: Content, state: CampaignState, args: Readonly<Record<string, unknown>>, locale: 'en' | 'it'): string {
   const character = typeof args['character'] === 'string' ? state.characters[args['character']]?.name : undefined;
+  const item = itemOf(content, state, args, locale);
+  const quantity = typeof args['quantity'] === 'number' && args['quantity'] > 1 ? `×${args['quantity']}` : undefined;
+  const coins = coinsOf(t, args['coins']);
   const cls = typeof args['class'] === 'string' ? content.nameOf(args['class'], locale) : undefined;
   const name = typeof args['name'] === 'string' ? args['name'] : undefined;
   const condition = typeof args['condition'] === 'string' ? content.nameOf(args['condition'], locale) : undefined;
   const level = typeof args['level'] === 'number' ? t('sheet.slotLevel', { level: String(args['level']) }) : undefined;
   const numbers = ['amount', 'die', 'roll'].flatMap((k) => (typeof args[k] === 'number' || typeof args[k] === 'string' ? [String(args[k])] : []));
-  return [character ?? name, cls, condition, level, ...numbers].filter(Boolean).join(' · ');
+  return [character ?? name, cls, condition, level, item, quantity, coins, ...numbers].filter(Boolean).join(' · ');
 }
 
 export function Requests({ state, run }: { readonly state: CampaignState, readonly run: Run }) {
