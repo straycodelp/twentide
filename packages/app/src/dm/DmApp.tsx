@@ -5,11 +5,12 @@ import { useI18n } from '../i18n/index.ts';
 import { ContentContext } from '../shared/content-context.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { HistoryList, Requests } from './Activity.tsx';
+import { Backups, Restore } from './Backups.tsx';
 import { Characters } from './Characters.tsx';
 import { useDesk } from './desk.ts';
 import { Players } from './JoinPanel.tsx';
 
-const TABS = ['join', 'characters', 'requests', 'history'] as const;
+const TABS = ['join', 'characters', 'requests', 'history', 'backup'] as const;
 type Tab = (typeof TABS)[number];
 
 function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, readonly onCreated: (code: string) => void }) {
@@ -50,6 +51,8 @@ function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, reado
       <button type="submit" disabled={busy || !name.trim() || !dmName.trim()}>
         {t('dm.new.create')}
       </button>
+      <hr />
+      <Restore bridge={bridge} />
     </form>
   );
 }
@@ -89,6 +92,16 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   }
   if (!snapshot) return <p className="center">{t('common.loading')}</p>;
   if (snapshot.phase === 'new') return <NewCampaign bridge={bridge} onCreated={setCode} />;
+  if (snapshot.phase === 'damaged') {
+    return (
+      <div className="card center-card">
+        <LanguagePicker />
+        <h2>{t('dm.damaged.title')}</h2>
+        <p>{t('dm.damaged.body')}</p>
+        <Restore bridge={bridge} />
+      </div>
+    );
+  }
 
   const view = snapshot.view?.kind === 'dm' ? snapshot.view : null;
   if (failed) return <p className="center">{t('content.failed')}</p>;
@@ -117,6 +130,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
         {tab === 'characters' && <Characters view={view} run={run} />}
         {tab === 'requests' && <Requests state={view.state} run={run} />}
         {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} />}
+        {tab === 'backup' && <Backups bridge={bridge} status={snapshot.backup} />}
         <footer className="muted small">{content.attribution.join(' ')}</footer>
       </main>
     </ContentContext.Provider>

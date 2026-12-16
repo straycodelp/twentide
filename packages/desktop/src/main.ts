@@ -1,13 +1,32 @@
 // The program on the DM's PC: the table and its LAN listener in the main process, the DM's device inside it,
 // and the program's window, which reaches them only through bridge.ts.
-import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
 import { commandKey, type TableClient } from '@twentide/core';
-import { createCampaign, Host, lanAddresses, LOOPBACK, openDm, readCampaign, SqliteStorage, startCampaign, systemClock, systemRandom, type KeySealer, type PackFile } from '@twentide/server';
+import {
+  BACKUP_SUFFIX,
+  backupName,
+  createCampaign,
+  Host,
+  inspectBackup,
+  lanAddresses,
+  LOOPBACK,
+  openDm,
+  readCampaign,
+  restoreBackup,
+  SqliteStorage,
+  startCampaign,
+  systemClock,
+  systemRandom,
+  writeBackup,
+  type KeySealer,
+  type PackFile,
+} from '@twentide/server';
+import { Backups } from './backups.ts';
 import { systemSealer } from './sealer.ts';
-import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem } from './bridge.ts';
+import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem, type PickedBackup } from './bridge.ts';
 
 const here = import.meta.dirname;
 const APP_DIR = resolve(here, '../../app/dist');
@@ -52,8 +71,28 @@ function whenView(dm: TableClient): Promise<void> {
   });
 }
 
+const fileStamp = (): string => new Date().toISOString().slice(0, 19).replaceAll(':', '');
+
+/** The database, or null when it cannot be read. */
+async function openStorage(path: string): Promise<SqliteStorage | null> {
+  let storage: SqliteStorage | null = null;
+  try {
+    storage = new SqliteStorage(path);
+    await readCampaign(storage);
+    await storage.lastFact();
+    return storage;
+  } catch {
+    storage?.close();
+    return null;
+  }
+}
+
 class Program {
-  readonly #storage: SqliteStorage;
+  #storage: SqliteStorage | null = null;
+  readonly #dir: string;
+  readonly #dbPath: string;
+  readonly #backups: Backups;
+  #picked: string | null = null;
   readonly #sealer: KeySealer;
   readonly #packs = readPacks();
   #host: Host | null = null;
@@ -63,20 +102,25 @@ class Program {
   #network: ReturnType<typeof setInterval> | null = null;
   #addresses = '';
 
-  constructor(storage: SqliteStorage, sealer: KeySealer) {
-    this.#storage = storage;
+  constructor(dir: string, sealer: KeySealer) {
+    this.#dir = dir;
+    this.#dbPath = join(dir, 'campaign.db');
     this.#sealer = sealer;
+    this.#backups = new Backups(dir, () => this.#storage, () => this.#push());
   }
 
   async start(): Promise<void> {
-    if (await readCampaign(this.#storage)) await this.#open();
+    this.#storage = await openStorage(this.#dbPath);
+    if (this.#storage && (await readCampaign(this.#storage))) await this.#open();
+    this.#backups.start();
     this.#serveBridge();
     this.#showWindow();
   }
 
   async #open(): Promise<{ readonly host: Host, readonly dm: TableClient }> {
+    const storage = this.#requireStorage();
     const host = await Host.open({
-      storage: this.#storage,
+      storage,
       clock: systemClock,
       random: systemRandom,
       packs: this.#packs,
@@ -85,7 +129,7 @@ class Program {
       appDir: existsSync(APP_INDEX) ? APP_DIR : null,
       listen: lanAddresses()[0] ?? LOOPBACK,
     });
-    const dm = await openDm(host, { storage: this.#storage, clock: systemClock, random: systemRandom });
+    const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
     this.#host = host;
     this.#dm = dm;
     dm.onChange(() => this.#push());
@@ -96,12 +140,33 @@ class Program {
     return { host, dm };
   }
 
+  #requireStorage(): SqliteStorage {
+    if (!this.#storage) throw new Error('the campaign database cannot be read');
+    return this.#storage;
+  }
+
+  /** Stops the table and lets go of the database. */
+  async #close(): Promise<void> {
+    if (this.#awake !== null) powerSaveBlocker.stop(this.#awake);
+    if (this.#network !== null) clearInterval(this.#network);
+    this.#awake = null;
+    this.#network = null;
+    const dm = this.#dm;
+    const host = this.#host;
+    this.#dm = null;
+    this.#host = null;
+    await dm?.close().catch(() => {});
+    await host?.stop().catch(() => {});
+    this.#storage?.close();
+    this.#storage = null;
+  }
+
   async #create(input: unknown): Promise<CreatedCampaign> {
     if (this.#host) throw new Error('a campaign is already open');
     const { name, dmName } = (input ?? {}) as { name?: unknown, dmName?: unknown };
     const campaignName = cleanName(name, 'the campaign name');
     const dm = cleanName(dmName, "the DM's name");
-    const { code } = await createCampaign(this.#storage, { name: campaignName, random: systemRandom, now: new Date(), sealer: this.#sealer });
+    const { code } = await createCampaign(this.#requireStorage(), { name: campaignName, random: systemRandom, now: new Date(), sealer: this.#sealer });
     const opened = await this.#open();
     await whenView(opened.dm);
     await startCampaign(opened.dm, opened.host, dm);
@@ -128,10 +193,67 @@ class Program {
     }
   }
 
+  async #chooseBackupFolder(): Promise<void> {
+    const picked = await dialog.showOpenDialog(this.#requireWindow(), { properties: ['openDirectory', 'createDirectory'] });
+    const folder = picked.filePaths[0];
+    if (!picked.canceled && folder) await this.#backups.setFolder(folder);
+  }
+
+  async #backupNow(): Promise<boolean> {
+    const storage = this.#requireStorage();
+    const record = await readCampaign(storage);
+    if (!record) throw new Error('no campaign is open');
+    const picked = await dialog.showSaveDialog(this.#requireWindow(), {
+      defaultPath: backupName(record, new Date()),
+      filters: [{ name: 'Twentide', extensions: [BACKUP_SUFFIX.slice(1)] }],
+    });
+    if (picked.canceled || !picked.filePath) return false;
+    writeBackup(storage, picked.filePath);
+    return true;
+  }
+
+  async #pickBackup(): Promise<PickedBackup | null> {
+    this.#picked = null;
+    const picked = await dialog.showOpenDialog(this.#requireWindow(), {
+      properties: ['openFile'],
+      filters: [{ name: 'Twentide', extensions: [BACKUP_SUFFIX.slice(1)] }],
+    });
+    const path = picked.filePaths[0];
+    if (picked.canceled || !path) return null;
+    const { name, lastChange } = await inspectBackup(path, this.#sealer);
+    this.#picked = path;
+    return { name, lastChange };
+  }
+
+  /** The database replaced is kept beside it, so a restore can itself be undone. */
+  async #restore(): Promise<void> {
+    const path = this.#picked;
+    if (!path) throw new Error('no backup was picked');
+    await inspectBackup(path, this.#sealer);
+    this.#picked = null;
+    const storage = this.#storage;
+    const damaged = !storage;
+    if (storage && (await readCampaign(storage))) writeBackup(storage, join(this.#dir, `before-restore_${fileStamp()}${BACKUP_SUFFIX}`));
+    await this.#close();
+    if (damaged && existsSync(this.#dbPath)) renameSync(this.#dbPath, join(this.#dir, `damaged_${fileStamp()}.db`));
+    restoreBackup(path, this.#dbPath);
+    this.#storage = await openStorage(this.#dbPath);
+    await this.#open();
+    this.#push();
+  }
+
+  #requireWindow(): BrowserWindow {
+    if (!this.#window) throw new Error('the window is closed');
+    return this.#window;
+  }
+
   snapshot(): DeskSnapshot {
     const host = this.#host;
     const dm = this.#dm;
-    if (!host || !dm) return { phase: 'new', campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false, reusedCounters: [] } };
+    const backup = this.#backups.status;
+    if (!host || !dm) {
+      return { phase: this.#storage ? 'new' : 'damaged', campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false, reusedCounters: [] }, backup };
+    }
     return {
       phase: 'open',
       campaign: { id: host.record.id, name: host.record.name },
@@ -141,6 +263,7 @@ class Program {
       outbox: outboxOf(dm),
       waiting: host.gateway.waiting,
       alerts: host.gateway.alerts,
+      backup,
     };
   }
 
@@ -173,6 +296,22 @@ class Program {
     ipcMain.handle(CHANNELS.history, (event) => {
       this.#fromApp(event);
       return this.#host?.history() ?? [];
+    });
+    ipcMain.handle(CHANNELS.chooseBackupFolder, (event) => {
+      this.#fromApp(event);
+      return this.#chooseBackupFolder();
+    });
+    ipcMain.handle(CHANNELS.backupNow, (event) => {
+      this.#fromApp(event);
+      return this.#backupNow();
+    });
+    ipcMain.handle(CHANNELS.pickBackup, (event) => {
+      this.#fromApp(event);
+      return this.#pickBackup();
+    });
+    ipcMain.handle(CHANNELS.restoreBackup, (event) => {
+      this.#fromApp(event);
+      return this.#restore();
     });
     ipcMain.handle(CHANNELS.packs, (event) => {
       this.#fromApp(event);
@@ -209,11 +348,9 @@ class Program {
   }
 
   async stop(): Promise<void> {
-    if (this.#awake !== null) powerSaveBlocker.stop(this.#awake);
-    if (this.#network !== null) clearInterval(this.#network);
-    await this.#dm?.close().catch(() => {});
-    await this.#host?.stop().catch(() => {});
-    this.#storage.close();
+    this.#backups.stop();
+    await this.#backups.run();
+    await this.#close();
   }
 }
 
@@ -236,7 +373,7 @@ else {
     mkdirSync(dir, { recursive: true });
     try {
       const sealer = await systemSealer();
-      program = new Program(new SqliteStorage(join(dir, 'campaign.db')), sealer);
+      program = new Program(dir, sealer);
       await program.start();
     } catch (error) {
       // For example the port is taken by another program.

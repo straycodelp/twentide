@@ -9,6 +9,10 @@ const CHANNELS = {
   listenOn: 'twentide:listenOn',
   history: 'twentide:history',
   packs: 'twentide:packs',
+  chooseBackupFolder: 'twentide:chooseBackupFolder',
+  backupNow: 'twentide:backupNow',
+  pickBackup: 'twentide:pickBackup',
+  restoreBackup: 'twentide:restoreBackup',
   update: 'twentide:update',
 };
 
@@ -20,6 +24,10 @@ contextBridge.exposeInMainWorld('twentide', {
   listenOn: (address) => ipcRenderer.invoke(CHANNELS.listenOn, address),
   history: () => ipcRenderer.invoke(CHANNELS.history),
   packs: () => ipcRenderer.invoke(CHANNELS.packs),
+  chooseBackupFolder: () => ipcRenderer.invoke(CHANNELS.chooseBackupFolder),
+  backupNow: () => ipcRenderer.invoke(CHANNELS.backupNow),
+  pickBackup: () => ipcRenderer.invoke(CHANNELS.pickBackup),
+  restoreBackup: () => ipcRenderer.invoke(CHANNELS.restoreBackup),
   onUpdate: (listener) => {
     const handler = (_event, snapshot) => listener(snapshot);
     ipcRenderer.on(CHANNELS.update, handler);

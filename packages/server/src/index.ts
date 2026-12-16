@@ -1,4 +1,5 @@
 export { isPrivateIpv4, lanAddresses } from './addresses.ts';
+export { AutoBackup, BACKUP_SUFFIX, BACKUPS_KEPT, BackupError, backupName, inspectBackup, restoreBackup, rotateBackups, sameVolume, writeBackup, type BackupInfo } from './backup.ts';
 export { createCampaign, openKeys, readCampaign, type CampaignKeys, type CampaignRecord } from './campaign.ts';
 export { unsealed, type KeySealer } from './sealer.ts';
 export { openDm, startCampaign } from './dm.ts';

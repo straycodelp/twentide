@@ -10,8 +10,26 @@ export interface OutboxItem {
   readonly dropped?: string
 }
 
+export interface BackupStatus {
+  /** Where automatic backups go; null until the DM picks a folder. */
+  readonly folder: string | null
+  /** The folder is on the disk the program's database is on. */
+  readonly onSameDisk: boolean
+  /** When the last automatic backup of this run was written, as ISO 8601. */
+  readonly last: string | null
+  /** The folder cannot be reached or written. */
+  readonly failed: boolean
+}
+
+/** A backup the DM picked, to confirm before it replaces the campaign. */
+export interface PickedBackup {
+  readonly name: string
+  readonly lastChange: string | null
+}
+
 export interface DeskSnapshot {
-  readonly phase: 'new' | 'open'
+  /** `damaged`: the campaign database cannot be read, and only a restore helps. */
+  readonly phase: 'new' | 'open' | 'damaged'
   readonly campaign: { readonly id: string, readonly name: string } | null
   /** Join URLs to show as QR: the one the table listens on first, then the other addresses it could use. */
   readonly joinUrls: readonly string[]
@@ -19,6 +37,7 @@ export interface DeskSnapshot {
   readonly outbox: readonly OutboxItem[]
   readonly waiting: readonly WaitingRequest[]
   readonly alerts: JoinAlerts
+  readonly backup: BackupStatus
 }
 
 export interface CreatedCampaign {
@@ -35,6 +54,13 @@ export interface DeskBridge {
   /** Moves the table to another of this PC's addresses: the QR's host. */
   listenOn(address: string): Promise<void>
   history(): Promise<HistoryEntry[]>
+  chooseBackupFolder(): Promise<void>
+  /** Saves a backup where the DM says; false when they cancel. */
+  backupNow(): Promise<boolean>
+  /** Asks for a backup file and checks it; null when the DM cancels. */
+  pickBackup(): Promise<PickedBackup | null>
+  /** Replaces the campaign with the backup picked last; the one replaced is kept beside it. */
+  restoreBackup(): Promise<void>
   /** The parsed pack files of the program. */
   packs(): Promise<unknown[]>
   onUpdate(listener: (snapshot: DeskSnapshot) => void): () => void
@@ -48,5 +74,9 @@ export const CHANNELS = {
   listenOn: 'twentide:listenOn',
   history: 'twentide:history',
   packs: 'twentide:packs',
+  chooseBackupFolder: 'twentide:chooseBackupFolder',
+  backupNow: 'twentide:backupNow',
+  pickBackup: 'twentide:pickBackup',
+  restoreBackup: 'twentide:restoreBackup',
   update: 'twentide:update',
 } as const;

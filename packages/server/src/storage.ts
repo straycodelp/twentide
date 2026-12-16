@@ -3,7 +3,7 @@
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
 import { canonicalJson, commandKey, type CommandKey, type EpochId, type Fact, type Json, type LogPoint, type Snapshot, type Storage } from '@twentide/core';
 
-const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 1;
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS facts (
@@ -51,27 +51,33 @@ export class SqliteStorage implements Storage {
   /** Opens or creates the database at `path` (`:memory:` for tests). */
   constructor(path: string) {
     this.#db = new DatabaseSync(path);
-    this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;');
-    const version = Number((this.#db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
-    if (version > SCHEMA_VERSION) throw new Error(`the database was written by a newer version (schema ${version})`);
-    this.#db.exec(SCHEMA);
-    this.#db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-    const p = (sql: string): StatementSync => this.#db.prepare(sql);
-    this.#sql = {
-      insertFact: p('INSERT INTO facts (epoch, seq, body) VALUES (?, ?, ?)'),
-      insertCommand: p('INSERT OR IGNORE INTO command_facts (command, fact) VALUES (?, ?)'),
-      putSnapshot: p('INSERT INTO snapshot (id, body) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body'),
-      factId: p('SELECT id FROM facts WHERE epoch = ? AND seq = ?'),
-      factsAfter: p('SELECT body FROM facts WHERE id > ? ORDER BY id'),
-      lastFact: p('SELECT body FROM facts ORDER BY id DESC LIMIT 1'),
-      epochStart: p('SELECT body FROM facts WHERE epoch = ? AND seq = 1'),
-      commandFacts: p('SELECT f.body FROM command_facts c JOIN facts f ON f.id = c.fact WHERE c.command = ? ORDER BY f.id'),
-      snapshot: p('SELECT body FROM snapshot WHERE id = 1'),
-      get: p('SELECT value FROM kv WHERE key = ?'),
-      put: p('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value'),
-      getPack: p('SELECT bytes FROM packs WHERE hash = ?'),
-      putPack: p('INSERT INTO packs (hash, bytes) VALUES (?, ?) ON CONFLICT (hash) DO UPDATE SET bytes = excluded.bytes'),
-    };
+    // A file that cannot be read must be let go, so it can be moved aside and restored over.
+    try {
+      this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;');
+      const version = Number((this.#db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
+      if (version > SCHEMA_VERSION) throw new Error(`the database was written by a newer version (schema ${version})`);
+      this.#db.exec(SCHEMA);
+      this.#db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+      const p = (sql: string): StatementSync => this.#db.prepare(sql);
+      this.#sql = {
+        insertFact: p('INSERT INTO facts (epoch, seq, body) VALUES (?, ?, ?)'),
+        insertCommand: p('INSERT OR IGNORE INTO command_facts (command, fact) VALUES (?, ?)'),
+        putSnapshot: p('INSERT INTO snapshot (id, body) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body'),
+        factId: p('SELECT id FROM facts WHERE epoch = ? AND seq = ?'),
+        factsAfter: p('SELECT body FROM facts WHERE id > ? ORDER BY id'),
+        lastFact: p('SELECT body FROM facts ORDER BY id DESC LIMIT 1'),
+        epochStart: p('SELECT body FROM facts WHERE epoch = ? AND seq = 1'),
+        commandFacts: p('SELECT f.body FROM command_facts c JOIN facts f ON f.id = c.fact WHERE c.command = ? ORDER BY f.id'),
+        snapshot: p('SELECT body FROM snapshot WHERE id = 1'),
+        get: p('SELECT value FROM kv WHERE key = ?'),
+        put: p('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value'),
+        getPack: p('SELECT bytes FROM packs WHERE hash = ?'),
+        putPack: p('INSERT INTO packs (hash, bytes) VALUES (?, ?) ON CONFLICT (hash) DO UPDATE SET bytes = excluded.bytes'),
+      };
+    } catch (error) {
+      this.#db.close();
+      throw error;
+    }
   }
 
   async append(fact: Fact, snapshot?: Snapshot): Promise<void> {
@@ -135,6 +141,11 @@ export class SqliteStorage implements Storage {
 
   async putPack(hash: string, bytes: Uint8Array): Promise<void> {
     this.#sql.putPack.run(hash, bytes);
+  }
+
+  /** A consistent copy of the whole database in a new file at `path`. */
+  copyTo(path: string): void {
+    this.#db.prepare('VACUUM INTO ?').run(path);
   }
 
   close(): void {
