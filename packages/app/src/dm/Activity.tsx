@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react';
+import { keyId, type CampaignState, type HistoryEntry, type LogPoint, type Pending } from '@twentide/core';
+import type { DeskBridge } from '@twentide/desktop/bridge';
+import { nameOf } from '../content.ts';
+import { useI18n } from '../i18n/index.ts';
+import { commandLabel } from '../shared/outcome.ts';
+import type { Run } from './desk.ts';
+
+/** The name of the person whose device signed the command. */
+function authorName(state: CampaignState, pending: Pending): string | null {
+  const id = keyId(pending.command.id.dev);
+  const person = id !== null && Object.hasOwn(state.devices, id) ? state.devices[id]?.person : undefined;
+  return person ? (state.members[person]?.name ?? null) : null;
+}
+
+/** The character and class a command names, as words. */
+function about(state: CampaignState, args: Readonly<Record<string, unknown>>, locale: 'en' | 'it'): string {
+  const character = typeof args['character'] === 'string' ? state.characters[args['character']]?.name : undefined;
+  const cls = typeof args['class'] === 'string' ? nameOf(args['class'], locale) : undefined;
+  const name = typeof args['name'] === 'string' ? args['name'] : undefined;
+  return [character ?? name, cls].filter(Boolean).join(' · ');
+}
+
+export function Requests({ state, run }: { readonly state: CampaignState, readonly run: Run }) {
+  const { t, locale } = useI18n();
+  const pending = Object.entries(state.pending);
+  if (pending.length === 0) return <p className="muted">{t('dm.requests.empty')}</p>;
+  return (
+    <section>
+      {pending.map(([key, p]) => (
+        <div className="card" key={key}>
+          <h3>{commandLabel(t, p.command.type)}</h3>
+          <p>{about(state, p.command.args, locale)}</p>
+          <p className="muted small">{t('dm.requests.from', { name: authorName(state, p) ?? t('common.unknown') })}</p>
+          <div className="row">
+            <button onClick={() => void run('approve', { command: key })}>{t('dm.requests.approve')}</button>
+            <button className="secondary" onClick={() => void run('deny', { command: key })}>
+              {t('dm.requests.deny')}
+            </button>
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+export function HistoryList({ bridge, state, at }: { readonly bridge: DeskBridge, readonly state: CampaignState, readonly at: LogPoint | null }) {
+  const { t, locale } = useI18n();
+  const [entries, setEntries] = useState<readonly HistoryEntry[]>([]);
+  useEffect(() => {
+    void bridge.history().then(setEntries);
+  }, [bridge, at?.epoch, at?.seq]);
+  if (entries.length === 0) return <p className="muted">{t('dm.history.empty')}</p>;
+  return (
+    <ul className="list">
+      {entries.toReversed().map((e) => (
+        <li key={`${e.at.epoch}:${e.at.seq}`}>
+          <span className="muted small">{new Date(e.time).toLocaleTimeString(locale)}</span>
+          <span>{commandLabel(t, e.type)}</span>
+          <span className="muted small">{about(state, e.summary, locale)}</span>
+          {e.status !== 'accepted' && <span className={`badge ${e.status}`}>{t(`status.${e.status}`)}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}

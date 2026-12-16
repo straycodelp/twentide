@@ -9,6 +9,7 @@ import {
   createRulesCheck,
   createSheetDeriver,
   srdEngine,
+  history as historyOf,
   matrixPermission,
   MemoryTransport,
   openTrust,
@@ -16,6 +17,7 @@ import {
   toBase64Url,
   type Clock,
   type Connection,
+  type HistoryEntry,
   type Random,
   type Storage,
 } from '@twentide/core';
@@ -25,6 +27,7 @@ import { createHttpServer } from './http.ts';
 import { lanAddresses } from './addresses.ts';
 
 export const DEFAULT_PORT = 8787;
+export const HISTORY_LIMIT = 200;
 const JOIN_VERSION = 1;
 
 /** A pack file as read from disk, before validation. */
@@ -67,10 +70,12 @@ export class Host {
   readonly #secret: string;
   /** The hash of each pack, by id, as `createCampaign` pins them. */
   readonly packs: Readonly<Record<string, string>>;
+  readonly #history: () => Promise<HistoryEntry[]>;
 
-  private constructor(record: CampaignRecord, table: Table, gateway: Gateway, server: Server, secret: string, packs: Readonly<Record<string, string>>) {
+  private constructor(record: CampaignRecord, table: Table, gateway: Gateway, server: Server, secret: string, packs: Readonly<Record<string, string>>, readHistory: () => Promise<HistoryEntry[]>) {
     this.record = record;
     this.packs = packs;
+    this.#history = readHistory;
     this.table = table;
     this.gateway = gateway;
     this.#server = server;
@@ -120,7 +125,13 @@ export class Host {
       server.once('error', fail);
       server.listen(options.port ?? DEFAULT_PORT, options.listen, () => done());
     });
-    const host = new Host(record, table, gateway, server, secret, packHashes);
+    // The DM's history: the last entries of the whole log.
+    const readHistory = async (): Promise<HistoryEntry[]> => {
+      const facts = await storage.readFacts(null);
+      const viewer = { person: '', isDm: true, session: 'open' as const };
+      return historyOf(table.state, facts, viewer, { categoryOf: (type) => handlers[type]?.category }).slice(-HISTORY_LIMIT);
+    };
+    const host = new Host(record, table, gateway, server, secret, packHashes, readHistory);
     void host.#serveLocal();
     return host;
   }
@@ -135,6 +146,11 @@ export class Host {
 
   get port(): number {
     return (this.#server.address() as AddressInfo).port;
+  }
+
+  /** What happened at the table, oldest first. */
+  history(): Promise<HistoryEntry[]> {
+    return this.#history();
   }
 
   /** A connection to the table inside this process, for the program's own window: no network in between. */

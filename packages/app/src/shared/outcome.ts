@@ -1,0 +1,14 @@
+import type { MessageKey, Translate } from '../i18n/index.ts';
+import { en } from '../i18n/en.ts';
+
+const has = (key: string): key is MessageKey => Object.hasOwn(en, key);
+
+export function commandLabel(t: Translate, type: string): string {
+  const key = `command.${type}`;
+  return has(key) ? t(key) : t('command.other', { type });
+}
+
+export function reasonText(t: Translate, code: string): string {
+  const key = `reason.${code}`;
+  return has(key) ? t(key) : t('reason.other', { code });
+}

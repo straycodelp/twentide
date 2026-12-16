@@ -1,5 +1,5 @@
 // What the program's window may ask of the program, and what it is told.
-import type { CommandKey, Reason, View } from '@twentide/core';
+import type { CommandKey, HistoryEntry, Reason, View } from '@twentide/core';
 import type { JoinAlerts, WaitingRequest } from '@twentide/table';
 
 export interface OutboxItem {
@@ -32,6 +32,7 @@ export interface DeskBridge {
   create(input: { readonly name: string, readonly dmName: string }): Promise<CreatedCampaign>
   submit(type: string, args: Readonly<Record<string, unknown>>): Promise<CommandKey>
   refuse(key: string): Promise<void>
+  history(): Promise<HistoryEntry[]>
   onUpdate(listener: (snapshot: DeskSnapshot) => void): () => void
 }
 
@@ -40,5 +41,6 @@ export const CHANNELS = {
   create: 'twentide:create',
   submit: 'twentide:submit',
   refuse: 'twentide:refuse',
+  history: 'twentide:history',
   update: 'twentide:update',
 } as const;

@@ -1,0 +1,260 @@
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import type { Character, CharacterSummary, PlayerView } from '@twentide/core';
+import { ATTRIBUTION, derive, idsOfKind, nameOf } from '../content.ts';
+import { useI18n } from '../i18n/index.ts';
+import { commandLabel, reasonText } from '../shared/outcome.ts';
+import { classLine, Sheet, Stat } from '../shared/Sheet.tsx';
+import { openDeviceStore, type DeviceStore } from './device-store.ts';
+import { parseHash, type Invitation } from './join.ts';
+import { PlayerSession } from './session.ts';
+
+type Start =
+  | { readonly step: 'loading' }
+  | { readonly step: 'noLink' }
+  | { readonly step: 'badLink' }
+  | { readonly step: 'name', readonly invitation: Invitation }
+  | { readonly step: 'session', readonly session: PlayerSession };
+
+const TAB_CHANNEL = 'twentide-tab';
+
+export function PlayerApp() {
+  const { t } = useI18n();
+  const [start, setStart] = useState<Start>({ step: 'loading' });
+  const [store, setStore] = useState<DeviceStore | null>(null);
+
+  const enter = useCallback(async (from: DeviceStore, invitation: Invitation, name: string) => {
+    await from.saveInvitation(invitation, name);
+    // The secret does not stay in the address bar or the history.
+    history.replaceState(null, '', location.pathname);
+    setStart({ step: 'session', session: await PlayerSession.open(from, { invitation, name }) });
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const opened = await openDeviceStore();
+      if (!active) return;
+      setStore(opened);
+      const hash = parseHash(location.hash);
+      const saved = await opened.invitation();
+      if (hash.kind === 'bad') setStart({ step: 'badLink' });
+      else if (hash.kind === 'ok') {
+        if (saved && saved.invitation.campaign.id === hash.invitation.campaign.id) await enter(opened, hash.invitation, saved.name);
+        else setStart({ step: 'name', invitation: hash.invitation });
+      } else if (saved) setStart({ step: 'session', session: await PlayerSession.open(opened, saved) });
+      else setStart({ step: 'noLink' });
+    })();
+    return () => {
+      active = false;
+    };
+  }, [enter]);
+
+  switch (start.step) {
+    case 'loading':
+      return <p className="center">{t('common.loading')}</p>;
+    case 'noLink':
+      return <p className="center">{t('join.noLink')}</p>;
+    case 'badLink':
+      return <p className="center">{t('join.badLink')}</p>;
+    case 'name':
+      return <NameForm invitation={start.invitation} onJoin={(name) => store && void enter(store, start.invitation, name)} />;
+    case 'session':
+      return <Table session={start.session} />;
+  }
+}
+
+function NameForm({ invitation, onJoin }: { readonly invitation: Invitation, readonly onJoin: (name: string) => void }) {
+  const { t } = useI18n();
+  const [name, setName] = useState('');
+  return (
+    <form
+      className="card center-card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (name.trim()) onJoin(name.trim().slice(0, 80));
+      }}
+    >
+      <h2>{t('join.title')}</h2>
+      <p>{t('join.campaign', { name: invitation.campaign.name })}</p>
+      <label>
+        {t('join.yourName')}
+        <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoFocus />
+        <span className="muted small">{t('join.yourNameHint')}</span>
+      </label>
+      <button type="submit" disabled={!name.trim()}>
+        {t('join.button')}
+      </button>
+    </form>
+  );
+}
+
+/** Keeps one tab per phone on each table. */
+function useSingleTab(session: PlayerSession): void {
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const channel = new BroadcastChannel(TAB_CHANNEL);
+    channel.addEventListener('message', () => session.yieldTab());
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
+    channel.postMessage('taken');
+    return () => channel.close();
+  }, [session]);
+}
+
+function Table({ session }: { readonly session: PlayerSession }) {
+  const { t } = useI18n();
+  useSyncExternalStore(session.subscribe, () => session.version);
+  useSingleTab(session);
+  useEffect(() => {
+    const onVisible = (): void => {
+      if (document.visibilityState === 'visible') void session.connect();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [session]);
+
+  const { client, status } = session;
+  const retry = (): void => void session.connect();
+
+  if (status === 'elsewhere') {
+    return (
+      <div className="card center-card">
+        <p>{t('join.elsewhere')}</p>
+        <button onClick={() => session.takeTab()}>{t('join.continueHere')}</button>
+      </div>
+    );
+  }
+  if (status === 'refused' || status === 'wrongTable') {
+    return (
+      <div className="card center-card">
+        <p>{t(status === 'refused' ? 'join.refused' : 'join.wrongTable')}</p>
+        <button onClick={retry}>{t('common.retry')}</button>
+      </div>
+    );
+  }
+  if (client.admission === 'waiting') {
+    return (
+      <div className="card center-card">
+        <h2>{t('wait.title')}</h2>
+        <p className="code">{client.code}</p>
+        <p>{t('wait.code')}</p>
+      </div>
+    );
+  }
+  const view = client.view?.kind === 'player' ? client.view : null;
+  return (
+    <>
+      {status !== 'online' && <p className="banner">{t(status === 'connecting' ? 'join.connecting' : 'join.lost')}</p>}
+      {view ? <Home view={view} session={session} /> : <p className="center">{t('join.connecting')}</p>}
+    </>
+  );
+}
+
+const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
+
+function Home({ view, session }: { readonly view: PlayerView, readonly session: PlayerSession }) {
+  const { t, locale } = useI18n();
+  const mine = view.me.characters.flatMap((id) => {
+    const c = view.characters[id];
+    return c && isWhole(c) ? [c] : [];
+  });
+  const others = Object.values(view.characters).filter((c): c is CharacterSummary => !view.me.characters.includes(c.id));
+  return (
+    <main>
+      <header>
+        <h1>{view.campaign.name}</h1>
+      </header>
+      <section>
+        <h2>{t('player.myCharacters')}</h2>
+        {mine.length === 0 && <p className="muted">{t('player.noCharacter')}</p>}
+        {mine.map((c) => (
+          <OwnCharacter key={c.id} character={c} session={session} />
+        ))}
+      </section>
+      <Requests session={session} />
+      {others.length > 0 && (
+        <section>
+          <h2>{t('player.others')}</h2>
+          {others.map((c) => (
+            <div className="card" key={c.id}>
+              <h3>{c.name}</h3>
+              <p className="muted">
+                {nameOf(c.species, locale)} · {classLine(c.classes, locale)}
+              </p>
+              {c.hp && (
+                <div className="stats">
+                  <Stat label={t('sheet.hp')} value={`${c.hp.current} / ${c.hp.max}`} />
+                  {c.ac !== undefined && <Stat label={t('sheet.ac')} value={c.ac} />}
+                </div>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+      <footer className="muted small">{ATTRIBUTION}</footer>
+    </main>
+  );
+}
+
+function OwnCharacter({ character, session }: { readonly character: Character, readonly session: PlayerSession }) {
+  const { t, locale } = useI18n();
+  const [cls, setCls] = useState(character.classes[0]?.class ?? '');
+  const [notes, setNotes] = useState(character.text.notes);
+  const online = session.status === 'online';
+  return (
+    <div className="card">
+      <Sheet character={character} sheet={derive(character)} />
+      <div className="row">
+        <select value={cls} onChange={(e) => setCls(e.target.value)}>
+          {idsOfKind('class').map((id) => (
+            <option key={id} value={id}>
+              {nameOf(id, locale)}
+            </option>
+          ))}
+        </select>
+        <button onClick={() => void session.client.submit('gainLevel', { character: character.id, class: cls })} disabled={!online}>
+          {t('player.askLevel')}
+        </button>
+      </div>
+      <label>
+        {t('player.notes')}
+        <textarea rows={3} value={notes} maxLength={20_000} onChange={(e) => setNotes(e.target.value)} />
+      </label>
+      <button
+        disabled={!online || notes === character.text.notes}
+        onClick={() => void session.client.submit('setText', { character: character.id, field: 'notes', value: notes })}
+      >
+        {t('common.save')}
+      </button>
+    </div>
+  );
+}
+
+const SHOWN_REQUESTS = 5;
+
+/** The last commands of this phone and what became of them. */
+function Requests({ session }: { readonly session: PlayerSession }) {
+  const { t } = useI18n();
+  const entries = session.client.state.outbox.slice(-SHOWN_REQUESTS).toReversed();
+  if (entries.length === 0) return null;
+  return (
+    <section>
+      <h2>{t('player.requests')}</h2>
+      <ul className="list">
+        {entries.map((e) => {
+          const status = e.dropped ? 'dropped' : (e.result?.status ?? 'sent');
+          return (
+            <li key={e.command.id.n}>
+              <span>{commandLabel(t, e.command.type)}</span>
+              <span className={`badge ${status}`}>{t(`status.${status}`)}</span>
+              {e.result?.reasons?.map((r) => (
+                <span className="muted small" key={r.code}>
+                  {reasonText(t, r.code)}
+                </span>
+              ))}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}

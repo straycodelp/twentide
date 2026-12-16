@@ -60,27 +60,32 @@ export function createRulesCheck(engine: RulesEngine, packs: RulesPacks): RulesC
   };
 }
 
+/** The derived sheet of one character, or null when the engine cannot derive it. */
+export function sheetOf(engine: RulesEngine, packs: RulesPacks, character: Character): DerivedSheet | null {
+  try {
+    return engine.derive(toRules(character), packs);
+  } catch (error) {
+    if (!(error instanceof RulesError)) throw error;
+    return null;
+  }
+}
+
 /**
  * The derived sheets of a state, for the views. A character the engine cannot derive is left out. Characters are
  * immutable, so a sheet is derived again only when its character changed.
  */
 export function createSheetDeriver(engine: RulesEngine, packs: RulesPacks): (state: CampaignState) => Readonly<Record<CharacterId, DerivedSheet>> {
   const cache = new WeakMap<Character, DerivedSheet | null>();
-  const sheetOf = (c: Character): DerivedSheet | null => {
+  const cached = (c: Character): DerivedSheet | null => {
     if (cache.has(c)) return cache.get(c) ?? null;
-    let sheet: DerivedSheet | null = null;
-    try {
-      sheet = engine.derive(toRules(c), packs);
-    } catch (error) {
-      if (!(error instanceof RulesError)) throw error;
-    }
+    const sheet = sheetOf(engine, packs, c);
     cache.set(c, sheet);
     return sheet;
   };
   return (state) => {
     const out: Record<CharacterId, DerivedSheet> = {};
     for (const [id, c] of Object.entries(state.characters)) {
-      const sheet = sheetOf(c);
+      const sheet = cached(c);
       if (sheet) out[id] = sheet;
     }
     return out;

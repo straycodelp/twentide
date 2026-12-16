@@ -6,6 +6,7 @@ const CHANNELS = {
   create: 'twentide:create',
   submit: 'twentide:submit',
   refuse: 'twentide:refuse',
+  history: 'twentide:history',
   update: 'twentide:update',
 };
 
@@ -14,6 +15,7 @@ contextBridge.exposeInMainWorld('twentide', {
   create: (input) => ipcRenderer.invoke(CHANNELS.create, input),
   submit: (type, args) => ipcRenderer.invoke(CHANNELS.submit, type, args),
   refuse: (key) => ipcRenderer.invoke(CHANNELS.refuse, key),
+  history: () => ipcRenderer.invoke(CHANNELS.history),
   onUpdate: (listener) => {
     const handler = (_event, snapshot) => listener(snapshot);
     ipcRenderer.on(CHANNELS.update, handler);

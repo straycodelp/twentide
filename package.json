@@ -12,9 +12,10 @@
     "vendor/*"
   ],
   "scripts": {
-    "typecheck": "npm run build -w srd-rules-engine && npm run typecheck -w @twentide/core -w @twentide/table -w @twentide/server -w @twentide/desktop -w @twentide/srd",
+    "typecheck": "npm run build -w srd-rules-engine && npm run typecheck -w @twentide/core -w @twentide/table -w @twentide/server -w @twentide/desktop -w @twentide/app -w @twentide/srd",
     "lint": "oxlint",
     "test": "node scripts/test.ts",
+    "start": "npm run build -w @twentide/app && npm run start -w @twentide/desktop",
     "check": "npm run typecheck && npm run lint && npm run test"
   },
   "devDependencies": {

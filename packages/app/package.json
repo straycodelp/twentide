@@ -1,0 +1,29 @@
+{
+  "name": "@twentide/app",
+  "private": true,
+  "version": "0.0.0",
+  "description": "The screens: the DM's in the PC program's window, the players' on their phones",
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json"
+  },
+  "dependencies": {
+    "@twentide/core": "*",
+    "@twentide/srd": "*",
+    "qrcode": "1.5.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@twentide/desktop": "*",
+    "@twentide/server": "*",
+    "@twentide/table": "*",
+    "@types/qrcode": "1.5.6",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "vite": "8.4.4"
+  }
+}

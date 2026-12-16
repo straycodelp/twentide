@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
 import { commandKey, type TableClient } from '@twentide/core';
 import { createCampaign, Host, openDm, readCampaign, SqliteStorage, startCampaign, systemClock, systemRandom, type PackFile } from '@twentide/server';
 import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem } from './bridge.ts';
@@ -139,6 +139,10 @@ class Program {
       if (typeof type !== 'string' || typeof args !== 'object' || args === null || Array.isArray(args)) throw new Error('a command is a type and its arguments');
       return commandKey(await this.#dm.submit(type, args as Record<string, unknown>));
     });
+    ipcMain.handle(CHANNELS.history, (event) => {
+      this.#fromApp(event);
+      return this.#host?.history() ?? [];
+    });
     ipcMain.handle(CHANNELS.refuse, (event, key: unknown) => {
       this.#fromApp(event);
       if (typeof key !== 'string') throw new Error('a device key is a string');
@@ -188,7 +192,13 @@ else {
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
     const dir = join(app.getPath('userData'), 'campaigns');
     mkdirSync(dir, { recursive: true });
-    program = new Program(new SqliteStorage(join(dir, 'campaign.db')));
-    await program.start();
+    try {
+      program = new Program(new SqliteStorage(join(dir, 'campaign.db')));
+      await program.start();
+    } catch (error) {
+      // For example the port is taken by another program.
+      dialog.showErrorBox('Twentide', error instanceof Error ? error.message : String(error));
+      app.quit();
+    }
   });
 }
