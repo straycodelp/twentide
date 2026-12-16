@@ -142,6 +142,12 @@ export class TableClient {
     return this.#shown.shown;
   }
 
+  /** Predicts the outbox again, after the predictor has changed what it knows. */
+  refreshShown(): void {
+    this.#shown = null;
+    this.#changed();
+  }
+
   get admission(): 'member' | 'waiting' | null {
     return this.#admission;
   }

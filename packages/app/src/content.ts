@@ -1,4 +1,5 @@
-// The SRD pack in the app: names to show, and the engine to derive own sheets.
+// The campaign's content as the app uses it: names to show, and the engine to derive and predict sheets. Built from
+// the packs the table serves; the app ships none.
 import {
   createHandlers,
   createRulesCheck,
@@ -10,9 +11,7 @@ import {
   type Handler,
   type Predictor,
   type RulesCheck,
-  type RulesPacks,
 } from '@twentide/core';
-import srd from '../../../packs/srd/srd52-5.2.1.twentide.json';
 import type { Locale } from './i18n/index.ts';
 
 interface PackEntry {
@@ -20,31 +19,39 @@ interface PackEntry {
   readonly text: { readonly en?: { readonly name?: string }, readonly it?: { readonly name?: string } }
 }
 
-const entries = srd.entries as unknown as Readonly<Record<string, PackEntry>>;
-let packs: RulesPacks | null = null;
-
-const loaded = (): RulesPacks => (packs ??= srdEngine.loadPacks([srd]));
-
-export function nameOf(id: string, locale: Locale): string {
-  const entry = entries[id];
-  const name = entry?.text[locale]?.name ?? entry?.text.en?.name;
-  return name ?? id.slice(id.indexOf('/') + 1);
+interface PackFile {
+  readonly attribution?: string
+  readonly entries: Readonly<Record<string, PackEntry>>
 }
 
-export function idsOfKind(kind: string): string[] {
-  return Object.keys(entries).filter((id) => entries[id]?.kind === kind);
+export interface Content {
+  readonly nameOf: (id: string, locale: Locale) => string
+  readonly idsOfKind: (kind: string) => string[]
+  readonly derive: (character: Character) => DerivedSheet | null
+  /** Shows the player's own commands before the table answers. */
+  readonly predict: Predictor
+  /** The attribution each pack asks to be shown. */
+  readonly attribution: readonly string[]
 }
 
-export function derive(character: Character): DerivedSheet | null {
-  return sheetOf(srdEngine, loaded(), character);
+/** `packs` are the parsed pack files; the engine refuses a set it cannot load. */
+export function loadContent(packs: readonly unknown[]): Content {
+  const loaded = srdEngine.loadPacks(packs);
+  const files = packs as readonly PackFile[];
+  const entries: Readonly<Record<string, PackEntry>> = Object.assign({}, ...files.map((f) => f.entries));
+  let pipeline: { readonly handlers: Readonly<Record<string, Handler>>, readonly rules: RulesCheck } | null = null;
+  return {
+    nameOf: (id, locale) => {
+      const entry = Object.hasOwn(entries, id) ? entries[id] : undefined;
+      const name = entry?.text[locale]?.name ?? entry?.text.en?.name;
+      return name ?? id.slice(id.indexOf('/') + 1);
+    },
+    idsOfKind: (kind) => Object.keys(entries).filter((id) => entries[id]?.kind === kind),
+    derive: (character) => sheetOf(srdEngine, loaded, character),
+    predict: (view, command) => {
+      pipeline ??= { handlers: createHandlers(loaded), rules: createRulesCheck(srdEngine, loaded) };
+      return predict(view, command, pipeline.handlers, pipeline.rules);
+    },
+    attribution: files.flatMap((f) => (f.attribution ? [f.attribution] : [])),
+  };
 }
-
-let pipeline: { readonly handlers: Readonly<Record<string, Handler>>, readonly rules: RulesCheck } | null = null;
-
-/** Shows the player's own commands before the table answers. */
-export const predictor: Predictor = (view, command) => {
-  pipeline ??= { handlers: createHandlers(loaded()), rules: createRulesCheck(srdEngine, loaded()) };
-  return predict(view, command, pipeline.handlers, pipeline.rules);
-};
-
-export const ATTRIBUTION: string = srd.attribution;

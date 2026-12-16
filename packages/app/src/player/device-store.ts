@@ -1,6 +1,6 @@
 // What the phone keeps: its device key, the joined tables and the client's state. IndexedDB of this address, which
 // many campaigns of one server share.
-import type { ClientState } from '@twentide/core';
+import type { ClientState, PackStore } from '@twentide/core';
 import type { Invitation } from './join.ts';
 
 const DB = 'twentide';
@@ -19,7 +19,7 @@ async function open(): Promise<IDBDatabase> {
   return request(opening);
 }
 
-export interface DeviceStore {
+export interface DeviceStore extends PackStore {
   readonly seed: () => Promise<Uint8Array>
   readonly invitation: () => Promise<{ invitation: Invitation, name: string } | null>
   readonly saveInvitation: (invitation: Invitation, name: string) => Promise<void>
@@ -51,5 +51,7 @@ export async function openDeviceStore(): Promise<DeviceStore> {
     saveInvitation: (invitation, name) => put('invitation', { invitation, name }),
     client: async (campaign) => (await get<ClientState>(`client:${campaign}`)) ?? null,
     saveClient: (state) => put(`client:${state.campaign}`, state),
+    getPack: async (hash) => (await get<Uint8Array>(`pack:${hash}`)) ?? null,
+    putPack: (hash, bytes) => put(`pack:${hash}`, bytes),
   };
 }

@@ -143,6 +143,10 @@ class Program {
       this.#fromApp(event);
       return this.#host?.history() ?? [];
     });
+    ipcMain.handle(CHANNELS.packs, (event) => {
+      this.#fromApp(event);
+      return this.#packs.map((f) => f.json);
+    });
     ipcMain.handle(CHANNELS.refuse, (event, key: unknown) => {
       this.#fromApp(event);
       if (typeof key !== 'string') throw new Error('a device key is a string');

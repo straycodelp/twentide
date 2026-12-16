@@ -33,6 +33,8 @@ export interface DeskBridge {
   submit(type: string, args: Readonly<Record<string, unknown>>): Promise<CommandKey>
   refuse(key: string): Promise<void>
   history(): Promise<HistoryEntry[]>
+  /** The parsed pack files of the program. */
+  packs(): Promise<unknown[]>
   onUpdate(listener: (snapshot: DeskSnapshot) => void): () => void
 }
 
@@ -42,5 +44,6 @@ export const CHANNELS = {
   submit: 'twentide:submit',
   refuse: 'twentide:refuse',
   history: 'twentide:history',
+  packs: 'twentide:packs',
   update: 'twentide:update',
 } as const;

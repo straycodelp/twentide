@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import type { CampaignState, Character, DmView } from '@twentide/core';
-import { idsOfKind, nameOf } from '../content.ts';
 import { characterId } from '../ids.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
+import { useContent } from '../shared/content-context.ts';
 import { Sheet } from '../shared/Sheet.tsx';
 import type { Run } from './desk.ts';
 
@@ -16,6 +16,7 @@ function ContentSelect({ kind, value, onChange, allowNone = false }: {
   readonly allowNone?: boolean
 }) {
   const { t, locale } = useI18n();
+  const { idsOfKind, nameOf } = useContent();
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)}>
       {allowNone && <option value="">{t('common.none')}</option>}
@@ -46,6 +47,7 @@ function OwnerSelect({ state, value, onChange }: { readonly state: CampaignState
 
 function NewCharacter({ state, run }: { readonly state: CampaignState, readonly run: Run }) {
   const { t } = useI18n();
+  const { idsOfKind } = useContent();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [species, setSpecies] = useState(() => idsOfKind('species')[0] ?? '');
@@ -119,6 +121,7 @@ function NewCharacter({ state, run }: { readonly state: CampaignState, readonly 
 
 function CharacterCard({ character, view, run }: { readonly character: Character, readonly view: DmView, readonly run: Run }) {
   const { t, locale } = useI18n();
+  const { idsOfKind, nameOf } = useContent();
   const [cls, setCls] = useState(character.classes[0]?.class ?? '');
   const total = character.classes.reduce((sum, c) => sum + c.levels, 0);
   const has = character.classes.some((c) => c.class === cls);

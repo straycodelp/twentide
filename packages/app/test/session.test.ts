@@ -1,7 +1,7 @@
 // The phone's session against the program's table, over its in-process connection.
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
-import { type ClientState, type Connection } from '@twentide/core';
+import { signingKeyFromSeed, toBase64Url, type ClientState, type Connection } from '@twentide/core';
 import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, type PackFile } from '@twentide/server';
 import type { DeviceStore } from '../src/player/device-store.ts';
 import { parseHash, type Invitation } from '../src/player/join.ts';
@@ -18,15 +18,22 @@ const until = async (check: () => boolean, what: string): Promise<void> => {
   throw new Error(`timed out waiting for ${what}`);
 };
 
-function memoryStore(): DeviceStore {
-  let client: ClientState | null = null;
+/** What a phone keeps between runs. */
+interface Kept {
+  client: ClientState | null
+  readonly packs: Map<string, Uint8Array>
+}
+
+function memoryStore(kept: Kept = { client: null, packs: new Map() }): DeviceStore {
   return {
+    getPack: async (hash) => kept.packs.get(hash) ?? null,
+    putPack: async (hash, bytes) => void kept.packs.set(hash, bytes),
     seed: async () => new Uint8Array(32).fill(7),
     invitation: async () => null,
     saveInvitation: async () => {},
-    client: async () => client,
+    client: async () => kept.client,
     saveClient: async (state) => {
-      client = state;
+      kept.client = state;
     },
   };
 }
@@ -51,11 +58,11 @@ async function table() {
   const url = host.joinUrls(['127.0.0.1'])[0] as string;
   const parsed = parseHash(new URL(url).hash);
   if (parsed.kind !== 'ok') throw new Error('the table made a bad invitation');
-  return { host, invitation: parsed.invitation as Invitation };
+  return { host, dm, invitation: parsed.invitation as Invitation };
 }
 
-async function session(invitation: Invitation, connect: () => Promise<Connection>) {
-  const opened = await PlayerSession.open(memoryStore(), { invitation, name: 'Alice' }, { ports: { clock: systemClock, random: systemRandom, connect } });
+async function session(invitation: Invitation, connect: () => Promise<Connection>, store = memoryStore()) {
+  const opened = await PlayerSession.open(store, { invitation, name: 'Alice' }, { ports: { clock: systemClock, random: systemRandom, connect } });
   cleanups.push(() => opened.stop());
   return opened;
 }
@@ -94,6 +101,28 @@ describe('the phone session', () => {
     await until(() => connections.length === 2 && phone.client.admission === 'waiting' && phone.client.connected, 'the second request');
     expect(phone.status).toBe('online');
     await until(() => host.gateway.waiting.length === 1, 'the request again');
+  });
+
+  it('receives the packs of the campaign from the table, and keeps them for the next start', async () => {
+    const { host, dm, invitation } = await table();
+    const kept: Kept = { client: null, packs: new Map() };
+    const phone = await session(invitation, () => host.connectLocal(), memoryStore(kept));
+    await until(() => host.gateway.waiting.length === 1, 'the request');
+    expect(phone.content).toBeNull();
+    const person = toBase64Url(signingKeyFromSeed(new Uint8Array(32).fill(9)).publicKey);
+    await dm.submit('addMember', { person, name: 'Alice' });
+    await dm.submit('admitDevice', { device: host.gateway.waiting[0]!.key, person });
+    await until(() => phone.content !== null, 'the content');
+    expect(phone.content?.nameOf('srd52:species/human', 'en')).toBe('Human');
+    expect(phone.content?.idsOfKind('class').length).toBeGreaterThan(0);
+    expect(kept.packs.size).toBe(1);
+    await phone.stop();
+
+    // Offline: the stored packs are enough.
+    const again = await session(invitation, async () => {
+      throw new Error('unreachable');
+    }, memoryStore(kept));
+    await until(() => again.content !== null, 'the stored content');
   });
 
   it('keeps trying while the table is not reachable', async () => {

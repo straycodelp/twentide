@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { DeskBridge } from '@twentide/desktop/bridge';
-import { ATTRIBUTION } from '../content.ts';
+import { loadContent, type Content } from '../content.ts';
 import { useI18n } from '../i18n/index.ts';
+import { ContentContext } from '../shared/content-context.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { HistoryList, Requests } from './Activity.tsx';
 import { Characters } from './Characters.tsx';
@@ -53,11 +54,28 @@ function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, reado
   );
 }
 
+/** The program's packs, loaded once; `failed` when they cannot be. */
+function useProgramContent(bridge: DeskBridge): { readonly content: Content | null, readonly failed: boolean } {
+  const [state, setState] = useState<{ content: Content | null, failed: boolean }>({ content: null, failed: false });
+  useEffect(() => {
+    let active = true;
+    void bridge
+      .packs()
+      .then((packs) => active && setState({ content: loadContent(packs), failed: false }))
+      .catch(() => active && setState({ content: null, failed: true }));
+    return () => {
+      active = false;
+    };
+  }, [bridge]);
+  return state;
+}
+
 export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const { t } = useI18n();
   const { snapshot, run, error } = useDesk(bridge);
   const [tab, setTab] = useState<Tab>('join');
   const [code, setCode] = useState<string | null>(null);
+  const { content, failed } = useProgramContent(bridge);
 
   if (code) {
     return (
@@ -73,31 +91,34 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   if (snapshot.phase === 'new') return <NewCampaign bridge={bridge} onCreated={setCode} />;
 
   const view = snapshot.view?.kind === 'dm' ? snapshot.view : null;
-  if (!view) return <p className="center">{t('common.loading')}</p>;
+  if (failed) return <p className="center">{t('content.failed')}</p>;
+  if (!view || !content) return <p className="center">{t('common.loading')}</p>;
   const requests = Object.keys(view.state.pending).length;
   const waiting = snapshot.waiting.length;
   const counts: Partial<Record<Tab, number>> = { join: waiting, requests };
 
   return (
-    <main>
-      <header>
-        <h1>{snapshot.campaign?.name}</h1>
-        <LanguagePicker />
-      </header>
-      <nav>
-        {TABS.map((id) => (
-          <button key={id} className={tab === id ? 'tab active' : 'tab'} onClick={() => setTab(id)}>
-            {t(`dm.tab.${id}`)}
-            {counts[id] ? <span className="count">{counts[id]}</span> : null}
-          </button>
-        ))}
-      </nav>
-      {error && <p className="banner warning">{error}</p>}
-      {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} />}
-      {tab === 'characters' && <Characters view={view} run={run} />}
-      {tab === 'requests' && <Requests state={view.state} run={run} />}
-      {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} />}
-      <footer className="muted small">{ATTRIBUTION}</footer>
-    </main>
+    <ContentContext.Provider value={content}>
+      <main>
+        <header>
+          <h1>{snapshot.campaign?.name}</h1>
+          <LanguagePicker />
+        </header>
+        <nav>
+          {TABS.map((id) => (
+            <button key={id} className={tab === id ? 'tab active' : 'tab'} onClick={() => setTab(id)}>
+              {t(`dm.tab.${id}`)}
+              {counts[id] ? <span className="count">{counts[id]}</span> : null}
+            </button>
+          ))}
+        </nav>
+        {error && <p className="banner warning">{error}</p>}
+        {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} />}
+        {tab === 'characters' && <Characters view={view} run={run} />}
+        {tab === 'requests' && <Requests state={view.state} run={run} />}
+        {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} />}
+        <footer className="muted small">{content.attribution.join(' ')}</footer>
+      </main>
+    </ContentContext.Provider>
   );
 }

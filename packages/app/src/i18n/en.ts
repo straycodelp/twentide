@@ -11,6 +11,9 @@ export const en = {
   'common.unknown': 'Unknown',
   'common.understood': 'Understood',
 
+  'content.downloading': 'Downloading the campaign content… {percent}%',
+  'content.failed': 'The campaign content could not be loaded. Close the app and open it again.',
+
   'join.title': 'Join the table',
   'join.campaign': 'Campaign: {name}',
   'join.yourName': 'Your name',

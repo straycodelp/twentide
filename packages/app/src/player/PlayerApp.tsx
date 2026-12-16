@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Character, CharacterSummary, PlayerView } from '@twentide/core';
-import { ATTRIBUTION, derive, idsOfKind, nameOf, predictor } from '../content.ts';
 import { useI18n } from '../i18n/index.ts';
+import { ContentContext, useContent } from '../shared/content-context.ts';
 import { commandLabel, reasonText } from '../shared/outcome.ts';
 import { classLine, Sheet, Stat } from '../shared/Sheet.tsx';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
@@ -26,7 +26,7 @@ export function PlayerApp() {
     await from.saveInvitation(invitation, name);
     // The secret does not stay in the address bar or the history.
     history.replaceState(null, '', location.pathname);
-    setStart({ step: 'session', session: await PlayerSession.open(from, { invitation, name }, { predict: predictor }) });
+    setStart({ step: 'session', session: await PlayerSession.open(from, { invitation, name }) });
   }, []);
 
   useEffect(() => {
@@ -41,7 +41,7 @@ export function PlayerApp() {
       else if (hash.kind === 'ok') {
         if (saved && saved.invitation.campaign.id === hash.invitation.campaign.id) await enter(opened, hash.invitation, saved.name);
         else setStart({ step: 'name', invitation: hash.invitation });
-      } else if (saved) setStart({ step: 'session', session: await PlayerSession.open(opened, saved, { predict: predictor }) });
+      } else if (saved) setStart({ step: 'session', session: await PlayerSession.open(opened, saved) });
       else setStart({ step: 'noLink' });
     })();
     return () => {
@@ -151,15 +151,34 @@ function Table({ session }: { readonly session: PlayerSession }) {
           <button className="secondary" onClick={() => void client.dismissCounterReused()}>{t('common.understood')}</button>
         </div>
       )}
-      {view ? <Home view={view} session={session} /> : <p className="center">{t('join.connecting')}</p>}
+      {!view && <p className="center">{t('join.connecting')}</p>}
+      {view && session.content && (
+        <ContentContext.Provider value={session.content}>
+          <Home view={view} session={session} />
+        </ContentContext.Provider>
+      )}
+      {view && !session.content && <Downloading session={session} />}
     </>
   );
+}
+
+/** Shown while the campaign's packs are still arriving. */
+function Downloading({ session }: { readonly session: PlayerSession }) {
+  const { t } = useI18n();
+  if (session.contentFailed) return <p className="center">{t('content.failed')}</p>;
+  const transfers = session.client.packTransfers;
+  const parts = transfers.reduce((sum, p) => sum + (p.parts ?? 0), 0);
+  const received = transfers.reduce((sum, p) => sum + p.received, 0);
+  const percent = parts > 0 ? Math.floor((received / parts) * 100) : 0;
+  return <p className="center">{t('content.downloading', { percent: String(percent) })}</p>;
 }
 
 const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
 
 function Home({ view, session }: { readonly view: PlayerView, readonly session: PlayerSession }) {
   const { t, locale } = useI18n();
+  const content = useContent();
+  const { nameOf, attribution } = content;
   const mine = view.me.characters.flatMap((id) => {
     const c = view.characters[id];
     return c && isWhole(c) ? [c] : [];
@@ -185,7 +204,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
             <div className="card" key={c.id}>
               <h3>{c.name}</h3>
               <p className="muted">
-                {nameOf(c.species, locale)} · {classLine(c.classes, locale)}
+                {nameOf(c.species, locale)} · {classLine(content, c.classes, locale)}
               </p>
               {c.hp && (
                 <div className="stats">
@@ -197,13 +216,14 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
           ))}
         </section>
       )}
-      <footer className="muted small">{ATTRIBUTION}</footer>
+      <footer className="muted small">{attribution.join(' ')}</footer>
     </main>
   );
 }
 
 function OwnCharacter({ character, session }: { readonly character: Character, readonly session: PlayerSession }) {
   const { t, locale } = useI18n();
+  const { derive, idsOfKind, nameOf } = useContent();
   const [cls, setCls] = useState(character.classes[0]?.class ?? '');
   const [notes, setNotes] = useState(character.text.notes);
   const online = session.status === 'online';

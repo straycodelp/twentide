@@ -1,24 +1,27 @@
 import type { Character, DerivedSheet } from '@twentide/core';
-import { nameOf } from '../content.ts';
+import type { Content } from '../content.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
+import { useContent } from './content-context.ts';
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 
-export function classLine(classes: readonly { readonly class: string, readonly levels: number }[], locale: 'en' | 'it'): string {
-  return classes.map((c) => `${nameOf(c.class, locale)} ${c.levels}`).join(' / ');
+export function classLine(content: Content, classes: readonly { readonly class: string, readonly levels: number }[], locale: 'en' | 'it'): string {
+  return classes.map((c) => `${content.nameOf(c.class, locale)} ${c.levels}`).join(' / ');
 }
 
 /** A whole character: what its player and the DM see. */
 export function Sheet({ character, sheet }: { readonly character: Character, readonly sheet: DerivedSheet | null }) {
   const { t, locale } = useI18n();
+  const content = useContent();
+  const { nameOf } = content;
   const max = sheet ? sheet.hitPoints.max + character.hp.bonusMax : null;
   return (
     <div className="sheet">
       <h3>{character.name}</h3>
       <p className="muted">
-        {nameOf(character.species, locale)} · {classLine(character.classes, locale)}
+        {nameOf(character.species, locale)} · {classLine(content, character.classes, locale)}
         {character.background ? ` · ${nameOf(character.background, locale)}` : ''}
       </p>
       {sheet && max !== null && (

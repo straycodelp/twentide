@@ -135,5 +135,5 @@ export {
   type ClientState,
   type OutboxEntry,
 } from './client/client.ts';
-export { type PackStore, type PackTransfer } from './client/packs.ts';
+export { packsOf, type PackStore, type PackTransfer } from './client/packs.ts';
 export { shownView, type Predictor, type Shown, type ShownStatus } from './client/shown.ts';

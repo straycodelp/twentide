@@ -12,6 +12,9 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'common.language': 'Lingua',
   'common.unknown': 'Sconosciuto',
   'common.understood': 'Ho capito',
+
+  'content.downloading': 'Scarico i contenuti della campagna… {percent}%',
+  'content.failed': 'Non è stato possibile caricare i contenuti della campagna. Chiudi l’app e riaprila.',
   'join.title': 'Entra al tavolo',
   'join.campaign': 'Campagna: {name}',
   'join.yourName': 'Il tuo nome',
