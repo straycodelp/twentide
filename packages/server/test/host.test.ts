@@ -18,7 +18,7 @@ import {
   type Connection,
   type OutboxEntry,
 } from '@twentide/core';
-import { createCampaign, Host, openDm, socketConnection, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type JoinPayload, type KeySealer, type PackFile } from '../src/index.ts';
+import { createCampaign, Host, openDm, restoreBackup, writeBackup, socketConnection, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type JoinPayload, type KeySealer, type PackFile } from '../src/index.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const packs: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
@@ -130,6 +130,57 @@ describe('the program on the LAN', () => {
     await until(() => back.view?.kind === 'player', 'the view after the restart');
     await back.close();
     await dmAgain.close();
+    await again.stop();
+    reopened.close();
+  });
+
+  it('a phone that saw more than a restored backup holds rejoins, takes the older state and keeps playing', async () => {
+    const path = join(dir, 'rewound.db');
+    const backup = join(dir, 'rewound.twentide-backup');
+    const storage = new SqliteStorage(path);
+    await createCampaign(storage, { name: 'Rewind', random: systemRandom, now: new Date(), sealer: unsealed });
+    const host = await open(storage);
+    const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
+    await until(() => dm.view !== null, 'the DM view');
+    await startCampaign(dm, host, 'Sam');
+    await until(() => dm.state.outbox.every((e) => e.result), 'createCampaign');
+
+    const phoneKey = signingKeyFromSeed(new Uint8Array(32).fill(5));
+    let saved: ClientState | null = null;
+    const phone = new TableClient(newClientState(host.record.id, host.joinPayload().table), {
+      key: phoneKey,
+      random: systemRandom,
+      clock: systemClock,
+      secret: host.joinPayload().secret,
+      save: async (state) => {
+        saved = state;
+      },
+    });
+    await phone.connect(await dial(host.port));
+    const alice = toBase64Url(new Uint8Array(32).fill(14));
+    await outcome(dm, 'addMember', { person: alice, name: 'Alice' });
+    await outcome(dm, 'admitDevice', { device: toBase64Url(phoneKey.publicKey), person: alice });
+    await until(() => phone.view?.kind === 'player', 'the admission');
+    writeBackup(storage, backup);
+
+    // After the backup: the campaign is renamed, and the phone sends a command of its own.
+    await outcome(dm, 'renameCampaign', { name: 'Later' });
+    await until(() => phone.view?.kind === 'player' && phone.view.campaign.name === 'Later', 'the rename on the phone');
+    await outcome(phone, 'setText', { character: 'chr_none', field: 'notes', value: 'x' });
+    await phone.close();
+    await dm.close();
+    await host.stop();
+    storage.close();
+
+    restoreBackup(backup, path);
+    const reopened = new SqliteStorage(path);
+    const again = await open(reopened);
+    const back = new TableClient(saved as unknown as ClientState, { key: phoneKey, random: systemRandom, clock: systemClock });
+    expect(await back.connect(await dial(again.port))).toBe('member');
+    await until(() => back.view?.kind === 'player' && back.view.campaign.name === 'Rewind', 'the older state');
+    // A new command gets a number of its own and an outcome.
+    expect((await outcome(back, 'setText', { character: 'chr_none', field: 'notes', value: 'y' })).result?.status).toBe('rejected');
+    await back.close();
     await again.stop();
     reopened.close();
   });
