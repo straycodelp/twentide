@@ -15,6 +15,7 @@ export const DOMAINS = Object.freeze({
   genesisHash: 'twentide/genesis/hash/1',
   packHash: 'twentide/pack/hash/1',
   stateHash: 'twentide/state/hash/1',
+  dice: 'twentide/dice/1',
 } as const);
 
 /**

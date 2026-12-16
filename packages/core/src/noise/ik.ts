@@ -126,7 +126,7 @@ class SymmetricState {
 }
 
 /** The channel after the handshake: in-order, authenticated, each message accepted once. */
-export class Transport {
+export class NoiseTransport {
   private readonly sending: CipherState;
   private readonly receiving: CipherState;
   /** Unique to this session; usable as a channel binding. */
@@ -176,7 +176,7 @@ export class IKHandshake {
   private remoteStatic: Uint8Array | null;
   private remoteEphemeral: Uint8Array | null = null;
   private step: Step = 'start';
-  private result: Transport | null = null;
+  private result: NoiseTransport | null = null;
 
   /** For test vectors, which give raw X25519 secrets. */
   static keyPairFromX25519Secret(secretKey: Uint8Array): NoiseKeyPair {
@@ -274,7 +274,7 @@ export class IKHandshake {
   }
 
   /** The transport, once both messages have been exchanged. */
-  transport(): Transport {
+  transport(): NoiseTransport {
     if (!this.result) throw new NoiseError('wrong-step', 'the handshake is not finished');
     return this.result;
   }
@@ -296,7 +296,7 @@ export class IKHandshake {
   private finish(): void {
     const [first, second] = this.state.split();
     const [sending, receiving] = this.initiator ? [first, second] : [second, first];
-    this.result = new Transport(sending, receiving, this.state.hash, this.remoteStatic as Uint8Array);
+    this.result = new NoiseTransport(sending, receiving, this.state.hash, this.remoteStatic as Uint8Array);
     this.step = 'done';
   }
 }

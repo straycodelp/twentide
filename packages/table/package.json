@@ -4,5 +4,6 @@
   "version": "0.0.0",
   "type": "module",
   "exports": { ".": "./src/index.ts" },
-  "scripts": { "typecheck": "tsc -p tsconfig.json" }
+  "scripts": { "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json" },
+  "dependencies": { "@twentide/core": "*" }
 }

@@ -15,7 +15,7 @@ import {
   utf8Encode,
   verify,
   type NoiseKeyPair,
-  type Transport,
+  type NoiseTransport,
 } from '../src/index.ts';
 
 const hex = (s: string): Uint8Array => Uint8Array.from(s.match(/../g) ?? [], (h) => parseInt(h, 16));
@@ -101,7 +101,7 @@ interface Certificate { device: Uint8Array; sig: Uint8Array }
 const certify = (pub: Uint8Array): Certificate => ({ device: pub, sig: sign(pub, root.secretKey) });
 const certValid = (c: Certificate): boolean => verify(c.sig, c.device, root.publicKey);
 
-interface JoinResult { admitted: boolean; leaseOk?: boolean; client?: Transport; server?: Transport }
+interface JoinResult { admitted: boolean; leaseOk?: boolean; client?: NoiseTransport; server?: NoiseTransport }
 
 function join(opts: { clientSeed: Uint8Array; cert: Certificate; tableKeyInQr?: Uint8Array; tableSeed?: Uint8Array; prologue?: Uint8Array }): JoinResult {
   const client = new IKHandshake({

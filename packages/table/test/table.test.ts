@@ -1,0 +1,236 @@
+// The table's skeleton: one serial queue, a send queue per connection, durable before visible.
+import {
+  ManualClock,
+  MemoryStorage,
+  MemoryTransport,
+  signingKeyFromSeed,
+  stateHash,
+  verifyEpoch,
+  type Connection,
+  type Fact,
+  type Storage,
+} from '@twentide/core';
+import { describe, expect, it } from 'vitest';
+import type { Resolver } from '../src/index.ts';
+import {
+  command,
+  decode,
+  delayed,
+  GENESIS_HASH,
+  memoryPorts,
+  openTable,
+  resolve,
+  settle,
+  stuckConnection,
+  type Ports,
+} from './support.ts';
+
+const connect = async (transport: MemoryTransport): Promise<[Connection, Connection]> => {
+  const client = await transport.connect();
+  return [client, (await transport.accept()) as Connection];
+};
+
+/** Its first command drops a key that does not exist. */
+const bad: Resolver = (state, cmd, dice) =>
+  cmd.id.n === 1 ? { status: 'accepted', effects: [{ op: 'drop', path: ['world', 'x'], prev: 1 }] } : resolve(state, cmd, dice);
+
+describe('opening, submitting, closing', () => {
+  it('writes a signed, chained epoch from start to end', async () => {
+    const ports = memoryPorts();
+    const table = await openTable(ports);
+    await table.submit(command(1, { by: 2 }));
+    await table.submit(command(2, { by: 3 }));
+    await table.close();
+    const log = await ports.storage.readFacts(null);
+    expect(log.map((f) => f.system?.type ?? f.command?.id.n)).toEqual(['epochStart', 1, 2, 'epochEnd']);
+    // The test commands are unsigned, so verification stops at the first one.
+    expect(verifyEpoch(log, { prev: GENESIS_HASH })).toMatchObject({ ok: false, at: 1, reason: 'command' });
+    expect(log.at(-1)?.system?.['state']).toBe(stateHash(table.state));
+    expect(table.state.world).toEqual({ count: 5 });
+    await expect(table.submit(command(3))).rejects.toMatchObject({ code: 'closed' });
+  });
+
+  it('gives each command a die from a seed drawn from the random port', async () => {
+    const table = await openTable(memoryPorts());
+    const first = await table.submit(command(1));
+    const again = await openTable(memoryPorts()).then((t) => t.submit(command(1)));
+    expect(first.rolls).toEqual(again.rolls);
+  });
+
+  it('a resolution that cannot be applied stores nothing and the table goes on', async () => {
+    const ports = memoryPorts();
+    const table = await openTable(ports, { resolve: bad });
+    await expect(table.submit(command(1))).rejects.toThrow();
+    await table.submit(command(2));
+    expect((await ports.storage.readFacts(null)).length).toBe(2);
+    expect(table.stopped).toBe(false);
+  });
+});
+
+describe('recovery', () => {
+  it('a table killed between two facts resumes its epoch with nothing lost', async () => {
+    const ports = memoryPorts();
+    const before = await openTable(ports);
+    await before.submit(command(1));
+    const after = await openTable(ports);
+    expect(after.state).toEqual(before.state);
+    const fact = await after.submit(command(2));
+    expect(fact).toMatchObject({ seq: 3, epoch: (await ports.storage.readFacts(null))[0]?.epoch });
+  });
+
+  it('after a closed epoch it starts a new one whose parent is the last fact', async () => {
+    const ports = memoryPorts();
+    const first = await openTable(ports);
+    await first.close();
+    await openTable(ports);
+    const log = await ports.storage.readFacts(null);
+    const start = log.at(-1) as Fact;
+    expect(start).toMatchObject({ seq: 1, system: { type: 'epochStart', parent: { epoch: log[0]?.epoch, seq: 2 } } });
+    expect(start.epoch).not.toBe(log[0]?.epoch);
+  });
+
+  it('a different table key does not continue an epoch it did not sign', async () => {
+    const ports = memoryPorts();
+    await openTable(ports);
+    await openTable(ports, { key: signingKeyFromSeed(new Uint8Array(32).fill(4)) });
+    const log = await ports.storage.readFacts(null);
+    expect(log.map((f) => [f.seq, f.system?.type])).toEqual([
+      [1, 'epochStart'],
+      [1, 'epochStart'],
+    ]);
+  });
+
+  it('rebuilds from the log when the snapshot was made by other code', async () => {
+    const ports = memoryPorts();
+    const first = await openTable(ports, { code: 'old' });
+    await first.submit(command(1, { by: 4 }));
+    const snapshot = await ports.storage.readSnapshot();
+    expect(snapshot?.code).toBe('old');
+    const second = await openTable(ports, { code: 'new' });
+    expect(second.state.world).toEqual({ count: 4 });
+  });
+});
+
+describe('connections', () => {
+  it('sends a full view on attaching, then each fact', async () => {
+    const table = await openTable(memoryPorts());
+    await table.submit(command(1));
+    const transport = new MemoryTransport();
+    const [client, server] = await connect(transport);
+    await table.attach(server);
+    await table.submit(command(2));
+    expect(decode(await client.receive())).toMatchObject({ full: { count: 1 } });
+    expect(decode(await client.receive())).toEqual({ seq: 3, count: 2 });
+  });
+
+  it('a connection that never answers stalls no other and is closed when it overflows, then resyncs', async () => {
+    const table = await openTable(memoryPorts(), { sendLimit: 3 });
+    const stuck = stuckConnection();
+    const transport = new MemoryTransport();
+    const [client, server] = await connect(transport);
+    await table.attach(stuck);
+    await table.attach(server);
+    for (let n = 1; n <= 10; n++) await table.submit(command(n));
+    expect(stuck.closed).toBe(true);
+    const received = [];
+    for (let i = 0; i < 11; i++) received.push(decode(await client.receive()));
+    expect(received.at(-1)).toEqual({ seq: 11, count: 10 });
+    const [again, newServer] = await connect(transport);
+    await table.attach(newServer);
+    expect(decode(await again.receive())).toMatchObject({ full: { count: 10 } });
+  });
+
+  it('closing the table closes the connections after their last message', async () => {
+    const table = await openTable(memoryPorts());
+    const transport = new MemoryTransport();
+    const [client, server] = await connect(transport);
+    await table.attach(server);
+    await table.close();
+    await client.receive();
+    expect(decode(await client.receive())).toMatchObject({ seq: 2 });
+    expect(await client.receive()).toBeNull();
+  });
+});
+
+const failing = (storage: MemoryStorage, append: Storage['append']): Storage =>
+  new Proxy(storage, {
+    get: (target, property) =>
+      property === 'append' ? append : (Reflect.get(target, property) as (...a: unknown[]) => unknown).bind(target),
+  });
+
+describe('storage that fails', () => {
+  it.each([
+    ['hangs', (): Storage['append'] => () => new Promise<void>(() => {})],
+    ['fails', (): Storage['append'] => () => Promise.reject(new Error('disk full'))],
+  ])('a write that %s stops the table, which restarts from its log', async (_name, broken) => {
+    const ports = memoryPorts();
+    const clock = ports.clock as ManualClock;
+    const healthy = await openTable(ports);
+    await healthy.submit(command(1));
+
+    let append: Storage['append'] = (f, s) => ports.storage.append(f, s);
+    const table = await openTable({ ...ports, storage: failing(ports.storage, (f, s) => append(f, s)) });
+    const transport = new MemoryTransport();
+    const [client, server] = await connect(transport);
+    await table.attach(server);
+    await client.receive();
+    append = broken();
+
+    const result = table.submit(command(2));
+    const queued = table.submit(command(3));
+    const outcome = expect(result).rejects.toMatchObject({ code: 'storage' });
+    const later = expect(queued).rejects.toMatchObject({ code: 'stopped' });
+    await settle();
+    await clock.advance(10_000);
+    await outcome;
+    await later;
+
+    expect(table.stopped).toBe(true);
+    expect(await client.receive()).toBeNull();
+    const restarted = await openTable(ports);
+    expect(restarted.state.world).toEqual({ count: 1 });
+  });
+
+  it('nothing is visible before the fact is stored', async () => {
+    const ports = memoryPorts();
+    const held: (() => void)[] = [];
+    const gate: Storage['append'] = (f, s) => new Promise<void>((done) => held.push(() => done(ports.storage.append(f, s))));
+    let append: Storage['append'] = (f, s) => ports.storage.append(f, s);
+    const table = await openTable({ ...ports, storage: failing(ports.storage, (f, s) => append(f, s)) });
+    const transport = new MemoryTransport();
+    const [client, server] = await connect(transport);
+    await table.attach(server);
+    await client.receive();
+    append = gate;
+    const submitted = table.submit(command(1));
+    let seen = false;
+    const next = client.receive().then(() => (seen = true));
+    await settle();
+    expect(seen).toBe(false);
+    expect(table.state.world).toEqual({});
+    held[0]?.();
+    await submitted;
+    await next;
+    expect(seen).toBe(true);
+  });
+});
+
+const session = async (ports: Ports): Promise<{ log: readonly Fact[]; hash: string }> => {
+  const table = await openTable(ports);
+  const transport = new MemoryTransport();
+  const [client, server] = await connect(transport);
+  await table.attach(server);
+  await Promise.all(Array.from({ length: 30 }, (_, i) => table.submit(command(i + 1, { by: i }, `device-${i % 3}`))));
+  await table.close();
+  while (await client.receive());
+  return { log: await ports.storage.readFacts(null), hash: stateHash(table.state) };
+};
+
+describe('determinism', () => {
+  it('gives the same log and state hash when the ports answer after random delays', async () => {
+    const plain = await session(memoryPorts());
+    for (const seed of [1, 2, 3]) {
+      expect(await session(delayed(memoryPorts(), seed))).toEqual(plain);
+    }
+  });
+});

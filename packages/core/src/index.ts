@@ -17,7 +17,7 @@ export {
 } from './crypto/ed25519.ts';
 export { NoiseError, type NoiseErrorCode } from './noise/errors.ts';
 export { deviceKeyId, noiseKeyPairFromSeed, noisePublicKey, sameKey, X25519_KEY_LENGTH, type NoiseKeyPair } from './noise/keys.ts';
-export { IKHandshake, NOISE_MAX_MESSAGE, NOISE_PROTOCOL_NAME, Transport, type IKOptions } from './noise/ik.ts';
+export { IKHandshake, NOISE_MAX_MESSAGE, NOISE_PROTOCOL_NAME, NoiseTransport, type IKOptions } from './noise/ik.ts';
 export { EffectError, LogError, type LogErrorCode } from './log/errors.ts';
 export type {
   CampaignId,
@@ -62,3 +62,7 @@ export { addCounter, isRecorded, MAX_DEDUP_RANGES } from './state/dedup.ts';
 export { StateError, type StateErrorCode } from './state/errors.ts';
 export { applyFact, replay, STATE_SCHEMA_VERSION, type Replayed } from './state/apply.ts';
 export { SNAPSHOT_EVERY, snapshotDue, stateHash, takeSnapshot, type Snapshot } from './state/snapshot.ts';
+export type { Clock, Connection, Random, Storage, Transport } from './ports/types.ts';
+export { ManualClock, MemoryStorage, MemoryTransport, SeededRandom } from './ports/memory.ts';
+export { createDice, DICE_SEED_LENGTH, seededBytes, type Dice } from './rules/dice.ts';
+export { ID_BYTES, newEpochId } from './log/ids.ts';
