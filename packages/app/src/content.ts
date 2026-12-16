@@ -49,7 +49,7 @@ export function loadContent(packs: readonly unknown[]): Content {
     idsOfKind: (kind) => Object.keys(entries).filter((id) => entries[id]?.kind === kind),
     derive: (character) => sheetOf(srdEngine, loaded, character),
     predict: (view, command) => {
-      pipeline ??= { handlers: createHandlers(loaded), rules: createRulesCheck(srdEngine, loaded) };
+      pipeline ??= { handlers: createHandlers(srdEngine, loaded), rules: createRulesCheck(srdEngine, loaded) };
       return predict(view, command, pipeline.handlers, pipeline.rules);
     },
     attribution: files.flatMap((f) => (f.attribution ? [f.attribution] : [])),

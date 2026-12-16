@@ -96,6 +96,8 @@ export interface Character {
 
   readonly hp: { readonly damage: number, readonly temp: number, readonly bonusMax: number }
   readonly deathSaves: { readonly successes: number, readonly failures: number }
+  /** Hit dice spent since the last long rest, by die (`d8`). */
+  readonly hitDice: { readonly used: Readonly<Record<string, number>> }
   readonly exhaustion: number
   readonly conditions: Readonly<Record<ContentId, { readonly source?: CombatantId }>>
   readonly slots: { readonly used: Readonly<Record<string, number>>, readonly pactUsed: number }

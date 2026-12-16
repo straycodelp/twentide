@@ -1,0 +1,203 @@
+// Play commands: hit points, conditions, spell slots, rests. The engine's rules of play give the counters after
+// the change; the effects are their differences, so concurrent changes add up.
+import * as v from 'valibot';
+import type { Effect, Path, Roll } from '../log/types.ts';
+import type { Handler, HandlerResult } from '../pipeline/types.ts';
+import { sheetOf } from '../rules/check.ts';
+import type { DerivedSheet, PlayCounters, RulesEngine, RulesPacks } from '../rules/types.ts';
+import type { CampaignState, Character } from '../state/types.ts';
+import { characterId, contentId, parseArgs } from './args.ts';
+import { knownTo, type PlayerPacks } from './character.ts';
+import { add, done, drop, own, put, refuse } from './effects.ts';
+
+const MAX_AMOUNT = 100_000;
+const MAX_EXHAUSTION = 6;
+const SPELL_LEVELS = 9;
+const HIT_DICE = ['d6', 'd8', 'd10', 'd12'] as const;
+
+const amount = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_AMOUNT));
+const spellLevel = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(SPELL_LEVELS));
+const slotSchema = v.union([
+  v.strictObject({ character: characterId, level: spellLevel }),
+  v.strictObject({ character: characterId, pact: v.literal(true) }),
+]);
+
+type Run = (c: Character, sheet: DerivedSheet) => HandlerResult;
+
+function countersOf(c: Character): PlayCounters {
+  return {
+    damage: c.hp.damage,
+    temp: c.hp.temp,
+    deathSaves: c.deathSaves,
+    exhaustion: c.exhaustion,
+    hitDiceUsed: c.hitDice.used,
+    slotsUsed: c.slots.used,
+    pactUsed: c.slots.pactUsed,
+    resourcesUsed: Object.fromEntries(Object.entries(c.resources).map(([id, r]) => [id, r.used])),
+  };
+}
+
+/** The difference of each counter as an `add`; a key missing on either side counts as zero. */
+function deltas(base: Path, before: Readonly<Record<string, number>>, after: Readonly<Record<string, number>>, tail: string[] = []): Effect[] {
+  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].toSorted();
+  return keys.flatMap((key) => {
+    const by = (own(after, key) ?? 0) - (own(before, key) ?? 0);
+    return by === 0 ? [] : [add([...base, key, ...tail], by)];
+  });
+}
+
+function counterEffects(c: Character, before: PlayCounters, after: PlayCounters): Effect[] {
+  const at = ['characters', c.id];
+  // A resource never used has no record to count in; a rest only lowers the ones there are.
+  const resources = Object.fromEntries(Object.entries(after.resourcesUsed).filter(([id]) => own(c.resources, id)));
+  return [
+    ...deltas([...at, 'hp'], { damage: before.damage, temp: before.temp }, { damage: after.damage, temp: after.temp }),
+    ...deltas([...at, 'deathSaves'], before.deathSaves, after.deathSaves),
+    ...deltas(at, { exhaustion: before.exhaustion }, { exhaustion: after.exhaustion }),
+    ...deltas([...at, 'hitDice', 'used'], before.hitDiceUsed, after.hitDiceUsed),
+    ...deltas([...at, 'slots', 'used'], before.slotsUsed, after.slotsUsed),
+    ...deltas([...at, 'slots'], { pactUsed: before.pactUsed }, { pactUsed: after.pactUsed }),
+    ...deltas([...at, 'resources'], before.resourcesUsed, resources, ['used']),
+  ];
+}
+
+/** Where a slot is counted and how many there are. */
+const slotOf = (a: v.InferOutput<typeof slotSchema>, c: Character, sheet: DerivedSheet): { path: Path, used: number, total: number } => {
+  if ('pact' in a) return { path: ['characters', c.id, 'slots', 'pactUsed'], used: c.slots.pactUsed, total: sheet.pactSlots?.count ?? 0 };
+  const key = String(a.level);
+  return { path: ['characters', c.id, 'slots', 'used', key], used: own(c.slots.used, key) ?? 0, total: sheet.spellSlots[a.level - 1] ?? 0 };
+};
+
+type Limit = NonNullable<Handler['limit']>;
+
+/** The highest a play counter of `sheet` may reach, by its path below the character. */
+function limitOf(sheet: DerivedSheet, path: Path): number | null {
+  const [field, key, sub] = path;
+  if (field === 'hp' && key === 'damage') return sheet.hitPoints.max;
+  if (field === 'deathSaves') return 3;
+  if (field === 'exhaustion') return MAX_EXHAUSTION;
+  if (field === 'hitDice' && key === 'used' && sub !== undefined) return own(sheet.hitPoints.hitDice, sub) ?? 0;
+  if (field === 'slots' && key === 'used' && sub !== undefined) return sheet.spellSlots[Number(sub) - 1] ?? 0;
+  if (field === 'slots' && key === 'pactUsed') return sheet.pactSlots?.count ?? 0;
+  if (field === 'resources' && sub === 'used') return sheet.resources.find((r) => r.id === key)?.max ?? null;
+  return null;
+}
+
+export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: PlayerPacks): Readonly<Record<string, Handler>> {
+  const rules = engine.play;
+
+  const limit: Limit = (state, path) => {
+    const c = path[0] === 'characters' && path[1] !== undefined ? own(state.characters, path[1]) : undefined;
+    const sheet = c ? sheetOf(engine, packs, c) : null;
+    return sheet ? limitOf(sheet, path.slice(2)) : null;
+  };
+  const play = (resolve: Handler['resolve']): Handler => ({ category: 'play', version: 1, resolve, limit });
+
+  /** The character and its derived sheet, or the refusal. */
+  const withSheet = (state: CampaignState, id: string, run: Run): HandlerResult => {
+    const c = own(state.characters, id);
+    if (!c) return refuse('noCharacter');
+    const sheet = sheetOf(engine, packs, c);
+    return sheet ? run(c, sheet) : refuse('badCharacter');
+  };
+
+  /** A change of the engine's rules, as effects. */
+  const change = (state: CampaignState, id: string, next: (play: PlayCounters, sheet: DerivedSheet) => PlayCounters): HandlerResult =>
+    withSheet(state, id, (c, sheet) => {
+      const before = countersOf(c);
+      return done(...counterEffects(c, before, next(before, sheet)));
+    });
+
+  const applyDamage: Handler['resolve'] = (state, args) => {
+    const a = parseArgs(v.strictObject({ character: characterId, amount }), args);
+    return change(state, a.character, (p, sheet) => rules.damage(p, sheet, a.amount));
+  };
+
+  const heal: Handler['resolve'] = (state, args) => {
+    const a = parseArgs(v.strictObject({ character: characterId, amount }), args);
+    const c = own(state.characters, a.character);
+    if (c && c.deathSaves.failures >= 3) return refuse('dead');
+    return change(state, a.character, (p, sheet) => rules.heal(p, sheet, a.amount));
+  };
+
+  const setTempHp: Handler['resolve'] = (state, args) => {
+    const a = parseArgs(v.strictObject({ character: characterId, amount }), args);
+    return change(state, a.character, (p) => rules.tempHp(p, a.amount));
+  };
+
+  const setExhaustion: Handler['resolve'] = (state, args) => {
+    const level = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_EXHAUSTION));
+    const a = parseArgs(v.strictObject({ character: characterId, level }), args);
+    return change(state, a.character, (p) => rules.setExhaustion(p, a.level));
+  };
+
+  const addCondition: Handler['resolve'] = (state, args, _dice, by) => {
+    const a = parseArgs(v.strictObject({ character: characterId, condition: contentId }), args);
+    const live = knownTo(packs, players, by)(a.condition, 'condition');
+    if (live === null) return refuse('unknownContent');
+    // Exhaustion has levels: `setExhaustion` keeps them, and a monster has none.
+    if (live.endsWith('/exhaustion')) return refuse('exhaustionLevels');
+    const c = own(state.characters, a.character);
+    if (!c) return refuse('noCharacter');
+    return own(c.conditions, live) ? done() : done(put(['characters', c.id, 'conditions', live], {}, undefined));
+  };
+
+  const removeCondition: Handler['resolve'] = (state, args) => {
+    const a = parseArgs(v.strictObject({ character: characterId, condition: contentId }), args);
+    const c = own(state.characters, a.character);
+    if (!c) return refuse('noCharacter');
+    const live = packs.resolve(a.condition) ?? a.condition;
+    const before = own(c.conditions, live);
+    return before ? done(drop(['characters', c.id, 'conditions', live], before)) : done();
+  };
+
+  const spendSlot: Handler['resolve'] = (state, args) => {
+    const a = parseArgs(slotSchema, args);
+    return withSheet(state, a.character, (c, sheet) => {
+      const slot = slotOf(a, c, sheet);
+      return slot.used < slot.total ? done(add(slot.path, 1)) : refuse('noSlot');
+    });
+  };
+
+  const restoreSlot: Handler['resolve'] = (state, args) => {
+    const a = parseArgs(slotSchema, args);
+    return withSheet(state, a.character, (c, sheet) => {
+      const slot = slotOf(a, c, sheet);
+      return slot.used > 0 ? done(add(slot.path, -1)) : done();
+    });
+  };
+
+  const spendHitDie: Handler['resolve'] = (state, args, dice) => {
+    const die = v.picklist(HIT_DICE);
+    const roll = v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(12)));
+    const a = parseArgs(v.strictObject({ character: characterId, die, roll }), args);
+    const sides = Number(a.die.slice(1));
+    if (a.roll !== undefined && a.roll > sides) return refuse('invalidArgs');
+    return withSheet(state, a.character, (c, sheet) => {
+      if ((own(c.hitDice.used, a.die) ?? 0) >= (own(sheet.hitPoints.hitDice, a.die) ?? 0)) return refuse('noHitDie');
+      const rolled = a.roll ?? dice.roll(sides);
+      const rolls: Roll[] = a.roll === undefined ? [{ expr: `1${a.die}`, results: [rolled], source: 'table' }] : [];
+      const before = countersOf(c);
+      return { effects: counterEffects(c, before, rules.spendHitDie(before, sheet, a.die, rolled)), rolls };
+    });
+  };
+
+  const rest = (kind: 'shortRest' | 'longRest'): Handler['resolve'] => (state, args) => {
+    const a = parseArgs(v.strictObject({ character: characterId }), args);
+    return change(state, a.character, (p, sheet) => rules[kind](p, sheet));
+  };
+
+  return {
+    applyDamage: play(applyDamage),
+    heal: play(heal),
+    setTempHp: play(setTempHp),
+    setExhaustion: play(setExhaustion),
+    addCondition: play(addCondition),
+    removeCondition: play(removeCondition),
+    spendSlot: play(spendSlot),
+    restoreSlot: play(restoreSlot),
+    spendHitDie: play(spendHitDie),
+    shortRest: play(rest('shortRest')),
+    longRest: play(rest('longRest')),
+  };
+}

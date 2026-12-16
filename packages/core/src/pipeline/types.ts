@@ -1,6 +1,6 @@
 // The pieces the table's pipeline is built from.
 import type { Json } from '../encoding/json.ts';
-import type { Command, CommandKey, Effect, Fact, Reason, Roll, RuleId } from '../log/types.ts';
+import type { Command, CommandKey, Effect, Fact, Path, Reason, Roll, RuleId } from '../log/types.ts';
 import type { Dice } from '../rules/dice.ts';
 import type { CampaignState, Category, PermissionValue, PersonId, Scope } from '../state/types.ts';
 import type { Presented } from '../trust/types.ts';
@@ -22,6 +22,8 @@ export interface Handler {
   readonly version: number
   readonly upgrade?: (fromVersion: number, args: Args) => Args
   readonly resolve: (state: CampaignState, args: Args, dice: Dice, by: Author) => HandlerResult
+  /** The highest a counter its effects touch may reach, null when it has none: an undo is capped there. */
+  readonly limit?: (state: CampaignState, path: Path) => number | null
 }
 
 /** The verified author of a command. */

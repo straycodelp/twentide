@@ -18,7 +18,8 @@ import { PackError } from '../packs/errors.ts';
 import { toEnginePack } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { parsePack } from '../packs/schema.ts';
-import { RulesError, type DerivedSheet, type RulesCharacter, type RulesEngine, type RulesPacks } from './types.ts';
+import { srdPlay } from './srd-engine-play.ts';
+import { RulesError, type AbilityKey, type DerivedSheet, type RulesCharacter, type RulesEngine, type RulesPacks } from './types.ts';
 
 const VERSION = 'srd-rules-engine@1.47.0';
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
@@ -163,12 +164,20 @@ function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
   checkCharacter(resolved);
   return inEngine(() => {
     const sheet = deriveSheet(toEngine(resolved), index);
+    const pact = sheet.spellcasters.some((c) => c.pact);
     return {
       level: sheet.level,
       proficiencyBonus: sheet.proficiencyBonus,
-      hitPoints: { max: sheet.hitPoints.max },
+      hitPoints: { max: sheet.hitPoints.max, hitDice: { ...sheet.hitPoints.hitDice } },
+      abilityModifiers: Object.fromEntries(ABILITY_KEYS.map((k) => [k, sheet.abilities[k].modifier])) as Record<AbilityKey, number>,
       armorClass: sheet.armorClass.value,
       spellSlots: [...sheet.spellSlots],
+      pactSlots: sheet.pactSlots ? { ...sheet.pactSlots } : null,
+      // Pact Magic kept apart comes back alone; a warlock with no other casting has only pact slots.
+      shortRestSlots: sheet.pactSlots ? 'pact' : pact ? 'all' : 'none',
+      resources: sheet.resources
+        .filter((r) => !r.unlimited)
+        .map((r) => ({ id: r.id, max: r.max, recovery: r.recovery, ...(r.shortRegain !== undefined && { shortRegain: r.shortRegain }) })),
       spellcasting: sheet.spellcasters.map((c) => ({
         class: c.classId,
         ability: c.ability,
@@ -185,4 +194,4 @@ function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
   });
 }
 
-export const srdEngine: RulesEngine = Object.freeze({ version: VERSION, loadPacks, derive });
+export const srdEngine: RulesEngine = Object.freeze({ version: VERSION, loadPacks, derive, play: srdPlay });

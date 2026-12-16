@@ -132,7 +132,7 @@ export class Host {
     const packHashes = Object.fromEntries(packFiles.map((f) => [f.id, f.hash]));
     const bytesByHash = new Map(packFiles.map((f) => [f.hash, f.bytes]));
     const playerPacks = new Set(files.filter((f) => f.visibility === 'players').map((f) => f.id));
-    const handlers = createHandlers(packs, playerPacks);
+    const handlers = createHandlers(srdEngine, packs, playerPacks);
     const rules = createRulesCheck(srdEngine, packs);
     const processor: Processor = ({ state, command, dice, history }) =>
       processCommand({ state, command, trust, presented: record.presented, handlers, permission: matrixPermission, rules, dice, history });

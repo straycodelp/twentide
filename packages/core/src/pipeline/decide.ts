@@ -6,7 +6,7 @@ import { invertEffects } from '../log/effects.ts';
 import type { Command, Effect, Fact, Path, Reason } from '../log/types.ts';
 import type { CampaignState } from '../state/types.ts';
 import { authorOf, evaluate, permissionFor, type Granted } from './pipeline.ts';
-import type { Author, PipelineInput, Resolution } from './types.ts';
+import type { Author, Handler, PipelineInput, Resolution } from './types.ts';
 
 export const DECIDE_TYPES: ReadonlySet<string> = new Set(['approve', 'deny', 'withdraw', 'undo']);
 
@@ -100,18 +100,28 @@ function valueAt(state: CampaignState, path: Path): unknown {
 
 const same = (a: unknown, b: unknown): boolean => a !== undefined && canonicalJson(a as Json) === canonicalJson(b as Json);
 
+type Limit = NonNullable<Handler['limit']>;
+const noLimit: Limit = () => null;
+
+/** `by` kept within zero and the counter's limit; a counter already past its limit is left where it is. */
+function within(now: number, by: number, limit: number | null): number {
+  if (now + by < 0) return -now;
+  if (limit !== null && by > 0 && now + by > limit) return Math.max(0, limit - now);
+  return by;
+}
+
 /**
- * The inverse of `effects` against the current state: counters capped at zero; a value changed since is
- * `superseded`.
+ * The inverse of `effects` against the current state: counters capped at zero and at their limit; a value changed
+ * since is `superseded`.
  */
-function inverseNow(state: CampaignState, effects: readonly Effect[]): { effects: Effect[], capped: boolean } | 'superseded' {
+function inverseNow(state: CampaignState, effects: readonly Effect[], limit: Limit): { effects: Effect[], capped: boolean } | 'superseded' {
   let capped = false;
   const out: Effect[] = [];
   for (const effect of invertEffects(effects)) {
     const current = valueAt(state, effect.path);
     if (effect.op === 'add') {
       const now = typeof current === 'number' ? current : 0;
-      const by = now + effect.by < 0 ? -now : effect.by;
+      const by = within(now, effect.by, limit(state, effect.path));
       if (by !== effect.by) capped = true;
       if (by !== 0) out.push({ ...effect, by });
       continue;
@@ -132,7 +142,8 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   const original = facts.find((f) => keyOf(f) === target)?.command;
   if (!original) return no('notApplied');
 
-  const inverse = inverseNow(input.state, applied.effects);
+  const handler = Object.hasOwn(input.handlers, original.type) ? input.handlers[original.type] : undefined;
+  const inverse = inverseNow(input.state, applied.effects, handler?.limit ?? noLimit);
   if (inverse === 'superseded') return no('superseded');
   const capped = inverse.capped ? { reasons: [{ code: 'capped' }] } : {};
   const resolution: Resolution = { status: 'accepted', effects: inverse.effects, resolves: target, ...capped };
@@ -141,7 +152,6 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   // The original command's permission, applied to the inverse effects.
   const originalAuthor = authorOf(input, original);
   if (typeof originalAuthor === 'string' || originalAuthor.person !== author.person) return no('permission');
-  const handler = input.handlers[original.type];
   if (!handler || handler.category === 'campaign') return no('permission');
   const permission = permissionFor(input, author, handler.category, inverse.effects);
   if (permission === 'no') return no('permission');

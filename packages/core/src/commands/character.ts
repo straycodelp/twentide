@@ -27,7 +27,7 @@ type Known = (id: string, kind: string) => string | null;
  * The id the packs know by, or null when it is not a `kind` of the campaign. For a player, an entry of a DM-only
  * pack is unknown too, so a refusal never tells them it exists.
  */
-function knownTo(packs: RulesPacks, players: PlayerPacks, by: Author): Known {
+export function knownTo(packs: RulesPacks, players: PlayerPacks, by: Author): Known {
   return (id, kind) => {
     const live = packs.resolve(id);
     if (live === null || kindOf(live) !== kind) return null;
@@ -91,6 +91,7 @@ function createCharacter(packs: RulesPacks, players: PlayerPacks): Handler['reso
       text: emptyText,
       hp: { damage: 0, temp: 0, bonusMax: 0 },
       deathSaves: { successes: 0, failures: 0 },
+      hitDice: { used: {} },
       exhaustion: 0,
       conditions: {},
       slots: { used: {}, pactUsed: 0 },

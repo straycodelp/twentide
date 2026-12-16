@@ -1,145 +1,30 @@
 // Commands through the whole pipeline, with the real engine over the SRD pack.
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  applyFact,
   commandKey,
-  createDice,
   createHandlers,
-  createRulesCheck,
-  deriveAuthority,
-  emptyState,
   srdEngine,
   keyId,
-  makeGenesis,
-  matrixPermission,
-  openTrust,
   predict,
-  view,
-  type PlayerView,
-  processCommand,
-  signCommand,
-  signingKeyFromSeed,
-  signObject,
-  toBase64Url,
-  type CampaignState,
   type Command,
-  type Fact,
-  type GrantBody,
-  type Presented,
-  type SigningKeyPair,
-  type Trust,
 } from '../src/index.ts';
-
-const packs = srdEngine.loadPacks([
-  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8')) as unknown,
-]);
-const handlers = createHandlers(packs);
-const rules = createRulesCheck(srdEngine, packs);
-
-const CAMPAIGN = 'cmp_test';
-const key = (n: number): SigningKeyPair => signingKeyFromSeed(new Uint8Array(32).fill(n));
-const pub = (k: SigningKeyPair): string => toBase64Url(k.publicKey);
-const root = key(1);
-const dmKey = key(3);
-const alice = key(4);
-const bob = key(5);
-const ALICE = pub(key(14));
-const BOB = pub(key(15));
-
-const genesis = makeGenesis({ campaign: CAMPAIGN, root, created: '2026-12-16T20:00:00Z' });
-const trust: Trust = openTrust(genesis, CAMPAIGN);
-const presented: Presented = {
-  grants: [
-    signObject<GrantBody>(
-      { kind: 'grant', id: 'g-dm', campaign: CAMPAIGN, holder: pub(dmKey), caps: ['act-as-dm'], issued: 'x' },
-      deriveAuthority(root.secretKey, CAMPAIGN, 0),
-    ),
-  ],
-  revocations: [],
-};
-
-/** A table without storage: every command runs through the pipeline and its fact is applied. */
-class Session {
-  readonly handlers: typeof handlers;
-  state: CampaignState = emptyState(CAMPAIGN);
-  readonly facts: Fact[] = [];
-  #counter = 0;
-
-  constructor(with_: typeof handlers = handlers) {
-    this.handlers = with_;
-  }
-
-  send(by: SigningKeyPair, type: string, args: Record<string, unknown>): Fact {
-    const command = signCommand(
-      { v: 1, id: { dev: pub(by), n: ++this.#counter }, campaign: CAMPAIGN, type, args, base: { epoch: 'E1', seq: 1 }, at: 'x' } as Command,
-      by.secretKey,
-    );
-    const outcome = processCommand({
-      state: this.state,
-      command,
-      trust,
-      presented,
-      handlers: this.handlers,
-      permission: matrixPermission,
-      rules,
-      dice: createDice(new Uint8Array(32).fill(8)),
-      history: (k) => this.facts.filter((f) => (f.command && commandKey(f.command) === k) || f.resolves === k),
-    });
-    if (outcome.kind !== 'record') throw new Error(`not recorded: ${JSON.stringify(outcome)}`);
-    const fact = { epoch: 'E1', seq: this.facts.length + 1, prev: 'p', sv: 1, time: 1, kind: 'command', command, ...outcome.resolution, sig: 's' } as Fact;
-    this.state = applyFact(this.state, fact);
-    this.facts.push(fact);
-    return fact;
-  }
-
-  dm(type: string, args: Record<string, unknown>): Fact {
-    return this.send(dmKey, type, args);
-  }
-
-  sheet(id: string) {
-    const c = this.state.characters[id];
-    if (!c) throw new Error(`no character ${id}`);
-    return srdEngine.derive(c, packs);
-  }
-}
-
-/** A campaign with two players, each with one admitted device. */
-function campaign(with_: typeof handlers = handlers): Session {
-  const s = new Session(with_);
-  const steps: [string, Record<string, unknown>][] = [
-    ['createCampaign', { name: 'The Keep', dmName: 'Sam', packs: { srd52: 'hash' }, engine: srdEngine.version, roomSecret: 'secret' }],
-    ['addMember', { person: ALICE, name: 'Alice' }],
-    ['addMember', { person: BOB, name: 'Bob' }],
-    ['admitDevice', { device: pub(alice), person: ALICE }],
-    ['admitDevice', { device: pub(bob), person: BOB }],
-  ];
-  for (const [type, args] of steps) {
-    const fact = s.dm(type, args);
-    if (fact.status !== 'accepted') throw new Error(`${type}: ${JSON.stringify(fact.reasons)}`);
-  }
-  return s;
-}
-
-const HERO = 'chr_hero0001';
-const scores = { str: 8, dex: 14, con: 14, int: 16, wis: 12, cha: 16 };
-const create = (extra: Record<string, unknown> = {}) => ({
-  id: HERO,
-  name: 'Vex',
-  species: 'srd52:species/human',
-  background: 'srd52:background/sage',
-  abilities: scores,
-  class: 'srd52:class/warlock',
-  ...extra,
-});
-
-/** A campaign with Vex, a level 1 warlock assigned to Alice. */
-function withHero(): Session {
-  const s = campaign();
-  s.dm('createCharacter', create());
-  s.dm('assignCharacter', { character: HERO, person: ALICE });
-  return s;
-}
+import {
+  packs,
+  handlers,
+  rules,
+  pub,
+  alice,
+  bob,
+  ALICE,
+  BOB,
+  genesis,
+  campaign,
+  HERO,
+  scores,
+  create,
+  withHero,
+  aliceView,
+} from './session.ts';
 
 describe('building the characters of the exit criteria', () => {
   it('the DM builds a warlock and gives them levels in a second class: pact slots and shared slots', () => {
@@ -201,7 +86,7 @@ describe('building the characters of the exit criteria', () => {
 
 describe('content the players may not see', () => {
   it("a player's command names a DM-only entry as if it did not exist; the DM's works", () => {
-    const s = campaign(createHandlers(packs, new Set()));
+    const s = campaign(createHandlers(srdEngine, packs, new Set()));
     expect(s.send(alice, 'createCharacter', create())).toMatchObject({ status: 'rejected', reasons: [{ code: 'unknownContent' }] });
     expect(s.dm('createCharacter', create())).toMatchObject({ status: 'accepted' });
     s.dm('assignCharacter', { character: HERO, person: ALICE });
@@ -214,7 +99,7 @@ describe('content the players may not see', () => {
   });
 
   it('a player pack is open to players', () => {
-    const s = campaign(createHandlers(packs, new Set(['srd52'])));
+    const s = campaign(createHandlers(srdEngine, packs, new Set(['srd52'])));
     expect(s.send(alice, 'createCharacter', create())).toMatchObject({ status: 'pending', reasons: [{ code: 'permission' }] });
   });
 });
@@ -348,9 +233,6 @@ describe('campaign commands', () => {
     expect(campaign().dm(type, args)).toMatchObject({ status: 'rejected', reasons: [{ code: 'invalidArgs' }] });
   });
 });
-
-const aliceView = (s: Session): PlayerView =>
-  view(s.state, { person: ALICE, isDm: false, session: 'open' }, { at: null, time: 0, derived: {}, playerPacks: new Set(['srd52']) }) as PlayerView;
 
 describe('prediction on the client matches the table', () => {
   it.each<[string, string, Record<string, unknown>, 'applied' | 'waiting' | 'sent']>([

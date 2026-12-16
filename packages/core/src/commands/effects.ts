@@ -3,6 +3,8 @@ import type { Json } from '../encoding/json.ts';
 import type { Effect, Path, Reason } from '../log/types.ts';
 import type { HandlerResult } from '../pipeline/types.ts';
 
+export const add = (path: Path, by: number): Effect => ({ op: 'add', path, by });
+
 export const set = (path: Path, value: unknown, prev: unknown): Effect => ({ op: 'set', path, value: value as Json, prev: prev as Json });
 
 /** Adds or replaces a member of a record; `prev` is null when it was not there. */
