@@ -320,10 +320,34 @@ export class Gateway {
     const isDm = canActAsDm(trust, hello.key, presented);
     const session = new Session(channel, connection, hello, admission === 'member', isDm, clock, () => this.#forget(session));
     this.#replaceOlder(session);
-    this.#sessions.add(session);
-    if (session.admitted) await this.#sendFull(session);
-    else this.#arrived(session);
+    const promoted = await this.#options.table.read((state) => this.#enter(session, state));
+    if (promoted) this.#notify();
+    else if (!session.admitted) this.#arrived(session);
     return session;
+  }
+
+  /**
+   * Inside the table's queue, so no fact falls between joining and the first view. A device the DM admitted
+   * while it was still completing the handshake enters as admitted. Returns whether it was promoted so.
+   */
+  #enter(session: Session, state: CampaignState): boolean {
+    this.#sessions.add(session);
+    const allowed = this.#allowed(session, state);
+    const promoted = !session.admitted && allowed;
+    if (promoted) {
+      session.admitted = true;
+      this.#strikes = 0;
+      session.send({ t: 'admitted' });
+    }
+    if (!session.admitted) return false;
+    if (!allowed) {
+      this.#drop(session);
+      return false;
+    }
+    const full = this.#viewOf(session, state);
+    session.last = full;
+    session.send({ t: 'view', view: full, results: [] });
+    return promoted;
   }
 
   /** A request the DM has not answered in time is closed, as abandoned, so it does not hold a waiting place. */

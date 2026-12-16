@@ -28,6 +28,7 @@ import {
   next,
   playerView,
   pub,
+  rawHello,
   rawJoin,
   Room,
   SECRET,
@@ -159,5 +160,17 @@ describe('what a device may ask', () => {
     expect(phone.closedBy).toBe('expired');
     expect(r.gateway.waiting).toEqual([]);
     expect(r.gateway.alerts.attempts).toBe(1);
+  });
+
+  it('a device admitted before it finished joining enters admitted', async () => {
+    const { room: r, dm } = await campaign();
+    const channel = await rawHello(r, stranger, SECRET);
+    if (!channel) throw new Error('closed');
+    await r.accepted(dm, 'admitDevice', { device: pub(stranger), person: ALICE });
+    await channel.send({ p: 1, t: 'ready' });
+    await next(channel, 'admitted');
+    expect((await next(channel, 'view'))['view']).toBeDefined();
+    expect(r.gateway.waiting).toEqual([]);
+    await channel.close();
   });
 });
