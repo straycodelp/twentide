@@ -2,15 +2,15 @@
 import { commandKey } from '../log/command.ts';
 import { decidedKey } from '../log/decision.ts';
 import type { Fact, Reason } from '../log/types.ts';
-import { DECIDE_TYPES, isUndoOf } from '../pipeline/decide.ts';
+import { DECIDE_TYPES, FINAL_TYPES, isUndoOf } from '../pipeline/decide.ts';
 import type { CampaignState, Category } from '../state/types.ts';
 import type { CommandResult, HistoryEntry, Viewer } from './types.ts';
-import { authorPerson, visibilityNow } from './view.ts';
+import { authorPerson, inParty, visibilityNow } from './view.ts';
 
 /** Reasons a player may read as they are: none is computed from data the player cannot see. */
 const PLAYER_REASONS: ReadonlySet<string> = new Set([
   'permission', 'rules', 'version', 'conflict', 'invalidArgs', 'denied', 'withdrawn', 'capped', 'superseded',
-  'alreadyUndone', 'notApplied', 'notPending', 'unknownContent', 'invalidHp', 'maxLevel', 'lastLevel',
+  'alreadyUndone', 'notApplied', 'final', 'notPending', 'unknownContent', 'invalidHp', 'maxLevel', 'lastLevel',
   'noSuchClass', 'levelTooHigh', 'badCharacter',
 ]);
 /** The generic reason that stands for one a player may not read. */
@@ -69,7 +69,7 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
   if (!command) return null;
   const author = authorOf(state, fact);
   const own = author === viewer.person;
-  const undoable = fact.status === 'accepted' && fact.effects.length > 0 && (command.type === 'approve' ? viewer.isDm : !DECIDE_TYPES.has(command.type)) && (viewer.isDm || own);
+  const undoable = fact.status === 'accepted' && fact.effects.length > 0 && !FINAL_TYPES.has(command.type) && (command.type === 'approve' ? viewer.isDm : !DECIDE_TYPES.has(command.type)) && (viewer.isDm || own);
   const base = { at, time: fact.time, author, type: command.type, status: fact.status, undoable };
   if (viewer.isDm || own) return { ...base, summary: scalars(command.args) };
   if (fact.status !== 'accepted') return null;
@@ -82,7 +82,11 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
   const category = categoryOf(command.type);
   const plain = category !== undefined && PUBLIC_CATEGORIES.has(category);
   const onlyCharacters = fact.effects.every((e) => e.path[0] === 'characters');
-  if (!plain || !onlyCharacters || characters.length === 0 || visibilityNow(state, viewer) === 'none') return null;
+  const party = characters.every((id) => {
+    const c = state.characters[id];
+    return c !== undefined && inParty(c, viewer);
+  });
+  if (!plain || !onlyCharacters || !party || characters.length === 0 || visibilityNow(state, viewer) === 'none') return null;
   return { ...base, summary: Object.fromEntries(characters.map((id, i) => [i === 0 ? 'character' : `character${i + 1}`, id])) };
 }
 
@@ -99,6 +103,8 @@ function targetOf(command: Fact['command']): string | null {
 export function history(state: CampaignState, facts: readonly Fact[], viewer: Viewer, options: ViewHistoryOptions): HistoryEntry[] {
   const commands = new Map(facts.flatMap((f) => (f.command ? [[commandKey(f.command), f.command] as const] : [])));
   const undone = new Set(facts.flatMap((f) => (f.resolves !== undefined && isUndoOf(f, f.resolves) ? [f.resolves] : [])));
+  // A request shows how it was decided; the decision fact records that status.
+  const decided = new Map(facts.flatMap((f) => (f.resolves !== undefined && decidedKey(f.command) === f.resolves ? [[f.resolves, f.status] as const] : [])));
   return facts.flatMap((fact) => {
     const entry = historyEntry(state, fact, viewer, options);
     if (!entry || !fact.command) return entry ? [entry] : [];
@@ -108,6 +114,7 @@ export function history(state: CampaignState, facts: readonly Fact[], viewer: Vi
     // An approval is undone as the request it approved.
     const key = decidedKey(fact.command) ?? commandKey(fact.command);
     const undoable = entry.undoable && !undone.has(key);
-    return [{ ...entry, summary, undoable, ...(undoable ? { command: key } : {}) }];
+    const status = entry.status === 'pending' ? (decided.get(commandKey(fact.command)) ?? 'pending') : entry.status;
+    return [{ ...entry, summary, status, undoable, ...(undoable ? { command: key } : {}) }];
   });
 }

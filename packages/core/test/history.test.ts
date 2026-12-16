@@ -1,7 +1,7 @@
 // What the history offers to undo, over facts of the real pipeline.
 import { describe, expect, it } from 'vitest';
 import { commandKey, history, type Command, type Fact, type HistoryEntry, type Viewer } from '../src/index.ts';
-import { alice, bob, handlers, HERO, withHero, type Session } from './session.ts';
+import { ALICE, alice, aliceView, BOB, bob, handlers, HERO, pub, withHero, type Session } from './session.ts';
 
 const DM: Viewer = { person: '', isDm: true, session: 'open' };
 const entries = (s: Session, viewer: Viewer = DM): HistoryEntry[] =>
@@ -24,7 +24,7 @@ describe('what can be undone', () => {
     const s = withHero();
     const asked = s.send(bob, 'applyDamage', { character: HERO, amount: 2 });
     const approval = s.dm('approve', { command: key(asked) });
-    expect(entryOf(s, asked)).toMatchObject({ undoable: false });
+    expect(entryOf(s, asked)).toMatchObject({ undoable: false, status: 'accepted' });
     expect(entryOf(s, approval)).toMatchObject({ undoable: true, command: key(asked), summary: { of: 'applyDamage', amount: 2 } });
     expect(s.dm('undo', { command: key(asked) }).status).toBe('accepted');
     expect(entryOf(s, approval)).toMatchObject({ undoable: false });
@@ -36,5 +36,45 @@ describe('what can be undone', () => {
     const seen = entries(s, { person: s.state.characters[HERO]?.owner ?? '', isDm: false, session: 'open' });
     expect(seen.find((e) => e.at.seq === hit.seq)).toBeDefined();
     expect(seen.find((e) => e.at.seq === hit.seq)?.command).toBeUndefined();
+  });
+});
+
+describe('a character no player plays', () => {
+  const NPC = 'chr_npc00001';
+  const npc = { id: NPC, name: 'Guard', species: 'srd52:species/human', abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, class: 'srd52:class/fighter' };
+
+  it('is not in a player’s view, nor in their history, until the DM gives it to someone', () => {
+    const s = withHero();
+    s.dm('createCharacter', npc);
+    const hit = s.dm('applyDamage', { character: NPC, amount: 2 });
+    const player: Viewer = { person: ALICE, isDm: false, session: 'open' };
+    expect(Object.keys(aliceView(s).characters)).toEqual([HERO]);
+    expect(entries(s, player).find((e) => e.at.seq === hit.seq)).toBeUndefined();
+    s.dm('assignCharacter', { character: NPC, person: BOB });
+    expect(Object.keys(aliceView(s).characters).toSorted()).toEqual([NPC, HERO].toSorted());
+  });
+});
+
+describe('a request in the history', () => {
+  it('shows how it was decided, not that it waits', () => {
+    const s = withHero();
+    s.send(alice, 'applyDamage', { character: HERO, amount: 5 });
+    const asked = s.send(bob, 'heal', { character: HERO, amount: 2 });
+    expect(entryOf(s, asked)?.status).toBe('pending');
+    s.dm('deny', { command: key(asked) });
+    expect(entryOf(s, asked)?.status).toBe('rejected');
+  });
+});
+
+describe('what is never undone', () => {
+  it('a revoked device and a removed member stay so, and the history does not offer it', () => {
+    const s = withHero();
+    const revoke = s.dm('revokeDevice', { device: pub(alice) });
+    expect(s.dm('undo', { command: key(revoke) })).toMatchObject({ status: 'rejected', reasons: [{ code: 'final' }] });
+    const removal = s.dm('removeMember', { person: BOB });
+    expect(s.dm('undo', { command: key(removal) })).toMatchObject({ status: 'rejected', reasons: [{ code: 'final' }] });
+    expect(Object.values(s.state.devices).every((d) => d.revoked)).toBe(true);
+    expect(entryOf(s, revoke)?.undoable).toBe(false);
+    expect(entryOf(s, s.facts[0] as Fact)?.undoable).toBe(false);
   });
 });

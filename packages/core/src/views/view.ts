@@ -130,13 +130,16 @@ function pendingView(state: CampaignState, key: string): PendingView | null {
   };
 }
 
+/** Whether a player sees `c` as one of the party: another player's character. One nobody plays is the DM's. */
+export const inParty = (c: Character, viewer: Viewer): boolean => c.owner !== null && c.owner !== viewer.person;
+
 /** What `viewer` may see of the other characters now. */
 function others(state: CampaignState, viewer: Viewer, ctx: ViewContext): Record<string, CharacterSummary> {
   const level = visibilityNow(state, viewer);
   if (level === 'none') return {};
   return Object.fromEntries(
     Object.values(state.characters)
-      .filter((c) => c.owner !== viewer.person)
+      .filter((c) => inParty(c, viewer))
       .map((c) => [c.id, summary(c, Object.hasOwn(ctx.derived, c.id) ? ctx.derived[c.id] : undefined, level)]),
   );
 }

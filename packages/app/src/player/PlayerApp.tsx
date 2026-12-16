@@ -215,7 +215,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
                 </div>
               )}
               {c.conditions && c.conditions.length > 0 && <p className="muted small">{c.conditions.map((id) => nameOf(id, locale)).join(' · ')}</p>}
-              {c.owner !== null && <HealOther character={c.id} send={send} disabled={session.status !== 'online'} />}
+              <HealOther character={c.id} send={send} disabled={session.status !== 'online'} />
             </div>
           ))}
         </section>

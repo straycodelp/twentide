@@ -203,5 +203,6 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'reason.superseded': 'È stato cambiato nel frattempo: non ho annullato nulla.',
   'reason.alreadyUndone': 'Già annullato.',
   'reason.notApplied': 'Non aveva cambiato nulla: non c’è niente da annullare.',
+  'reason.final': 'Questo non si può annullare.',
   'reason.other': 'Rifiutata ({code}).',
 };

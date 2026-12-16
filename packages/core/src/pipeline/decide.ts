@@ -10,6 +10,9 @@ import type { Author, Handler, PipelineInput, Resolution } from './types.ts';
 
 export const DECIDE_TYPES: ReadonlySet<string> = new Set(['approve', 'deny', 'withdraw', 'undo']);
 
+/** Commands no undo takes back: a revoked key never comes back, nor a removed member's devices. */
+export const FINAL_TYPES: ReadonlySet<string> = new Set(['createCampaign', 'revokeDevice', 'removeMember']);
+
 const no = (code: string, extra: Partial<Resolution> = {}): Resolution => ({ status: 'rejected', reasons: [{ code }], effects: [], ...extra });
 
 export function decide(input: PipelineInput, command: Command, author: Author, granted: Granted): Resolution {
@@ -141,6 +144,7 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   if (undone) return no('alreadyUndone');
   const original = facts.find((f) => keyOf(f) === target)?.command;
   if (!original) return no('notApplied');
+  if (FINAL_TYPES.has(original.type)) return no('final');
 
   const handler = Object.hasOwn(input.handlers, original.type) ? input.handlers[original.type] : undefined;
   const inverse = inverseNow(input.state, applied.effects, handler?.limit ?? noLimit);

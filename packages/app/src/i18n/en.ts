@@ -216,6 +216,7 @@ export const en = {
   'reason.superseded': 'It was changed since: nothing was undone.',
   'reason.alreadyUndone': 'Already undone.',
   'reason.notApplied': 'It changed nothing, so there is nothing to undo.',
+  'reason.final': 'This cannot be undone.',
   'reason.other': 'Refused ({code}).',
 } as const;
 
