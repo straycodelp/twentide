@@ -31,9 +31,11 @@ import { systemSealer } from './sealer.ts';
 import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem, type PickedBackup } from './bridge.ts';
 
 const here = import.meta.dirname;
-const APP_DIR = resolve(here, '../../app/dist');
+// Installed, the app and the packs are among the program's resources; from the repository, where they are built.
+const APP_DIR = app.isPackaged ? join(process.resourcesPath, 'app') : resolve(here, '../../app/dist');
 const APP_INDEX = join(APP_DIR, 'index.html');
-const PACK_PATHS = [resolve(here, '../../../packs/srd/srd52-5.2.1.twentide.json')];
+const PACKS_DIR = app.isPackaged ? join(process.resourcesPath, 'packs') : resolve(here, '../../../packs/srd');
+const PACK_PATHS = [join(PACKS_DIR, 'srd52-5.2.1.twentide.json')];
 const NAME_MAX = 80;
 /** How often the program looks for a change of network, to follow the PC's address. */
 const NETWORK_CHECK_MS = 5000;
