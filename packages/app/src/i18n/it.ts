@@ -174,6 +174,9 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'program.notify.join': 'Qualcuno chiede di entrare al tavolo.',
   'program.notify.running': 'Il tavolo è ancora aperto. Per uscire usa l’icona vicino all’orologio.',
 
+  'dm.publicNetwork': 'Per Windows questa è una rete pubblica. Se non è la tua (albergo, locale), attiva l’hotspot di questo PC con una password e fai collegare lì i giocatori: qui altri potrebbero manomettere la pagina che il loro browser apre.',
+  'dm.trustNetwork': 'Mi fido di questa rete',
+
   'status.sent': 'Invio…',
   'status.accepted': 'Fatto',
   'status.pending': 'In attesa del DM',

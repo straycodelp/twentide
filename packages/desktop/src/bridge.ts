@@ -37,6 +37,8 @@ export interface DeskSnapshot {
   readonly outbox: readonly OutboxItem[]
   readonly waiting: readonly WaitingRequest[]
   readonly alerts: JoinAlerts
+  /** The table listens on a network Windows calls public and the DM has not marked as trusted. */
+  readonly publicNetwork: boolean
   readonly backup: BackupStatus
 }
 
@@ -54,6 +56,8 @@ export interface DeskBridge {
   /** Moves the table to another of this PC's addresses: the QR's host. */
   listenOn(address: string): Promise<void>
   history(): Promise<HistoryEntry[]>
+  /** Stops warning about the network the table listens on. */
+  trustNetwork(): Promise<void>
   chooseBackupFolder(): Promise<void>
   /** Saves a backup where the DM says; false when they cancel. */
   backupNow(): Promise<boolean>
@@ -85,4 +89,5 @@ export const CHANNELS = {
   update: 'twentide:update',
   open: 'twentide:open',
   setLocale: 'twentide:setLocale',
+  trustNetwork: 'twentide:trustNetwork',
 } as const;

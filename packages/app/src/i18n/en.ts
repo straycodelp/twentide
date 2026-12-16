@@ -185,6 +185,9 @@ export const en = {
   'program.notify.join': 'Someone is asking to join the table.',
   'program.notify.running': 'The table is still open. Quit from the icon near the clock.',
 
+  'dm.publicNetwork': 'Windows calls this a public network. If it is not yours (a hotel, a venue), turn on this PC’s mobile hotspot with a password and have the players join it: here others could tamper with the page their browser opens.',
+  'dm.trustNetwork': 'I trust this network',
+
   'status.sent': 'Sending…',
   'status.accepted': 'Done',
   'status.pending': 'Waiting for the DM',

@@ -25,6 +25,7 @@ import {
   type PackFile,
 } from '@twentide/server';
 import { Backups } from './backups.ts';
+import { NetworkWatch } from './network.ts';
 import { Shell } from './shell.ts';
 import { systemSealer } from './sealer.ts';
 import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem, type PickedBackup } from './bridge.ts';
@@ -36,6 +37,8 @@ const PACK_PATHS = [resolve(here, '../../../packs/srd/srd52-5.2.1.twentide.json'
 const NAME_MAX = 80;
 /** How often the program looks for a change of network, to follow the PC's address. */
 const NETWORK_CHECK_MS = 5000;
+/** Looks at the network's category every so many checks: another network can give the same address. */
+const PROFILE_EVERY = 12;
 /** The name Windows files notifications under; the installer's `appId`. */
 const APP_ID = 'app.twentide.desktop';
 
@@ -105,6 +108,8 @@ class Program {
   #network: ReturnType<typeof setInterval> | null = null;
   #addresses = '';
   #quitting = false;
+  readonly #watched: NetworkWatch;
+  #checks = 0;
   readonly #shell = new Shell(
     () => this.#window,
     (tab) => {
@@ -118,6 +123,7 @@ class Program {
     this.#dir = dir;
     this.#dbPath = join(dir, 'campaign.db');
     this.#sealer = sealer;
+    this.#watched = new NetworkWatch(dir);
     this.#backups = new Backups(dir, () => this.#storage, () => this.#push());
   }
 
@@ -163,6 +169,7 @@ class Program {
     // The table must keep answering while the DM's PC sits idle through the session.
     this.#awake = powerSaveBlocker.start('prevent-app-suspension');
     this.#network = setInterval(() => void this.#followNetwork(), NETWORK_CHECK_MS);
+    void this.#checkProfile(host);
     return { host, dm };
   }
 
@@ -213,10 +220,17 @@ class Program {
         return;
       }
     }
-    if (seen !== this.#addresses) {
+    this.#checks = (this.#checks + 1) % PROFILE_EVERY;
+    const changed = seen !== this.#addresses;
+    if (changed) {
       this.#addresses = seen;
       this.#push();
     }
+    if (changed || this.#checks === 0) await this.#checkProfile(host);
+  }
+
+  async #checkProfile(host: Host): Promise<void> {
+    if (await this.#watched.check(host.address)) this.#push();
   }
 
   async #chooseBackupFolder(): Promise<void> {
@@ -278,7 +292,7 @@ class Program {
     const dm = this.#dm;
     const backup = this.#backups.status;
     if (!host || !dm) {
-      return { phase: this.#storage ? 'new' : 'damaged', campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false, reusedCounters: [] }, backup };
+      return { phase: this.#storage ? 'new' : 'damaged', campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false, reusedCounters: [] }, publicNetwork: false, backup };
     }
     return {
       phase: 'open',
@@ -289,6 +303,7 @@ class Program {
       outbox: outboxOf(dm),
       waiting: host.gateway.waiting,
       alerts: host.gateway.alerts,
+      publicNetwork: this.#watched.warns,
       backup,
     };
   }
@@ -345,6 +360,11 @@ class Program {
       this.#fromApp(event);
       return this.#restore();
     });
+    ipcMain.handle(CHANNELS.trustNetwork, (event) => {
+      this.#fromApp(event);
+      this.#watched.trust();
+      this.#push();
+    });
     ipcMain.handle(CHANNELS.setLocale, (event, locale: unknown) => {
       this.#fromApp(event);
       if (locale === 'en' || locale === 'it') this.#shell.setLocale(locale);
@@ -358,6 +378,7 @@ class Program {
       if (typeof address !== 'string' || !lanAddresses().includes(address)) throw new Error('not an address of this PC');
       await this.#host?.listenOn(address);
       this.#push();
+      if (this.#host) await this.#checkProfile(this.#host);
     });
     ipcMain.handle(CHANNELS.refuse, (event, key: unknown) => {
       this.#fromApp(event);

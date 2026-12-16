@@ -99,17 +99,24 @@ function Request({ request, state, run, refuse }: {
   );
 }
 
-export function Players({ snapshot, state, run, refuse, listenOn }: {
+export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork }: {
   readonly snapshot: DeskSnapshot
   readonly state: CampaignState
   readonly run: Run
   readonly refuse: (key: string) => void
   readonly listenOn: (address: string) => void
+  readonly trustNetwork: () => void
 }) {
   const { t } = useI18n();
   const devices = Object.values(state.devices).filter((d) => !d.revoked);
   return (
     <>
+      {snapshot.publicNetwork && (
+        <div className="banner warning">
+          <p>{t('dm.publicNetwork')}</p>
+          <button className="secondary" onClick={trustNetwork}>{t('dm.trustNetwork')}</button>
+        </div>
+      )}
       {snapshot.alerts.suspicious && <p className="banner warning">{t('dm.suspicious')}</p>}
       {snapshot.alerts.reusedCounters.map((r) => (
         <p className="banner warning" key={r.key}>{t('dm.counterReused', { name: r.name })}</p>

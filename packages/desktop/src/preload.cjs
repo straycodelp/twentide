@@ -16,6 +16,7 @@ const CHANNELS = {
   update: 'twentide:update',
   open: 'twentide:open',
   setLocale: 'twentide:setLocale',
+  trustNetwork: 'twentide:trustNetwork',
 };
 
 contextBridge.exposeInMainWorld('twentide', {
@@ -41,4 +42,5 @@ contextBridge.exposeInMainWorld('twentide', {
     return () => ipcRenderer.removeListener(CHANNELS.open, handler);
   },
   setLocale: (locale) => ipcRenderer.invoke(CHANNELS.setLocale, locale),
+  trustNetwork: () => ipcRenderer.invoke(CHANNELS.trustNetwork),
 });
