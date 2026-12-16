@@ -4,6 +4,7 @@ import {
   applyFact,
   commandKey,
   createDice,
+  dedupKey,
   deriveAuthority,
   emptyState,
   keyId,
@@ -212,8 +213,15 @@ describe('deduplication', () => {
 
   it('a counter in a folded hole is a duplicate with no fact', () => {
     const cmd = sign(alice, 'damage', { character: 'chr_a', amount: 2 }, { v: 2 });
-    const state = { ...base, dedup: { [pub(alice)]: [[1, cmd.id.n + 10]] as const } };
+    const state = { ...base, dedup: { [dedupKey(pub(alice))]: [[1, cmd.id.n + 10]] as const } };
     expect(run(cmd, state)).toEqual({ kind: 'duplicate', fact: null });
+  });
+
+  it('answers a duplicate of a pending command with the decision that settled it', () => {
+    const { state, history, key: pendingKey } = pendingOf(sign(alice, 'damage', { character: 'chr_b', amount: 4 }, { v: 2 }));
+    const pendingCmd = history[0]?.command as Command;
+    const approved = step(state, history, sign(dmDevice, 'approve', { command: pendingKey }));
+    expect(run(pendingCmd, approved.state, history)).toEqual({ kind: 'duplicate', fact: approved.fact });
   });
 
   it('a counter more than 2,000,000 past the highest recorded is dropped', () => {
@@ -377,6 +385,10 @@ describe('approvals', () => {
     });
   });
 
+  it('a device holding a grant cannot be revoked as a device', () => {
+    expect(recorded(run(sign(dmDevice, 'revokeDevice', { device: pub(dmDevice) })))).toMatchObject({ status: 'rejected', reasons: [{ code: 'holdsGrant' }] });
+  });
+
   it('deciding a command that is not pending is rejected', () => {
     expect(recorded(run(sign(dmDevice, 'approve', { command: 'nobody/1' })))).toMatchObject({ status: 'rejected', reasons: [{ code: 'notPending' }] });
   });
@@ -420,6 +432,29 @@ describe('undo', () => {
       status: 'rejected',
       reasons: [{ code: 'alreadyUndone' }],
     });
+  });
+
+  it('an approved undo resolves the undone command, and blocks a second undo', () => {
+    const history: Fact[] = [];
+    const cmd = sign(alice, 'damage', { character: 'chr_b', amount: 5 }, { v: 2 });
+    let { state } = step(base, history, cmd);
+    ({ state } = step(state, history, sign(dmDevice, 'approve', { command: commandKey(cmd) })));
+    const undo = sign(alice, 'undo', { command: commandKey(cmd) });
+    ({ state } = step(state, history, undo));
+    expect(Object.keys(state.pending)).toEqual([commandKey(undo)]);
+    const approve = sign(dmDevice, 'approve', { command: commandKey(undo) });
+    // The table reads ahead the undo and the command it undoes.
+    expect(relatedKeys(approve, state)).toEqual([commandKey(approve), commandKey(undo), commandKey(cmd)]);
+    const approved = step(state, history, approve);
+    expect(approved.fact).toMatchObject({ status: 'accepted', resolves: commandKey(cmd) });
+    expect(approved.state.characters['chr_b']?.hp.damage).toBe(0);
+    expect(approved.state.pending).toEqual({});
+    expect(step(approved.state, history, sign(dmDevice, 'undo', { command: commandKey(cmd) })).fact).toMatchObject({
+      status: 'rejected',
+      reasons: [{ code: 'alreadyUndone' }],
+    });
+    // A duplicate of the damage is still answered with its own approval, not with the undo's.
+    expect(run(cmd, approved.state, history)).toMatchObject({ kind: 'duplicate', fact: { command: { args: { command: commandKey(cmd) } } } });
   });
 
   it('a written value changed since by someone else is not overwritten', () => {

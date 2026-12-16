@@ -20,6 +20,7 @@ export const en = {
   'join.noLink': 'Scan the QR code on the DM’s screen to join a table.',
   'join.badLink': 'This link is not a valid invitation. Scan the QR code again.',
   'join.refused': 'The table did not accept this device. Scan the QR code again, or ask the DM.',
+  'join.expired': 'The DM did not answer in time. Try again when they are ready.',
   'join.wrongTable': 'This address is not the table you joined before. Ask the DM to check it.',
   'join.lost': 'Connection lost. Reconnecting…',
   'join.offline': 'The table is not reachable.',

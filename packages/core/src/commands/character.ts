@@ -2,7 +2,7 @@
 // consistency.
 import * as v from 'valibot';
 import { kindOf } from '../packs/schema.ts';
-import type { Handler, HandlerResult } from '../pipeline/types.ts';
+import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
 import type { Dice } from '../rules/dice.ts';
 import type { Roll } from '../log/types.ts';
 import type { RulesPacks } from '../rules/types.ts';
@@ -18,10 +18,21 @@ const choiceKey = v.pipe(v.string(), v.maxLength(200), v.regex(/^(feats|asi|[a-z
 const strings = v.array(v.pipe(v.string(), v.maxLength(200)));
 const emptyText = { backstory: '', notes: '', appearance: '' };
 
-/** The id the packs know by, or null when it is not a `kind` of the campaign. */
-function known(packs: RulesPacks, id: string, kind: string): string | null {
-  const live = packs.resolve(id);
-  return live !== null && kindOf(live) === kind ? live : null;
+/** The packs players may see, by id; absent when every pack is theirs. */
+export type PlayerPacks = ReadonlySet<string> | undefined;
+
+type Known = (id: string, kind: string) => string | null;
+
+/**
+ * The id the packs know by, or null when it is not a `kind` of the campaign. For a player, an entry of a DM-only
+ * pack is unknown too, so a refusal never tells them it exists.
+ */
+function knownTo(packs: RulesPacks, players: PlayerPacks, by: Author): Known {
+  return (id, kind) => {
+    const live = packs.resolve(id);
+    if (live === null || kindOf(live) !== kind) return null;
+    return by.isDm || !players || players.has(live.slice(0, live.indexOf(':'))) ? live : null;
+  };
 }
 
 interface HitPoints {
@@ -54,13 +65,14 @@ const createSchema = v.strictObject({
   hp,
 });
 
-function createCharacter(packs: RulesPacks): Handler['resolve'] {
+function createCharacter(packs: RulesPacks, players: PlayerPacks): Handler['resolve'] {
   return (state, args, dice, by) => {
+    const known = knownTo(packs, players, by);
     const a = parseArgs(createSchema, args);
     if (own(state.characters, a.id)) return refuse('exists');
-    const species = known(packs, a.species, 'species');
-    const background = a.background === null ? null : known(packs, a.background, 'background');
-    const cls = known(packs, a.class, 'class');
+    const species = known(a.species, 'species');
+    const background = a.background === null ? null : known(a.background, 'background');
+    const cls = known(a.class, 'class');
     const die = cls === null ? null : packs.hitDie(cls);
     if (species === null || (a.background !== null && background === null) || cls === null || die === null) return refuse('unknownContent');
     const points = hitPoints(die, true, a.hp, dice);
@@ -98,11 +110,12 @@ const setAbilities: Handler['resolve'] = (state, args) => {
   return withCharacter(state, a.character, (c) => done(set(['characters', c.id, 'abilities'], a.abilities, c.abilities)));
 };
 
-function setOrigin(packs: RulesPacks, field: 'species' | 'background'): Handler['resolve'] {
-  return (state, args) => {
+function setOrigin(packs: RulesPacks, players: PlayerPacks, field: 'species' | 'background'): Handler['resolve'] {
+  return (state, args, _dice, by) => {
+    const known = knownTo(packs, players, by);
     const a = parseArgs(v.strictObject({ character: characterId, [field]: field === 'background' ? v.nullable(contentId) : contentId }), args);
     const wanted = (a as Record<string, string | null>)[field] as string | null;
-    const id = wanted === null ? null : known(packs, wanted, field);
+    const id = wanted === null ? null : known(wanted, field);
     if (wanted !== null && id === null) return refuse('unknownContent');
     return withCharacter(state, a.character as string, (c) => done(set(['characters', c.id, field], id, c[field])));
   };
@@ -130,12 +143,13 @@ const levelSchema = v.strictObject({ character: characterId, class: contentId, s
 
 const total = (classes: readonly CharacterClass[]): number => classes.reduce((sum, c) => sum + c.levels, 0);
 
-function gainLevel(packs: RulesPacks): Handler['resolve'] {
-  return (state, args, dice) => {
+function gainLevel(packs: RulesPacks, players: PlayerPacks): Handler['resolve'] {
+  return (state, args, dice, by) => {
+    const known = knownTo(packs, players, by);
     const a = parseArgs(levelSchema, args);
-    const cls = known(packs, a.class, 'class');
+    const cls = known(a.class, 'class');
     const die = cls === null ? null : packs.hitDie(cls);
-    const subclass = a.subclass === undefined ? null : known(packs, a.subclass, 'subclass');
+    const subclass = a.subclass === undefined ? null : known(a.subclass, 'subclass');
     if (cls === null || die === null || (a.subclass !== undefined && subclass === null)) return refuse('unknownContent');
     return withCharacter(state, a.character, (c) => {
       if (total(c.classes) >= MAX_LEVELS) return refuse('maxLevel');
@@ -183,14 +197,14 @@ const build = (resolve: Handler['resolve']): Handler => ({ category: 'build', ve
 const advance = (resolve: Handler['resolve']): Handler => ({ category: 'advance', version: 1, resolve });
 
 /** The handlers that need the campaign's packs. */
-export function characterHandlers(packs: RulesPacks): Readonly<Record<string, Handler>> {
+export function characterHandlers(packs: RulesPacks, players?: PlayerPacks): Readonly<Record<string, Handler>> {
   return {
-    createCharacter: build(createCharacter(packs)),
+    createCharacter: build(createCharacter(packs, players)),
     setAbilities: build(setAbilities),
-    setSpecies: build(setOrigin(packs, 'species')),
-    setBackground: build(setOrigin(packs, 'background')),
+    setSpecies: build(setOrigin(packs, players, 'species')),
+    setBackground: build(setOrigin(packs, players, 'background')),
     chooseFeature: build(chooseFeature),
-    gainLevel: advance(gainLevel(packs)),
+    gainLevel: advance(gainLevel(packs, players)),
     removeLevel: advance(removeLevel),
     setText: { category: 'text', version: 1, resolve: setText },
   };

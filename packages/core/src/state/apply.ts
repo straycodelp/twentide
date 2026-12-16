@@ -5,6 +5,8 @@ import type { Command, Fact, LogPoint } from '../log/types.ts';
 import { addCounter } from './dedup.ts';
 import { StateError } from './errors.ts';
 import type { CampaignState, Pending, PendingWhy } from './types.ts';
+import { decidedKey } from '../log/decision.ts';
+import { keyId } from '../trust/keys.ts';
 
 /** The schema facts are written against today. */
 export const STATE_SCHEMA_VERSION = 1;
@@ -33,14 +35,21 @@ function pendingEntry(fact: Fact, command: Command): Pending {
 
 function withPending(pending: CampaignState['pending'], fact: Fact, command: Command | undefined): CampaignState['pending'] {
   let out = pending;
-  if (fact.resolves !== undefined) {
-    const { [fact.resolves]: _resolved, ...rest } = out;
+  for (const key of new Set([fact.resolves, decidedKey(command)])) {
+    if (key === undefined || key === null) continue;
+    const { [key]: _resolved, ...rest } = out;
     out = rest;
   }
   if (fact.status !== 'pending') return out;
   if (!command) throw new StateError('malformed', `system fact ${fact.epoch}:${fact.seq} cannot be pending`);
   return { ...out, [commandKey(command)]: pendingEntry(fact, command) };
 }
+
+/**
+ * Counters are kept per device identity, the key's X25519 form: the two Ed25519 encodings of one key share one
+ * space of counters.
+ */
+export const dedupKey = (dev: string): string => keyId(dev) ?? dev;
 
 /** The state after `fact`. The input is not modified. */
 export function applyFact(state: CampaignState, fact: Fact): CampaignState {
@@ -53,8 +62,9 @@ export function applyFact(state: CampaignState, fact: Fact): CampaignState {
   }
   const command = commandOf(fact);
   const applied = applyEffects(state as unknown as Record<string, unknown>, fact.effects) as unknown as CampaignState;
-  const dedup = command
-    ? { ...applied.dedup, [command.id.dev]: addCounter(applied.dedup[command.id.dev] ?? [], command.id.n) }
+  const device = command ? dedupKey(command.id.dev) : null;
+  const dedup = command && device !== null
+    ? { ...applied.dedup, [device]: addCounter(applied.dedup[device] ?? [], command.id.n) }
     : applied.dedup;
   return { ...applied, dedup, pending: withPending(applied.pending, fact, command) };
 }

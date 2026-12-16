@@ -61,9 +61,14 @@ const presented: Presented = {
 
 /** A table without storage: every command runs through the pipeline and its fact is applied. */
 class Session {
+  readonly handlers: typeof handlers;
   state: CampaignState = emptyState(CAMPAIGN);
   readonly facts: Fact[] = [];
   #counter = 0;
+
+  constructor(with_: typeof handlers = handlers) {
+    this.handlers = with_;
+  }
 
   send(by: SigningKeyPair, type: string, args: Record<string, unknown>): Fact {
     const command = signCommand(
@@ -75,7 +80,7 @@ class Session {
       command,
       trust,
       presented,
-      handlers,
+      handlers: this.handlers,
       permission: matrixPermission,
       rules,
       dice: createDice(new Uint8Array(32).fill(8)),
@@ -100,8 +105,8 @@ class Session {
 }
 
 /** A campaign with two players, each with one admitted device. */
-function campaign(): Session {
-  const s = new Session();
+function campaign(with_: typeof handlers = handlers): Session {
+  const s = new Session(with_);
   const steps: [string, Record<string, unknown>][] = [
     ['createCampaign', { name: 'The Keep', dmName: 'Sam', packs: { srd52: 'hash' }, engine: srdEngine.version, roomSecret: 'secret' }],
     ['addMember', { person: ALICE, name: 'Alice' }],
@@ -191,6 +196,26 @@ describe('building the characters of the exit criteria', () => {
       expect(s.dm('createCharacter', create(extra)).reasons).toEqual([{ code: 'unknownContent' }]);
     }
     expect(s.state.characters).toEqual({});
+  });
+});
+
+describe('content the players may not see', () => {
+  it("a player's command names a DM-only entry as if it did not exist; the DM's works", () => {
+    const s = campaign(createHandlers(packs, new Set()));
+    expect(s.send(alice, 'createCharacter', create())).toMatchObject({ status: 'rejected', reasons: [{ code: 'unknownContent' }] });
+    expect(s.dm('createCharacter', create())).toMatchObject({ status: 'accepted' });
+    s.dm('assignCharacter', { character: HERO, person: ALICE });
+    for (const [type, args] of [
+      ['setSpecies', { character: HERO, species: 'srd52:species/elf' }],
+      ['gainLevel', { character: HERO, class: 'srd52:class/wizard' }],
+    ] as const) {
+      expect(s.send(alice, type, args)).toMatchObject({ status: 'rejected', reasons: [{ code: 'unknownContent' }] });
+    }
+  });
+
+  it('a player pack is open to players', () => {
+    const s = campaign(createHandlers(packs, new Set(['srd52'])));
+    expect(s.send(alice, 'createCharacter', create())).toMatchObject({ status: 'pending', reasons: [{ code: 'permission' }] });
   });
 });
 
@@ -306,6 +331,9 @@ describe('campaign commands', () => {
     expect(s.dm('admitDevice', { device: pub(alice), person: ALICE }).reasons).toEqual([{ code: 'revoked' }]);
     s.dm('removeMember', { person: ALICE });
     expect(s.state.members[ALICE]).toBeUndefined();
+    s.dm('removeMember', { person: BOB });
+    // Removing a member revokes their devices too.
+    expect(s.state.devices[keyId(pub(bob)) as string]).toEqual({ person: BOB, revoked: true });
     expect(s.state.characters[HERO]?.owner).toBeNull();
   });
 

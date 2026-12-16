@@ -60,7 +60,7 @@ export * from './state/types.ts';
 export { emptyState } from './state/initial.ts';
 export { addCounter, isRecorded, MAX_DEDUP_RANGES } from './state/dedup.ts';
 export { StateError, type StateErrorCode } from './state/errors.ts';
-export { applyFact, replay, STATE_SCHEMA_VERSION, type Replayed } from './state/apply.ts';
+export { applyFact, dedupKey, replay, STATE_SCHEMA_VERSION, type Replayed } from './state/apply.ts';
 export { SNAPSHOT_EVERY, snapshotDue, stateHash, takeSnapshot, type Snapshot } from './state/snapshot.ts';
 export type { Clock, Connection, Random, Storage, Transport } from './ports/types.ts';
 export { ManualClock, MemoryStorage, MemoryTransport, SeededRandom } from './ports/memory.ts';
@@ -89,13 +89,14 @@ export {
   type Trust,
 } from './trust/trust.ts';
 export { ArgsError, type Args, type Author, type DropCode, type Handler, type HandlerResult, type Outcome, type PermissionCheck, type PipelineInput, type Resolution, type RulesCheck } from './pipeline/types.ts';
+export { decidedKey, DECISION_TYPES } from './log/decision.ts';
 export { COUNTER_WINDOW, MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, resolveCommand, scopesOf, type ResolveInput } from './pipeline/pipeline.ts';
 export { DECIDE_TYPES } from './pipeline/decide.ts';
 export { cellFor, DEFAULT_PERMISSIONS, matrixPermission } from './permissions/matrix.ts';
 export { createHandlers } from './commands/index.ts';
 export { createRulesCheck, createSheetDeriver, sheetOf } from './rules/check.ts';
 export type { CharacterSummary, CombatView, CommandResult, DmView, HistoryEntry, PendingView, PlayerView, PlayerVisibleSettings, View, ViewContext, Viewer } from './views/types.ts';
-export { authorPerson, view, visibilityNow } from './views/view.ts';
+export { authorPerson, outsideView, view, visibilityNow } from './views/view.ts';
 export { filterReasons, history, historyEntry, NOT_POSSIBLE, resultFor, type ViewHistoryOptions } from './views/history.ts';
 export { applyViewPatch, diffViews, type JsonPatchOp } from './views/patch.ts';
 export { predict, type Prediction } from './views/predict.ts';
@@ -121,6 +122,7 @@ export {
 } from './protocol/messages.ts';
 export {
   ANSWER_TIMEOUT_MS,
+  STALE_VIEW_MS,
   ClientError,
   COUNTER_JUMP,
   newClientState,

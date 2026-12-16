@@ -123,10 +123,10 @@ function Table({ session }: { readonly session: PlayerSession }) {
       </div>
     );
   }
-  if (status === 'refused' || status === 'wrongTable') {
+  if (status === 'refused' || status === 'expired' || status === 'wrongTable') {
     return (
       <div className="card center-card">
-        <p>{t(status === 'refused' ? 'join.refused' : 'join.wrongTable')}</p>
+        <p>{t(`join.${status}`)}</p>
         <button onClick={retry}>{t('common.retry')}</button>
       </div>
     );

@@ -3,7 +3,7 @@ import { commandKey } from '../log/command.ts';
 import type { Command } from '../log/types.ts';
 import { cellFor } from '../permissions/matrix.ts';
 import type { DerivedSheet } from '../rules/types.ts';
-import type { CampaignState, Category, Character, Combat, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
+import type { CampaignState, Category, Character, CharacterId, Combat, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
 import type { CharacterSummary, CombatView, MonsterView, PendingView, PlayerView, View, ViewContext, Viewer } from './types.ts';
 
@@ -72,6 +72,24 @@ function summary(c: Character, sheet: DerivedSheet | undefined, level: 'summary'
     sheet.spellSlots.flatMap((count, i) => (count > 0 ? [[String(i + 1), { used: c.slots.used[String(i + 1)] ?? 0, max: count }]] : [])),
   );
   return { ...withSheet, slots };
+}
+
+/**
+ * A stored player view reduced to what the "outside a session" setting allows of the other characters: what a
+ * client applies itself when it could not hear the session close.
+ */
+export function outsideView(v: PlayerView): PlayerView {
+  const level = v.campaign.settings.visibility.outside;
+  const mine = new Set(v.me.characters);
+  const characters = Object.fromEntries(
+    Object.entries(v.characters).flatMap(([id, c]): [string, Character | CharacterSummary][] => {
+      if (mine.has(id as CharacterId)) return [[id, c]];
+      if (level === 'none') return [];
+      const { slots: _slots, ...kept } = c as CharacterSummary;
+      return [[id, kept]];
+    }),
+  );
+  return { ...v, characters };
 }
 
 function band(damage: number, max: number): MonsterView['band'] {

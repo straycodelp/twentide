@@ -16,6 +16,7 @@ import { addRotation, checkTable, openTrust, type Trust } from '../trust/trust.t
 import type { Genesis, Rotation } from '../trust/types.ts';
 import { applyViewPatch } from '../views/patch.ts';
 import type { CommandResult, View } from '../views/types.ts';
+import { outsideView } from '../views/view.ts';
 import { PackReceiver, type PackStore, type PackTransfer } from './packs.ts';
 import { shownView, type Predictor, type Shown } from './shown.ts';
 
@@ -29,6 +30,8 @@ export const SUBMIT_PER_SECOND = 25;
 export const RATE_LIMITED_RETRY_MS = 2000;
 /** How long the client waits for the answers to one batch before it sends the next anyway. */
 export const ANSWER_TIMEOUT_MS = 10_000;
+/** Without reaching the table this long, the stored view drops what is not shown outside a session. */
+export const STALE_VIEW_MS = 24 * 60 * 60 * 1000;
 const RATE_WINDOW_MS = 1000;
 const ignore = (): void => {};
 
@@ -52,6 +55,8 @@ export interface ClientState {
   readonly view: View | null
   /** The table refused a counter it recorded with other content; cleared once the user has been told. */
   readonly counterReused?: boolean
+  /** When the table was last heard from, in ms since 1970. */
+  readonly heard?: number
 }
 
 export interface ClientOptions {
@@ -246,7 +251,8 @@ export class TableClient {
     if (genesis && genesis.sig !== welcome.genesis.sig) throw new ClientError('table', 'another authority');
     let trust: Trust;
     try {
-      trust = welcome.rotations.reduce(addRotation, openTrust(welcome.genesis, campaign));
+      // Rotations already known stay known: a table that leaves one out holds a replaced authority and fails below.
+      trust = [...this.#state.rotations, ...welcome.rotations].reduce(addRotation, openTrust(welcome.genesis, campaign));
     } catch {
       throw new ClientError('table', 'the authority does not verify');
     }
@@ -432,7 +438,7 @@ export class TableClient {
         return result ? { ...e, result } : e;
       })
       .filter((e) => now - e.created < OUTBOX_MAX_AGE_MS);
-    await this.#set({ ...this.#state, view, outbox });
+    await this.#set({ ...this.#state, view, outbox, heard: now });
     if (this.#admission === 'member') await this.#packs?.askFor(view);
   }
 
@@ -450,6 +456,11 @@ export class TableClient {
       return;
     }
     const others = this.#state.outbox.filter((e) => e !== entry);
+    // Logged long ago and folded into a checkpoint: the view already holds what it did.
+    if (code === 'folded') {
+      await this.#set({ ...this.#state, outbox: others });
+      return;
+    }
     if (code !== 'counterReused' || !this.#state.view) {
       await this.#set({ ...this.#state, outbox: [...others, { ...entry, dropped: code }] });
       return;
@@ -459,6 +470,17 @@ export class TableClient {
     const outbox = this.#state.outbox.filter((e) => e !== entry);
     await this.#set({ ...this.#state, next: again.command.id.n + 1, signedSinceJump: true, outbox: [...outbox, again], counterReused: true });
     this.#enqueue([again.command]);
+  }
+
+  /**
+   * After a day without reaching the table the session it last saw may have closed: the stored view keeps of the
+   * other characters only what is shown outside a session. Called at start and after a failed connection.
+   */
+  async forgetOthersIfStale(): Promise<void> {
+    const { view, heard } = this.#state;
+    if (view?.kind !== 'player' || heard === undefined) return;
+    if ((await this.#options.clock.now()) - heard <= STALE_VIEW_MS) return;
+    await this.#set({ ...this.#state, view: outsideView(view) });
   }
 
   async #set(state: ClientState): Promise<void> {

@@ -95,7 +95,8 @@ export class Host {
     });
     const packHashes = Object.fromEntries(packFiles.map((f) => [f.id, f.hash]));
     const bytesByHash = new Map(packFiles.map((f) => [f.hash, f.bytes]));
-    const handlers = createHandlers(packs);
+    const playerPacks = new Set(files.filter((f) => f.visibility === 'players').map((f) => f.id));
+    const handlers = createHandlers(packs, playerPacks);
     const rules = createRulesCheck(srdEngine, packs);
     const processor: Processor = ({ state, command, dice, history }) =>
       processCommand({ state, command, trust, presented: record.presented, handlers, permission: matrixPermission, rules, dice, history });
@@ -123,7 +124,7 @@ export class Host {
       random,
       clock,
       derive: createSheetDeriver(srdEngine, packs),
-      playerPacks: new Set(files.filter((f) => f.visibility === 'players').map((f) => f.id)),
+      playerPacks,
       packBytes: async (hash) => bytesByHash.get(hash) ?? null,
     });
     const server = createHttpServer({ appDir: options.appDir, onConnection: (connection) => void gateway.accept(connection) });

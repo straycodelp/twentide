@@ -4,6 +4,7 @@ import {
   Channel,
   commandKey,
   comparisonCode,
+  decidedKey,
   diffViews,
   fromBase64Url,
   IKHandshake,
@@ -28,7 +29,7 @@ import {
   type CharacterId,
   type Clock,
   type Command,
-  type CommandKey,
+  type DeviceEntry,
   type CommandResult,
   type Connection,
   type DerivedSheet,
@@ -48,6 +49,7 @@ import {
   type View,
   type Welcome,
 } from '@twentide/core';
+import { RateLimiter } from './rate-limit.ts';
 import { SendQueue } from './send-queue.ts';
 import type { Table } from './table.ts';
 
@@ -61,8 +63,13 @@ export const MAX_WAITING = 8;
 export const MAX_BACKOFF_MS = 60_000;
 /** Abandoned attempts after which the DM is told that someone is trying to join. */
 export const ATTEMPTS_ALERT = 20;
-/** Commands whose fact records the final status of the command it `resolves`. */
-const DECISIONS: ReadonlySet<string> = new Set(['approve', 'deny', 'withdraw']);
+/** How long a request may wait for the DM before it is closed. */
+export const WAITING_TIMEOUT_MS = 10 * 60_000;
+/** Commands one device may hand to the table per second, before they reach its queue. */
+export const DEVICE_INPUT_PER_SECOND = 60;
+/** Handshake ephemerals remembered per member device, to tell a replayed `Hello` from a new one. */
+const EPHEMERALS_KEPT = 64;
+const EPHEMERAL_BYTES = 32;
 
 export interface GatewayOptions {
   readonly table: Table
@@ -112,6 +119,13 @@ export interface WaitingRequest {
 /** The hashes of the packs a view pins. */
 const packsOf = (v: View): string[] => Object.values(v.kind === 'dm' ? v.state.campaign.packs : v.campaign.packs);
 
+const deviceOf = (state: CampaignState, id: string | null): DeviceEntry | undefined =>
+  id !== null && Object.hasOwn(state.devices, id) ? state.devices[id] : undefined;
+
+/** A device admitted, not revoked, and of someone still in the campaign. */
+const isMemberDevice = (entry: DeviceEntry | undefined, state: CampaignState): boolean =>
+  entry !== undefined && !entry.revoked && Object.hasOwn(state.members, entry.person);
+
 const message = (body: Record<string, unknown>): TableMessage => ({ p: PROTOCOL_VERSION, ...body }) as TableMessage;
 
 /** One authenticated connection. */
@@ -158,6 +172,8 @@ export class Gateway {
   #attempts = 0;
   #collisions = 0;
   readonly #reused = new Map<Key, ReusedCounters>();
+  readonly #ephemerals = new Map<string, string[]>();
+  readonly #input = new RateLimiter(DEVICE_INPUT_PER_SECOND);
 
   private constructor(options: GatewayOptions) {
     this.#options = options;
@@ -253,7 +269,10 @@ export class Gateway {
       return null;
     }
     const id = toBase64Url(noise.remoteStaticKey());
-    if (admission === 'member') return this.#memberHandshake(id, connection, noise, hello);
+    if (admission === 'member') {
+      if (this.#replayed(id, toBase64Url(first.subarray(0, EPHEMERAL_BYTES)))) return null;
+      return this.#memberHandshake(id, connection, noise, hello);
+    }
     // Strangers with the secret: a bounded number at once, and slower after each abandoned attempt.
     if (this.#halfOpen >= MAX_HALF_OPEN || this.#waitingCount() >= MAX_WAITING) return null;
     this.#halfOpen++;
@@ -271,7 +290,15 @@ export class Gateway {
     }
   }
 
-  /** Anyone can replay a member's `Hello`: a member has one half-open handshake, and a newer one replaces it. */
+  /** Whether a member's handshake reuses an ephemeral already seen: a replay, which must not displace anything. */
+  #replayed(id: string, ephemeral: string): boolean {
+    const seen = this.#ephemerals.get(id) ?? [];
+    if (seen.includes(ephemeral)) return true;
+    this.#ephemerals.set(id, [...seen.slice(-(EPHEMERALS_KEPT - 1)), ephemeral]);
+    return false;
+  }
+
+  /** A member has one half-open handshake, and a newer one, never a replayed one, replaces it. */
   async #memberHandshake(id: string, connection: Connection, noise: IKHandshake, hello: Hello): Promise<Session | null> {
     const older = this.#memberHalfOpen.get(id);
     this.#memberHalfOpen.set(id, connection);
@@ -299,6 +326,14 @@ export class Gateway {
     return session;
   }
 
+  /** A request the DM has not answered in time is closed, as abandoned, so it does not hold a waiting place. */
+  async #expire(session: Session): Promise<void> {
+    await this.#options.clock.wait(WAITING_TIMEOUT_MS);
+    if (!this.#sessions.has(session) || session.admitted) return;
+    session.send({ t: 'closing', reason: 'expired' });
+    session.queue.finish();
+  }
+
   #waitingCount(): number {
     let count = 0;
     for (const s of this.#sessions) if (!s.admitted) count++;
@@ -313,6 +348,7 @@ export class Gateway {
       this.#turnAway(twin);
       this.#turnAway(session);
     }
+    void this.#expire(session);
     this.#notify();
   }
 
@@ -327,18 +363,21 @@ export class Gateway {
       return 'refused';
     }
     if (!sameKey(own, remote)) return 'refused';
-    const entry = await table.read((state) => {
-      const id = keyId(hello.key);
-      return id !== null && Object.hasOwn(state.devices, id) ? state.devices[id] : undefined;
+    const [entry, member] = await table.read((state) => {
+      const found = deviceOf(state, keyId(hello.key));
+      return [found, isMemberDevice(found, state)] as const;
     });
     if (entry?.revoked) return 'refused';
-    if (entry || canActAsDm(trust, hello.key, presented)) return 'member';
+    if (member || canActAsDm(trust, hello.key, presented)) return 'member';
+    // A device of someone removed from the campaign does not ask again with the secret.
+    if (entry) return 'refused';
     return hello.secret !== undefined && hello.secret === secret ? 'waiting' : 'refused';
   }
 
   async #welcome(hello: Hello, admission: 'member' | 'waiting'): Promise<Welcome> {
     const { table, genesis, rotations, presented, campaign } = this.#options;
-    const recorded = await table.read((state) => (Object.hasOwn(state.dedup, hello.key) ? state.dedup[hello.key] : undefined) ?? []);
+    const id = keyId(hello.key) ?? hello.key;
+    const recorded = await table.read((state) => (Object.hasOwn(state.dedup, id) ? state.dedup[id] : undefined) ?? []);
     return {
       protocol: PROTOCOL_VERSION,
       admission,
@@ -391,14 +430,21 @@ export class Gateway {
         session.send({ t: 'error', code: 'waiting', command: key });
         continue;
       }
-      if (keyId(command.id.dev) !== session.id) {
+      // The key exactly as the session presented it: one device, one spelling, one counter space.
+      if (command.id.dev !== session.key) {
         session.send({ t: 'error', code: 'device', command: key });
+        continue;
+      }
+      if (!this.#input.allow(session.id, await this.#options.clock.now())) {
+        session.send({ t: 'error', code: 'rateLimited', command: key });
         continue;
       }
       const submitted = await this.#options.table.submit(command);
       if (submitted.kind === 'drop' && submitted.code === 'counterReused') await this.#reusedCounters(session);
       if (submitted.kind === 'drop') session.send({ t: 'error', code: submitted.code, command: key });
-      else if (submitted.kind === 'duplicate') this.#sendResults(session, submitted.fact ? [submitted.fact] : []);
+      // A duplicate whose fact was folded into a checkpoint has no result left to send.
+      else if (submitted.kind === 'duplicate' && !submitted.fact) session.send({ t: 'error', code: 'folded', command: key });
+      else if (submitted.kind === 'duplicate' && submitted.fact) this.#sendResults(session, [submitted.fact]);
     }
   }
 
@@ -425,21 +471,30 @@ export class Gateway {
     this.#notify();
   }
 
-  #viewOf(session: Session, state: CampaignState): View {
+  /** `closing`: the fact that ends the session, whose view is already the one outside it. */
+  #viewOf(session: Session, state: CampaignState, closing = false): View {
     const { table, playerPacks, monsterMax } = this.#options;
     const person = this.#personOf(session, state);
     const { isDm } = session;
     const ctx = { at: table.at, time: 0, derived: this.#derived, playerPacks };
-    return view(state, { person, isDm, session: table.closed ? 'closed' : 'open' }, ctx, monsterMax);
+    return view(state, { person, isDm, session: closing || table.closed ? 'closed' : 'open' }, ctx, monsterMax);
+  }
+
+  /** Whether a session may see the campaign now: the DM, or a member's device still admitted. */
+  #allowed(session: Session, state: CampaignState): boolean {
+    return session.isDm || isMemberDevice(deviceOf(state, session.id), state);
   }
 
   #personOf(session: Session, state: CampaignState): PersonId {
-    const entry = Object.hasOwn(state.devices, session.id) ? state.devices[session.id] : undefined;
-    return entry?.person ?? this.#options.genesis.body.dm;
+    return deviceOf(state, session.id)?.person ?? this.#options.genesis.body.dm;
   }
 
   async #sendFull(session: Session): Promise<void> {
     await this.#options.table.read((state) => {
+      if (!this.#allowed(session, state)) {
+        this.#drop(session);
+        return;
+      }
       const full = this.#viewOf(session, state);
       session.last = full;
       session.send({ t: 'view', view: full, results: [] });
@@ -458,8 +513,9 @@ export class Gateway {
       if (!f.command || !result) return [];
       const own = keyId(f.command.id.dev) === session.id ? [result] : [];
       // A decision on this device's pending command answers that command too.
-      const decided = f.resolves && DECISIONS.has(f.command.type) && keyId(f.resolves.slice(0, f.resolves.lastIndexOf('/'))) === session.id;
-      return decided ? [...own, { ...result, command: f.resolves as CommandKey }] : own;
+      const decided = decidedKey(f.command);
+      const mine = decided !== null && keyId(decided.slice(0, decided.lastIndexOf('/'))) === session.id;
+      return mine ? [...own, { ...result, command: decided }] : own;
     });
   }
 
@@ -472,21 +528,23 @@ export class Gateway {
     }
     let waitingChanged = false;
     for (const session of this.#sessions) {
-      const entry = Object.hasOwn(state.devices, session.id) ? state.devices[session.id] : undefined;
-      if (entry?.revoked) {
+      const entry = deviceOf(state, session.id);
+      const allowed = this.#allowed(session, state);
+      if (!allowed && (session.admitted || entry)) {
         this.#drop(session);
         waitingChanged ||= !session.admitted;
         continue;
       }
       if (!session.admitted) {
-        if (!entry) continue;
+        if (!allowed) continue;
         session.admitted = true;
         this.#strikes = 0;
         waitingChanged = true;
         session.send({ t: 'admitted' });
       }
-      this.#update(session, fact, state);
-      if (fact.system?.type === 'epochEnd') {
+      const closing = fact.system?.type === 'epochEnd';
+      this.#update(session, fact, state, closing);
+      if (closing) {
         session.send({ t: 'closing', reason: 'closed' });
         session.queue.finish();
       }
@@ -494,8 +552,8 @@ export class Gateway {
     if (waitingChanged) this.#notify();
   }
 
-  #update(session: Session, fact: Fact, state: CampaignState): void {
-    const next = this.#viewOf(session, state);
+  #update(session: Session, fact: Fact, state: CampaignState, closing: boolean): void {
+    const next = this.#viewOf(session, state, closing);
     const results = this.#resultsFor(session, [fact]);
     const ops = session.last ? diffViews(session.last, next) : null;
     if (ops === null) session.send({ t: 'view', view: next, results });

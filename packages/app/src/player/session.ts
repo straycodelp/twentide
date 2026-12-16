@@ -14,7 +14,7 @@ import { browserClock, browserRandom, connectTable } from './browser-ports.ts';
 import type { DeviceStore } from './device-store.ts';
 import type { Invitation } from './join.ts';
 
-export type Status = 'connecting' | 'online' | 'offline' | 'refused' | 'wrongTable' | 'elsewhere';
+export type Status = 'connecting' | 'online' | 'offline' | 'refused' | 'expired' | 'wrongTable' | 'elsewhere';
 
 const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 10_000;
@@ -49,7 +49,9 @@ export class PlayerSession {
   ): Promise<PlayerSession> {
     const { invitation, name } = joined;
     const { predict, ports = { clock: browserClock, random: browserRandom, connect: () => connectTable() } } = options;
-    const saved: ClientState = (await store.client(invitation.campaign.id)) ?? newClientState(invitation.campaign.id, invitation.table);
+    const stored = await store.client(invitation.campaign.id);
+    // A QR scanned now names the table to reach; the authority's lease still has to vouch for it.
+    const saved: ClientState = stored ? { ...stored, table: invitation.table } : newClientState(invitation.campaign.id, invitation.table);
     const client = new TableClient(saved, {
       key: signingKeyFromSeed(await store.seed()),
       random: ports.random,
@@ -60,6 +62,7 @@ export class PlayerSession {
       save: (state) => store.saveClient(state),
     });
     const session = new PlayerSession(client, ports);
+    await client.forgetOthersIfStale();
     void session.connect();
     return session;
   }
@@ -101,10 +104,11 @@ export class PlayerSession {
     }
   }
 
-  /** A device the DM refused never asks again by itself; any other lost connection is tried again. */
+  /** A device the DM refused or did not answer in time, or that found no room, never asks again by itself; any other lost connection is tried again. */
   #changed(): void {
     if (this.#status === 'online' && !this.client.connected && !this.#stopped) {
-      if (this.client.closedBy === 'refused') this.#set('refused');
+      const { closedBy } = this.client;
+      if (closedBy === 'refused' || closedBy === 'expired') this.#set(closedBy);
       else this.#retryLater();
       return;
     }
@@ -113,6 +117,7 @@ export class PlayerSession {
 
   #retryLater(): void {
     this.#set('offline');
+    void this.client.forgetOthersIfStale();
     this.#clearTimer();
     this.#timer = setTimeout(() => void this.connect(), this.#delay);
     this.#delay = Math.min(RETRY_MAX_MS, this.#delay * 2);

@@ -1,6 +1,7 @@
 // approve, deny, withdraw and undo.
 import { canonicalJson, type Json } from '../encoding/json.ts';
 import { commandKey } from '../log/command.ts';
+import { decidedKey } from '../log/decision.ts';
 import { invertEffects } from '../log/effects.ts';
 import type { Command, Effect, Fact, Path, Reason } from '../log/types.ts';
 import type { CampaignState } from '../state/types.ts';
@@ -62,7 +63,9 @@ function approve(input: PipelineInput, command: Command, author: Author, target:
   const result = evaluate(input, inner, innerAuthor, { granted: true });
   if (result.status === 'pending') return no('version', { resolves: target, ...amended });
   const houseRule = command.args['houseRule'] === true && result.status === 'accepted' ? houseRuleEffects(input.state, result) : [];
-  return { ...result, effects: [...result.effects, ...houseRule], resolves: target, ...amended };
+  // An approved undo resolves the command it undoes, so a second undo of that command finds it.
+  const resolves = inner.type === 'undo' ? (result.resolves ?? target) : target;
+  return { ...result, effects: [...result.effects, ...houseRule], resolves, ...amended };
 }
 
 function houseRuleEffects(state: CampaignState, result: Resolution): Effect[] {
@@ -76,12 +79,15 @@ const keyOf = (fact: Fact): string | null => (fact.command ? commandKey(fact.com
 /** The fact that applied effects for `target`: its own, or the decision that approved it. */
 function appliedFact(facts: readonly Fact[], target: string): Fact | undefined {
   return facts.findLast(
-    (f) =>
-      f.status === 'accepted' &&
-      f.effects.length > 0 &&
-      (keyOf(f) === target || (f.resolves === target && f.command?.type === 'approve')),
+    (f) => f.status === 'accepted' && f.effects.length > 0 && (keyOf(f) === target || (f.command?.type === 'approve' && decidedKey(f.command) === target)),
   );
 }
+
+/** An accepted undo of `target`: direct, or an undo of it that the DM approved. */
+const isUndoOf = (f: Fact, target: string): boolean =>
+  f.resolves === target &&
+  f.status === 'accepted' &&
+  (f.command?.type === 'undo' || (f.command?.type === 'approve' && decidedKey(f.command) !== target));
 
 function valueAt(state: CampaignState, path: Path): unknown {
   let node: unknown = state;
@@ -121,7 +127,7 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   const facts = input.history(target);
   const applied = appliedFact(facts, target);
   if (!applied) return no('notApplied');
-  const undone = facts.some((f) => f.resolves === target && f.status === 'accepted' && f.command?.type === 'undo');
+  const undone = facts.some((f) => isUndoOf(f, target));
   if (undone) return no('alreadyUndone');
   const original = facts.find((f) => keyOf(f) === target)?.command;
   if (!original) return no('notApplied');

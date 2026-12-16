@@ -21,6 +21,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'join.noLink': 'Inquadra il codice QR sullo schermo del DM per entrare in un tavolo.',
   'join.badLink': 'Questo link non è un invito valido. Inquadra di nuovo il QR.',
   'join.refused': 'Il tavolo non ha accettato questo dispositivo. Inquadra di nuovo il QR o chiedi al DM.',
+  'join.expired': 'Il DM non ha risposto in tempo. Riprova quando è pronto.',
   'join.wrongTable': 'Questo indirizzo non è il tavolo a cui sei entrato prima. Chiedi al DM di controllare.',
   'join.lost': 'Connessione persa. Riconnessione in corso…',
   'join.offline': 'Il tavolo non è raggiungibile.',

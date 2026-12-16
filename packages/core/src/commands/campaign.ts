@@ -127,7 +127,10 @@ const removeMember = handler((state, args) => {
   const member = own(state.members, a.person);
   if (!member) return refuse('notAMember');
   if (member.role === 'dm') return refuse('isDm');
-  return done(...unassign(state, a.person), drop(['members', a.person], member));
+  const devices = Object.entries(state.devices)
+    .filter(([, d]) => d.person === a.person && !d.revoked)
+    .map(([id, d]) => set(['devices', id], { ...d, revoked: true }, d));
+  return done(...unassign(state, a.person), ...devices, drop(['members', a.person], member));
 });
 
 const assignCharacter = handler((state, args) => {

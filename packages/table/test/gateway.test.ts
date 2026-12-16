@@ -18,6 +18,7 @@ import {
   playerView,
   presented,
   pub,
+  ephemeral,
   rawHello,
   rawJoin,
   Room,
@@ -145,16 +146,25 @@ describe('a table on the LAN', () => {
     expect(r.gateway.waiting).toHaveLength(8);
   });
 
-  it("lets a member's newer handshake replace a replayed one", async () => {
+  it("ignores a replayed member's Hello, and lets a newer handshake replace an older one", async () => {
     const { room: r, dm } = await campaign();
     await admit(r, dm, alice, ALICE);
-    const replayed = await rawHello(r, alice);
-    const own = await rawHello(r, alice);
-    if (!replayed || !own) throw new Error('not answered');
-    expect(await replayed.receive()).toBeNull();
+    const secret = ephemeral();
+    const own = await rawHello(r, alice, undefined, secret);
+    if (!own) throw new Error('not answered');
+    // The same first message again, as anyone on the network could send it: no answer, and the handshake stands.
+    expect(await rawHello(r, alice, undefined, secret)).toBeNull();
     await own.send({ p: 1, t: 'ready' });
     expect(await next(own, 'view')).toMatchObject({ view: { kind: 'player' } });
     await own.close();
+
+    const older = await rawHello(r, alice);
+    const newer = await rawHello(r, alice);
+    if (!older || !newer) throw new Error('not answered');
+    expect(await older.receive()).toBeNull();
+    await newer.send({ p: 1, t: 'ready' });
+    expect(await next(newer, 'view')).toMatchObject({ view: { kind: 'player' } });
+    await newer.close();
   });
 
   it('lets the DM refuse a waiting device', async () => {

@@ -203,14 +203,19 @@ export const playerView = (client: TableClient): PlayerView => {
 };
 
 /** A handshake by hand, stopped after the table's answer: what someone replaying a `Hello` gets. */
-export async function rawHello(r: Room, device: SigningKeyPair, secret?: string): Promise<Channel | null> {
+let ephemerals = 0;
+
+/** A fresh handshake ephemeral; pass one again to replay a `Hello`. */
+export const ephemeral = (): Uint8Array => new Uint8Array(32).fill(++ephemerals % 256);
+
+export async function rawHello(r: Room, device: SigningKeyPair, secret?: string, ephemeralSecret = ephemeral()): Promise<Channel | null> {
   const connection = await r.transport.connect();
   const noise = new IKHandshake({
     initiator: true,
     prologue: utf8Encode(`twentide/1${CAMPAIGN}`),
     staticKey: noiseKeyPairFromSeed(device.secretKey),
     remoteStatic: noisePublicKey(tableKey.publicKey),
-    ephemeralSecret: new Uint8Array(32).fill(77),
+    ephemeralSecret,
   });
   const hello = { protocol: [1, 1], campaign: CAMPAIGN, key: pub(device), ...(secret ? { secret } : {}), known: null, outbox: 0 };
   await connection.send(noise.writeMessage1(utf8Encode(JSON.stringify(hello))));

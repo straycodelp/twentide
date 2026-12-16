@@ -2,10 +2,12 @@
 import { canonicalJson, type Json } from '../encoding/json.ts';
 import { commandKey, verifyCommand } from '../log/command.ts';
 import type { Command, CommandKey, Effect, Reason, RuleId } from '../log/types.ts';
+import { decidedKey, DECISION_TYPES } from '../log/decision.ts';
+import { dedupKey } from '../state/apply.ts';
 import { isRecorded } from '../state/dedup.ts';
 import type { CampaignState, Category, PermissionValue, PersonId, Scope } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
-import { canActAsDm } from '../trust/trust.ts';
+import { canActAsDm, revocableByDevice } from '../trust/trust.ts';
 import { decide, DECIDE_TYPES } from './decide.ts';
 import { ArgsError, type Args, type Author, type DropCode, type Outcome, type PipelineInput, type Resolution } from './types.ts';
 
@@ -16,10 +18,16 @@ export const MAX_PENDING_PER_DEVICE = 100;
 const reason = (code: string, params?: Reason['params']): Reason => (params ? { code, params } : { code });
 const rejected = (reasons: readonly Reason[], extra: Partial<Resolution> = {}): Resolution => ({ status: 'rejected', reasons, effects: [], ...extra });
 
-/** The keys the table must look up before running `command`: its own, and the one a decision names. */
-export function relatedKeys(command: Command): CommandKey[] {
+/**
+ * The keys the table must look up before running `command`: its own, the one a decision or an undo names, and,
+ * for a decision on a pending undo, the command that undo names.
+ */
+export function relatedKeys(command: Command, state?: CampaignState): CommandKey[] {
   const target = command.args['command'];
-  return DECIDE_TYPES.has(command.type) && typeof target === 'string' ? [commandKey(command), target] : [commandKey(command)];
+  if (!DECIDE_TYPES.has(command.type) || typeof target !== 'string') return [commandKey(command)];
+  const pending = state && Object.hasOwn(state.pending, target) ? state.pending[target]?.command : undefined;
+  const undone = pending?.type === 'undo' ? pending.args['command'] : undefined;
+  return typeof undone === 'string' ? [commandKey(command), target, undone] : [commandKey(command), target];
 }
 
 /** The author: an admitted, unrevoked device of a member, or a device holding act-as-dm. */
@@ -37,7 +45,8 @@ export function authorOf(input: PipelineInput, command: Command): Author | DropC
 
 function deduplicate(input: PipelineInput): Outcome | null {
   const { command, state } = input;
-  const mark = state.dedup[command.id.dev] ?? [];
+  const device = dedupKey(command.id.dev);
+  const mark = state.dedup[device] ?? [];
   if (isRecorded(mark, command.id.n)) {
     const key = commandKey(command);
     const facts = input.history(key);
@@ -45,11 +54,13 @@ function deduplicate(input: PipelineInput): Outcome | null {
     if (original?.command && canonicalJson(original.command as unknown as Json) !== canonicalJson(command as unknown as Json)) {
       return { kind: 'drop', code: 'counterReused' };
     }
-    return { kind: 'duplicate', fact: facts.at(-1) ?? null };
+    // Answered with the fact that settled it: its own, or the last decision on it; an undo later changes neither.
+    const settled = facts.filter((f) => f.command && (commandKey(f.command) === key || (DECISION_TYPES.has(f.command.type) && decidedKey(f.command) === key)));
+    return { kind: 'duplicate', fact: settled.at(-1) ?? null };
   }
   const highest = mark.at(-1)?.[1] ?? 0;
   if (command.id.n > highest + COUNTER_WINDOW) return { kind: 'drop', code: 'counterRange' };
-  const pending = Object.values(state.pending).filter((p) => p.command.id.dev === command.id.dev).length;
+  const pending = Object.values(state.pending).filter((p) => dedupKey(p.command.id.dev) === device).length;
   if (pending >= MAX_PENDING_PER_DEVICE) return { kind: 'drop', code: 'rateLimited' };
   return null;
 }
@@ -129,5 +140,9 @@ export function processCommand(input: PipelineInput): Outcome {
   if (typeof author === 'string') return { kind: 'drop', code: author };
   const deduplicated = deduplicate(input);
   if (deduplicated) return deduplicated;
+  const device = command.args['device'];
+  if (command.type === 'revokeDevice' && typeof device === 'string' && !revocableByDevice(input.trust, device, input.presented)) {
+    return { kind: 'record', resolution: rejected([reason('holdsGrant')]) };
+  }
   return { kind: 'record', resolution: evaluate(input, command, author, { granted: false }) };
 }

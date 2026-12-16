@@ -12,6 +12,7 @@ import {
   hashFact,
   newEpochId,
   relatedKeys,
+  dedupKey,
   replay,
   signFact,
   snapshotDue,
@@ -170,7 +171,7 @@ export class Table {
       const dice = createDice(await random.bytes(DICE_SEED_LENGTH));
       const outcome = this.#options.processor({ state: this.#state, command, dice, history });
       if (outcome.kind !== 'record') return outcome;
-      if (!this.#limiter.allow(command.id.dev, await clock.now())) return { kind: 'drop', code: 'rateLimited' };
+      if (!this.#limiter.allow(dedupKey(command.id.dev), await clock.now())) return { kind: 'drop', code: 'rateLimited' };
       const fact = await this.#record({ kind: 'command', command, ...outcome.resolution });
       if (command.type === 'closeTable' && fact.status === 'accepted') await this.#end();
       return { kind: 'recorded', fact };
@@ -179,7 +180,7 @@ export class Table {
 
   /** Reads ahead the facts the pipeline may ask for, which keeps the pipeline synchronous and pure. */
   async #history(command: Command): Promise<PipelineInput['history']> {
-    const keys = relatedKeys(command);
+    const keys = relatedKeys(command, this.#state);
     const facts = await Promise.all(keys.map((key) => this.#options.ports.storage.commandFacts(key)));
     const found = new Map<CommandKey, readonly Fact[]>(keys.map((key, i) => [key, facts[i] ?? []]));
     return (key) => {
