@@ -294,7 +294,7 @@ class Program {
     const dm = this.#dm;
     const backup = this.#backups.status;
     if (!host || !dm) {
-      return { phase: this.#storage ? 'new' : 'damaged', campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false, reusedCounters: [] }, publicNetwork: false, backup };
+      return { phase: this.#storage ? 'new' : 'damaged', campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup };
     }
     return {
       phase: 'open',

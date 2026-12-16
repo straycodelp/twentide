@@ -38,7 +38,7 @@ export type {
   UnsignedCommand,
   UnsignedFact,
 } from './log/types.ts';
-export { commandKey, signCommand, verifyCommand } from './log/command.ts';
+export { commandKey, newNonce, NONCE_BYTES, signCommand, verifyCommand } from './log/command.ts';
 export { hashFact, signFact, verifyEpoch, type ChainFailure, type EpochCheck } from './log/fact.ts';
 export { applyEffects, invertEffects } from './log/effects.ts';
 export {
@@ -58,9 +58,8 @@ export { indexIds, LANGS, PackError, packBytes, packHash, packHashOfBytes, parse
 export type { EnginePack, IdIndex, Lang, PackErrorCode, TwentideEntry, TwentidePack } from './packs/index.ts';
 export * from './state/types.ts';
 export { emptyState } from './state/initial.ts';
-export { addCounter, isRecorded, MAX_DEDUP_RANGES } from './state/dedup.ts';
 export { StateError, type StateErrorCode } from './state/errors.ts';
-export { applyFact, dedupKey, replay, STATE_SCHEMA_VERSION, type Replayed } from './state/apply.ts';
+export { applyFact, replay, STATE_SCHEMA_VERSION, type Replayed } from './state/apply.ts';
 export { SNAPSHOT_EVERY, snapshotDue, stateHash, takeSnapshot, type Snapshot } from './state/snapshot.ts';
 export type { Clock, Connection, Random, Storage, Transport } from './ports/types.ts';
 export { ManualClock, MemoryStorage, MemoryTransport, SeededRandom } from './ports/memory.ts';
@@ -90,7 +89,7 @@ export {
 } from './trust/trust.ts';
 export { ArgsError, type Args, type Author, type DropCode, type Handler, type HandlerResult, type Outcome, type PermissionCheck, type PipelineInput, type Resolution, type RulesCheck } from './pipeline/types.ts';
 export { decidedKey, DECISION_TYPES } from './log/decision.ts';
-export { COUNTER_WINDOW, MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, resolveCommand, scopesOf, type ResolveInput } from './pipeline/pipeline.ts';
+export { MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, resolveCommand, scopesOf, type ResolveInput } from './pipeline/pipeline.ts';
 export { DECIDE_TYPES } from './pipeline/decide.ts';
 export { cellFor, DEFAULT_PERMISSIONS, matrixPermission } from './permissions/matrix.ts';
 export { createHandlers } from './commands/index.ts';
@@ -124,7 +123,6 @@ export {
   ANSWER_TIMEOUT_MS,
   STALE_VIEW_MS,
   ClientError,
-  COUNTER_JUMP,
   newClientState,
   OUTBOX_MAX_AGE_MS,
   RATE_LIMITED_RETRY_MS,

@@ -152,9 +152,6 @@ export interface Pending {
   readonly at: LogPoint
 }
 
-/** Sorted, disjoint ranges of the counters recorded for a device. */
-export type DedupMark = readonly (readonly [number, number])[];
-
 export interface CampaignState {
   readonly campaign: CampaignInfo
   readonly members: Readonly<Record<PersonId, Member>>
@@ -164,5 +161,4 @@ export interface CampaignState {
   readonly world: World
   readonly combat: Combat | null
   readonly pending: Readonly<Record<CommandKey, Pending>>
-  readonly dedup: Readonly<Record<DeviceId, DedupMark>>
 }

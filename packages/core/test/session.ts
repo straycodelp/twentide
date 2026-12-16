@@ -27,6 +27,7 @@ import {
   type SigningKeyPair,
   type Trust,
 } from '../src/index.ts';
+import { nonceOf } from './nonce.ts';
 
 export const packs = srdEngine.loadPacks([
   JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8')) as unknown,
@@ -69,7 +70,7 @@ export class Session {
 
   send(by: SigningKeyPair, type: string, args: Record<string, unknown>): Fact {
     const command = signCommand(
-      { v: 1, id: { dev: pub(by), n: ++this.#counter }, campaign: CAMPAIGN, type, args, base: { epoch: 'E1', seq: 1 }, at: 'x' } as Command,
+      { v: 1, id: { dev: pub(by), nonce: nonceOf(++this.#counter) }, campaign: CAMPAIGN, type, args, base: { epoch: 'E1', seq: 1 }, at: 'x' } as Command,
       by.secretKey,
     );
     const outcome = processCommand({

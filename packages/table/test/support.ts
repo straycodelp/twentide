@@ -21,9 +21,16 @@ import { Table, type Processor, type Renderer, type Submitted, type TableOptions
 export const tableKey = signingKeyFromSeed(new Uint8Array(32).fill(2));
 export const GENESIS_HASH = toBase64Url(new Uint8Array(32).fill(9));
 
+/** A command nonce with `n` in its last four bytes. */
+export function nonceOf(n: number): string {
+  const bytes = new Uint8Array(16);
+  new DataView(bytes.buffer).setUint32(12, n);
+  return toBase64Url(bytes);
+}
+
 export const command = (n: number, args: Record<string, unknown> = {}, dev = 'device-a'): Command => ({
   v: 1,
-  id: { dev, n },
+  id: { dev, nonce: nonceOf(n) },
   campaign: 'cmp_1',
   type: 'test',
   args,
@@ -34,8 +41,8 @@ export const command = (n: number, args: Record<string, unknown> = {}, dev = 'de
 
 /** Test processor: adds to a counter and rolls a die; a logged command is a duplicate. */
 export const processor: Processor = ({ command: cmd, dice, history }) => {
-  const logged = history(commandKey(cmd));
-  if (logged.length > 0) return { kind: 'duplicate', fact: logged.at(-1) ?? null };
+  const logged = history(commandKey(cmd)).at(-1);
+  if (logged) return { kind: 'duplicate', fact: logged };
   return {
     kind: 'record',
     resolution: {

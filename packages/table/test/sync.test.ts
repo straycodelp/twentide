@@ -3,7 +3,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   commandKey,
-  COUNTER_JUMP,
   OUTBOX_MAX_AGE_MS,
   predict,
   type ClientState,
@@ -74,15 +73,15 @@ function restart(r: Room, device: SigningKeyPair, state: ClientState, extra: Par
   return r.client(device, { ...extra, state });
 }
 
-describe('counters', () => {
-  it('never gives two commands the same counter', async () => {
+describe('command ids', () => {
+  it('never gives two commands the same id', async () => {
     const { room: r, phone } = await withHero();
     const commands = await Promise.all(Array.from({ length: 10 }, (_, i) => notes(phone, `note ${i}`)));
-    expect(new Set(commands.map((c) => c.id.n)).size).toBe(10);
+    expect(new Set(commands.map((c) => commandKey(c))).size).toBe(10);
     await drain(r, () => unanswered(phone) === 0, 'the outcomes');
   });
 
-  it('an app started fifty times without signing keeps its counter and still joins', async () => {
+  it('an app started fifty times still joins', async () => {
     const { room: r, phone } = await withHero();
     await phone.close();
     let state = phone.state;
@@ -93,7 +92,6 @@ describe('counters', () => {
       await again.close();
       state = again.state;
     }
-    expect(state.next).toBe(phone.state.next);
     const last = restart(r, alice, state);
     await r.join(last);
     expect((await r.send(last, 'setText', { character: HERO, field: 'notes', value: 'still here' })).result?.status).toBe('accepted');
@@ -109,7 +107,6 @@ describe('counters', () => {
       signed.push(await notes(again, `start ${i}`));
       state = again.state;
     }
-    expect(signed.at(-1)?.id.n).toBeGreaterThan(49 * COUNTER_JUMP);
     const back = restart(r, alice, state);
     await r.join(back);
     await drain(r, () => unanswered(back) === 0, 'every command');
@@ -139,26 +136,27 @@ describe('the outbox', () => {
     expect(await r.table.read((s) => s.characters[HERO]?.text['notes'])).toBe('day 58 #199');
   }, LONG);
 
-  it('a device restored from an older copy signs its commands again, loses nothing, and the user and the DM are told', async () => {
+  it('a device restored from an older copy loses nothing and applies nothing twice', async () => {
     const { room: r, phone } = await withHero();
+    await phone.close();
+    await until(() => !phone.connected, 'the disconnection');
+    const sent = await notes(phone, 'before the copy');
     const copy = phone.state;
-    const kept = await r.send(phone, 'setText', { character: HERO, field: 'notes', value: 'before the restore' });
+    await r.join(phone);
+    await drain(r, () => unanswered(phone) === 0, 'the outcome');
+    await r.send(phone, 'setText', { character: HERO, field: 'notes', value: 'after the copy' });
     await phone.close();
 
     const restored = restart(r, alice, copy);
     const offline = await restored.submit('setText', { character: HERO, field: 'backstory', value: 'written after the restore' });
-    expect(offline.id.n).toBe(kept.command.id.n);
     await r.join(restored);
-    await until(() => restored.state.outbox.some((e) => e.command.args['value'] === 'written after the restore' && e.result?.status === 'accepted'), 'the command signed again');
+    await drain(r, () => unanswered(restored) === 0, 'the outcomes');
 
-    expect(entryOf(restored, commandKey(offline))).toBeUndefined();
-    expect(restored.state.counterReused).toBe(true);
-    expect(r.gateway.alerts.reusedCounters).toEqual([{ key: pub(alice), name: 'Alice' }]);
+    expect(entryOf(restored, commandKey(sent))?.result?.status).toBe('accepted');
+    expect(entryOf(restored, commandKey(offline))?.result?.status).toBe('accepted');
+    expect(await r.storage.commandFacts(commandKey(sent))).toHaveLength(1);
     const hero = await r.table.read((s) => s.characters[HERO]?.text);
-    expect(hero).toMatchObject({ notes: 'before the restore', backstory: 'written after the restore' });
-
-    await restored.dismissCounterReused();
-    expect(restored.state.counterReused).toBeUndefined();
+    expect(hero).toMatchObject({ notes: 'after the copy', backstory: 'written after the restore' });
   });
 });
 

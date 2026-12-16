@@ -29,6 +29,7 @@ import {
   type ViewContext,
   type Viewer,
 } from '../src/index.ts';
+import { nonceOf } from './nonce.ts';
 
 const SECRET = 'SECRET';
 const devicePub = (n: number): string => toBase64Url(signingKeyFromSeed(new Uint8Array(32).fill(n)).publicKey);
@@ -231,7 +232,7 @@ function randomEffects(state: CampaignState, dice: Dice): { type: string, effect
 }
 
 const command = (dev: string, n: number, type: string, args: Record<string, unknown>): Command =>
-  ({ v: 1, id: { dev, n }, campaign: 'cmp_v', type, args, base: { epoch: 'E1', seq: 1 }, at: 'x', sig: 's' }) as Command;
+  ({ v: 1, id: { dev, nonce: nonceOf(n) }, campaign: 'cmp_v', type, args, base: { epoch: 'E1', seq: 1 }, at: 'x', sig: 's' }) as Command;
 
 /** A random fact: accepted with effects, or rejected or pending with reasons, some of them built from secrets. */
 function randomFact(state: CampaignState, dice: Dice, seq: number): Fact {

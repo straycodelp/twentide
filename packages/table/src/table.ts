@@ -10,9 +10,9 @@ import {
   PROTOCOL_RANGE,
   emptyState,
   hashFact,
+  keyId,
   newEpochId,
   relatedKeys,
-  dedupKey,
   replay,
   signFact,
   snapshotDue,
@@ -57,7 +57,7 @@ export type Processor = (input: ProcessInput) => Outcome;
 /** What became of a submitted command. A drop is never logged: its author is sent `error { code }`. */
 export type Submitted =
   | { readonly kind: 'recorded', readonly fact: Fact }
-  | { readonly kind: 'duplicate', readonly fact: Fact | null }
+  | { readonly kind: 'duplicate', readonly fact: Fact }
   | { readonly kind: 'drop', readonly code: Extract<Outcome, { kind: 'drop' }>['code'] };
 
 /** Called inside the serial queue after each recorded fact; must not throw or wait. */
@@ -171,7 +171,7 @@ export class Table {
       const dice = createDice(await random.bytes(DICE_SEED_LENGTH));
       const outcome = this.#options.processor({ state: this.#state, command, dice, history });
       if (outcome.kind !== 'record') return outcome;
-      if (!this.#limiter.allow(dedupKey(command.id.dev), await clock.now())) return { kind: 'drop', code: 'rateLimited' };
+      if (!this.#limiter.allow(keyId(command.id.dev) ?? command.id.dev, await clock.now())) return { kind: 'drop', code: 'rateLimited' };
       const fact = await this.#record({ kind: 'command', command, ...outcome.resolution });
       if (command.type === 'closeTable' && fact.status === 'accepted') await this.#end();
       return { kind: 'recorded', fact };

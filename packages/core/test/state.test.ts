@@ -1,11 +1,8 @@
 // Campaign state and replay.
 import { describe, expect, it } from 'vitest';
 import {
-  addCounter,
   applyFact,
   emptyState,
-  isRecorded,
-  MAX_DEDUP_RANGES,
   replay,
   SNAPSHOT_EVERY,
   snapshotDue,
@@ -15,16 +12,16 @@ import {
   takeSnapshot,
   type CampaignState,
   type Command,
-  type DedupMark,
   type Effect,
   type Fact,
   type Snapshot,
 } from '../src/index.ts';
+import { nonceOf } from './nonce.ts';
 
 const DEV = 'device-a';
 const command = (n: number, dev = DEV): Command => ({
   v: 1,
-  id: { dev, n },
+  id: { dev, nonce: nonceOf(n) },
   campaign: 'cmp_1',
   type: 'test',
   args: {},
@@ -76,54 +73,24 @@ describe('empty state', () => {
     expect(state.combat).toBeNull();
     expect(state.characters).toEqual({});
     expect(state.pending).toEqual({});
-    expect(state.dedup).toEqual({});
-  });
-});
-
-describe('dedup ranges', () => {
-  it('records counters as sorted disjoint ranges and merges neighbours', () => {
-    let mark: DedupMark = [];
-    for (const n of [5, 1, 2, 9, 3]) mark = addCounter(mark, n);
-    expect(mark).toEqual([[1, 3], [5, 5], [9, 9]]);
-    expect(addCounter(mark, 4)).toEqual([[1, 5], [9, 9]]);
-    expect(isRecorded(mark, 2)).toBe(true);
-    expect(isRecorded(mark, 4)).toBe(false);
-  });
-
-  it('adding a recorded counter changes nothing and never mutates the input', () => {
-    const mark: DedupMark = Object.freeze([Object.freeze([1, 3] as const)]);
-    expect(addCounter(mark, 2)).toBe(mark);
-    expect(addCounter(mark, 7)).toEqual([[1, 3], [7, 7]]);
-    expect(mark).toEqual([[1, 3]]);
-  });
-
-  it(`folds the oldest holes beyond ${MAX_DEDUP_RANGES} ranges`, () => {
-    let mark: DedupMark = [];
-    for (let i = 0; i <= MAX_DEDUP_RANGES; i++) mark = addCounter(mark, i * 2);
-    expect(mark).toHaveLength(MAX_DEDUP_RANGES);
-    expect(mark[0]).toEqual([0, 2]);
-    expect(isRecorded(mark, 1)).toBe(true);
-    expect(isRecorded(mark, 3)).toBe(false);
   });
 });
 
 describe('applying a fact', () => {
-  it('applies the effects of an accepted fact and records its counter', () => {
+  it('applies the effects of an accepted fact', () => {
     const state = applyFact(emptyState('cmp_1'), fact({ seq: 2, n: 7, effects: [counter(3)] }));
     expect(state.world).toEqual({ count: 3 });
-    expect(state.dedup[DEV]).toEqual([[7, 7]]);
   });
 
   it('applies the effects of a system fact', () => {
     const state = applyFact(emptyState('cmp_1'), fact({ seq: 2, effects: [counter(2)] }));
     expect(state.world).toEqual({ count: 2 });
-    expect(state.dedup).toEqual({});
   });
 
-  it('a rejected fact only records its counter', () => {
+  it('a rejected fact changes nothing', () => {
     const before = emptyState('cmp_1');
     const after = applyFact(before, fact({ seq: 2, n: 1, status: 'rejected' }));
-    expect(after).toEqual({ ...before, dedup: { [DEV]: [[1, 1]] } });
+    expect(after).toEqual(before);
   });
 
   it('a pending fact enters state.pending with every reason and its place in the log', () => {
@@ -131,7 +98,7 @@ describe('applying a fact', () => {
       emptyState('cmp_1'),
       fact({ seq: 2, n: 1, status: 'pending', reasons: [{ code: 'permission' }, { code: 'rules' }], exceptions: ['slots'] }),
     );
-    expect(state.pending[`${DEV}/1`]).toEqual({
+    expect(state.pending[`${DEV}/${nonceOf(1)}`]).toEqual({
       command: command(1),
       why: ['permission', 'rules'],
       exceptions: ['slots'],
@@ -142,7 +109,7 @@ describe('applying a fact', () => {
   it('a fact that resolves a command takes it out of pending, whatever its status', () => {
     const waiting = applyFact(emptyState('cmp_1'), fact({ seq: 2, n: 1, status: 'pending', reasons: [{ code: 'permission' }] }));
     for (const status of ['accepted', 'rejected'] as const) {
-      const state = applyFact(waiting, fact({ seq: 3, n: 2, status, resolves: `${DEV}/1` }));
+      const state = applyFact(waiting, fact({ seq: 3, n: 2, status, resolves: `${DEV}/${nonceOf(1)}` }));
       expect(state.pending).toEqual({});
     }
   });
@@ -151,10 +118,10 @@ describe('applying a fact', () => {
     const waiting = applyFact(emptyState('cmp_1'), fact({ seq: 2, n: 1, status: 'pending', reasons: [{ code: 'version' }] }));
     const again = applyFact(
       waiting,
-      fact({ seq: 3, n: 1, status: 'pending', reasons: [{ code: 'permission' }], resolves: `${DEV}/1` }),
+      fact({ seq: 3, n: 1, status: 'pending', reasons: [{ code: 'permission' }], resolves: `${DEV}/${nonceOf(1)}` }),
     );
-    expect(again.pending[`${DEV}/1`]?.why).toEqual(['permission']);
-    expect(again.pending[`${DEV}/1`]?.at.seq).toBe(3);
+    expect(again.pending[`${DEV}/${nonceOf(1)}`]?.why).toEqual(['permission']);
+    expect(again.pending[`${DEV}/${nonceOf(1)}`]?.at.seq).toBe(3);
   });
 
   it('does not modify the state it is given', () => {
@@ -170,7 +137,7 @@ describe('applying a fact', () => {
     ['a pending fact with no reason it can record', fact({ seq: 2, n: 1, status: 'pending' }), 'malformed'],
     ['effects on a rejected fact', fact({ seq: 2, n: 1, status: 'rejected', effects: [counter(1)] }), 'malformed'],
     ['a command fact without its command', { ...fact({ seq: 2 }), kind: 'command' as const }, 'malformed'],
-    ['an effect that writes dedup', fact({ seq: 2, effects: [{ op: 'put', path: ['dedup', DEV], value: [], prev: null }] }), 'malformed'],
+    ['an effect that writes pending', fact({ seq: 2, effects: [{ op: 'put', path: ['pending', DEV], value: [], prev: null }] }), 'malformed'],
     ['an effect that writes pending', fact({ seq: 2, effects: [{ op: 'put', path: ['pending', 'x'], value: {}, prev: null }] }), 'malformed'],
   ])('refuses %s', (_name, bad, code) => {
     expect(() => applyFact(emptyState('cmp_1'), bad)).toThrow(expect.objectContaining({ name: 'StateError', code }));
@@ -215,7 +182,7 @@ describe('snapshots', () => {
 
   it('the hash does not depend on the order in which keys were added', () => {
     const a = applyFact(applyFact(emptyState('cmp_1'), fact({ seq: 2, n: 1 })), fact({ seq: 3, effects: [counter(1)] }));
-    const b = { ...emptyState('cmp_1'), world: { count: 1 }, dedup: { [DEV]: [[1, 1]] as DedupMark } };
+    const b = { ...emptyState('cmp_1'), world: { count: 1 } };
     expect(stateHash(a)).toBe(stateHash(b));
     expect(stateHash(a)).not.toBe(stateHash(emptyState('cmp_1')));
   });

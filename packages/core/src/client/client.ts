@@ -1,8 +1,8 @@
-// The client's side of a table connection: handshake, checks of the table, counters, outbox and confirmed view.
+// The client's side of a table connection: handshake, checks of the table, outbox and confirmed view.
 import type { SigningKeyPair } from '../crypto/ed25519.ts';
 import { fromBase64Url, toBase64Url } from '../encoding/base64url.ts';
 import { utf8Decode, utf8Encode } from '../encoding/utf8.ts';
-import { commandKey, signCommand } from '../log/command.ts';
+import { commandKey, newNonce, signCommand } from '../log/command.ts';
 import type { CampaignId, Command, CommandKey, Key, LogPoint } from '../log/types.ts';
 import { IKHandshake } from '../noise/ik.ts';
 import { noiseKeyPairFromSeed, noisePublicKey } from '../noise/keys.ts';
@@ -11,7 +11,6 @@ import { Channel, comparisonCode } from '../protocol/channel.ts';
 import { MAX_TABLE_MESSAGE } from '../protocol/frames.ts';
 import { keepalive, type Keepalive } from '../protocol/keepalive.ts';
 import { PROTOCOL_VERSION, type Refusal, type TableMessage, type Welcome } from '../protocol/messages.ts';
-import type { DedupMark } from '../state/types.ts';
 import { addRotation, checkTable, openTrust, type Trust } from '../trust/trust.ts';
 import type { Genesis, Rotation } from '../trust/types.ts';
 import { applyViewPatch } from '../views/patch.ts';
@@ -22,8 +21,6 @@ import { shownView, type Predictor, type Shown } from './shown.ts';
 
 /** How long a command stays in the outbox when no other device confirms it stored. */
 export const OUTBOX_MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000;
-/** How far the counter jumps at a start after signing. */
-export const COUNTER_JUMP = 1_000_000;
 /** Commands sent per second, under the table's limit of 30. */
 export const SUBMIT_PER_SECOND = 25;
 /** How long a command the table dropped as `rateLimited` waits before it is sent again. */
@@ -49,12 +46,8 @@ export interface ClientState {
   readonly table: Key
   readonly genesis: Genesis | null
   readonly rotations: readonly Rotation[]
-  readonly next: number
-  readonly signedSinceJump: boolean
   readonly outbox: readonly OutboxEntry[]
   readonly view: View | null
-  /** The table refused a counter it recorded with other content; cleared once the user has been told. */
-  readonly counterReused?: boolean
   /** When the table was last heard from, in ms since 1970. */
   readonly heard?: number
 }
@@ -90,13 +83,10 @@ export const newClientState = (campaign: CampaignId, table: Key): ClientState =>
   table,
   genesis: null,
   rotations: [],
-  next: 1,
-  signedSinceJump: false,
   outbox: [],
   view: null,
 });
 
-const highestOf = (mark: DedupMark): number => mark.reduce((max, [, hi]) => Math.max(max, hi), 0);
 const samePoint = (a: LogPoint | null, b: LogPoint | null): boolean => (a === null ? b === null : b !== null && a.epoch === b.epoch && a.seq === b.seq);
 
 export class TableClient {
@@ -118,12 +108,10 @@ export class TableClient {
   #answeredAt: number[] = [];
   #shown: { readonly from: ClientState, readonly shown: Shown } | null = null;
 
-  /** Starts from a saved state. A start after signing moves the counter up, so no number is reused. */
+  /** Starts from a saved state. */
   constructor(state: ClientState, options: ClientOptions) {
     this.#options = options;
-    this.#state = state.signedSinceJump
-      ? { ...state, next: (Math.floor((state.next - 1) / COUNTER_JUMP) + 1) * COUNTER_JUMP + 1, signedSinceJump: false }
-      : state;
+    this.#state = state;
     this.#packs = options.packs ? new PackReceiver(options.packs, (hash, from) => this.#send({ t: 'pack', hash, from }), () => this.#changed()) : null;
   }
 
@@ -178,12 +166,6 @@ export class TableClient {
   onChange(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
-  }
-
-  /** The user has been told that this device signed numbers already used. */
-  async dismissCounterReused(): Promise<void> {
-    const { counterReused: _seen, ...rest } = this.#state;
-    await this.#set(rest);
   }
 
   /**
@@ -250,7 +232,7 @@ export class TableClient {
     return answer;
   }
 
-  /** Checks the welcome against what this client knows, and adopts its authority and counters. */
+  /** Checks the welcome against what this client knows, and adopts its authority. */
   async #accept(welcome: Welcome): Promise<void> {
     const { campaign, table, genesis } = this.#state;
     if (welcome.protocol !== PROTOCOL_VERSION || welcome.campaign !== campaign) throw new ClientError('protocol', 'another protocol or campaign');
@@ -264,27 +246,26 @@ export class TableClient {
     }
     const checked = checkTable(trust, { lease: welcome.lease, table, presented: { grants: welcome.grants, revocations: welcome.revocations } });
     if (!checked.ok) throw new ClientError('table', `the table does not hold this campaign: ${checked.reason}`);
-    const next = Math.max(this.#state.next, highestOf(welcome.recorded) + 1);
-    await this.#set({ ...this.#state, genesis: welcome.genesis, rotations: trust.rotations, next });
+    await this.#set({ ...this.#state, genesis: welcome.genesis, rotations: trust.rotations });
   }
 
   /** Signs a command, keeps it in the outbox and sends it when connected. */
   async submit(type: string, args: Readonly<Record<string, unknown>>, version = 1): Promise<Command> {
     const now = await this.#options.clock.now();
-    // From signing to `#set` nothing awaits: two calls never take the same counter.
-    const entry = this.#sign(type, args, version, now);
-    await this.#set({ ...this.#state, next: entry.command.id.n + 1, signedSinceJump: true, outbox: [...this.#state.outbox, entry] });
+    const nonce = await newNonce(this.#options.random);
+    const entry = this.#sign(type, args, version, now, nonce);
+    await this.#set({ ...this.#state, outbox: [...this.#state.outbox, entry] });
     this.#enqueue([entry.command]);
     return entry.command;
   }
 
-  /** A command under the next counter, on the confirmed view. */
-  #sign(type: string, args: Readonly<Record<string, unknown>>, version: number, now: number): OutboxEntry {
+  /** A command on the confirmed view. */
+  #sign(type: string, args: Readonly<Record<string, unknown>>, version: number, now: number, nonce: string): OutboxEntry {
     const { key } = this.#options;
     const base = this.#state.view?.at;
     if (!base) throw new ClientError('closed', 'no view yet');
     const command = signCommand(
-      { v: version, id: { dev: toBase64Url(key.publicKey), n: this.#state.next }, campaign: this.#state.campaign, type, args, base, at: new Date(now).toISOString() },
+      { v: version, id: { dev: toBase64Url(key.publicKey), nonce }, campaign: this.#state.campaign, type, args, base, at: new Date(now).toISOString() },
       key.secretKey,
     );
     return { command, created: now };
@@ -448,10 +429,7 @@ export class TableClient {
     if (this.#admission === 'member') await this.#packs?.askFor(view);
   }
 
-  /**
-   * A command the table did not log. `rateLimited` is sent again later; after `counterReused` (a restored copy or
-   * a copied key) it is signed again under a new counter and the user is told; anything else stays as dropped.
-   */
+  /** A command the table did not log. `rateLimited` is sent again later; anything else stays as dropped. */
   async #dropped(key: CommandKey, code: string): Promise<void> {
     const entry = this.#state.outbox.find((e) => commandKey(e.command) === key);
     if (!entry) return;
@@ -462,20 +440,7 @@ export class TableClient {
       return;
     }
     const others = this.#state.outbox.filter((e) => e !== entry);
-    // Logged long ago and folded into a checkpoint: the view already holds what it did.
-    if (code === 'folded') {
-      await this.#set({ ...this.#state, outbox: others });
-      return;
-    }
-    if (code !== 'counterReused' || !this.#state.view) {
-      await this.#set({ ...this.#state, outbox: [...others, { ...entry, dropped: code }] });
-      return;
-    }
-    const { type, args, v } = entry.command;
-    const again = this.#sign(type, args, v, await this.#options.clock.now());
-    const outbox = this.#state.outbox.filter((e) => e !== entry);
-    await this.#set({ ...this.#state, next: again.command.id.n + 1, signedSinceJump: true, outbox: [...outbox, again], counterReused: true });
-    this.#enqueue([again.command]);
+    await this.#set({ ...this.#state, outbox: [...others, { ...entry, dropped: code }] });
   }
 
   /**

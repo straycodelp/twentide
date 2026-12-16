@@ -62,14 +62,14 @@ export type DropCode =
   | 'device'
   | 'revoked'
   | 'member'
-  | 'counterReused'
-  | 'counterRange'
+  /** Another command of this device already has this id: a broken or hostile signer. */
+  | 'idReused'
   | 'rateLimited';
 
 export type Outcome =
   | { readonly kind: 'record', readonly resolution: Resolution }
-  /** Already recorded with the same content: `fact` is its latest outcome, null when it fell in a folded hole. */
-  | { readonly kind: 'duplicate', readonly fact: Fact | null }
+  /** Already recorded with the same content: `fact` is its latest outcome. */
+  | { readonly kind: 'duplicate', readonly fact: Fact }
   /** Never logged; the author receives `error { code }`. */
   | { readonly kind: 'drop', readonly code: DropCode };
 

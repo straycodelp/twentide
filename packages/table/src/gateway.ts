@@ -101,14 +101,6 @@ export interface JoinAlerts {
   /** Pairs of waiting requests refused because they showed the same code. */
   readonly collisions: number
   readonly suspicious: boolean
-  /** Devices that signed counters already recorded with other content: restored from an older copy, or a copied key. */
-  readonly reusedCounters: readonly ReusedCounters[]
-}
-
-export interface ReusedCounters {
-  readonly key: Key
-  /** The member's name, or the device's own name. */
-  readonly name: string
 }
 
 /** A device waiting for the DM, shown with its comparison code. */
@@ -174,7 +166,6 @@ export class Gateway {
   #struckAt = 0;
   #attempts = 0;
   #collisions = 0;
-  readonly #reused = new Map<Key, ReusedCounters>();
   readonly #ephemerals = new Map<string, string[]>();
   readonly #input = new RateLimiter(DEVICE_INPUT_PER_SECOND);
 
@@ -199,7 +190,7 @@ export class Gateway {
   }
 
   get alerts(): JoinAlerts {
-    return { attempts: this.#attempts, collisions: this.#collisions, suspicious: this.#attempts >= ATTEMPTS_ALERT, reusedCounters: [...this.#reused.values()] };
+    return { attempts: this.#attempts, collisions: this.#collisions, suspicious: this.#attempts >= ATTEMPTS_ALERT };
   }
 
   /** Calls `listener` when the waiting list or the alerts change. */
@@ -411,8 +402,6 @@ export class Gateway {
 
   async #welcome(hello: Hello, admission: 'member' | 'waiting'): Promise<Welcome> {
     const { table, genesis, rotations, presented, campaign } = this.#options;
-    const id = keyId(hello.key) ?? hello.key;
-    const recorded = await table.read((state) => (Object.hasOwn(state.dedup, id) ? state.dedup[id] : undefined) ?? []);
     return {
       protocol: PROTOCOL_VERSION,
       admission,
@@ -422,7 +411,6 @@ export class Gateway {
       rotations,
       grants: presented.grants,
       revocations: presented.revocations,
-      recorded,
     };
   }
 
@@ -465,7 +453,7 @@ export class Gateway {
         session.send({ t: 'error', code: 'waiting', command: key });
         continue;
       }
-      // The key exactly as the session presented it: one device, one spelling, one counter space.
+      // The key exactly as the session presented it: one device, one spelling.
       if (command.id.dev !== session.key) {
         session.send({ t: 'error', code: 'device', command: key });
         continue;
@@ -475,11 +463,8 @@ export class Gateway {
         continue;
       }
       const submitted = await this.#options.table.submit(command);
-      if (submitted.kind === 'drop' && submitted.code === 'counterReused') await this.#reusedCounters(session);
       if (submitted.kind === 'drop') session.send({ t: 'error', code: submitted.code, command: key });
-      // A duplicate whose fact was folded into a checkpoint has no result left to send.
-      else if (submitted.kind === 'duplicate' && !submitted.fact) session.send({ t: 'error', code: 'folded', command: key });
-      else if (submitted.kind === 'duplicate' && submitted.fact) this.#sendResults(session, [submitted.fact]);
+      else if (submitted.kind === 'duplicate') this.#sendResults(session, [submitted.fact]);
     }
   }
 
@@ -493,17 +478,6 @@ export class Gateway {
       const data = toBase64Url(bytes.subarray(part * PACK_PART, (part + 1) * PACK_PART));
       session.send({ t: 'pack', hash, part, parts, data });
     }
-  }
-
-  /** Tells the DM, once per opening of the table, about a device that reused its counters. */
-  async #reusedCounters(session: Session): Promise<void> {
-    if (this.#reused.has(session.key)) return;
-    const name = await this.#options.table.read((state) => {
-      const person = this.#personOf(session, state);
-      return (Object.hasOwn(state.members, person) ? state.members[person]?.name : undefined) ?? session.name;
-    });
-    this.#reused.set(session.key, { key: session.key, name });
-    this.#notify();
   }
 
   /** `closing`: the fact that ends the session, whose view is already the one outside it. */

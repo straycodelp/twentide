@@ -100,7 +100,7 @@ describe('a table on the LAN', () => {
     const relayed = signedBy(bob, base);
     await member.send({ p: 1, t: 'submit', commands: [relayed] });
     expect(await next(member, 'error')).toMatchObject({ code: 'device', command: commandKey(relayed) });
-    expect(await r.table.read((state) => state.dedup[pub(bob)])).toBeUndefined();
+    expect(await r.storage.commandFacts(commandKey(relayed))).toEqual([]);
     await waiting.close();
     await member.close();
   });
@@ -210,12 +210,6 @@ describe('a table on the LAN', () => {
     await until(() => entryOf(again, commandKey(offline))?.result !== undefined, 'the duplicate answer');
     const notes = await r.table.read((state) => state.characters[HERO]);
     expect(notes).toMatchObject({ text: { notes: 'Owes the innkeeper.' } });
-
-    // A phone that lost its data starts above every counter the table recorded.
-    await again.close();
-    const fresh = r.client(alice);
-    await r.join(fresh);
-    expect(fresh.state.next).toBeGreaterThan(offline.id.n);
   });
 
   it('tells a phone that its request was denied, also when it was away at the time', async () => {

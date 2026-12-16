@@ -1,6 +1,7 @@
 // What every Storage must do: the in-memory one and each platform's.
 import { describe, expect, it } from 'vitest';
 import { emptyState, takeSnapshot, type Command, type Fact, type Storage } from '../src/index.ts';
+import { nonceOf } from './nonce.ts';
 
 const withoutSystem = ({ system: _system, ...rest }: Fact): Fact => rest;
 
@@ -17,7 +18,7 @@ const fact = (seq: number, epoch = 'E1'): Fact => ({
   sig: 's',
 });
 
-const cmd = (n: number): Command => ({ v: 1, id: { dev: 'd', n }, campaign: 'c', type: 't', args: {}, base: { epoch: 'E1', seq: 1 }, at: 'a', sig: 's' });
+const cmd = (n: number): Command => ({ v: 1, id: { dev: 'd', nonce: nonceOf(n) }, campaign: 'c', type: 't', args: {}, base: { epoch: 'E1', seq: 1 }, at: 'a', sig: 's' });
 
 const recordedAs = (seq: number, n: number, resolves?: string): Fact => ({
   ...withoutSystem(fact(seq)),
@@ -39,11 +40,11 @@ export function describeStorage(name: string, make: () => Promise<Storage>): voi
 
     it('finds the facts of a command key: the one that recorded it and those that resolve it', async () => {
       const storage = await make();
-      const facts = [recordedAs(1, 1), recordedAs(2, 2), recordedAs(3, 3, 'd/1'), recordedAs(4, 1, 'd/1')];
+      const facts = [recordedAs(1, 1), recordedAs(2, 2), recordedAs(3, 3, `d/${nonceOf(1)}`), recordedAs(4, 1, `d/${nonceOf(1)}`)];
       for (const f of facts) await storage.append(f);
-      const found = await storage.commandFacts('d/1');
+      const found = await storage.commandFacts(`d/${nonceOf(1)}`);
       expect(found.map((f) => f.seq)).toEqual([1, 3, 4]);
-      expect(await storage.commandFacts('d/9')).toEqual([]);
+      expect(await storage.commandFacts(`d/${nonceOf(9)}`)).toEqual([]);
     });
 
     it('refuses a point it does not have and a second fact at the same point', async () => {

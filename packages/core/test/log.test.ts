@@ -20,6 +20,7 @@ import {
   type UnsignedCommand,
   type UnsignedFact,
 } from '../src/index.ts';
+import { nonceOf } from './nonce.ts';
 
 const keyFrom = (n: number) => signingKeyFromSeed(new Uint8Array(32).fill(n));
 const device = keyFrom(1);
@@ -31,7 +32,7 @@ const GENESIS_HASH = toBase64Url(new Uint8Array(32).fill(9));
 
 const unsignedCommand = (n: number, args: Record<string, unknown> = { target: 'c1', amount: 5 }): UnsignedCommand => ({
   v: 1,
-  id: { dev, n },
+  id: { dev, nonce: nonceOf(n) },
   campaign: 'camp-1',
   type: 'applyDamage',
   args,
@@ -43,13 +44,13 @@ describe('commands', () => {
   it('signed by the device key, verified against id.dev', () => {
     const command = signCommand(unsignedCommand(1), device.secretKey);
     expect(verifyCommand(command)).toBe(true);
-    expect(commandKey(command)).toBe(`${dev}/1`);
+    expect(commandKey(command)).toBe(`${dev}/${nonceOf(1)}`);
   });
 
   it('any change after signing breaks the signature', () => {
     const command = signCommand(unsignedCommand(1), device.secretKey);
     expect(verifyCommand({ ...command, args: { target: 'c1', amount: 50 } })).toBe(false);
-    expect(verifyCommand({ ...command, id: { dev, n: 2 } })).toBe(false);
+    expect(verifyCommand({ ...command, id: { dev, nonce: nonceOf(2) } })).toBe(false);
     expect(verifyCommand({ ...command, campaign: 'camp-2' })).toBe(false);
   });
 
@@ -63,18 +64,17 @@ describe('commands', () => {
     expect(() => signCommand(unsignedCommand(1), other.secretKey)).toThrow(LogError);
   });
 
-  it('numbers must be safe integers: decimals, huge values and negative counters are refused', () => {
+  it('numbers must be safe integers: decimals and huge values are refused', () => {
     expect(() => signCommand(unsignedCommand(1, { amount: 1.5 }), device.secretKey)).toThrow(LogError);
     expect(() => signCommand(unsignedCommand(1, { amount: 2 ** 60 }), device.secretKey)).toThrow(LogError);
-    expect(() => signCommand(unsignedCommand(0), device.secretKey)).toThrow(LogError);
-    expect(() => signCommand(unsignedCommand(-1), device.secretKey)).toThrow(LogError);
     expect(() => signCommand(unsignedCommand(1, { amount: -5 }), device.secretKey)).not.toThrow(); // negative args are fine
   });
 
   it('a malformed command does not verify, and verification never throws', () => {
     const command = signCommand(unsignedCommand(1), device.secretKey);
     expect(verifyCommand({ ...command, sig: 'not base64url!' })).toBe(false);
-    expect(verifyCommand({ ...command, id: { dev: 'short', n: 1 } })).toBe(false);
+    expect(verifyCommand({ ...command, id: { dev: 'short', nonce: nonceOf(1) } })).toBe(false);
+    expect(verifyCommand({ ...command, id: { dev, nonce: 'AAAAAAAAAAAAAAAAAAAAAB' } })).toBe(false);
     expect(verifyCommand({ ...command, args: { x: 0.5 } })).toBe(false);
   });
 });

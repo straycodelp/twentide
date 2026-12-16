@@ -146,12 +146,6 @@ function Table({ session }: { readonly session: PlayerSession }) {
   return (
     <>
       {status !== 'online' && <p className="banner">{t(status === 'connecting' ? 'join.connecting' : 'join.lost')}</p>}
-      {client.state.counterReused && (
-        <div className="banner warning">
-          <p>{t('player.counterReused')}</p>
-          <button className="secondary" onClick={() => void client.dismissCounterReused()}>{t('common.understood')}</button>
-        </div>
-      )}
       {!view && <p className="center">{t('join.connecting')}</p>}
       {view && session.content && (
         <ContentContext.Provider value={session.content}>
@@ -278,7 +272,7 @@ function Requests({ session }: { readonly session: PlayerSession }) {
         {entries.map((e) => {
           const status = e.dropped ? 'dropped' : (e.result?.status ?? 'sent');
           return (
-            <li key={e.command.id.n}>
+            <li key={e.command.id.nonce}>
               <span>{commandLabel(t, e.command.type)}</span>
               <span className={`badge ${status}`}>{t(`status.${status}`)}</span>
               {e.result?.reasons?.map((r) => (

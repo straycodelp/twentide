@@ -1,18 +1,16 @@
-// Replay: applies recorded effects and keeps `dedup` and `pending` from fact fields.
+// Replay: applies recorded effects and keeps `pending` from fact fields.
 import { commandKey } from '../log/command.ts';
 import { applyEffects } from '../log/effects.ts';
 import type { Command, Fact, LogPoint } from '../log/types.ts';
-import { addCounter } from './dedup.ts';
 import { StateError } from './errors.ts';
 import type { CampaignState, Pending, PendingWhy } from './types.ts';
 import { decidedKey } from '../log/decision.ts';
-import { keyId } from '../trust/keys.ts';
 
 /** The schema facts are written against today. */
 export const STATE_SCHEMA_VERSION = 1;
 
 /** Parts of the state that only replay writes: a fact's effects may not touch them. */
-const BOOKKEEPING: ReadonlySet<string> = new Set<keyof CampaignState>(['dedup', 'pending']);
+const BOOKKEEPING: ReadonlySet<string> = new Set<keyof CampaignState>(['pending']);
 
 const PENDING_WHY: ReadonlySet<string> = new Set<PendingWhy>(['permission', 'rules', 'version', 'conflict']);
 
@@ -45,12 +43,6 @@ function withPending(pending: CampaignState['pending'], fact: Fact, command: Com
   return { ...out, [commandKey(command)]: pendingEntry(fact, command) };
 }
 
-/**
- * Counters are kept per device identity, the key's X25519 form: the two Ed25519 encodings of one key share one
- * space of counters.
- */
-export const dedupKey = (dev: string): string => keyId(dev) ?? dev;
-
 /** The state after `fact`. The input is not modified. */
 export function applyFact(state: CampaignState, fact: Fact): CampaignState {
   if (fact.sv > STATE_SCHEMA_VERSION) throw new StateError('schema', `fact of state schema ${fact.sv} needs a newer version`);
@@ -62,11 +54,7 @@ export function applyFact(state: CampaignState, fact: Fact): CampaignState {
   }
   const command = commandOf(fact);
   const applied = applyEffects(state as unknown as Record<string, unknown>, fact.effects) as unknown as CampaignState;
-  const device = command ? dedupKey(command.id.dev) : null;
-  const dedup = command && device !== null
-    ? { ...applied.dedup, [device]: addCounter(applied.dedup[device] ?? [], command.id.n) }
-    : applied.dedup;
-  return { ...applied, dedup, pending: withPending(applied.pending, fact, command) };
+  return { ...applied, pending: withPending(applied.pending, fact, command) };
 }
 
 /** A state and the last fact applied to it; `at` is null before the first fact of the campaign. */

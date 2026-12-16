@@ -20,6 +20,5 @@ export function emptyState(id: CampaignId): CampaignState {
     world: {},
     combat: null,
     pending: {},
-    dedup: {},
   };
 }

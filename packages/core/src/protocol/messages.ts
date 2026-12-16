@@ -1,7 +1,6 @@
 // Messages. What a table receives from a client is validated strictly.
 import * as v from 'valibot';
 import type { Command, CommandKey, LogPoint } from '../log/types.ts';
-import type { DedupMark } from '../state/types.ts';
 import type { Genesis, Lease, Rotation, SignedGrant, SignedRevocation } from '../trust/types.ts';
 import type { CommandResult, View } from '../views/types.ts';
 import type { JsonPatchOp } from '../views/patch.ts';
@@ -35,7 +34,7 @@ export type Hello = v.InferOutput<typeof helloSchema>;
 
 const commandSchema = v.looseObject({
   v: v.number(),
-  id: v.strictObject({ dev: key, n: v.number() }),
+  id: v.strictObject({ dev: key, nonce: v.pipe(v.string(), v.maxLength(22)) }),
   campaign: v.string(),
   type: v.pipe(v.string(), v.maxLength(64)),
   args: v.record(v.string(), v.unknown()),
@@ -66,7 +65,6 @@ export interface Welcome {
   readonly rotations: readonly Rotation[]
   readonly grants: readonly SignedGrant[]
   readonly revocations: readonly SignedRevocation[]
-  readonly recorded: DedupMark
 }
 
 export interface Refusal {

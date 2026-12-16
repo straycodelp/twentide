@@ -4,7 +4,6 @@ import {
   applyFact,
   commandKey,
   createDice,
-  dedupKey,
   deriveAuthority,
   emptyState,
   keyId,
@@ -32,6 +31,7 @@ import {
   type SigningKeyPair,
   type Trust,
 } from '../src/index.ts';
+import { nonceOf } from './nonce.ts';
 
 const CAMPAIGN = 'cmp_test';
 const key = (n: number): SigningKeyPair => signingKeyFromSeed(new Uint8Array(32).fill(n));
@@ -112,7 +112,7 @@ const sign = (by: SigningKeyPair, type: string, args: Record<string, unknown>, e
   signCommand(
     {
       v: 1,
-      id: { dev: pub(by), n: ++counter },
+      id: { dev: pub(by), nonce: nonceOf(++counter) },
       campaign: CAMPAIGN,
       type,
       args,
@@ -202,19 +202,13 @@ describe('deduplication', () => {
     expect(run(first, state, history)).toEqual({ kind: 'duplicate', fact });
   });
 
-  it('the same counter with other content is counterReused', () => {
+  it('the same id with other content is idReused', () => {
     const history: Fact[] = [];
     const first = sign(alice, 'damage', { character: 'chr_a', amount: 2 }, { v: 2 });
     const { state } = step(base, history, first);
     const { sig: _sig, ...unsigned } = first;
     const other = signCommand({ ...unsigned, args: { character: 'chr_a', amount: 9 } }, alice.secretKey);
-    expect(run(other, state, history)).toEqual({ kind: 'drop', code: 'counterReused' });
-  });
-
-  it('a counter in a folded hole is a duplicate with no fact', () => {
-    const cmd = sign(alice, 'damage', { character: 'chr_a', amount: 2 }, { v: 2 });
-    const state = { ...base, dedup: { [dedupKey(pub(alice))]: [[1, cmd.id.n + 10]] as const } };
-    expect(run(cmd, state)).toEqual({ kind: 'duplicate', fact: null });
+    expect(run(other, state, history)).toEqual({ kind: 'drop', code: 'idReused' });
   });
 
   it('answers a duplicate of a pending command with the decision that settled it', () => {
@@ -224,16 +218,9 @@ describe('deduplication', () => {
     expect(run(pendingCmd, approved.state, history)).toEqual({ kind: 'duplicate', fact: approved.fact });
   });
 
-  it('a counter more than 2,000,000 past the highest recorded is dropped', () => {
-    const far = sign(alice, 'damage', { character: 'chr_a', amount: 1 }, { v: 2, id: { dev: pub(alice), n: 2_000_002 } });
-    expect(run(far)).toEqual({ kind: 'drop', code: 'counterRange' });
-    const near = sign(alice, 'damage', { character: 'chr_a', amount: 1 }, { v: 2, id: { dev: pub(alice), n: 2_000_000 } });
-    expect(run(near).kind).toBe('record');
-  });
-
   it('a device with 100 pending commands is rate limited', () => {
     const pending = Object.fromEntries(
-      Array.from({ length: 100 }, (_, i) => [`${pub(alice)}/${i + 1}`, { command: { id: { dev: pub(alice), n: i + 1 } } }]),
+      Array.from({ length: 100 }, (_, i) => [`${pub(alice)}/${nonceOf(i + 1)}`, { command: { id: { dev: pub(alice), nonce: nonceOf(i + 1) } } }]),
     );
     const state = { ...base, pending } as unknown as CampaignState;
     expect(run(sign(alice, 'damage', { character: 'chr_a', amount: 1 }, { v: 2 }), state)).toEqual({ kind: 'drop', code: 'rateLimited' });

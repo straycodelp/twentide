@@ -30,8 +30,8 @@ export interface Reason {
 export interface Command {
   /** Schema version of this command type. */
   readonly v: number;
-  /** The device key and that device's counter, unique for the campaign's life. */
-  readonly id: { readonly dev: DeviceId; readonly n: number };
+  /** The device key and 16 random bytes in base64url, unique for the campaign's life. */
+  readonly id: { readonly dev: DeviceId; readonly nonce: string };
   readonly campaign: CampaignId;
   readonly type: string;
   /** Validated against the type's schema by its handler. */

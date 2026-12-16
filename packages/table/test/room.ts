@@ -40,7 +40,7 @@ import {
   type View,
 } from '@twentide/core';
 import { Gateway, Table, type GatewayOptions, type Processor } from '../src/index.ts';
-import { GENESIS_HASH, render, tableKey } from './support.ts';
+import { GENESIS_HASH, nonceOf, render, tableKey } from './support.ts';
 
 export { tableKey };
 
@@ -244,7 +244,7 @@ export async function next(channel: Channel, t: string): Promise<Record<string, 
 
 export const signedBy = (device: SigningKeyPair, base: LogPoint) =>
   signCommand(
-    { v: 1, id: { dev: pub(device), n: 1 }, campaign: CAMPAIGN, type: 'setText', args: { character: HERO, field: 'notes', value: 'x' }, base, at: '2026-12-16T20:00:00Z' },
+    { v: 1, id: { dev: pub(device), nonce: nonceOf(1) }, campaign: CAMPAIGN, type: 'setText', args: { character: HERO, field: 'notes', value: 'x' }, base, at: '2026-12-16T20:00:00Z' },
     device.secretKey,
   );
 

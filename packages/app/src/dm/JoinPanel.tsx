@@ -118,9 +118,6 @@ export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork }
         </div>
       )}
       {snapshot.alerts.suspicious && <p className="banner warning">{t('dm.suspicious')}</p>}
-      {snapshot.alerts.reusedCounters.map((r) => (
-        <p className="banner warning" key={r.key}>{t('dm.counterReused', { name: r.name })}</p>
-      ))}
       <section>
         <h2>{t('dm.waiting.title')}</h2>
         {snapshot.waiting.length === 0 ? <p className="muted">{t('dm.waiting.empty')}</p> : <p className="muted small">{t('dm.waiting.compare')}</p>}

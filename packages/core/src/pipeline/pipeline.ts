@@ -3,16 +3,12 @@ import { canonicalJson, type Json } from '../encoding/json.ts';
 import { commandKey, verifyCommand } from '../log/command.ts';
 import type { Command, CommandKey, Effect, Reason, RuleId } from '../log/types.ts';
 import { decidedKey, DECISION_TYPES } from '../log/decision.ts';
-import { dedupKey } from '../state/apply.ts';
-import { isRecorded } from '../state/dedup.ts';
 import type { CampaignState, Category, PermissionValue, PersonId, Scope } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
 import { canActAsDm, revocableByDevice } from '../trust/trust.ts';
 import { decide, DECIDE_TYPES } from './decide.ts';
 import { ArgsError, type Args, type Author, type DropCode, type Outcome, type PipelineInput, type Resolution } from './types.ts';
 
-/** How far past the highest recorded counter a device may jump. */
-export const COUNTER_WINDOW = 2_000_000;
 export const MAX_PENDING_PER_DEVICE = 100;
 
 const reason = (code: string, params?: Reason['params']): Reason => (params ? { code, params } : { code });
@@ -45,22 +41,17 @@ export function authorOf(input: PipelineInput, command: Command): Author | DropC
 
 function deduplicate(input: PipelineInput): Outcome | null {
   const { command, state } = input;
-  const device = dedupKey(command.id.dev);
-  const mark = state.dedup[device] ?? [];
-  if (isRecorded(mark, command.id.n)) {
-    const key = commandKey(command);
-    const facts = input.history(key);
-    const original = facts.find((f) => f.command && commandKey(f.command) === key);
-    if (original?.command && canonicalJson(original.command as unknown as Json) !== canonicalJson(command as unknown as Json)) {
-      return { kind: 'drop', code: 'counterReused' };
-    }
+  const key = commandKey(command);
+  const facts = input.history(key);
+  const original = facts.find((f) => f.command && commandKey(f.command) === key);
+  if (original?.command) {
+    if (canonicalJson(original.command as unknown as Json) !== canonicalJson(command as unknown as Json)) return { kind: 'drop', code: 'idReused' };
     // Answered with the fact that settled it: its own, or the last decision on it; an undo later changes neither.
     const settled = facts.filter((f) => f.command && (commandKey(f.command) === key || (DECISION_TYPES.has(f.command.type) && decidedKey(f.command) === key)));
-    return { kind: 'duplicate', fact: settled.at(-1) ?? null };
+    return { kind: 'duplicate', fact: settled.at(-1) ?? original };
   }
-  const highest = mark.at(-1)?.[1] ?? 0;
-  if (command.id.n > highest + COUNTER_WINDOW) return { kind: 'drop', code: 'counterRange' };
-  const pending = Object.values(state.pending).filter((p) => dedupKey(p.command.id.dev) === device).length;
+  const device = keyId(command.id.dev);
+  const pending = Object.values(state.pending).filter((p) => keyId(p.command.id.dev) === device).length;
   if (pending >= MAX_PENDING_PER_DEVICE) return { kind: 'drop', code: 'rateLimited' };
   return null;
 }

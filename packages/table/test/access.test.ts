@@ -37,9 +37,10 @@ import {
   tableKey,
   until,
 } from './room.ts';
+import { nonceOf } from './support.ts';
 
-/** A signature over another counter: it costs the table a signature check in its queue. */
-const forged = (n: number): Command => ({ ...signedBy(alice, { epoch: 'E', seq: 1 }), id: { dev: pub(alice), n: 1000 + n } });
+/** A signature over another id: it costs the table a signature check in its queue. */
+const forged = (n: number): Command => ({ ...signedBy(alice, { epoch: 'E', seq: 1 }), id: { dev: pub(alice), nonce: nonceOf(1000 + n) } });
 
 let room: Room | null = null;
 afterEach(async () => {

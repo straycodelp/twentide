@@ -28,6 +28,7 @@ import {
   processor,
   recorded,
   settle,
+  nonceOf,
   stuckConnection,
   tableKey,
   type Ports,
@@ -40,7 +41,7 @@ const connect = async (transport: MemoryTransport): Promise<[Connection, Connect
 
 /** Its first command drops a key that does not exist. */
 const bad: Processor = (input) =>
-  input.command.id.n === 1
+  input.command.id.nonce === nonceOf(1)
     ? { kind: 'record', resolution: { status: 'accepted', effects: [{ op: 'drop', path: ['world', 'x'], prev: 1 }] } }
     : processor(input);
 
@@ -52,7 +53,7 @@ describe('opening, submitting, closing', () => {
     await table.submit(command(2, { by: 3 }));
     await table.close();
     const log = await ports.storage.readFacts(null);
-    expect(log.map((f) => f.system?.type ?? f.command?.id.n)).toEqual(['epochStart', 1, 2, 'epochEnd']);
+    expect(log.map((f) => f.system?.type ?? f.command?.id.nonce)).toEqual(['epochStart', nonceOf(1), nonceOf(2), 'epochEnd']);
     // The test commands are unsigned, so verification stops at the first one.
     expect(verifyEpoch(log, { prev: GENESIS_HASH })).toMatchObject({ ok: false, at: 1, reason: 'command' });
     expect(log.at(-1)?.system?.['state']).toBe(stateHash(table.state));
@@ -107,14 +108,14 @@ describe('outcomes', () => {
     const table = await openTable(memoryPorts(), {
       processor: (input) => {
         if (input.command.type === 'undo') {
-          seen.push([input.history('device-a/2').length, input.history('device-a/1').length]);
-          expect(() => input.history('device-z/9')).toThrow(/read ahead/);
+          seen.push([input.history(`device-a/${nonceOf(2)}`).length, input.history(`device-a/${nonceOf(1)}`).length]);
+          expect(() => input.history(`device-z/${nonceOf(9)}`)).toThrow(/read ahead/);
         }
         return processor(input);
       },
     });
     await table.submit(command(1));
-    await table.submit({ ...command(2), type: 'undo', args: { command: 'device-a/1' } });
+    await table.submit({ ...command(2), type: 'undo', args: { command: `device-a/${nonceOf(1)}` } });
     expect(seen).toEqual([[0, 1]]);
   });
 
@@ -377,7 +378,7 @@ describe('killed between any two facts', () => {
       expect(table.state.world['count']).toBe(total);
       await table.close();
       const log = await storage.readFacts(null);
-      const keys = log.filter((f) => f.kind === 'command').map((f) => `${f.command?.id.dev}/${f.command?.id.n}`);
+      const keys = log.filter((f) => f.kind === 'command').map((f) => `${f.command?.id.dev}/${f.command?.id.nonce}`);
       expect(new Set(keys).size).toBe(commands.length);
       expect(keys).toHaveLength(commands.length);
     },

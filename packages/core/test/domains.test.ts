@@ -21,6 +21,7 @@ import {
   type UnsignedCommand,
   type UnsignedFact,
 } from '../src/index.ts';
+import { nonceOf } from './nonce.ts';
 
 const device = signingKeyFromSeed(new Uint8Array(32).fill(1));
 const table = signingKeyFromSeed(new Uint8Array(32).fill(2));
@@ -29,7 +30,7 @@ const PREV = toBase64Url(new Uint8Array(32).fill(9));
 
 const command: UnsignedCommand = {
   v: 1,
-  id: { dev, n: 1 },
+  id: { dev, nonce: nonceOf(1) },
   campaign: 'camp-1',
   type: 'applyDamage',
   args: { target: 'c1', amount: 5 },
