@@ -1,5 +1,4 @@
-// The table's pipeline, with stand-ins for the permission matrix
-// and the rules check.
+// The command pipeline, with test handlers and rules.
 import { describe, expect, it } from 'vitest';
 import {
   applyFact,
@@ -24,7 +23,7 @@ import {
   type GrantBody,
   type Handler,
   type Outcome,
-  type PermissionCheck,
+  matrixPermission,
   type PipelineInput,
   type RevocationBody,
   type Presented,
@@ -99,15 +98,7 @@ const handlers: Record<string, Handler> = {
   },
 };
 
-/** A stand-in for the default matrix. */
-const permission: PermissionCheck = (_state, _person, category, scope) => {
-  const row: Record<string, Record<string, 'yes' | 'no' | 'approval'>> = {
-    play: { mine: 'yes', others: 'approval', table: 'no' },
-    text: { mine: 'yes', others: 'no', table: 'no' },
-    world: { mine: 'no', others: 'no', table: 'no' },
-  };
-  return row[category]?.[scope] ?? 'no';
-};
+const permission = matrixPermission;
 
 /** Test rules: `outside` breaks a rule, `impossible` is a hard limit. */
 const rules: RulesCheck = (_state, command) => ({
