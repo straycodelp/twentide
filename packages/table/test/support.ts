@@ -1,5 +1,6 @@
 import {
   canonicalBytes,
+  commandKey,
   createDice,
   ManualClock,
   MemoryStorage,
@@ -8,13 +9,14 @@ import {
   toBase64Url,
   utf8Decode,
   type Clock,
+  type Fact,
   type Command,
   type Connection,
   type Json,
   type Random,
   type Storage,
 } from '@twentide/core';
-import { Table, type Renderer, type Resolver, type TableOptions } from '../src/index.ts';
+import { Table, type Processor, type Renderer, type Submitted, type TableOptions } from '../src/index.ts';
 
 export const tableKey = signingKeyFromSeed(new Uint8Array(32).fill(2));
 export const GENESIS_HASH = toBase64Url(new Uint8Array(32).fill(9));
@@ -30,12 +32,25 @@ export const command = (n: number, args: Record<string, unknown> = {}, dev = 'de
   sig: 'sig',
 });
 
-/** A stand-in for the pipeline: a command adds to a counter and rolls a die. */
-export const resolve: Resolver = (_state, cmd, dice) => ({
-  status: 'accepted',
-  effects: [{ op: 'add', path: ['world', 'count'], by: Number(cmd.args['by'] ?? 1) }],
-  rolls: [{ expr: '1d20', results: [dice.roll(20)], source: 'table' }],
-});
+/** Test processor: adds to a counter and rolls a die; a logged command is a duplicate. */
+export const processor: Processor = ({ command: cmd, dice, history }) => {
+  const logged = history(commandKey(cmd));
+  if (logged.length > 0) return { kind: 'duplicate', fact: logged.at(-1) ?? null };
+  return {
+    kind: 'record',
+    resolution: {
+      status: 'accepted',
+      effects: [{ op: 'add', path: ['world', 'count'], by: Number(cmd.args['by'] ?? 1) }],
+      rolls: [{ expr: '1d20', results: [dice.roll(20)], source: 'table' }],
+    },
+  };
+};
+
+/** The fact a submitted command was recorded as. */
+export function recorded(submitted: Submitted): Fact {
+  if (submitted.kind !== 'recorded') throw new Error(`the command was not recorded: ${submitted.kind}`);
+  return submitted.fact;
+}
 
 export const render: Renderer = {
   full: (state, at) => canonicalBytes({ full: { count: state.world['count'] ?? 0, at: at ? { ...at } : null } }),
@@ -62,7 +77,7 @@ export const options = (ports: Ports, extra: Partial<TableOptions> = {}): TableO
   genesisHash: GENESIS_HASH,
   key: tableKey,
   code: 'test',
-  resolve,
+  processor,
   render,
   ...extra,
 });

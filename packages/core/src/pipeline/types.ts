@@ -1,0 +1,84 @@
+// The pieces the table's pipeline is built from.
+import type { Json } from '../encoding/json.ts';
+import type { Command, CommandKey, Effect, Fact, Reason, Roll, RuleId } from '../log/types.ts';
+import type { Dice } from '../rules/dice.ts';
+import type { CampaignState, Category, PermissionValue, PersonId, Scope } from '../state/types.ts';
+import type { Presented } from '../trust/types.ts';
+import type { Trust } from '../trust/trust.ts';
+
+export type Args = Readonly<Record<string, unknown>>;
+
+export type HandlerResult =
+  | { readonly effects: readonly Effect[], readonly rolls?: readonly Roll[] }
+  | { readonly reject: readonly Reason[] };
+
+/**
+ * One command type. `resolve` is pure: the same state, arguments and dice give the same result. It throws
+ * `ArgsError` for arguments that do not fit the type's schema.
+ */
+export interface Handler {
+  readonly category: Category | 'campaign'
+  /** The schema version this table speaks; an older command is upgraded, a newer one waits. */
+  readonly version: number
+  readonly upgrade?: (fromVersion: number, args: Args) => Args
+  readonly resolve: (state: CampaignState, args: Args, dice: Dice) => HandlerResult
+}
+
+/** A player's permission for a category and a scope. */
+export type PermissionCheck = (state: CampaignState, person: PersonId, category: Category, scope: Scope) => PermissionValue;
+
+/**
+ * Hard limits reject; broken rules need the DM's approval. `follows`: changes elsewhere that come from the effects, in the
+ * same fact, which need no permission of their own.
+ */
+export type RulesCheck = (
+  state: CampaignState,
+  command: Pick<Command, 'type' | 'args'>,
+  effects: readonly Effect[],
+) => { readonly hard: readonly Reason[], readonly broken: readonly RuleId[] };
+
+/** The parts of a fact that the pipeline decides. */
+export interface Resolution {
+  readonly status: Fact['status']
+  readonly effects: readonly Effect[]
+  readonly reasons?: readonly Reason[]
+  readonly exceptions?: readonly RuleId[]
+  readonly resolves?: CommandKey
+  readonly rolls?: readonly Roll[]
+  readonly amended?: Readonly<Record<string, Json>>
+}
+
+export type DropCode =
+  | 'signature'
+  | 'campaign'
+  | 'device'
+  | 'revoked'
+  | 'member'
+  | 'counterReused'
+  | 'counterRange'
+  | 'rateLimited';
+
+export type Outcome =
+  | { readonly kind: 'record', readonly resolution: Resolution }
+  /** Already recorded with the same content: `fact` is its latest outcome, null when it fell in a folded hole. */
+  | { readonly kind: 'duplicate', readonly fact: Fact | null }
+  /** Never logged; the author receives `error { code }`. */
+  | { readonly kind: 'drop', readonly code: DropCode };
+
+export interface PipelineInput {
+  readonly state: CampaignState
+  readonly command: Command
+  readonly trust: Trust
+  readonly presented: Presented
+  readonly handlers: Readonly<Record<string, Handler>>
+  readonly permission: PermissionCheck
+  readonly rules: RulesCheck
+  readonly dice: Dice
+  /** The facts of the log for a command key: the one that recorded it and those whose `resolves` names it. */
+  readonly history: (key: CommandKey) => readonly Fact[]
+}
+
+/** Arguments that do not fit a command type's schema: the command is rejected with `invalidArgs`. */
+export class ArgsError extends Error {
+  override readonly name = 'ArgsError';
+}

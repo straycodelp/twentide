@@ -1,6 +1,6 @@
 // Platform ports for `core` and `table`. All methods are asynchronous so any host can implement them.
 import type { Json } from '../encoding/json.ts';
-import type { Fact, LogPoint } from '../log/types.ts';
+import type { CommandKey, Fact, LogPoint } from '../log/types.ts';
 import type { Snapshot } from '../state/snapshot.ts';
 
 export interface Storage {
@@ -9,6 +9,8 @@ export interface Storage {
   /** The facts appended after `after` (all of them when null), in the order they were appended. */
   readFacts(after: LogPoint | null): Promise<Fact[]>
   lastFact(): Promise<Fact | null>
+  /** The facts that recorded the command `key` or name it in `resolves`, in the order they were appended. */
+  commandFacts(key: CommandKey): Promise<Fact[]>
   readSnapshot(): Promise<Snapshot | null>
   get(key: string): Promise<Json>
   put(key: string, value: Json): Promise<void>

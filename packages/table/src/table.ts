@@ -1,13 +1,12 @@
-// The table's skeleton: every input goes through one serial queue, becomes a signed fact, is stored durably and
-// only then applied and sent. What resolves a
-// command, what a client is sent and the lease are supplied from outside or
-// come later.
+// The table: inputs run through one serial queue; each becomes a signed fact, stored durably before it is applied
+// and sent.
 import {
   applyFact,
   createDice,
   emptyState,
   hashFact,
   newEpochId,
+  relatedKeys,
   replay,
   signFact,
   snapshotDue,
@@ -21,10 +20,12 @@ import {
   type CampaignState,
   type Clock,
   type Command,
+  type CommandKey,
   type Connection,
-  type Dice,
   type Fact,
   type LogPoint,
+  type Outcome,
+  type PipelineInput,
   type Random,
   type Replayed,
   type SigningKeyPair,
@@ -33,17 +34,24 @@ import {
   type UnsignedFact,
 } from '@twentide/core';
 import { TableError } from './errors.ts';
+import { RateLimiter } from './rate-limit.ts';
 import { SendQueue } from './send-queue.ts';
 import { SerialQueue } from './serial-queue.ts';
 
 export const WRITE_TIMEOUT_MS = 10_000;
 export const SEND_QUEUE_LIMIT = 256;
 
-/** What a command turns into: the parts of a fact that depend on the command. */
-export type Resolution = Pick<Fact, 'status' | 'effects' | 'reasons' | 'exceptions' | 'resolves' | 'rolls' | 'amended'>;
+/** What the table gives the pipeline for one command; the rest of `PipelineInput` is the processor's own. */
+export type ProcessInput = Pick<PipelineInput, 'state' | 'command' | 'dice' | 'history'>;
 
-/** A pure function: the same state, command and dice give the same resolution. */
-export type Resolver = (state: CampaignState, command: Command, dice: Dice) => Resolution;
+/** A pure function: the same input gives the same outcome. Usually `processCommand` with the campaign's trust. */
+export type Processor = (input: ProcessInput) => Outcome;
+
+/** What became of a submitted command. A drop is never logged: its author is sent `error { code }`. */
+export type Submitted =
+  | { readonly kind: 'recorded', readonly fact: Fact }
+  | { readonly kind: 'duplicate', readonly fact: Fact | null }
+  | { readonly kind: 'drop', readonly code: Extract<Outcome, { kind: 'drop' }>['code'] };
 
 /** What a connection is sent: the whole view when it attaches, then one message per fact. */
 export interface Renderer {
@@ -59,7 +67,7 @@ export interface TableOptions {
   readonly key: SigningKeyPair
   /** Version of this code, recorded in snapshots. */
   readonly code: string
-  readonly resolve: Resolver
+  readonly processor: Processor
   readonly render: Renderer
   readonly sendLimit?: number
   readonly writeTimeoutMs?: number
@@ -90,6 +98,7 @@ export class Table {
   readonly #options: TableOptions;
   readonly #queue = new SerialQueue();
   readonly #connections = new Set<SendQueue>();
+  readonly #limiter = new RateLimiter();
   #state: CampaignState;
   #last: Fact | null;
   #since: number;
@@ -125,13 +134,30 @@ export class Table {
     return this.#stopped;
   }
 
-  submit(command: Command): Promise<Fact> {
+  /** Runs `command` through the pipeline and records it, or answers it from the log, or drops it. */
+  submit(command: Command): Promise<Submitted> {
     return this.#queue.run(async () => {
       this.#checkOpen();
-      const seed = await this.#options.ports.random.bytes(DICE_SEED_LENGTH);
-      const resolution = this.#options.resolve(this.#state, command, createDice(seed));
-      return this.#record({ kind: 'command', command, ...resolution });
+      const { random, clock } = this.#options.ports;
+      const history = await this.#history(command);
+      const dice = createDice(await random.bytes(DICE_SEED_LENGTH));
+      const outcome = this.#options.processor({ state: this.#state, command, dice, history });
+      if (outcome.kind !== 'record') return outcome;
+      if (!this.#limiter.allow(command.id.dev, await clock.now())) return { kind: 'drop', code: 'rateLimited' };
+      return { kind: 'recorded', fact: await this.#record({ kind: 'command', command, ...outcome.resolution }) };
     });
+  }
+
+  /** Reads ahead the facts the pipeline may ask for, which keeps the pipeline synchronous and pure. */
+  async #history(command: Command): Promise<PipelineInput['history']> {
+    const keys = relatedKeys(command);
+    const facts = await Promise.all(keys.map((key) => this.#options.ports.storage.commandFacts(key)));
+    const found = new Map<CommandKey, readonly Fact[]>(keys.map((key, i) => [key, facts[i] ?? []]));
+    return (key) => {
+      const known = found.get(key);
+      if (!known) throw new Error(`the history of ${key} was not read ahead`);
+      return known;
+    };
   }
 
   /** Sends `connection` the whole view, then every fact from here on. */

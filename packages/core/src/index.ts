@@ -86,3 +86,6 @@ export {
   type TableFailure,
   type Trust,
 } from './trust/trust.ts';
+export { ArgsError, type Args, type DropCode, type Handler, type HandlerResult, type Outcome, type PermissionCheck, type PipelineInput, type Resolution, type RulesCheck } from './pipeline/types.ts';
+export { COUNTER_WINDOW, MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, scopesOf, type Author } from './pipeline/pipeline.ts';
+export { DECIDE_TYPES } from './pipeline/decide.ts';

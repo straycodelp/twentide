@@ -11,7 +11,7 @@ import {
   type Storage,
 } from '@twentide/core';
 import { describe, expect, it } from 'vitest';
-import type { Resolver } from '../src/index.ts';
+import type { Processor } from '../src/index.ts';
 import {
   command,
   decode,
@@ -19,7 +19,8 @@ import {
   GENESIS_HASH,
   memoryPorts,
   openTable,
-  resolve,
+  processor,
+  recorded,
   settle,
   stuckConnection,
   type Ports,
@@ -31,8 +32,10 @@ const connect = async (transport: MemoryTransport): Promise<[Connection, Connect
 };
 
 /** Its first command drops a key that does not exist. */
-const bad: Resolver = (state, cmd, dice) =>
-  cmd.id.n === 1 ? { status: 'accepted', effects: [{ op: 'drop', path: ['world', 'x'], prev: 1 }] } : resolve(state, cmd, dice);
+const bad: Processor = (input) =>
+  input.command.id.n === 1
+    ? { kind: 'record', resolution: { status: 'accepted', effects: [{ op: 'drop', path: ['world', 'x'], prev: 1 }] } }
+    : processor(input);
 
 describe('opening, submitting, closing', () => {
   it('writes a signed, chained epoch from start to end', async () => {
@@ -52,18 +55,62 @@ describe('opening, submitting, closing', () => {
 
   it('gives each command a die from a seed drawn from the random port', async () => {
     const table = await openTable(memoryPorts());
-    const first = await table.submit(command(1));
-    const again = await openTable(memoryPorts()).then((t) => t.submit(command(1)));
+    const first = recorded(await table.submit(command(1)));
+    const again = recorded(await openTable(memoryPorts()).then((t) => t.submit(command(1))));
     expect(first.rolls).toEqual(again.rolls);
   });
 
   it('a resolution that cannot be applied stores nothing and the table goes on', async () => {
     const ports = memoryPorts();
-    const table = await openTable(ports, { resolve: bad });
+    const table = await openTable(ports, { processor: bad });
     await expect(table.submit(command(1))).rejects.toThrow();
     await table.submit(command(2));
     expect((await ports.storage.readFacts(null)).length).toBe(2);
     expect(table.stopped).toBe(false);
+  });
+});
+
+describe('outcomes', () => {
+  it('a command already logged is answered with its fact and nothing is written', async () => {
+    const ports = memoryPorts();
+    const table = await openTable(ports);
+    const first = recorded(await table.submit(command(1)));
+    expect(await table.submit(command(1))).toEqual({ kind: 'duplicate', fact: first });
+    expect((await ports.storage.readFacts(null)).length).toBe(2);
+  });
+
+  it('a dropped command is not logged', async () => {
+    const ports = memoryPorts();
+    const table = await openTable(ports, { processor: () => ({ kind: 'drop', code: 'revoked' }) });
+    expect(await table.submit(command(1))).toEqual({ kind: 'drop', code: 'revoked' });
+    expect((await ports.storage.readFacts(null)).length).toBe(1);
+  });
+
+  it('reads ahead the history of a decision and of the command it names, and nothing else', async () => {
+    const seen: number[][] = [];
+    const table = await openTable(memoryPorts(), {
+      processor: (input) => {
+        if (input.command.type === 'undo') {
+          seen.push([input.history('device-a/2').length, input.history('device-a/1').length]);
+          expect(() => input.history('device-z/9')).toThrow(/read ahead/);
+        }
+        return processor(input);
+      },
+    });
+    await table.submit(command(1));
+    await table.submit({ ...command(2), type: 'undo', args: { command: 'device-a/1' } });
+    expect(seen).toEqual([[0, 1]]);
+  });
+
+  it('a device past 30 commands in a second is dropped with rateLimited; duplicates do not count', async () => {
+    const ports = memoryPorts();
+    const table = await openTable(ports);
+    for (let n = 1; n <= 30; n++) recorded(await table.submit(command(n)));
+    expect(await table.submit(command(1))).toMatchObject({ kind: 'duplicate' });
+    expect(await table.submit(command(31))).toEqual({ kind: 'drop', code: 'rateLimited' });
+    recorded(await table.submit(command(31, {}, 'device-b')));
+    await ports.clock.advance(1000);
+    recorded(await table.submit(command(31)));
   });
 });
 
@@ -74,7 +121,7 @@ describe('recovery', () => {
     await before.submit(command(1));
     const after = await openTable(ports);
     expect(after.state).toEqual(before.state);
-    const fact = await after.submit(command(2));
+    const fact = recorded(await after.submit(command(2)));
     expect(fact).toMatchObject({ seq: 3, epoch: (await ports.storage.readFacts(null))[0]?.epoch });
   });
 

@@ -1,6 +1,7 @@
 // In-memory ports for tests. Storage keeps canonical JSON, so reads return copies.
 import { canonicalJson, type Json } from '../encoding/json.ts';
-import type { Fact, LogPoint } from '../log/types.ts';
+import { commandKey } from '../log/command.ts';
+import type { CommandKey, Fact, LogPoint } from '../log/types.ts';
 import { seededBytes } from '../rules/dice.ts';
 import type { Snapshot } from '../state/snapshot.ts';
 import type { Clock, Connection, Random, Storage, Transport } from './types.ts';
@@ -10,6 +11,7 @@ const copy = <T>(value: T): T => JSON.parse(canonicalJson(value as Json)) as T;
 export class MemoryStorage implements Storage {
   readonly #facts: string[] = [];
   readonly #points = new Map<string, number>();
+  readonly #byCommand = new Map<CommandKey, number[]>();
   readonly #values = new Map<string, string>();
   readonly #packs = new Map<string, Uint8Array>();
   #snapshot: string | null = null;
@@ -19,7 +21,10 @@ export class MemoryStorage implements Storage {
     if (this.#points.has(point)) throw new Error(`a fact is already stored at ${point}`);
     const text = canonicalJson(fact as unknown as Json);
     const taken = snapshot ? canonicalJson(snapshot as unknown as Json) : this.#snapshot;
-    this.#points.set(point, this.#facts.push(text) - 1);
+    const index = this.#facts.push(text) - 1;
+    this.#points.set(point, index);
+    const keys = new Set([fact.command ? commandKey(fact.command) : null, fact.resolves ?? null]);
+    for (const key of keys) if (key !== null) this.#byCommand.set(key, [...(this.#byCommand.get(key) ?? []), index]);
     this.#snapshot = taken;
   }
 
@@ -36,6 +41,10 @@ export class MemoryStorage implements Storage {
   async lastFact(): Promise<Fact | null> {
     const text = this.#facts.at(-1);
     return text === undefined ? null : (JSON.parse(text) as Fact);
+  }
+
+  async commandFacts(key: CommandKey): Promise<Fact[]> {
+    return (this.#byCommand.get(key) ?? []).map((index) => JSON.parse(this.#facts[index] as string) as Fact);
   }
 
   async readSnapshot(): Promise<Snapshot | null> {

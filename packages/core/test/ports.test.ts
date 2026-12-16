@@ -9,8 +9,11 @@ import {
   newEpochId,
   SeededRandom,
   takeSnapshot,
+  type Command,
   type Fact,
 } from '../src/index.ts';
+
+const withoutSystem = ({ system: _system, ...rest }: Fact): Fact => rest;
 
 const fact = (seq: number, epoch = 'E1'): Fact => ({
   epoch,
@@ -25,6 +28,15 @@ const fact = (seq: number, epoch = 'E1'): Fact => ({
   sig: 's',
 });
 
+const cmd = (n: number): Command => ({ v: 1, id: { dev: 'd', n }, campaign: 'c', type: 't', args: {}, base: { epoch: 'E1', seq: 1 }, at: 'a', sig: 's' });
+
+const recordedAs = (seq: number, n: number, resolves?: string): Fact => ({
+  ...withoutSystem(fact(seq)),
+  kind: 'command',
+  command: cmd(n),
+  ...(resolves ? { resolves } : {}),
+});
+
 describe('memory storage', () => {
   it('keeps facts in the order they were appended and reads after a point', async () => {
     const storage = new MemoryStorage();
@@ -33,6 +45,15 @@ describe('memory storage', () => {
     expect(await storage.readFacts(null)).toEqual([fact(1), fact(2), fact(1, 'E2')]);
     expect(await storage.readFacts({ epoch: 'E1', seq: 2 })).toEqual([fact(1, 'E2')]);
     expect(await storage.lastFact()).toEqual(fact(1, 'E2'));
+  });
+
+  it('finds the facts of a command key: the one that recorded it and those that resolve it', async () => {
+    const storage = new MemoryStorage();
+    const facts = [recordedAs(1, 1), recordedAs(2, 2), recordedAs(3, 3, 'd/1'), recordedAs(4, 1, 'd/1')];
+    for (const f of facts) await storage.append(f);
+    const found = await storage.commandFacts('d/1');
+    expect(found.map((f) => f.seq)).toEqual([1, 3, 4]);
+    expect(await storage.commandFacts('d/9')).toEqual([]);
   });
 
   it('refuses a point it does not have and a second fact at the same point', async () => {

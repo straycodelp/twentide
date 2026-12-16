@@ -1,0 +1,144 @@
+// approve, deny, withdraw and undo.
+import { canonicalJson, type Json } from '../encoding/json.ts';
+import { commandKey } from '../log/command.ts';
+import { invertEffects } from '../log/effects.ts';
+import type { Command, Effect, Fact, Path, Reason } from '../log/types.ts';
+import type { CampaignState } from '../state/types.ts';
+import { authorOf, evaluate, permissionFor, type Author, type Granted } from './pipeline.ts';
+import type { PipelineInput, Resolution } from './types.ts';
+
+export const DECIDE_TYPES: ReadonlySet<string> = new Set(['approve', 'deny', 'withdraw', 'undo']);
+
+const no = (code: string, extra: Partial<Resolution> = {}): Resolution => ({ status: 'rejected', reasons: [{ code }], effects: [], ...extra });
+
+export function decide(input: PipelineInput, command: Command, author: Author, granted: Granted): Resolution {
+  const target = command.args['command'];
+  if (typeof target !== 'string') return no('invalidArgs');
+  switch (command.type) {
+    case 'approve':
+      return approve(input, command, author, target);
+    case 'deny':
+      return close(input, target, author.isDm, denyReason(command));
+    case 'withdraw':
+      return close(input, target, input.state.pending[target] !== undefined && authorPerson(input, target) === author.person, {
+        code: 'withdrawn',
+      });
+    default:
+      return undo(input, author, target, granted);
+  }
+}
+
+function denyReason(command: Command): Reason {
+  const text = command.args['reason'];
+  return typeof text === 'string' && text !== '' ? { code: 'denied', params: { text } } : { code: 'denied' };
+}
+
+/** The person who signed the pending command `key`, as the state knows them now. */
+function authorPerson(input: PipelineInput, key: string): string | null {
+  const pending = input.state.pending[key];
+  if (!pending) return null;
+  const author = authorOf(input, pending.command);
+  return typeof author === 'string' ? null : author.person;
+}
+
+function close(input: PipelineInput, target: string, allowed: boolean, why: Reason): Resolution {
+  if (!allowed) return no('permission');
+  if (!input.state.pending[target]) return no('notPending');
+  return { status: 'rejected', reasons: [why], effects: [], resolves: target };
+}
+
+function approve(input: PipelineInput, command: Command, author: Author, target: string): Resolution {
+  if (!author.isDm) return no('permission');
+  const pending = input.state.pending[target];
+  if (!pending) return no('notPending');
+  const amend = command.args['amend'];
+  if (amend !== undefined && (amend === null || typeof amend !== 'object' || Array.isArray(amend))) return no('invalidArgs');
+  const inner: Command = amend ? { ...pending.command, args: amend as Record<string, unknown> } : pending.command;
+  const amended = amend ? { amended: amend as Record<string, Json> } : {};
+
+  // The author is checked again; deduplication does not apply to the decided command.
+  const innerAuthor = authorOf(input, inner);
+  if (typeof innerAuthor === 'string') return no(innerAuthor, { resolves: target, ...amended });
+  const result = evaluate(input, inner, innerAuthor, { granted: true });
+  if (result.status === 'pending') return no('version', { resolves: target, ...amended });
+  const houseRule = command.args['houseRule'] === true && result.status === 'accepted' ? houseRuleEffects(input.state, result) : [];
+  return { ...result, effects: [...result.effects, ...houseRule], resolves: target, ...amended };
+}
+
+function houseRuleEffects(state: CampaignState, result: Resolution): Effect[] {
+  return (result.exceptions ?? [])
+    .filter((rule) => !Object.hasOwn(state.campaign.houseRules, rule))
+    .map((rule) => ({ op: 'put', path: ['campaign', 'houseRules', rule], value: true, prev: null }));
+}
+
+const keyOf = (fact: Fact): string | null => (fact.command ? commandKey(fact.command) : null);
+
+/** The fact that applied effects for `target`: its own, or the decision that approved it. */
+function appliedFact(facts: readonly Fact[], target: string): Fact | undefined {
+  return facts.findLast(
+    (f) =>
+      f.status === 'accepted' &&
+      f.effects.length > 0 &&
+      (keyOf(f) === target || (f.resolves === target && f.command?.type === 'approve')),
+  );
+}
+
+function valueAt(state: CampaignState, path: Path): unknown {
+  let node: unknown = state;
+  for (const segment of path) {
+    if (node === null || typeof node !== 'object' || !Object.hasOwn(node, segment)) return undefined;
+    node = (node as Record<string, unknown>)[segment];
+  }
+  return node;
+}
+
+const same = (a: unknown, b: unknown): boolean => a !== undefined && canonicalJson(a as Json) === canonicalJson(b as Json);
+
+/**
+ * The inverse of `effects` against the current state: counters capped at zero; a value changed since is
+ * `superseded`.
+ */
+function inverseNow(state: CampaignState, effects: readonly Effect[]): { effects: Effect[], capped: boolean } | 'superseded' {
+  let capped = false;
+  const out: Effect[] = [];
+  for (const effect of invertEffects(effects)) {
+    const current = valueAt(state, effect.path);
+    if (effect.op === 'add') {
+      const now = typeof current === 'number' ? current : 0;
+      const by = now + effect.by < 0 ? -now : effect.by;
+      if (by !== effect.by) capped = true;
+      if (by !== 0) out.push({ ...effect, by });
+      continue;
+    }
+    const expected = effect.op === 'put' && effect.prev === null ? undefined : effect.prev;
+    if (expected === undefined ? current !== undefined : !same(current, expected)) return 'superseded';
+    out.push(effect);
+  }
+  return { effects: out, capped };
+}
+
+function undo(input: PipelineInput, author: Author, target: string, { granted }: Granted): Resolution {
+  const facts = input.history(target);
+  const applied = appliedFact(facts, target);
+  if (!applied) return no('notApplied');
+  const undone = facts.some((f) => f.resolves === target && f.status === 'accepted' && f.command?.type === 'undo');
+  if (undone) return no('alreadyUndone');
+  const original = facts.find((f) => keyOf(f) === target)?.command;
+  if (!original) return no('notApplied');
+
+  const inverse = inverseNow(input.state, applied.effects);
+  if (inverse === 'superseded') return no('superseded');
+  const capped = inverse.capped ? { reasons: [{ code: 'capped' }] } : {};
+  const resolution: Resolution = { status: 'accepted', effects: inverse.effects, resolves: target, ...capped };
+  if (author.isDm) return resolution;
+
+  // The original command's permission, applied to the inverse effects.
+  const originalAuthor = authorOf(input, original);
+  if (typeof originalAuthor === 'string' || originalAuthor.person !== author.person) return no('permission');
+  const handler = input.handlers[original.type];
+  if (!handler || handler.category === 'campaign') return no('permission');
+  const permission = permissionFor(input, author, handler.category, inverse.effects);
+  if (permission === 'no') return no('permission');
+  if (permission === 'approval' && !granted) return { status: 'pending', reasons: [{ code: 'permission' }], effects: [] };
+  return resolution;
+}
