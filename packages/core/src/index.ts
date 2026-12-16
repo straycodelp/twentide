@@ -54,7 +54,7 @@ export {
   type SpellcastingSheet,
 } from './rules/types.ts';
 export { srdEngine } from './rules/srd-engine.ts';
-export { indexIds, LANGS, PackError, packBytes, packHash, parsePack, toEnginePack } from './packs/index.ts';
+export { indexIds, LANGS, PackError, packBytes, packHash, packHashOfBytes, parsePack, toEnginePack } from './packs/index.ts';
 export type { EnginePack, IdIndex, Lang, PackErrorCode, TwentideEntry, TwentidePack } from './packs/index.ts';
 export * from './state/types.ts';
 export { emptyState } from './state/initial.ts';
@@ -102,8 +102,12 @@ export { predict, type Prediction } from './views/predict.ts';
 export { epochStartEvent, epochStartOf, leaseMismatch, ownLease, PROTOCOL_RANGE, type EpochStart } from './log/epoch.ts';
 export { Assembler, FRAME_PAYLOAD, FrameError, MAX_ASSEMBLING, MAX_CLIENT_MESSAGE, MAX_TABLE_MESSAGE, split } from './protocol/frames.ts';
 export { Channel, comparisonCode } from './protocol/channel.ts';
+export { keepalive, MISSED_PINGS, PING_INTERVAL_MS, type Keepalive } from './protocol/keepalive.ts';
 export {
   MAX_COMMANDS_PER_SUBMIT,
+  MAX_PACK_PARTS,
+  PACK_PART,
+  PACK_WINDOW,
   parseClientMessage,
   parseHello,
   PROTOCOL_VERSION,

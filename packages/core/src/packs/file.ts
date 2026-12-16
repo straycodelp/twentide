@@ -11,5 +11,10 @@ export function packBytes(pack: TwentidePack): Uint8Array {
 
 /** What a campaign pins: SHA-256 of the labelled canonical bytes, base64url. */
 export function packHash(pack: TwentidePack): string {
-  return toBase64Url(sha256(labelled(DOMAINS.packHash, packBytes(pack))));
+  return packHashOfBytes(packBytes(pack));
+}
+
+/** The hash of a pack file's bytes, to check a pack received from the table. */
+export function packHashOfBytes(bytes: Uint8Array): string {
+  return toBase64Url(sha256(labelled(DOMAINS.packHash, bytes)));
 }

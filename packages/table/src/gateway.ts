@@ -7,10 +7,13 @@ import {
   diffViews,
   fromBase64Url,
   IKHandshake,
+  keepalive,
   keyId,
   MAX_CLIENT_MESSAGE,
   noiseKeyPairFromSeed,
   noisePublicKey,
+  PACK_PART,
+  PACK_WINDOW,
   parseClientMessage,
   parseHello,
   PROTOCOL_VERSION,
@@ -32,6 +35,7 @@ import {
   type Fact,
   type Genesis,
   type Hello,
+  type Keepalive,
   type Key,
   type PersonId,
   type Presented,
@@ -49,6 +53,8 @@ import type { Table } from './table.ts';
 
 export const HANDSHAKE_TIMEOUT_MS = 30_000;
 export const SESSION_SEND_LIMIT = 4096;
+/** Bytes that may wait to go out on one connection: a pack window and the views around it. */
+export const SESSION_SEND_BYTES = 32 * 1024 * 1024;
 /** Handshakes of devices that are not members, answered and not yet followed by a transport message. */
 export const MAX_HALF_OPEN = 8;
 export const MAX_WAITING = 8;
@@ -74,6 +80,8 @@ export interface GatewayOptions {
   /** Derived sheets for the views; called once per fact. */
   readonly derive: (state: CampaignState) => Readonly<Record<CharacterId, DerivedSheet>>
   readonly playerPacks: ReadonlySet<string>
+  /** The bytes of a pack by hash; served only for the packs in a connection's view. */
+  readonly packBytes?: (hash: string) => Promise<Uint8Array | null>
   readonly monsterMax?: (entry: string) => number | null
 }
 
@@ -93,6 +101,9 @@ export interface WaitingRequest {
   readonly code: string
 }
 
+/** The hashes of the packs a view pins. */
+const packsOf = (v: View): string[] => Object.values(v.kind === 'dm' ? v.state.campaign.packs : v.campaign.packs);
+
 const message = (body: Record<string, unknown>): TableMessage => ({ p: PROTOCOL_VERSION, ...body }) as TableMessage;
 
 /** One authenticated connection. */
@@ -103,17 +114,19 @@ class Session {
   readonly queue: SendQueue
   readonly code: string
   readonly name: string
+  readonly alive: Keepalive
   admitted: boolean
   last: View | null = null
 
-  constructor(channel: Channel, connection: Connection, hello: Hello, admitted: boolean, onDrop: () => void) {
+  constructor(channel: Channel, connection: Connection, hello: Hello, admitted: boolean, clock: Clock, onDrop: () => void) {
     this.id = toBase64Url(channel.remoteStatic);
     this.key = hello.key;
     this.channel = channel;
-    this.queue = new SendQueue(connection, SESSION_SEND_LIMIT, onDrop);
+    this.queue = new SendQueue(connection, SESSION_SEND_LIMIT, onDrop, SESSION_SEND_BYTES);
     this.code = comparisonCode(channel.handshakeHash);
     this.name = hello.name ?? '';
     this.admitted = admitted;
+    this.alive = keepalive(clock, () => this.send({ t: 'ping' }), () => this.queue.drop());
   }
 
   send(body: Record<string, unknown>): void {
@@ -166,7 +179,13 @@ export class Gateway {
 
   /** Turns a waiting device away. */
   refuse(key: Key): void {
-    for (const s of this.#sessions) if (!s.admitted && s.key === key) this.#drop(s);
+    for (const s of this.#sessions) if (!s.admitted && s.key === key) this.#turnAway(s);
+  }
+
+  /** Tells a waiting device it was refused, so it does not ask again by itself, and closes its connection. */
+  #turnAway(session: Session): void {
+    session.send({ t: 'closing', reason: 'refused' });
+    session.queue.finish();
   }
 
   #abandoned(): void {
@@ -258,7 +277,7 @@ export class Gateway {
     const channel = new Channel(connection, noise.transport(), MAX_CLIENT_MESSAGE);
     const raw = await this.#within(channel.receive());
     if (raw === null || parseClientMessage(raw).t !== 'ready') return null;
-    const session = new Session(channel, connection, hello, admission === 'member', () => this.#forget(session));
+    const session = new Session(channel, connection, hello, admission === 'member', this.#options.clock, () => this.#forget(session));
     this.#replaceOlder(session);
     this.#sessions.add(session);
     if (session.admitted) await this.#sendFull(session);
@@ -277,8 +296,8 @@ export class Gateway {
     const twin = [...this.#sessions].find((s) => s !== session && !s.admitted && s.code === session.code);
     if (twin) {
       this.#collisions++;
-      this.#drop(twin);
-      this.#drop(session);
+      this.#turnAway(twin);
+      this.#turnAway(session);
     }
     this.#notify();
   }
@@ -328,13 +347,17 @@ export class Gateway {
     for (;;) {
       const raw = await session.channel.receive();
       if (raw === null) return;
+      session.alive.heard();
       const msg = parseClientMessage(raw);
       switch (msg.t) {
         case 'submit':
-          await this.#submit(session, msg.commands ?? []);
+          await this.#submit(session, msg.commands);
           break;
         case 'resync':
           if (session.admitted) await this.#sendFull(session);
+          break;
+        case 'pack':
+          await this.#sendPack(session, msg.hash, msg.from);
           break;
         case 'ping':
           session.send({ t: 'pong' });
@@ -361,6 +384,18 @@ export class Gateway {
       const submitted = await this.#options.table.submit(command);
       if (submitted.kind === 'drop') session.send({ t: 'error', code: submitted.code, command: key });
       else if (submitted.kind === 'duplicate') this.#sendResults(session, submitted.fact ? [submitted.fact] : []);
+    }
+  }
+
+  /** One window of a pack, from part `from`. A session waits for it before its next message is read. */
+  async #sendPack(session: Session, hash: string, from: number): Promise<void> {
+    if (!session.admitted) return session.send({ t: 'error', code: 'waiting', pack: hash });
+    const bytes = session.last && packsOf(session.last).includes(hash) ? await this.#options.packBytes?.(hash) : null;
+    if (!bytes) return session.send({ t: 'error', code: 'pack', pack: hash });
+    const parts = Math.max(1, Math.ceil(bytes.length / PACK_PART));
+    for (let part = from; part < Math.min(parts, from + PACK_WINDOW); part++) {
+      const data = toBase64Url(bytes.subarray(part * PACK_PART, (part + 1) * PACK_PART));
+      session.send({ t: 'pack', hash, part, parts, data });
     }
   }
 
@@ -448,6 +483,7 @@ export class Gateway {
   }
 
   #forget(session: Session): void {
+    session.alive.stop();
     if (this.#sessions.delete(session) && !session.admitted) this.#abandoned();
   }
 

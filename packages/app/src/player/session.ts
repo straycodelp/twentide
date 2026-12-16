@@ -33,7 +33,6 @@ export class PlayerSession {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #stopped = false;
   #busy = false;
-  #wasWaiting = false;
   #version = 0;
 
   private constructor(client: TableClient, ports: SessionPorts) {
@@ -82,13 +81,12 @@ export class PlayerSession {
     this.#clearTimer();
     this.#set('connecting');
     try {
-      const admission = await this.client.connect(await this.#ports.connect());
+      await this.client.connect(await this.#ports.connect());
       // Stopped while connecting: this session must not stay on the table.
       if (this.#stopped) {
         await this.client.close();
         return;
       }
-      this.#wasWaiting = admission === 'waiting';
       this.#delay = RETRY_MIN_MS;
       this.#set('online');
     } catch (error) {
@@ -100,11 +98,10 @@ export class PlayerSession {
     }
   }
 
-  /** The DM may have refused the request: a waiting device never asks again by itself. */
+  /** A device the DM refused never asks again by itself; any other lost connection is tried again. */
   #changed(): void {
-    if (this.client.admission === 'member') this.#wasWaiting = false;
     if (this.#status === 'online' && !this.client.connected && !this.#stopped) {
-      if (this.#wasWaiting) this.#set('refused');
+      if (this.client.closedBy === 'refused') this.#set('refused');
       else this.#retryLater();
       return;
     }

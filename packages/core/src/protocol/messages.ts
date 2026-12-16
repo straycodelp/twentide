@@ -8,6 +8,12 @@ import type { JsonPatchOp } from '../views/patch.ts';
 
 export const PROTOCOL_VERSION = 1;
 export const MAX_COMMANDS_PER_SUBMIT = 64;
+/** Bytes of a pack in one `pack` message, before base64url. */
+export const PACK_PART = 256 * 1024;
+/** Parts the table sends for one `pack` request; the client asks for the next ones after the last. */
+export const PACK_WINDOW = 16;
+/** 256 MiB: larger packs are refused by the client. */
+export const MAX_PACK_PARTS = 1024;
 
 const key = v.pipe(v.string(), v.regex(/^[A-Za-z0-9_-]{43}$/));
 const id = v.pipe(v.string(), v.minLength(1), v.maxLength(100));
@@ -42,12 +48,14 @@ const clientSchema = v.variant('t', [
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('submit'), commands: v.pipe(v.array(commandSchema), v.minLength(1), v.maxLength(MAX_COMMANDS_PER_SUBMIT)) }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('ack'), at: point }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('resync') }),
+  v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('pack'), hash: key, from: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_PACK_PARTS)) }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('ready') }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('ping') }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('pong') }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('bye') }),
 ]);
-export type ClientMessage = Omit<v.InferOutput<typeof clientSchema>, 'commands'> & { readonly commands?: readonly Command[] };
+type WithCommands<T> = T extends { commands: unknown } ? Omit<T, 'commands'> & { readonly commands: readonly Command[] } : T;
+export type ClientMessage = WithCommands<v.InferOutput<typeof clientSchema>>;
 
 export interface Welcome {
   readonly protocol: number
@@ -76,7 +84,9 @@ export type TableMessage =
   | { readonly p: number, readonly t: 'view', readonly view: View, readonly results: readonly CommandResult[] }
   | { readonly p: number, readonly t: 'patch', readonly patch: ViewPatch, readonly results: readonly CommandResult[] }
   | { readonly p: number, readonly t: 'admitted' }
-  | { readonly p: number, readonly t: 'error', readonly code: string, readonly command?: CommandKey }
+  | { readonly p: number, readonly t: 'error', readonly code: string, readonly command?: CommandKey, readonly pack?: string }
+  /** Part `part` of `parts` of the pack `hash`, its bytes in base64url. */
+  | { readonly p: number, readonly t: 'pack', readonly hash: string, readonly part: number, readonly parts: number, readonly data: string }
   | { readonly p: number, readonly t: 'closing', readonly reason: string }
   | { readonly p: number, readonly t: 'ping' }
   | { readonly p: number, readonly t: 'pong' };

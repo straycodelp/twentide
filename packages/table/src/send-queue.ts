@@ -4,24 +4,34 @@ import type { Connection } from '@twentide/core';
 export class SendQueue {
   readonly #connection: Connection;
   readonly #limit: number;
+  readonly #maxBytes: number;
   readonly #onDrop: (queue: SendQueue) => void;
   #waiting: Uint8Array[] = [];
+  #waitingBytes = 0;
   #sending = false;
   #finishing = false;
   #dropped = false;
 
-  /** `limit` is how many messages may wait behind the one being sent. */
-  constructor(connection: Connection, limit: number, onDrop: (queue: SendQueue) => void) {
+  /** `limit` messages, and `maxBytes` bytes, may wait behind the one being sent. */
+  constructor(connection: Connection, limit: number, onDrop: (queue: SendQueue) => void, maxBytes = Number.POSITIVE_INFINITY) {
     this.#connection = connection;
     this.#limit = limit;
     this.#onDrop = onDrop;
+    this.#maxBytes = maxBytes;
   }
 
   push(message: Uint8Array): void {
     if (this.#dropped || this.#finishing) return;
-    if (this.#sending && this.#waiting.length >= this.#limit) return this.drop();
+    if (this.#sending && (this.#waiting.length >= this.#limit || this.#waitingBytes + message.length > this.#maxBytes)) return this.drop();
     this.#waiting.push(message);
+    this.#waitingBytes += message.length;
     void this.#pump();
+  }
+
+  #next(): Uint8Array | undefined {
+    const message = this.#waiting.shift();
+    if (message) this.#waitingBytes -= message.length;
+    return message;
   }
 
   /** Closes the connection once what is queued has gone out. */
@@ -35,6 +45,7 @@ export class SendQueue {
     if (this.#dropped) return;
     this.#dropped = true;
     this.#waiting = [];
+    this.#waitingBytes = 0;
     this.#onDrop(this);
     // A connection that cannot even close is already gone.
     this.#connection.close().catch(() => {});
@@ -44,10 +55,10 @@ export class SendQueue {
     if (this.#sending) return;
     this.#sending = true;
     try {
-      let message = this.#waiting.shift();
+      let message = this.#next();
       while (message && !this.#dropped) {
         await this.#connection.send(message);
-        message = this.#waiting.shift();
+        message = this.#next();
       }
       if (this.#finishing) this.drop();
     } catch {

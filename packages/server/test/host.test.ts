@@ -7,7 +7,9 @@ import { WebSocket } from 'ws';
 import {
   commandKey,
   fromBase64Url,
+  MemoryStorage,
   newClientState,
+  packHashOfBytes,
   signingKeyFromSeed,
   TableClient,
   toBase64Url,
@@ -77,12 +79,14 @@ describe('the program on the LAN', () => {
 
     const phoneKey = signingKeyFromSeed(new Uint8Array(32).fill(4));
     let saved: ClientState | null = null;
+    const received = new MemoryStorage();
     const phone = new TableClient(newClientState(payload.campaign.id, payload.table), {
       key: phoneKey,
       random: systemRandom,
       clock: systemClock,
       secret: payload.secret,
       name: 'Phone',
+      packs: received,
       save: async (state) => {
         saved = state;
       },
@@ -94,6 +98,17 @@ describe('the program on the LAN', () => {
     expect((await outcome(dm, 'addMember', { person: alice, name: 'Alice' })).result?.status).toBe('accepted');
     expect((await outcome(dm, 'admitDevice', { device: toBase64Url(phoneKey.publicKey), person: alice })).result?.status).toBe('accepted');
     await until(() => phone.admission === 'member' && phone.view?.kind === 'player', 'the admission');
+
+    // The phone receives the SRD pack the campaign pins, and checks it against its hash.
+    const pinned = host.packs[srd.id] as string;
+    expect(phone.view?.kind === 'player' && phone.view.campaign.packs).toEqual({ [srd.id]: pinned });
+    let pack: Uint8Array | null = null;
+    for (let i = 0; i < 400 && !pack; i++) {
+      pack = await received.getPack(pinned);
+      if (!pack) await new Promise((done) => setTimeout(done, 10));
+    }
+    expect(pack && packHashOfBytes(pack)).toBe(pinned);
+    expect(phone.failedPacks).toEqual([]);
 
     await phone.close();
     await dm.close();

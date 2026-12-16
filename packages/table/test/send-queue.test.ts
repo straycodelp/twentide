@@ -28,6 +28,19 @@ describe('send queue', () => {
     expect(closed).toBe(1);
   });
 
+  it('closes a connection whose waiting messages pass the byte limit', () => {
+    const connection = stuckConnection();
+    let closed = 0;
+    const queue = new SendQueue(connection, 100, () => closed++, 10);
+    queue.push(new Uint8Array(50));
+    queue.push(new Uint8Array(6));
+    queue.push(new Uint8Array(4));
+    expect(connection.closed).toBe(false);
+    queue.push(new Uint8Array(1));
+    expect(connection.closed).toBe(true);
+    expect(closed).toBe(1);
+  });
+
   it('closes a connection that fails to send', async () => {
     let closed = false;
     const queue = new SendQueue(

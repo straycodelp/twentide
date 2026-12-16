@@ -1,7 +1,7 @@
 // One campaign's table on this machine: storage, table, gateway, and the LAN listener.
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { packHash, parsePack } from '@twentide/core/packs';
+import { packBytes, packHashOfBytes, parsePack } from '@twentide/core/packs';
 import {
   addRotation,
   canonicalBytes,
@@ -89,7 +89,12 @@ export class Host {
     const keys = keysOf(record);
     const trust = record.rotations.reduce(addRotation, openTrust(record.genesis, record.id));
     const packs = srdEngine.loadPacks(files.map((f) => f.json));
-    const packHashes = Object.fromEntries(files.map((f) => [f.id, packHash(parsePack(f.json))]));
+    const packFiles = files.map((f) => {
+      const bytes = packBytes(parsePack(f.json));
+      return { id: f.id, hash: packHashOfBytes(bytes), bytes };
+    });
+    const packHashes = Object.fromEntries(packFiles.map((f) => [f.id, f.hash]));
+    const bytesByHash = new Map(packFiles.map((f) => [f.hash, f.bytes]));
     const handlers = createHandlers(packs);
     const rules = createRulesCheck(srdEngine, packs);
     const processor: Processor = ({ state, command, dice, history }) =>
@@ -119,6 +124,7 @@ export class Host {
       clock,
       derive: createSheetDeriver(srdEngine, packs),
       playerPacks: new Set(files.filter((f) => f.visibility === 'players').map((f) => f.id)),
+      packBytes: async (hash) => bytesByHash.get(hash) ?? null,
     });
     const server = createHttpServer({ appDir: options.appDir, onConnection: (connection) => void gateway.accept(connection) });
     await new Promise<void>((done, fail) => {

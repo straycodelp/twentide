@@ -6,10 +6,21 @@ import { commandKey, signCommand } from '../log/command.ts';
 import type { CampaignId, Command, CommandKey, Key, LogPoint } from '../log/types.ts';
 import { IKHandshake } from '../noise/ik.ts';
 import { noiseKeyPairFromSeed, noisePublicKey } from '../noise/keys.ts';
-import type { Clock, Connection, Random } from '../ports/types.ts';
+import { packHashOfBytes } from '../packs/file.ts';
+import type { Clock, Connection, Random, Storage } from '../ports/types.ts';
 import { Channel, comparisonCode } from '../protocol/channel.ts';
 import { MAX_TABLE_MESSAGE } from '../protocol/frames.ts';
-import { MAX_COMMANDS_PER_SUBMIT, PROTOCOL_VERSION, type Refusal, type TableMessage, type Welcome } from '../protocol/messages.ts';
+import { keepalive, type Keepalive } from '../protocol/keepalive.ts';
+import {
+  MAX_COMMANDS_PER_SUBMIT,
+  MAX_PACK_PARTS,
+  PACK_PART,
+  PACK_WINDOW,
+  PROTOCOL_VERSION,
+  type Refusal,
+  type TableMessage,
+  type Welcome,
+} from '../protocol/messages.ts';
 import type { DedupMark } from '../state/types.ts';
 import { addRotation, checkTable, openTrust, type Trust } from '../trust/trust.ts';
 import type { Genesis, Rotation } from '../trust/types.ts';
@@ -49,7 +60,19 @@ export interface ClientOptions {
   readonly secret?: string
   readonly name?: string
   readonly save?: (state: ClientState) => Promise<void>
+  /** Where received packs are kept by hash; without it the client asks for none. */
+  readonly packs?: Pick<Storage, 'getPack' | 'putPack'>
 }
+
+/** A pack being received. */
+export interface PackTransfer {
+  readonly hash: string
+  readonly received: number
+  /** Unknown until the first part arrives. */
+  readonly parts: number | null
+}
+
+type PackPart = Extract<TableMessage, { t: 'pack' }>;
 
 export type ClientErrorCode = 'refused' | 'protocol' | 'table' | 'closed';
 
@@ -76,6 +99,17 @@ export const newClientState = (campaign: CampaignId, table: Key): ClientState =>
 
 const highestOf = (mark: DedupMark): number => mark.reduce((max, [, hi]) => Math.max(max, hi), 0);
 const samePoint = (a: LogPoint | null, b: LogPoint | null): boolean => (a === null ? b === null : b !== null && a.epoch === b.epoch && a.seq === b.seq);
+const packsOf = (v: View): string[] => Object.values(v.kind === 'dm' ? v.state.campaign.packs : v.campaign.packs);
+
+function join(chunks: readonly Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+  let at = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, at);
+    at += chunk.length;
+  }
+  return out;
+}
 
 export class TableClient {
   readonly #options: ClientOptions;
@@ -84,6 +118,14 @@ export class TableClient {
   #channel: Channel | null = null;
   #admission: 'member' | 'waiting' | null = null;
   #code = '';
+  #closedBy: string | null = null;
+  /** Packs known to be stored. */
+  readonly #have = new Set<string>();
+  /** Parts received so far; kept across reconnections, so a transfer resumes. */
+  readonly #incoming = new Map<string, { parts: number, chunks: Uint8Array[] }>();
+  /** Packs asked for on this connection, with the part the request started from. */
+  readonly #asked = new Map<string, number>();
+  readonly #failed = new Set<string>();
 
   /** Starts from a saved state. A start after signing moves the counter up, so no number is reused. */
   constructor(state: ClientState, options: ClientOptions) {
@@ -112,6 +154,24 @@ export class TableClient {
 
   get connected(): boolean {
     return this.#channel !== null;
+  }
+
+  /** The table's reason when it closed the last connection itself (`refused`, `closed`); null otherwise. */
+  get closedBy(): string | null {
+    return this.#closedBy;
+  }
+
+  get packTransfers(): readonly PackTransfer[] {
+    const hashes = new Set([...this.#asked.keys(), ...this.#incoming.keys()]);
+    return [...hashes].map((hash) => {
+      const incoming = this.#incoming.get(hash);
+      return { hash, received: incoming?.chunks.length ?? 0, parts: incoming?.parts ?? null };
+    });
+  }
+
+  /** Packs the table could not give, or whose bytes did not match their hash. */
+  get failedPacks(): readonly string[] {
+    return [...this.#failed];
   }
 
   onChange(listener: () => void): () => void {
@@ -153,10 +213,17 @@ export class TableClient {
     this.#channel = channel;
     this.#admission = answer.admission;
     this.#code = comparisonCode(channel.handshakeHash);
+    this.#closedBy = null;
+    this.#asked.clear();
     await channel.send({ p: PROTOCOL_VERSION, t: 'ready' });
+    const alive = keepalive(
+      this.#options.clock,
+      () => void channel.send({ p: PROTOCOL_VERSION, t: 'ping' }).catch(() => {}),
+      () => void this.#lost(channel, alive),
+    );
     if (answer.admission === 'member') await this.#resubmit();
     this.#changed();
-    void this.#read(channel);
+    void this.#read(channel, alive);
     return answer.admission;
   }
 
@@ -236,20 +303,30 @@ export class TableClient {
     await this.#channel.send({ p: PROTOCOL_VERSION, ...body });
   }
 
-  async #read(channel: Channel): Promise<void> {
+  async #read(channel: Channel, alive: Keepalive): Promise<void> {
     try {
       for (;;) {
         const message = (await channel.receive()) as TableMessage | null;
         if (message === null) break;
+        alive.heard();
         await this.#handle(message);
       }
     } catch {
       // A tampered or malformed message ends the connection; the client reconnects.
     } finally {
-      if (this.#channel === channel) this.#channel = null;
-      await channel.close().catch(() => {});
+      await this.#lost(channel, alive);
+    }
+  }
+
+  /** The connection ended, or the table stopped answering. */
+  async #lost(channel: Channel, alive: Keepalive): Promise<void> {
+    alive.stop();
+    if (this.#channel === channel) {
+      this.#channel = null;
+      this.#asked.clear();
       this.#changed();
     }
+    await channel.close().catch(() => {});
   }
 
   async #handle(message: TableMessage): Promise<void> {
@@ -272,6 +349,13 @@ export class TableClient {
         break;
       case 'error':
         if (message.command) await this.#dropped(message.command, message.code);
+        if (message.pack) this.#refusedPack(message.pack, message.code);
+        break;
+      case 'pack':
+        await this.#receivePack(message);
+        break;
+      case 'closing':
+        this.#closedBy = message.reason;
         break;
       case 'ping':
         await this.#send({ t: 'pong' });
@@ -291,6 +375,64 @@ export class TableClient {
       })
       .filter((e) => now - e.created < OUTBOX_MAX_AGE_MS);
     await this.#set({ ...this.#state, view, outbox });
+    await this.#askForPacks(view);
+  }
+
+  /** Asks for each pack the view pins that is not stored, from the part already received. */
+  async #askForPacks(view: View): Promise<void> {
+    const store = this.#options.packs;
+    if (!store || this.#admission !== 'member') return;
+    for (const hash of packsOf(view)) {
+      if (this.#have.has(hash) || this.#asked.has(hash) || this.#failed.has(hash)) continue;
+      if (await store.getPack(hash)) {
+        this.#have.add(hash);
+        continue;
+      }
+      await this.#askPack(hash, this.#incoming.get(hash)?.chunks.length ?? 0);
+    }
+  }
+
+  async #askPack(hash: string, from: number): Promise<void> {
+    this.#asked.set(hash, from);
+    this.#changed();
+    await this.#send({ t: 'pack', hash, from });
+  }
+
+  #refusedPack(hash: string, code: string): void {
+    this.#asked.delete(hash);
+    if (code === 'pack') {
+      this.#incoming.delete(hash);
+      this.#failed.add(hash);
+    }
+    this.#changed();
+  }
+
+  /** Keeps a part in order; the whole pack is stored only if its bytes match its hash. */
+  async #receivePack(message: PackPart): Promise<void> {
+    const { hash, part, parts, data } = message;
+    const from = this.#asked.get(hash);
+    if (from === undefined || !Number.isInteger(parts) || parts < 1 || parts > MAX_PACK_PARTS) return;
+    const transfer = this.#incoming.get(hash) ?? { parts, chunks: [] };
+    if (transfer.parts !== parts || part !== transfer.chunks.length) return;
+    const bytes = fromBase64Url(data);
+    if (bytes.length > PACK_PART) return;
+    transfer.chunks.push(bytes);
+    this.#incoming.set(hash, transfer);
+    if (transfer.chunks.length < parts) {
+      if (transfer.chunks.length === from + PACK_WINDOW) await this.#askPack(hash, transfer.chunks.length);
+      else this.#changed();
+      return;
+    }
+    this.#incoming.delete(hash);
+    this.#asked.delete(hash);
+    const whole = join(transfer.chunks);
+    if (packHashOfBytes(whole) === hash && this.#options.packs) {
+      await this.#options.packs.putPack(hash, whole);
+      this.#have.add(hash);
+    } else {
+      this.#failed.add(hash);
+    }
+    this.#changed();
   }
 
   /** A dropped command: re-signed under a new counter after `counterReused`, otherwise kept as dropped. */

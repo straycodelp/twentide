@@ -81,6 +81,21 @@ describe('the phone session', () => {
     expect(host.gateway.waiting).toEqual([]);
   });
 
+  it('asks again after losing the connection while waiting', async () => {
+    const { host, invitation } = await table();
+    const connections: Connection[] = [];
+    const phone = await session(invitation, async () => {
+      const connection = await host.connectLocal();
+      connections.push(connection);
+      return connection;
+    });
+    await until(() => host.gateway.waiting.length === 1, 'the request');
+    await connections[0]?.close();
+    await until(() => connections.length === 2 && phone.client.admission === 'waiting' && phone.client.connected, 'the second request');
+    expect(phone.status).toBe('online');
+    await until(() => host.gateway.waiting.length === 1, 'the request again');
+  });
+
   it('keeps trying while the table is not reachable', async () => {
     const { invitation } = await table();
     let attempts = 0;
