@@ -3,6 +3,11 @@
 import {
   applyFact,
   createDice,
+  epochStartEvent,
+  epochStartOf,
+  leaseMismatch,
+  ownLease,
+  PROTOCOL_RANGE,
   emptyState,
   hashFact,
   newEpochId,
@@ -23,6 +28,7 @@ import {
   type CommandKey,
   type Connection,
   type Fact,
+  type Lease,
   type LogPoint,
   type Outcome,
   type PipelineInput,
@@ -67,6 +73,11 @@ export interface TableOptions {
   readonly key: SigningKeyPair
   /** Version of this code, recorded in snapshots. */
   readonly code: string
+  /** Rules engine version, recorded in `epochStart`. */
+  readonly engine: string
+  readonly protocol?: readonly [number, number]
+  /** A lease for the next epoch issued elsewhere (a restore); otherwise the table signs its own. */
+  readonly lease?: Lease
   readonly processor: Processor
   readonly render: Renderer
   readonly sendLimit?: number
@@ -103,6 +114,7 @@ export class Table {
   #last: Fact | null;
   #since: number;
   #epoch = '';
+  #lease: Lease | null = null;
   #closed = false;
   #stopped = false;
 
@@ -117,9 +129,20 @@ export class Table {
   static async open(options: TableOptions): Promise<Table> {
     const table = new Table(options, await recover(options));
     const last = table.#last;
-    if (last && resumes(last, options.key.secretKey)) table.#epoch = last.epoch;
-    else await table.#queue.run(() => table.#startEpoch());
+    if (last && !options.lease && resumes(last, options.key.secretKey)) {
+      const start = await options.ports.storage.epochStart(last.epoch);
+      const lease = start ? epochStartOf(start)?.lease : undefined;
+      if (!lease) throw new TableError('storage', `epoch ${last.epoch} has no epochStart`);
+      table.#epoch = last.epoch;
+      table.#lease = lease;
+    } else await table.#queue.run(() => table.#startEpoch());
     return table;
+  }
+
+  /** The lease of the current epoch, shown to clients at a join. */
+  get lease(): Lease {
+    if (!this.#lease) throw new TableError('closed', 'no epoch is open');
+    return this.#lease;
   }
 
   get state(): CampaignState {
@@ -198,11 +221,19 @@ export class Table {
   }
 
   async #startEpoch(): Promise<void> {
+    const { campaign, key, engine, protocol, lease: given, ports } = this.#options;
     const last = this.#last;
     const parent = last ? { epoch: last.epoch, seq: last.seq, hash: hashFact(last) } : null;
-    this.#epoch = newEpochId(await this.#options.ports.random.bytes(ID_BYTES));
-    const table = toBase64Url(this.#options.key.publicKey);
-    await this.#record(this.#systemFact({ type: 'epochStart', table, parent }));
+    const table = toBase64Url(key.publicKey);
+    if (given) {
+      const why = leaseMismatch(given, campaign, parent, table);
+      if (why) throw new TableError('lease', `the lease cannot start this epoch: ${why}`);
+    }
+    const lease = given ?? ownLease(campaign, newEpochId(await ports.random.bytes(ID_BYTES)), parent, key);
+    this.#epoch = lease.body.epoch;
+    this.#lease = lease;
+    const start = { lease, parent, table, engine, packs: this.#state.campaign.packs, protocol: protocol ?? PROTOCOL_RANGE };
+    await this.#record(this.#systemFact(epochStartEvent(start)));
   }
 
   /** Signs the fact, stores it, and only then applies it and sends it. */

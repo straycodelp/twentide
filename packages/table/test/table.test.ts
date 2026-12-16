@@ -1,13 +1,19 @@
 // The table's skeleton: one serial queue, a send queue per connection, durable before visible.
 import {
+  epochStartOf,
+  hashFact,
   ManualClock,
   MemoryStorage,
   MemoryTransport,
   signingKeyFromSeed,
+  signObject,
   stateHash,
+  toBase64Url,
+  verifySigned,
   verifyEpoch,
   type Connection,
   type Fact,
+  type Lease,
   type Storage,
 } from '@twentide/core';
 import { describe, expect, it } from 'vitest';
@@ -23,6 +29,7 @@ import {
   recorded,
   settle,
   stuckConnection,
+  tableKey,
   type Ports,
 } from './support.ts';
 
@@ -289,4 +296,90 @@ describe('determinism', () => {
       expect(await session(delayed(memoryPorts(), seed))).toEqual(plain);
     }
   });
+});
+
+describe('epochs and leases', () => {
+  it('epochStart carries a lease the table signed for its own epoch, the engine, the packs and the protocol', async () => {
+    const ports = memoryPorts();
+    const table = await openTable(ports);
+    const [first] = await ports.storage.readFacts(null);
+    const start = epochStartOf(first as Fact);
+    expect(start).toMatchObject({ parent: null, table: toBase64Url(tableKey.publicKey), engine: 'test-engine', packs: {}, protocol: [1, 1] });
+    expect(verifySigned(start?.lease as Lease)).toBe(true);
+    expect(start?.lease.body).toMatchObject({ kind: 'lease', campaign: 'cmp_1', epoch: first?.epoch, parent: null, forced: false });
+    expect(table.lease).toEqual(start?.lease);
+  });
+
+  it('the next epoch names the last fact of the previous one as its parent', async () => {
+    const ports = memoryPorts();
+    const before = await openTable(ports);
+    await before.submit(command(1));
+    await before.close();
+    const end = (await ports.storage.lastFact()) as Fact;
+    const after = await openTable(ports);
+    expect(after.lease.body.parent).toEqual({ epoch: end.epoch, seq: end.seq, hash: hashFact(end) });
+    expect(after.lease.body.epoch).not.toBe(end.epoch);
+  });
+
+  it('a table that resumes its epoch shows the same lease', async () => {
+    const ports = memoryPorts();
+    const before = await openTable(ports);
+    await before.submit(command(1));
+    expect((await openTable(ports)).lease).toEqual(before.lease);
+  });
+
+  it('starts the next epoch from a given lease, and refuses one whose parent is not its last fact', async () => {
+    const ports = memoryPorts();
+    await openTable(ports).then((t) => t.close());
+    const end = (await ports.storage.lastFact()) as Fact;
+    const authority = signingKeyFromSeed(new Uint8Array(32).fill(7));
+    const body = { kind: 'lease' as const, campaign: 'cmp_1', epoch: 'ep_restore', table: toBase64Url(tableKey.publicKey), forced: false };
+    const wrong = signObject({ ...body, parent: null }, authority);
+    await expect(openTable(ports, { lease: wrong })).rejects.toMatchObject({ code: 'lease' });
+    const lease = signObject({ ...body, parent: { epoch: end.epoch, seq: end.seq, hash: hashFact(end) } }, authority);
+    expect((await openTable(ports, { lease })).lease.body.epoch).toBe('ep_restore');
+  });
+});
+
+/** Storage that dies after `limit` appends: the process was killed between two facts. */
+function dying(inner: MemoryStorage, limit: number): Storage {
+  let appended = 0;
+  return {
+    append: (fact, snapshot) => (++appended > limit ? Promise.reject(new Error('killed')) : inner.append(fact, snapshot)),
+    readFacts: (after) => inner.readFacts(after),
+    lastFact: () => inner.lastFact(),
+    epochStart: (epoch) => inner.epochStart(epoch),
+    commandFacts: (key) => inner.commandFacts(key),
+    readSnapshot: () => inner.readSnapshot(),
+    get: (key) => inner.get(key),
+    put: (key, value) => inner.put(key, value),
+    getPack: (hash) => inner.getPack(hash),
+    putPack: (hash, bytes) => inner.putPack(hash, bytes),
+  };
+}
+
+describe('killed between any two facts', () => {
+  const commands = Array.from({ length: 12 }, (_, i) => command(i + 1, { by: i + 1 }, `device-${i % 3}`));
+  const total = commands.reduce((sum, c) => sum + Number(c.args['by']), 0);
+
+  it.each(Array.from({ length: commands.length + 1 }, (_, k) => k + 1))(
+    'after %i facts: restarts from storage, clients resubmit, nothing is lost or applied twice',
+    async (limit) => {
+      const storage = new MemoryStorage();
+      const ports = { ...memoryPorts(), storage };
+      const doomed = await openTable({ ...ports, storage: dying(storage, limit) }).catch(() => null);
+      for (const c of commands) {
+        if (!doomed || doomed.stopped) break;
+        await doomed.submit(c).catch(() => null);
+      }
+      const table = await openTable(ports);
+      for (const c of commands) await table.submit(c);
+      expect(table.state.world['count']).toBe(total);
+      await table.close();
+      const log = await storage.readFacts(null);
+      const keys = log.filter((f) => f.kind === 'command').map((f) => `${f.command?.id.dev}/${f.command?.id.n}`);
+      expect(new Set(keys).size).toBe(commands.length);
+      expect(keys).toHaveLength(commands.length);
+    },
+  );
 });

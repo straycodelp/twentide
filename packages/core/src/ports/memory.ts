@@ -1,7 +1,7 @@
 // In-memory ports for tests. Storage keeps canonical JSON, so reads return copies.
 import { canonicalJson, type Json } from '../encoding/json.ts';
 import { commandKey } from '../log/command.ts';
-import type { CommandKey, Fact, LogPoint } from '../log/types.ts';
+import type { CommandKey, EpochId, Fact, LogPoint } from '../log/types.ts';
 import { seededBytes } from '../rules/dice.ts';
 import type { Snapshot } from '../state/snapshot.ts';
 import type { Clock, Connection, Random, Storage, Transport } from './types.ts';
@@ -41,6 +41,11 @@ export class MemoryStorage implements Storage {
   async lastFact(): Promise<Fact | null> {
     const text = this.#facts.at(-1);
     return text === undefined ? null : (JSON.parse(text) as Fact);
+  }
+
+  async epochStart(epoch: EpochId): Promise<Fact | null> {
+    const index = this.#points.get(`${epoch}:1`);
+    return index === undefined ? null : (JSON.parse(this.#facts[index] as string) as Fact);
   }
 
   async commandFacts(key: CommandKey): Promise<Fact[]> {

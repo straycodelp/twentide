@@ -97,3 +97,4 @@ export { authorPerson, view, visibilityNow } from './views/view.ts';
 export { filterReasons, history, historyEntry, NOT_POSSIBLE, resultFor, type ViewHistoryOptions } from './views/history.ts';
 export { applyViewPatch, diffViews, type JsonPatchOp } from './views/patch.ts';
 export { predict, type Prediction } from './views/predict.ts';
+export { epochStartEvent, epochStartOf, leaseMismatch, ownLease, PROTOCOL_RANGE, type EpochStart } from './log/epoch.ts';

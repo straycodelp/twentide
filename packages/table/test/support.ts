@@ -77,6 +77,7 @@ export const options = (ports: Ports, extra: Partial<TableOptions> = {}): TableO
   genesisHash: GENESIS_HASH,
   key: tableKey,
   code: 'test',
+  engine: 'test-engine',
   processor,
   render,
   ...extra,
