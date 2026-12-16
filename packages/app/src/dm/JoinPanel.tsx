@@ -32,7 +32,14 @@ export function JoinPanel({ joinUrls }: { readonly joinUrls: readonly string[] }
           </select>
         </label>
       )}
-      <p className="muted small">{t('dm.join.firewall')}</p>
+      <details className="help">
+        <summary>{t('dm.join.help.title')}</summary>
+        <ul>
+          <li>{t('dm.join.help.network')}</li>
+          <li>{t('dm.join.help.vpn')}</li>
+          <li>{t('dm.join.help.firewall')}</li>
+        </ul>
+      </details>
     </section>
   );
 }
