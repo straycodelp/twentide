@@ -3,6 +3,7 @@ import type { Character, CharacterSummary, PlayerView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
 import { commandLabel, reasonText } from '../shared/outcome.ts';
+import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
 import { classLine, Sheet, Stat } from '../shared/Sheet.tsx';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
 import { parseHash, type Invitation } from './join.ts';
@@ -184,6 +185,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     return c && isWhole(c) ? [c] : [];
   });
   const others = Object.values(view.characters).filter((c): c is CharacterSummary => !view.me.characters.includes(c.id));
+  const send: Send = (type, args) => void session.client.submit(type, args);
   return (
     <main>
       <header>
@@ -212,6 +214,8 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
                   {c.ac !== undefined && <Stat label={t('sheet.ac')} value={c.ac} />}
                 </div>
               )}
+              {c.conditions && c.conditions.length > 0 && <p className="muted small">{c.conditions.map((id) => nameOf(id, locale)).join(' · ')}</p>}
+              {c.owner !== null && <HealOther character={c.id} send={send} disabled={session.status !== 'online'} />}
             </div>
           ))}
         </section>
@@ -227,9 +231,12 @@ function OwnCharacter({ character, session }: { readonly character: Character, r
   const [cls, setCls] = useState(character.classes[0]?.class ?? '');
   const [notes, setNotes] = useState(character.text.notes);
   const online = session.status === 'online';
+  const sheet = derive(character);
   return (
     <div className="card">
-      <Sheet character={character} sheet={derive(character)} />
+      <Sheet character={character} sheet={sheet}>
+        {sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={(type, args) => void session.client.submit(type, args)} />}
+      </Sheet>
       <div className="row">
         <select value={cls} onChange={(e) => setCls(e.target.value)}>
           {idsOfKind('class').map((id) => (

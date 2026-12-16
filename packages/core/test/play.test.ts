@@ -220,3 +220,15 @@ describe('prediction on the client matches the table', () => {
     if (predicted.kind === 'applied') expect(fact).toMatchObject({ status: 'accepted', effects: predicted.effects });
   });
 });
+
+describe('a bonus to the hit point maximum', () => {
+  it('counts for damage and healing', () => {
+    const s = withHero();
+    const c = hero(s);
+    s.state = { ...s.state, characters: { ...s.state.characters, [HERO]: { ...c, hp: { ...c.hp, bonusMax: 5 } } } };
+    mine(s, 'applyDamage', { amount: 12 });
+    expect(hero(s).hp.damage).toBe(12);
+    mine(s, 'heal', { amount: 20 });
+    expect(hero(s).hp.damage).toBe(0);
+  });
+});

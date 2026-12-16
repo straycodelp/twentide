@@ -3,6 +3,7 @@ import type { CampaignState, Character, DmView } from '@twentide/core';
 import { characterId } from '../ids.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
+import { PlayControls } from '../shared/Play.tsx';
 import { Sheet } from '../shared/Sheet.tsx';
 import type { Run } from './desk.ts';
 
@@ -125,9 +126,17 @@ function CharacterCard({ character, view, run }: { readonly character: Character
   const [cls, setCls] = useState(character.classes[0]?.class ?? '');
   const total = character.classes.reduce((sum, c) => sum + c.levels, 0);
   const has = character.classes.some((c) => c.class === cls);
+  const sheet = view.derived[character.id] ?? null;
   return (
     <div className="card">
-      <Sheet character={character} sheet={view.derived[character.id] ?? null} />
+      <Sheet character={character} sheet={sheet}>
+        {sheet && (
+          <details className="help">
+            <summary>{t('play.title')}</summary>
+            <PlayControls character={character} sheet={sheet} send={(type, args) => void run(type, args)} />
+          </details>
+        )}
+      </Sheet>
       <label>
         {t('dm.chars.owner')}
         <OwnerSelect state={view.state} value={character.owner ?? ''} onChange={(id) => void run('assignCharacter', { character: character.id, person: id || null })} />
