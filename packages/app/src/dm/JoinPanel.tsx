@@ -6,11 +6,11 @@ import { personId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import type { Run } from './desk.ts';
 
-export function JoinPanel({ joinUrls }: { readonly joinUrls: readonly string[] }) {
+/** The QR of the address the table listens on; choosing another moves the table there. */
+export function JoinPanel({ joinUrls, listenOn }: { readonly joinUrls: readonly string[], readonly listenOn: (address: string) => void }) {
   const { t } = useI18n();
-  const [chosen, setChosen] = useState(0);
   const [image, setImage] = useState('');
-  const url = joinUrls[chosen] ?? joinUrls[0];
+  const url = joinUrls[0];
   useEffect(() => {
     if (url) void QRCode.toDataURL(url, { margin: 1, width: 320 }).then(setImage);
   }, [url]);
@@ -23,9 +23,9 @@ export function JoinPanel({ joinUrls }: { readonly joinUrls: readonly string[] }
       {joinUrls.length > 1 && (
         <label>
           {t('dm.join.address')}
-          <select value={chosen} onChange={(e) => setChosen(Number(e.target.value))}>
-            {joinUrls.map((u, i) => (
-              <option key={u} value={i}>
+          <select value={new URL(url).hostname} onChange={(e) => listenOn(e.target.value)}>
+            {joinUrls.map((u) => (
+              <option key={u} value={new URL(u).hostname}>
                 {new URL(u).host}
               </option>
             ))}
@@ -99,11 +99,12 @@ function Request({ request, state, run, refuse }: {
   );
 }
 
-export function Players({ snapshot, state, run, refuse }: {
+export function Players({ snapshot, state, run, refuse, listenOn }: {
   readonly snapshot: DeskSnapshot
   readonly state: CampaignState
   readonly run: Run
   readonly refuse: (key: string) => void
+  readonly listenOn: (address: string) => void
 }) {
   const { t } = useI18n();
   const devices = Object.values(state.devices).filter((d) => !d.revoked);
@@ -120,7 +121,7 @@ export function Players({ snapshot, state, run, refuse }: {
           <Request key={w.key} request={w} state={state} run={run} refuse={refuse} />
         ))}
       </section>
-      <JoinPanel joinUrls={snapshot.joinUrls} />
+      <JoinPanel joinUrls={snapshot.joinUrls} listenOn={listenOn} />
       <section>
         <h2>{t('dm.members.title')}</h2>
         <ul className="list">

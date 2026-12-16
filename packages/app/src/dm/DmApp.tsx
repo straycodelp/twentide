@@ -113,7 +113,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
           ))}
         </nav>
         {error && <p className="banner warning">{error}</p>}
-        {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} />}
+        {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} />}
         {tab === 'characters' && <Characters view={view} run={run} />}
         {tab === 'requests' && <Requests state={view.state} run={run} />}
         {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} />}

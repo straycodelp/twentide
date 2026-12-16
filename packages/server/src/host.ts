@@ -29,6 +29,17 @@ import { lanAddresses } from './addresses.ts';
 export const DEFAULT_PORT = 8787;
 export const HISTORY_LIMIT = 200;
 const JOIN_VERSION = 1;
+export const LOOPBACK = '127.0.0.1';
+
+function bind(server: Server, address: string, port: number): Promise<Server> {
+  return new Promise((done, fail) => {
+    server.once('error', fail);
+    server.listen(port, address, () => {
+      server.off('error', fail);
+      done(server);
+    });
+  });
+}
 
 /** A pack file as read from disk, before validation. */
 export interface PackFile {
@@ -46,7 +57,9 @@ export interface HostOptions {
   readonly code: string
   readonly appDir: string | null
   readonly port?: number
-  /** Where to listen; all interfaces by default. */
+  /**
+   * The one address to listen on: the one in the QR, so other networks the machine is on reach nothing. The loopback address by default.
+   */
   readonly listen?: string
 }
 
@@ -65,20 +78,36 @@ export class Host {
   readonly record: CampaignRecord;
   readonly table: Table;
   readonly gateway: Gateway;
-  readonly #server: Server;
+  #server: Server;
+  #address: string;
+  readonly #port: number;
+  readonly #listener: () => Server;
+  /** Servers replaced by another address, kept until the host stops so their connections can be closed. */
+  readonly #retired = new Set<Server>();
   readonly #local = new MemoryTransport();
   readonly #secret: string;
   /** The hash of each pack, by id, as `createCampaign` pins them. */
   readonly packs: Readonly<Record<string, string>>;
   readonly #history: () => Promise<HistoryEntry[]>;
 
-  private constructor(record: CampaignRecord, table: Table, gateway: Gateway, server: Server, secret: string, packs: Readonly<Record<string, string>>, readHistory: () => Promise<HistoryEntry[]>) {
+  private constructor(
+    record: CampaignRecord,
+    table: Table,
+    gateway: Gateway,
+    listening: { readonly server: Server, readonly address: string, readonly listener: () => Server },
+    secret: string,
+    packs: Readonly<Record<string, string>>,
+    readHistory: () => Promise<HistoryEntry[]>,
+  ) {
     this.record = record;
+    this.#server = listening.server;
+    this.#address = listening.address;
+    this.#port = (listening.server.address() as AddressInfo).port;
+    this.#listener = listening.listener;
     this.packs = packs;
     this.#history = readHistory;
     this.table = table;
     this.gateway = gateway;
-    this.#server = server;
     this.#secret = secret;
   }
 
@@ -127,18 +156,16 @@ export class Host {
       playerPacks,
       packBytes: async (hash) => bytesByHash.get(hash) ?? null,
     });
-    const server = createHttpServer({ appDir: options.appDir, onConnection: (connection) => void gateway.accept(connection) });
-    await new Promise<void>((done, fail) => {
-      server.once('error', fail);
-      server.listen(options.port ?? DEFAULT_PORT, options.listen, () => done());
-    });
+    const listener = (): Server => createHttpServer({ appDir: options.appDir, onConnection: (connection) => void gateway.accept(connection) });
+    const address = options.listen ?? LOOPBACK;
+    const server = await bind(listener(), address, options.port ?? DEFAULT_PORT);
     // The DM's history: the last entries of the whole log.
     const readHistory = async (): Promise<HistoryEntry[]> => {
       const facts = await storage.readFacts(null);
       const viewer = { person: '', isDm: true, session: 'open' as const };
       return historyOf(table.state, facts, viewer, { categoryOf: (type) => handlers[type]?.category }).slice(-HISTORY_LIMIT);
     };
-    const host = new Host(record, table, gateway, server, secret, packHashes, readHistory);
+    const host = new Host(record, table, gateway, { server, address, listener }, secret, packHashes, readHistory);
     void host.#serveLocal();
     return host;
   }
@@ -152,7 +179,26 @@ export class Host {
   }
 
   get port(): number {
-    return (this.#server.address() as AddressInfo).port;
+    return this.#port;
+  }
+
+  /** The address the table listens on. */
+  get address(): string {
+    return this.#address;
+  }
+
+  /**
+   * Listens on `address` instead, on the same port, so the QR changes only its host. Connections already open stay;
+   * the previous address accepts no new one.
+   */
+  async listenOn(address: string): Promise<void> {
+    if (address === this.#address) return;
+    const next = await bind(this.#listener(), address, this.#port);
+    const previous = this.#server;
+    this.#server = next;
+    this.#address = address;
+    this.#retired.add(previous);
+    previous.close(() => this.#retired.delete(previous));
   }
 
   /** What happened at the table, oldest first. */
@@ -169,8 +215,8 @@ export class Host {
     return { v: JOIN_VERSION, table: toBase64Url(keysOf(this.record).table.publicKey), secret: this.#secret, campaign: { id: this.record.id, name: this.record.name } };
   }
 
-  /** The URLs to show as QR, likeliest first. */
-  joinUrls(addresses: readonly string[] = lanAddresses()): string[] {
+  /** The URLs to show as QR, for the address listened on first and then the others the DM may choose. */
+  joinUrls(addresses: readonly string[] = [this.#address, ...lanAddresses().filter((a) => a !== this.#address)]): string[] {
     const fragment = toBase64Url(canonicalBytes(this.joinPayload()));
     return addresses.map((address) => `http://${address}:${this.port}/#j=${fragment}`);
   }
@@ -178,8 +224,10 @@ export class Host {
   async stop(): Promise<void> {
     this.gateway.stop();
     await this.#local.close();
-    const closed = new Promise<void>((done) => this.#server.close(() => done()));
-    this.#server.closeAllConnections();
-    await closed;
+    await Promise.all([this.#server, ...this.#retired].map(async (server) => {
+      const closed = new Promise<void>((done) => server.close(() => done()));
+      server.closeAllConnections();
+      await closed;
+    }));
   }
 }

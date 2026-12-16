@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
 import { commandKey, type TableClient } from '@twentide/core';
-import { createCampaign, Host, openDm, readCampaign, SqliteStorage, startCampaign, systemClock, systemRandom, type PackFile } from '@twentide/server';
+import { createCampaign, Host, lanAddresses, LOOPBACK, openDm, readCampaign, SqliteStorage, startCampaign, systemClock, systemRandom, type PackFile } from '@twentide/server';
 import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem } from './bridge.ts';
 
 const here = import.meta.dirname;
@@ -13,6 +13,8 @@ const APP_DIR = resolve(here, '../../app/dist');
 const APP_INDEX = join(APP_DIR, 'index.html');
 const PACK_PATHS = [resolve(here, '../../../packs/srd/srd52-5.2.1.twentide.json')];
 const NAME_MAX = 80;
+/** How often the program looks for a change of network, to follow the PC's address. */
+const NETWORK_CHECK_MS = 5000;
 
 function readPacks(): PackFile[] {
   return PACK_PATHS.map((path) => {
@@ -56,6 +58,8 @@ class Program {
   #dm: TableClient | null = null;
   #window: BrowserWindow | null = null;
   #awake: number | null = null;
+  #network: ReturnType<typeof setInterval> | null = null;
+  #addresses = '';
 
   constructor(storage: SqliteStorage) {
     this.#storage = storage;
@@ -75,6 +79,7 @@ class Program {
       packs: this.#packs,
       code: app.getVersion(),
       appDir: existsSync(APP_INDEX) ? APP_DIR : null,
+      listen: lanAddresses()[0] ?? LOOPBACK,
     });
     const dm = await openDm(host, { storage: this.#storage, clock: systemClock, random: systemRandom });
     this.#host = host;
@@ -83,6 +88,7 @@ class Program {
     host.gateway.onWaiting(() => this.#push());
     // The table must keep answering while the DM's PC sits idle through the session.
     this.#awake = powerSaveBlocker.start('prevent-app-suspension');
+    this.#network = setInterval(() => void this.#followNetwork(), NETWORK_CHECK_MS);
     return { host, dm };
   }
 
@@ -98,6 +104,26 @@ class Program {
     return { code };
   }
 
+  /** A network gone or joined: the table moves to an address the PC still has, and the window shows the new QR. */
+  async #followNetwork(): Promise<void> {
+    const host = this.#host;
+    if (!host) return;
+    const found = lanAddresses();
+    const seen = found.join(' ');
+    if (!found.includes(host.address)) {
+      const next = found[0] ?? LOOPBACK;
+      try {
+        await host.listenOn(next);
+      } catch {
+        return;
+      }
+    }
+    if (seen !== this.#addresses) {
+      this.#addresses = seen;
+      this.#push();
+    }
+  }
+
   snapshot(): DeskSnapshot {
     const host = this.#host;
     const dm = this.#dm;
@@ -105,7 +131,8 @@ class Program {
     return {
       phase: 'open',
       campaign: { id: host.record.id, name: host.record.name },
-      joinUrls: host.joinUrls(),
+      // On the loopback address no phone can reach the table: no QR.
+      joinUrls: host.address === LOOPBACK ? [] : host.joinUrls(),
       view: dm.view,
       outbox: outboxOf(dm),
       waiting: host.gateway.waiting,
@@ -147,6 +174,12 @@ class Program {
       this.#fromApp(event);
       return this.#packs.map((f) => f.json);
     });
+    ipcMain.handle(CHANNELS.listenOn, async (event, address: unknown) => {
+      this.#fromApp(event);
+      if (typeof address !== 'string' || !lanAddresses().includes(address)) throw new Error('not an address of this PC');
+      await this.#host?.listenOn(address);
+      this.#push();
+    });
     ipcMain.handle(CHANNELS.refuse, (event, key: unknown) => {
       this.#fromApp(event);
       if (typeof key !== 'string') throw new Error('a device key is a string');
@@ -173,6 +206,7 @@ class Program {
 
   async stop(): Promise<void> {
     if (this.#awake !== null) powerSaveBlocker.stop(this.#awake);
+    if (this.#network !== null) clearInterval(this.#network);
     await this.#dm?.close().catch(() => {});
     await this.#host?.stop().catch(() => {});
     this.#storage.close();

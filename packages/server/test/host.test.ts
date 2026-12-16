@@ -155,4 +155,29 @@ describe('the program on the LAN', () => {
       storage.close();
     }
   });
+
+  it('listens only on the address of the QR, and moves to another on the same port', async () => {
+    const storage = new SqliteStorage(':memory:');
+    await createCampaign(storage, { name: 'Moving', random: systemRandom, now: new Date() });
+    const host = await open(storage);
+    const reach = async (address: string): Promise<boolean> =>
+      fetch(`http://${address}:${listener.port}/`).then(() => true, () => false);
+    try {
+      expect(await reach('127.0.0.1')).toBe(true);
+      expect(await reach('127.0.0.2')).toBe(false);
+      const before = new WebSocket(`ws://127.0.0.1:${listener.port}/table`);
+      await new Promise((done) => before.once('open', done));
+      await host.listenOn('127.0.0.2');
+      expect(host.address).toBe('127.0.0.2');
+      expect(new URL(host.joinUrls()[0] as string).host).toBe(`127.0.0.2:${host.port}`);
+      expect(await reach('127.0.0.2')).toBe(true);
+      expect(await reach('127.0.0.1')).toBe(false);
+      // A connection made before the move stays open.
+      expect(before.readyState).toBe(WebSocket.OPEN);
+      before.close();
+    } finally {
+      await host.stop();
+      storage.close();
+    }
+  });
 });
