@@ -23,6 +23,15 @@ export interface RulesCharacter {
    * and `asi` (one list of abilities per ability score improvement).
    */
   readonly choices?: Readonly<Record<string, unknown>>;
+  /** What the character carries. Only what is equipped, and attuned when the item asks for it, takes effect. */
+  readonly inventory?: readonly RulesItem[];
+}
+
+export interface RulesItem {
+  readonly item: ContentId;
+  readonly quantity: number;
+  readonly equipped: boolean;
+  readonly attuned: boolean;
 }
 
 export interface SpellcastingSheet {
@@ -46,14 +55,76 @@ export interface ResourceSheet {
   readonly shortRegain?: number;
 }
 
+export interface CheckSheet {
+  readonly bonus: number;
+  readonly proficient: boolean;
+}
+
+export interface SkillSheet extends CheckSheet {
+  readonly id: ContentId;
+  readonly ability: AbilityKey;
+}
+
+export interface DamageSheet {
+  readonly dice: string;
+  readonly bonus: number;
+  /** A damage type id. */
+  readonly type: string;
+}
+
+/** One way the character attacks: a weapon carried, an unarmed strike, a natural weapon, a weapon a feature makes. */
+export interface AttackSheet {
+  /** The item's entry, or the feature's for a weapon a feature makes; null for the unarmed strike. */
+  readonly source: ContentId | null;
+  readonly kind: 'weapon' | 'unarmed' | 'natural' | 'feature';
+  readonly ability: AbilityKey;
+  readonly attackBonus: number;
+  readonly proficient: boolean;
+  readonly damage: DamageSheet | null;
+  /** With both hands (a versatile weapon). */
+  readonly twoHandedDamage: DamageSheet | null;
+  readonly ranged: boolean;
+  /** In feet. */
+  readonly range: { readonly normal: number, readonly long: number | null };
+  readonly properties: readonly ContentId[];
+  /** The mastery property the character can use with it. */
+  readonly mastery: ContentId | null;
+  readonly offHand: boolean;
+  readonly magical: boolean;
+}
+
 /** What the engine derives. Never stored: recomputed from the choices (architecture, "who stores what"). */
 export interface DerivedSheet {
   readonly level: number;
   readonly proficiencyBonus: number;
   /** `hitDice`: how many of each die (`d8`) the levels give. */
   readonly hitPoints: { readonly max: number, readonly hitDice: Readonly<Record<string, number>> };
+  /** Scores with every bonus. */
+  readonly abilities: Readonly<Record<AbilityKey, { readonly score: number, readonly modifier: number }>>;
   readonly abilityModifiers: Readonly<Record<AbilityKey, number>>;
+  readonly saves: Readonly<Record<AbilityKey, CheckSheet>>;
+  readonly skills: readonly SkillSheet[];
+  readonly passivePerception: number;
+  readonly initiative: number;
+  /** Walking speed in feet; null without a species. */
+  readonly speed: number | null;
+  /** Other speeds in feet: climb, swim, fly, burrow. */
+  readonly movement: Readonly<Record<string, number>>;
+  /** Senses with their range in feet. */
+  readonly senses: Readonly<Record<string, number>>;
+  readonly size: string | null;
+  /** Ids of what the character is proficient with, by kind. */
+  readonly proficiencies: Readonly<Record<'armor' | 'weapon' | 'tool' | 'language', readonly string[]>>;
   readonly armorClass: number;
+  readonly attacks: readonly AttackSheet[];
+  readonly attacksPerAction: number;
+  /** Attuned items, and how many may be. */
+  readonly attunement: { readonly used: number, readonly max: number };
+  /** Class and subclass features, species traits and feats, by id. */
+  readonly features: readonly ContentId[];
+  readonly traits: readonly ContentId[];
+  readonly feats: readonly ContentId[];
+  readonly conditionImmunities: readonly ContentId[];
   /** Shared slots of spell levels 1 to 9. */
   readonly spellSlots: readonly number[];
   /** Pact Magic slots kept apart from the shared ones (a warlock with another casting class). */
@@ -75,6 +146,8 @@ export interface RulesPacks {
   resolve(id: ContentId): ContentId | null;
   /** Sides of the hit die of a class, or null when the id is not a class. */
   hitDie(id: ContentId): number | null;
+  /** Whether an item asks for attunement before its magic works. */
+  attunement(id: ContentId): boolean;
 }
 
 /** The counters of a character that play changes, as the state keeps them. */

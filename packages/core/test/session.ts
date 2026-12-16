@@ -15,6 +15,7 @@ import {
   processCommand,
   signCommand,
   signingKeyFromSeed,
+  sheetOf,
   signObject,
   toBase64Url,
   view,
@@ -98,7 +99,9 @@ export class Session {
   sheet(id: string) {
     const c = this.state.characters[id];
     if (!c) throw new Error(`no character ${id}`);
-    return srdEngine.derive(c, packs);
+    const sheet = sheetOf(srdEngine, packs, c);
+    if (!sheet) throw new Error(`no sheet for ${id}`);
+    return sheet;
   }
 }
 

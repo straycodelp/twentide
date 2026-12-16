@@ -77,6 +77,8 @@ export interface ItemInstance {
   readonly shownAs: ContentId | null
   readonly quantity: number
   readonly charges: number
+  /** Worn or held. */
+  readonly equipped: boolean
   readonly attuned: boolean
 }
 

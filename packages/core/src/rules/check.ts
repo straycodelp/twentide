@@ -15,7 +15,8 @@ const RULE_IDS: Readonly<Record<string, RuleId>> = {
 const HARD: ReadonlySet<string> = new Set(['levelTooHigh', 'unknownEntry']);
 
 function toRules(c: Character): RulesCharacter {
-  return { id: c.id, species: c.species, background: c.background, abilities: c.abilities, classes: c.classes, choices: c.choices };
+  const inventory = Object.values(c.inventory).map((i) => ({ item: i.entry, quantity: i.quantity, equipped: i.equipped, attuned: i.attuned }));
+  return { id: c.id, species: c.species, background: c.background, abilities: c.abilities, classes: c.classes, choices: c.choices, inventory };
 }
 
 const signature = (w: RulesWarning): string => canonicalJson(w as unknown as Json);

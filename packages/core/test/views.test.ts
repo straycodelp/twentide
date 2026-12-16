@@ -39,8 +39,25 @@ const sheet = (max: number): DerivedSheet => ({
   level: 1,
   proficiencyBonus: 2,
   hitPoints: { max, hitDice: { d6: 1 } },
+  abilities: { str: { score: 10, modifier: 0 }, dex: { score: 10, modifier: 0 }, con: { score: 10, modifier: 0 }, int: { score: 10, modifier: 0 }, wis: { score: 10, modifier: 0 }, cha: { score: 10, modifier: 0 } },
   abilityModifiers: { str: 0, dex: 0, con: 0, int: 0, wis: 0, cha: 0 },
+  saves: { str: { bonus: 0, proficient: false }, dex: { bonus: 0, proficient: false }, con: { bonus: 0, proficient: false }, int: { bonus: 0, proficient: false }, wis: { bonus: 0, proficient: false }, cha: { bonus: 0, proficient: false } },
+  skills: [],
+  passivePerception: 10,
+  initiative: 0,
+  speed: 30,
+  movement: {},
+  senses: {},
+  size: 'medium',
+  proficiencies: { armor: [], weapon: [], tool: [], language: [] },
   armorClass: 13,
+  attacks: [],
+  attacksPerAction: 1,
+  attunement: { used: 0, max: 3 },
+  features: [],
+  traits: [],
+  feats: [],
+  conditionImmunities: [],
   spellSlots: [2, 0, 0, 0, 0, 0, 0, 0, 0],
   pactSlots: null,
   shortRestSlots: 'none',
@@ -74,7 +91,7 @@ function character(id: string, owner: string | null, secret: string): Character 
     concentration: null,
     inspiration: 0,
     forms: { active: null },
-    inventory: { [`itm_${secret}`]: { entry: `srd52:item/${secret}`, shownAs: null, quantity: 1, charges: 0, attuned: false } },
+    inventory: { [`itm_${secret}`]: { entry: `srd52:item/${secret}`, shownAs: null, quantity: 1, charges: 0, equipped: false, attuned: false } },
     coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
   };
 }
@@ -179,10 +196,10 @@ describe("a player's view", () => {
   it('shows an unidentified item as what it looks like', () => {
     const state = campaign();
     const mine = state.characters['chr_mine'] as Character;
-    const cursed = { ...mine, inventory: { itm_1: { entry: 'srd52:item/cursed-sword', shownAs: 'srd52:item/longsword', quantity: 1, charges: 0, attuned: false } } };
+    const cursed = { ...mine, inventory: { itm_1: { entry: 'srd52:item/cursed-sword', shownAs: 'srd52:item/longsword', quantity: 1, charges: 0, equipped: false, attuned: false } } };
     const v = playerView({ ...state, characters: { ...state.characters, chr_mine: cursed } });
     expect((v.characters['chr_mine'] as Character).inventory).toEqual({
-      itm_1: { entry: 'srd52:item/longsword', shownAs: null, quantity: 1, charges: 0, attuned: false },
+      itm_1: { entry: 'srd52:item/longsword', shownAs: null, quantity: 1, charges: 0, equipped: false, attuned: false },
     });
   });
 
