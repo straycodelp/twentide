@@ -25,6 +25,7 @@ import {
   type PackFile,
 } from '@twentide/server';
 import { Backups } from './backups.ts';
+import { Shell } from './shell.ts';
 import { systemSealer } from './sealer.ts';
 import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem, type PickedBackup } from './bridge.ts';
 
@@ -35,6 +36,8 @@ const PACK_PATHS = [resolve(here, '../../../packs/srd/srd52-5.2.1.twentide.json'
 const NAME_MAX = 80;
 /** How often the program looks for a change of network, to follow the PC's address. */
 const NETWORK_CHECK_MS = 5000;
+/** The name Windows files notifications under; the installer's `appId`. */
+const APP_ID = 'app.twentide.desktop';
 
 function readPacks(): PackFile[] {
   return PACK_PATHS.map((path) => {
@@ -101,6 +104,15 @@ class Program {
   #awake: number | null = null;
   #network: ReturnType<typeof setInterval> | null = null;
   #addresses = '';
+  #quitting = false;
+  readonly #shell = new Shell(
+    () => this.#window,
+    (tab) => {
+      this.show();
+      if (tab) this.#window?.webContents.send(CHANNELS.open, tab);
+    },
+    app.getLocale().startsWith('it') ? 'it' : 'en',
+  );
 
   constructor(dir: string, sealer: KeySealer) {
     this.#dir = dir;
@@ -114,7 +126,21 @@ class Program {
     if (this.#storage && (await readCampaign(this.#storage))) await this.#open();
     this.#backups.start();
     this.#serveBridge();
+    this.#shell.start();
     this.#showWindow();
+  }
+
+  /** The window, brought back from the tray or from behind. */
+  show(): void {
+    if (!this.#window) return this.#showWindow();
+    if (this.#window.isMinimized()) this.#window.restore();
+    this.#window.show();
+    this.#window.focus();
+  }
+
+  /** From now on a closed window closes. */
+  quitting(): void {
+    this.#quitting = true;
   }
 
   async #open(): Promise<{ readonly host: Host, readonly dm: TableClient }> {
@@ -269,7 +295,13 @@ class Program {
 
   #push(): void {
     const window = this.#window;
-    if (window && !window.isDestroyed()) window.webContents.send(CHANNELS.update, this.snapshot());
+    if (!window || window.isDestroyed()) return;
+    const snapshot = this.snapshot();
+    window.webContents.send(CHANNELS.update, snapshot);
+    this.#shell.watch({
+      requests: snapshot.view?.kind === 'dm' ? Object.keys(snapshot.view.state.pending) : [],
+      waiting: snapshot.waiting.map((w) => w.key),
+    });
   }
 
   /** Only the program's own page may call: a frame from anywhere else gets nothing. */
@@ -313,6 +345,10 @@ class Program {
       this.#fromApp(event);
       return this.#restore();
     });
+    ipcMain.handle(CHANNELS.setLocale, (event, locale: unknown) => {
+      this.#fromApp(event);
+      if (locale === 'en' || locale === 'it') this.#shell.setLocale(locale);
+    });
     ipcMain.handle(CHANNELS.packs, (event) => {
       this.#fromApp(event);
       return this.#packs.map((f) => f.json);
@@ -341,6 +377,13 @@ class Program {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     if (existsSync(APP_INDEX)) void window.loadFile(APP_INDEX);
     else void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent('<!doctype html><meta charset="utf-8"><title>Twentide</title><p>The app is not built: run <code>npm run build -w @twentide/app</code>.</p>')}`);
+    // An open table goes on behind the closed window, reachable from the tray.
+    window.on('close', (event) => {
+      if (this.#quitting || !this.#host) return;
+      event.preventDefault();
+      window.hide();
+      this.#shell.hidden();
+    });
     window.on('closed', () => {
       this.#window = null;
     });
@@ -358,15 +401,18 @@ class Program {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   let program: Program | null = null;
-  app.on('second-instance', () => BrowserWindow.getAllWindows()[0]?.focus());
+  app.on('second-instance', () => program?.show());
   app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', () => program?.quitting());
   app.on('will-quit', (event) => {
     if (!program) return;
     event.preventDefault();
     const stopping = program;
     program = null;
-    void stopping.stop().finally(() => app.quit());
+    // Everything is closed by then; a second `quit` after a prevented `will-quit` can be ignored.
+    void stopping.stop().finally(() => app.exit(0));
   });
+  app.setAppUserModelId(APP_ID);
   void app.whenReady().then(async () => {
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
     const dir = join(app.getPath('userData'), 'campaigns');

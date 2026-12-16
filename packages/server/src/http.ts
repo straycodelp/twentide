@@ -104,5 +104,12 @@ export function createHttpServer(options: HttpOptions): Server {
     sockets.handleUpgrade(request, socket, head, (ws) => options.onConnection(socketConnection(ws)));
   });
   server.on('close', () => sockets.close());
+  // An upgraded connection is no longer the server's: closing all must end the WebSockets too, or a silent peer
+  // keeps the server from closing.
+  const closePlain = server.closeAllConnections.bind(server);
+  server.closeAllConnections = () => {
+    for (const socket of sockets.clients) socket.terminate();
+    closePlain();
+  };
   return server;
 }

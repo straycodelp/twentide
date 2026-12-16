@@ -254,3 +254,19 @@ describe('the program on the LAN', () => {
     }
   });
 });
+
+describe('stopping the table', () => {
+  it('does not wait for a phone that keeps its connection open and stays silent', async () => {
+    const storage = new SqliteStorage(join(dir, 'stop.db'));
+    await createCampaign(storage, { name: 'The Keep', random: systemRandom, now: new Date('2026-12-16T20:00:00Z'), sealer: unsealed });
+    const host = await open(storage);
+    const socket = new WebSocket(`ws://127.0.0.1:${host.port}/table`);
+    await new Promise<void>((done) => socket.once('open', () => done()));
+    // A phone asleep or gone without a word: it never answers the close.
+    socket.pause();
+    const stopped = await Promise.race([host.stop().then(() => true), new Promise<boolean>((done) => setTimeout(() => done(false), 3000))]);
+    socket.terminate();
+    storage.close();
+    expect(stopped).toBe(true);
+  }, 20_000);
+});

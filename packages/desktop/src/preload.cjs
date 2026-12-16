@@ -14,6 +14,8 @@ const CHANNELS = {
   pickBackup: 'twentide:pickBackup',
   restoreBackup: 'twentide:restoreBackup',
   update: 'twentide:update',
+  open: 'twentide:open',
+  setLocale: 'twentide:setLocale',
 };
 
 contextBridge.exposeInMainWorld('twentide', {
@@ -33,4 +35,10 @@ contextBridge.exposeInMainWorld('twentide', {
     ipcRenderer.on(CHANNELS.update, handler);
     return () => ipcRenderer.removeListener(CHANNELS.update, handler);
   },
+  onOpen: (listener) => {
+    const handler = (_event, tab) => listener(tab);
+    ipcRenderer.on(CHANNELS.open, handler);
+    return () => ipcRenderer.removeListener(CHANNELS.open, handler);
+  },
+  setLocale: (locale) => ipcRenderer.invoke(CHANNELS.setLocale, locale),
 });

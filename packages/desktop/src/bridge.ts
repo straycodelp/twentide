@@ -64,6 +64,10 @@ export interface DeskBridge {
   /** The parsed pack files of the program. */
   packs(): Promise<unknown[]>
   onUpdate(listener: (snapshot: DeskSnapshot) => void): () => void
+  /** A notification was clicked: the tab it is about. */
+  onOpen(listener: (tab: 'requests' | 'join') => void): () => void
+  /** The language of the tray menu and the notifications. */
+  setLocale(locale: 'en' | 'it'): Promise<void>
 }
 
 export const CHANNELS = {
@@ -79,4 +83,6 @@ export const CHANNELS = {
   pickBackup: 'twentide:pickBackup',
   restoreBackup: 'twentide:restoreBackup',
   update: 'twentide:update',
+  open: 'twentide:open',
+  setLocale: 'twentide:setLocale',
 } as const;

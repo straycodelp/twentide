@@ -179,6 +179,12 @@ export const en = {
   'dm.perm.text': 'Their name and notes',
   'command.setPermissions': 'Permissions changed',
 
+  'program.open': 'Open Twentide',
+  'program.quit': 'Quit (closes the table)',
+  'program.notify.requests': 'A request is waiting for your decision.',
+  'program.notify.join': 'Someone is asking to join the table.',
+  'program.notify.running': 'The table is still open. Quit from the icon near the clock.',
+
   'status.sent': 'Sending…',
   'status.accepted': 'Done',
   'status.pending': 'Waiting for the DM',

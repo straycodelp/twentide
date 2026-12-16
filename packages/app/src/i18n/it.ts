@@ -168,6 +168,12 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'dm.perm.text': 'Il proprio nome e le note',
   'command.setPermissions': 'Permessi cambiati',
 
+  'program.open': 'Apri Twentide',
+  'program.quit': 'Esci (chiude il tavolo)',
+  'program.notify.requests': 'Una richiesta aspetta la tua decisione.',
+  'program.notify.join': 'Qualcuno chiede di entrare al tavolo.',
+  'program.notify.running': 'Il tavolo è ancora aperto. Per uscire usa l’icona vicino all’orologio.',
+
   'status.sent': 'Invio…',
   'status.accepted': 'Fatto',
   'status.pending': 'In attesa del DM',

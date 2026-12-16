@@ -75,11 +75,13 @@ function useProgramContent(bridge: DeskBridge): { readonly content: Content | nu
 }
 
 export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { snapshot, run, error } = useDesk(bridge);
   const [tab, setTab] = useState<Tab>('join');
   const [code, setCode] = useState<string | null>(null);
   const { content, failed } = useProgramContent(bridge);
+  useEffect(() => bridge.onOpen(setTab), [bridge]);
+  useEffect(() => void bridge.setLocale(locale), [bridge, locale]);
 
   if (code) {
     return (
