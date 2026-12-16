@@ -1,0 +1,108 @@
+// HTTP: the app's files and the table's WebSocket at /table.
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { extname, join, normalize, resolve, sep } from 'node:path';
+import type { Duplex } from 'node:stream';
+import { WebSocketServer } from 'ws';
+import { NOISE_MAX_MESSAGE, type Connection } from '@twentide/core';
+import { socketConnection } from './websocket.ts';
+
+export const TABLE_PATH = '/table';
+
+const TYPES: Readonly<Record<string, string>> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json',
+};
+
+const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'Content-Security-Policy':
+    "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+};
+
+export interface HttpOptions {
+  /** The built app; null serves no page. */
+  readonly appDir: string | null
+  readonly onConnection: (connection: Connection) => void
+}
+
+/** The file under `root` that `pathname` names, or null when it would leave `root`. */
+export function fileUnder(root: string, pathname: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  if (decoded.includes('\0')) return null;
+  const base = resolve(root);
+  const file = resolve(base, `.${sep}${normalize(decoded)}`);
+  return file === base || file.startsWith(base + sep) ? file : null;
+}
+
+async function serveFile(appDir: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
+  const pathname = new URL(request.url ?? '/', 'http://table').pathname;
+  let file = fileUnder(appDir, pathname);
+  if (!file) {
+    response.writeHead(400, SECURITY_HEADERS).end();
+    return;
+  }
+  const info = await stat(file).catch(() => null);
+  // Paths without a file are the app's own routes.
+  if (!info?.isFile()) file = join(appDir, 'index.html');
+  const type = TYPES[extname(file)] ?? 'application/octet-stream';
+  const cache = file.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable';
+  const stream = createReadStream(file);
+  stream.once('error', () => response.headersSent ? response.destroy() : response.writeHead(404, SECURITY_HEADERS).end());
+  stream.once('open', () => {
+    response.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': type, 'Cache-Control': cache });
+    stream.pipe(response);
+  });
+}
+
+/** A browser's WebSocket must come from a page of this address; apps send no Origin. */
+export function sameOrigin(request: IncomingMessage): boolean {
+  const origin = request.headers.origin;
+  if (origin === undefined) return true;
+  try {
+    return new URL(origin).host === request.headers.host;
+  } catch {
+    return false;
+  }
+}
+
+export function createHttpServer(options: HttpOptions): Server {
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: NOISE_MAX_MESSAGE, perMessageDeflate: false });
+  const server = createServer((request, response) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.writeHead(405, SECURITY_HEADERS).end();
+      return;
+    }
+    if (!options.appDir) {
+      response.writeHead(404, SECURITY_HEADERS).end();
+      return;
+    }
+    serveFile(options.appDir, request, response).catch(() => response.destroy());
+  });
+  server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const pathname = new URL(request.url ?? '/', 'http://table').pathname;
+    if (pathname !== TABLE_PATH || !sameOrigin(request)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      return;
+    }
+    sockets.handleUpgrade(request, socket, head, (ws) => options.onConnection(socketConnection(ws)));
+  });
+  server.on('close', () => sockets.close());
+  return server;
+}

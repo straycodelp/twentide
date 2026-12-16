@@ -1,6 +1,9 @@
 // Campaign authority and signer checks. Offline and pure.
+import { DOMAINS, labelled } from '../crypto/domains.ts';
 import type { SigningKeyPair } from '../crypto/ed25519.ts';
+import { sha256 } from '../crypto/hash.ts';
 import { toBase64Url } from '../encoding/base64url.ts';
+import { canonicalBytes } from '../encoding/json.ts';
 import type { CampaignId, Key, LogPoint } from '../log/types.ts';
 import { TrustError } from './errors.ts';
 import { deriveAuthority, keyId, sameHolder } from './keys.ts';
@@ -23,6 +26,11 @@ export function makeGenesis(input: { readonly campaign: CampaignId, readonly roo
     created: input.created,
   };
   return signObject(body, input.root);
+}
+
+/** What the first epoch of the campaign names as its `prev`. */
+export function hashGenesis(genesis: Genesis): string {
+  return toBase64Url(sha256(labelled(DOMAINS.genesisHash, canonicalBytes(genesis))));
 }
 
 export function openTrust(genesis: Genesis, campaign: CampaignId): Trust {

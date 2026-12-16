@@ -1,0 +1,162 @@
+// One campaign's table on this machine: storage, table, gateway, and the LAN listener.
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { packHash, parsePack } from '@twentide/core/packs';
+import {
+  addRotation,
+  canonicalBytes,
+  createHandlers,
+  createRulesCheck,
+  createSheetDeriver,
+  srdEngine,
+  matrixPermission,
+  MemoryTransport,
+  openTrust,
+  processCommand,
+  toBase64Url,
+  type Clock,
+  type Connection,
+  type Random,
+  type Storage,
+} from '@twentide/core';
+import { Gateway, Table, type Processor, type Renderer } from '@twentide/table';
+import { genesisHashOf, keysOf, readCampaign, type CampaignRecord } from './campaign.ts';
+import { createHttpServer } from './http.ts';
+import { lanAddresses } from './addresses.ts';
+
+export const DEFAULT_PORT = 8787;
+const JOIN_VERSION = 1;
+
+/** A pack file as read from disk, before validation. */
+export interface PackFile {
+  readonly id: string
+  readonly visibility: string
+  readonly json: unknown
+}
+
+export interface HostOptions {
+  readonly storage: Storage
+  readonly clock: Clock
+  readonly random: Random
+  readonly packs: readonly PackFile[]
+  /** Version of this program, recorded in snapshots. */
+  readonly code: string
+  readonly appDir: string | null
+  readonly port?: number
+  /** Where to listen; all interfaces by default. */
+  readonly listen?: string
+}
+
+/** The QR's payload. */
+export interface JoinPayload {
+  readonly v: number
+  readonly table: string
+  readonly secret: string
+  readonly campaign: { readonly id: string, readonly name: string }
+}
+
+// Connections receive views through the gateway, never the table's own rendering.
+const NO_RENDER: Renderer = { full: () => canonicalBytes(null), update: () => canonicalBytes(null) };
+
+export class Host {
+  readonly record: CampaignRecord;
+  readonly table: Table;
+  readonly gateway: Gateway;
+  readonly #server: Server;
+  readonly #local = new MemoryTransport();
+  readonly #secret: string;
+  /** The hash of each pack, by id, as `createCampaign` pins them. */
+  readonly packs: Readonly<Record<string, string>>;
+
+  private constructor(record: CampaignRecord, table: Table, gateway: Gateway, server: Server, secret: string, packs: Readonly<Record<string, string>>) {
+    this.record = record;
+    this.packs = packs;
+    this.table = table;
+    this.gateway = gateway;
+    this.#server = server;
+    this.#secret = secret;
+  }
+
+  static async open(options: HostOptions): Promise<Host> {
+    const { storage, clock, random, packs: files } = options;
+    const record = await readCampaign(storage);
+    if (!record) throw new Error('no campaign in this storage');
+    const keys = keysOf(record);
+    const trust = record.rotations.reduce(addRotation, openTrust(record.genesis, record.id));
+    const packs = srdEngine.loadPacks(files.map((f) => f.json));
+    const packHashes = Object.fromEntries(files.map((f) => [f.id, packHash(parsePack(f.json))]));
+    const handlers = createHandlers(packs);
+    const rules = createRulesCheck(srdEngine, packs);
+    const processor: Processor = ({ state, command, dice, history }) =>
+      processCommand({ state, command, trust, presented: record.presented, handlers, permission: matrixPermission, rules, dice, history });
+    const table = await Table.open({
+      ports: { storage, clock, random },
+      campaign: record.id,
+      genesisHash: genesisHashOf(record),
+      key: keys.table,
+      code: options.code,
+      engine: srdEngine.version,
+      processor,
+      render: NO_RENDER,
+    });
+    // A new secret each time the table opens: a QR seen at an earlier session no longer admits anyone.
+    const secret = toBase64Url(await random.bytes(16));
+    const gateway = await Gateway.start({
+      table,
+      key: keys.table,
+      campaign: record.id,
+      trust,
+      genesis: record.genesis,
+      rotations: record.rotations,
+      presented: record.presented,
+      secret,
+      random,
+      clock,
+      derive: createSheetDeriver(srdEngine, packs),
+      playerPacks: new Set(files.filter((f) => f.visibility === 'players').map((f) => f.id)),
+    });
+    const server = createHttpServer({ appDir: options.appDir, onConnection: (connection) => void gateway.accept(connection) });
+    await new Promise<void>((done, fail) => {
+      server.once('error', fail);
+      server.listen(options.port ?? DEFAULT_PORT, options.listen, () => done());
+    });
+    const host = new Host(record, table, gateway, server, secret, packHashes);
+    void host.#serveLocal();
+    return host;
+  }
+
+  async #serveLocal(): Promise<void> {
+    for (;;) {
+      const connection = await this.#local.accept();
+      if (!connection) return;
+      void this.gateway.accept(connection);
+    }
+  }
+
+  get port(): number {
+    return (this.#server.address() as AddressInfo).port;
+  }
+
+  /** A connection to the table inside this process, for the program's own window: no network in between. */
+  connectLocal(): Promise<Connection> {
+    return this.#local.connect();
+  }
+
+  joinPayload(): JoinPayload {
+    return { v: JOIN_VERSION, table: toBase64Url(keysOf(this.record).table.publicKey), secret: this.#secret, campaign: { id: this.record.id, name: this.record.name } };
+  }
+
+  /** The URLs to show as QR, likeliest first. */
+  joinUrls(addresses: readonly string[] = lanAddresses()): string[] {
+    const fragment = toBase64Url(canonicalBytes(this.joinPayload()));
+    return addresses.map((address) => `http://${address}:${this.port}/#j=${fragment}`);
+  }
+
+  async stop(): Promise<void> {
+    this.gateway.stop();
+    await this.#local.close();
+    const closed = new Promise<void>((done) => this.#server.close(() => done()));
+    this.#server.closeAllConnections();
+    await closed;
+  }
+}

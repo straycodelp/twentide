@@ -18,6 +18,8 @@ export const DOMAINS = Object.freeze({
   dice: 'twentide/dice/1',
   authority: 'twentide/authority/derive/1',
   joinCode: 'twentide/join-code/1',
+  personRoot: 'twentide/person-root/derive/1',
+  recoveryCheck: 'twentide/recovery/check/1',
 } as const);
 
 /**

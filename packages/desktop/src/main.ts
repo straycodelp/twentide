@@ -1,0 +1,194 @@
+// The program on the DM's PC: the table and its LAN listener in the main process, the DM's device inside it,
+// and the program's window, which reaches them only through bridge.ts.
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { app, BrowserWindow, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
+import { commandKey, type TableClient } from '@twentide/core';
+import { createCampaign, Host, openDm, readCampaign, SqliteStorage, startCampaign, systemClock, systemRandom, type PackFile } from '@twentide/server';
+import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem } from './bridge.ts';
+
+const here = import.meta.dirname;
+const APP_DIR = resolve(here, '../../app/dist');
+const APP_INDEX = join(APP_DIR, 'index.html');
+const PACK_PATHS = [resolve(here, '../../../packs/srd/srd52-5.2.1.twentide.json')];
+const NAME_MAX = 80;
+
+function readPacks(): PackFile[] {
+  return PACK_PATHS.map((path) => {
+    const json = JSON.parse(readFileSync(path, 'utf8')) as { id: string, visibility: string };
+    return { id: json.id, visibility: json.visibility, json };
+  });
+}
+
+function cleanName(value: unknown, what: string): string {
+  if (typeof value !== 'string') throw new Error(`${what} is missing`);
+  const name = value.trim();
+  if (name.length === 0 || name.length > NAME_MAX) throw new Error(`${what} must be 1 to ${NAME_MAX} characters`);
+  return name;
+}
+
+const outboxOf = (dm: TableClient): OutboxItem[] =>
+  dm.state.outbox.map((e) => ({
+    command: commandKey(e.command),
+    type: e.command.type,
+    status: e.dropped ? 'dropped' : (e.result?.status ?? 'sent'),
+    ...(e.result?.reasons ? { reasons: e.result.reasons } : {}),
+    ...(e.dropped ? { dropped: e.dropped } : {}),
+  }));
+
+function whenView(dm: TableClient): Promise<void> {
+  if (dm.view) return Promise.resolve();
+  return new Promise((done) => {
+    const stop = dm.onChange(() => {
+      if (dm.view) {
+        stop();
+        done();
+      }
+    });
+  });
+}
+
+class Program {
+  readonly #storage: SqliteStorage;
+  readonly #packs = readPacks();
+  #host: Host | null = null;
+  #dm: TableClient | null = null;
+  #window: BrowserWindow | null = null;
+  #awake: number | null = null;
+
+  constructor(storage: SqliteStorage) {
+    this.#storage = storage;
+  }
+
+  async start(): Promise<void> {
+    if (await readCampaign(this.#storage)) await this.#open();
+    this.#serveBridge();
+    this.#showWindow();
+  }
+
+  async #open(): Promise<{ readonly host: Host, readonly dm: TableClient }> {
+    const host = await Host.open({
+      storage: this.#storage,
+      clock: systemClock,
+      random: systemRandom,
+      packs: this.#packs,
+      code: app.getVersion(),
+      appDir: existsSync(APP_INDEX) ? APP_DIR : null,
+    });
+    const dm = await openDm(host, { storage: this.#storage, clock: systemClock, random: systemRandom });
+    this.#host = host;
+    this.#dm = dm;
+    dm.onChange(() => this.#push());
+    host.gateway.onWaiting(() => this.#push());
+    // The table must keep answering while the DM's PC sits idle through the session.
+    this.#awake = powerSaveBlocker.start('prevent-app-suspension');
+    return { host, dm };
+  }
+
+  async #create(input: unknown): Promise<CreatedCampaign> {
+    if (this.#host) throw new Error('a campaign is already open');
+    const { name, dmName } = (input ?? {}) as { name?: unknown, dmName?: unknown };
+    const campaignName = cleanName(name, 'the campaign name');
+    const dm = cleanName(dmName, "the DM's name");
+    const { code } = await createCampaign(this.#storage, { name: campaignName, random: systemRandom, now: new Date() });
+    const opened = await this.#open();
+    await whenView(opened.dm);
+    await startCampaign(opened.dm, opened.host, dm);
+    return { code };
+  }
+
+  snapshot(): DeskSnapshot {
+    const host = this.#host;
+    const dm = this.#dm;
+    if (!host || !dm) return { phase: 'new', campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false } };
+    return {
+      phase: 'open',
+      campaign: { id: host.record.id, name: host.record.name },
+      joinUrls: host.joinUrls(),
+      view: dm.view,
+      outbox: outboxOf(dm),
+      waiting: host.gateway.waiting,
+      alerts: host.gateway.alerts,
+    };
+  }
+
+  #push(): void {
+    const window = this.#window;
+    if (window && !window.isDestroyed()) window.webContents.send(CHANNELS.update, this.snapshot());
+  }
+
+  /** Only the program's own page may call: a frame from anywhere else gets nothing. */
+  #fromApp(event: IpcMainInvokeEvent): void {
+    const url = event.senderFrame?.url ?? '';
+    if (!url.startsWith(pathToFileURL(APP_DIR).href) && !url.startsWith('data:')) throw new Error('not the program window');
+  }
+
+  #serveBridge(): void {
+    ipcMain.handle(CHANNELS.snapshot, (event) => {
+      this.#fromApp(event);
+      return this.snapshot();
+    });
+    ipcMain.handle(CHANNELS.create, (event, input: unknown) => {
+      this.#fromApp(event);
+      return this.#create(input);
+    });
+    ipcMain.handle(CHANNELS.submit, async (event, type: unknown, args: unknown) => {
+      this.#fromApp(event);
+      if (!this.#dm) throw new Error('no campaign is open');
+      if (typeof type !== 'string' || typeof args !== 'object' || args === null || Array.isArray(args)) throw new Error('a command is a type and its arguments');
+      return commandKey(await this.#dm.submit(type, args as Record<string, unknown>));
+    });
+    ipcMain.handle(CHANNELS.refuse, (event, key: unknown) => {
+      this.#fromApp(event);
+      if (typeof key !== 'string') throw new Error('a device key is a string');
+      this.#host?.gateway.refuse(key);
+    });
+  }
+
+  #showWindow(): void {
+    const window = new BrowserWindow({
+      width: 1280,
+      height: 860,
+      title: 'Twentide',
+      webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
+    });
+    window.webContents.on('will-navigate', (event) => event.preventDefault());
+    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    if (existsSync(APP_INDEX)) void window.loadFile(APP_INDEX);
+    else void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent('<!doctype html><meta charset="utf-8"><title>Twentide</title><p>The app is not built: run <code>npm run build -w @twentide/app</code>.</p>')}`);
+    window.on('closed', () => {
+      this.#window = null;
+    });
+    this.#window = window;
+  }
+
+  async stop(): Promise<void> {
+    if (this.#awake !== null) powerSaveBlocker.stop(this.#awake);
+    await this.#dm?.close().catch(() => {});
+    await this.#host?.stop().catch(() => {});
+    this.#storage.close();
+  }
+}
+
+// One program per campaign file: a second start only brings the first window forward.
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  let program: Program | null = null;
+  app.on('second-instance', () => BrowserWindow.getAllWindows()[0]?.focus());
+  app.on('window-all-closed', () => app.quit());
+  app.on('will-quit', (event) => {
+    if (!program) return;
+    event.preventDefault();
+    const stopping = program;
+    program = null;
+    void stopping.stop().finally(() => app.quit());
+  });
+  void app.whenReady().then(async () => {
+    session.defaultSession.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
+    const dir = join(app.getPath('userData'), 'campaigns');
+    mkdirSync(dir, { recursive: true });
+    program = new Program(new SqliteStorage(join(dir, 'campaign.db')));
+    await program.start();
+  });
+}

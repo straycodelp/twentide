@@ -1,0 +1,143 @@
+// The program's table over real HTTP and WebSocket, with SQLite on disk and a reopening.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { WebSocket } from 'ws';
+import {
+  commandKey,
+  fromBase64Url,
+  newClientState,
+  signingKeyFromSeed,
+  TableClient,
+  toBase64Url,
+  utf8Decode,
+  type ClientState,
+  type Connection,
+  type OutboxEntry,
+} from '@twentide/core';
+import { createCampaign, Host, openDm, socketConnection, SqliteStorage, startCampaign, systemClock, systemRandom, type JoinPayload, type PackFile } from '../src/index.ts';
+
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
+const packs: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
+const dir = mkdtempSync(join(tmpdir(), 'twentide-host-'));
+const appDir = join(dir, 'app');
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+async function until(check: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 400; i++) {
+    if (check()) return;
+    await new Promise((done) => setTimeout(done, 10));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+async function dial(port: number, origin?: string): Promise<Connection> {
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/table`, origin ? { origin } : {});
+  await new Promise<void>((done, fail) => {
+    socket.once('open', () => done());
+    socket.once('error', fail);
+    socket.once('unexpected-response', (_request, response) => fail(new Error(`HTTP ${response.statusCode}`)));
+  });
+  return socketConnection(socket);
+}
+
+const outcome = async (client: TableClient, type: string, args: Record<string, unknown>): Promise<OutboxEntry> => {
+  const k = commandKey(await client.submit(type, args));
+  const find = () => client.state.outbox.find((e) => commandKey(e.command) === k);
+  await until(() => find()?.result !== undefined || find()?.dropped !== undefined, type);
+  return find() as OutboxEntry;
+};
+
+const open = (storage: SqliteStorage) =>
+  Host.open({ storage, clock: systemClock, random: systemRandom, packs, code: 'test', appDir, port: 0, listen: '127.0.0.1' });
+
+describe('the program on the LAN', () => {
+  it('creates a campaign, admits a phone joining by QR over WebSocket, and picks up again after a restart', async () => {
+    const { mkdirSync } = await import('node:fs');
+    mkdirSync(appDir, { recursive: true });
+    writeFileSync(join(appDir, 'index.html'), '<!doctype html><title>Twentide</title>');
+    const path = join(dir, 'campaign.db');
+    const storage = new SqliteStorage(path);
+    const { record, code } = await createCampaign(storage, { name: 'The Keep', random: systemRandom, now: new Date('2026-12-16T20:00:00Z') });
+    expect(code).toMatch(/^([0-9A-Z]{4}-){6}[0-9A-Z]{4}$/);
+    expect(JSON.stringify(record)).not.toContain(code);
+
+    const host = await open(storage);
+    const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
+    await until(() => dm.view !== null, 'the DM view');
+    const start = await startCampaign(dm, host, 'Sam');
+    expect(start).not.toBeNull();
+    await until(() => dm.state.outbox.every((e) => e.result), 'createCampaign');
+    expect(dm.view?.kind === 'dm' && dm.view.state.campaign.name).toBe('The Keep');
+
+    const [url] = host.joinUrls(['127.0.0.1']);
+    const payload = JSON.parse(utf8Decode(fromBase64Url(new URL(url as string).hash.slice('#j='.length)))) as JoinPayload;
+    expect(payload).toMatchObject({ v: 1, campaign: { id: record.id, name: 'The Keep' } });
+
+    const phoneKey = signingKeyFromSeed(new Uint8Array(32).fill(4));
+    let saved: ClientState | null = null;
+    const phone = new TableClient(newClientState(payload.campaign.id, payload.table), {
+      key: phoneKey,
+      random: systemRandom,
+      clock: systemClock,
+      secret: payload.secret,
+      name: 'Phone',
+      save: async (state) => {
+        saved = state;
+      },
+    });
+    expect(await phone.connect(await dial(host.port))).toBe('waiting');
+    await until(() => host.gateway.waiting.length === 1, 'the request');
+    expect(host.gateway.waiting[0]?.code).toBe(phone.code);
+    const alice = toBase64Url(new Uint8Array(32).fill(14));
+    expect((await outcome(dm, 'addMember', { person: alice, name: 'Alice' })).result?.status).toBe('accepted');
+    expect((await outcome(dm, 'admitDevice', { device: toBase64Url(phoneKey.publicKey), person: alice })).result?.status).toBe('accepted');
+    await until(() => phone.admission === 'member' && phone.view?.kind === 'player', 'the admission');
+
+    await phone.close();
+    await dm.close();
+    await host.stop();
+    storage.close();
+
+    // The program starts again: same campaign, same epoch, a new QR secret; the phone rejoins without waiting.
+    const reopened = new SqliteStorage(path);
+    const again = await open(reopened);
+    expect(again.joinPayload().secret).not.toBe(payload.secret);
+    const dmAgain = await openDm(again, { storage: reopened, clock: systemClock, random: systemRandom });
+    await until(() => dmAgain.view !== null, 'the DM view after the restart');
+    expect(await startCampaign(dmAgain, again, 'Sam')).toBeNull();
+    const back = new TableClient(saved as unknown as ClientState, { key: phoneKey, random: systemRandom, clock: systemClock });
+    expect(await back.connect(await dial(again.port))).toBe('member');
+    await until(() => back.view?.kind === 'player', 'the view after the restart');
+    await back.close();
+    await dmAgain.close();
+    await again.stop();
+    reopened.close();
+  });
+
+  it('serves the app with its security headers, never a file outside it, and refuses a socket from another origin', async () => {
+    const storage = new SqliteStorage(':memory:');
+    await createCampaign(storage, { name: 'Web', random: systemRandom, now: new Date() });
+    const host = await open(storage);
+    try {
+      const page = await fetch(`http://127.0.0.1:${listener.port}/characters/1`);
+      expect(page.status).toBe(200);
+      expect(page.headers.get('content-security-policy')).toContain("default-src 'self'");
+      expect(await page.text()).toContain('<title>Twentide</title>');
+      writeFileSync(join(dir, 'secret.txt'), 'SECRET');
+      for (const path of ['/..%2fsecret.txt', '/%2e%2e/secret.txt', '/..%5csecret.txt', '/app/..%2f..%2fsecret.txt']) {
+        const response = await fetch(`http://127.0.0.1:${listener.port}${path}`);
+        expect(await response.text(), path).not.toContain('SECRET');
+      }
+      expect((await fetch(`http://127.0.0.1:${host.port}/%00`)).status).toBe(400);
+      expect((await fetch(`http://127.0.0.1:${host.port}/`, { method: 'POST' })).status).toBe(405);
+      await expect(dial(host.port, 'http://evil.example')).rejects.toThrow('HTTP 403');
+      const same = await dial(host.port, `http://127.0.0.1:${host.port}`);
+      await same.close();
+    } finally {
+      await host.stop();
+      storage.close();
+    }
+  });
+});

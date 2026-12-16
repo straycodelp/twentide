@@ -65,17 +65,19 @@ export { SNAPSHOT_EVERY, snapshotDue, stateHash, takeSnapshot, type Snapshot } f
 export type { Clock, Connection, Random, Storage, Transport } from './ports/types.ts';
 export { ManualClock, MemoryStorage, MemoryTransport, SeededRandom } from './ports/memory.ts';
 export { createDice, DICE_SEED_LENGTH, seededBytes, type Dice } from './rules/dice.ts';
-export { ID_BYTES, newEpochId } from './log/ids.ts';
+export { ID_BYTES, newCampaignId, newEpochId, newId } from './log/ids.ts';
 export type * from './trust/types.ts';
 export { TrustError, type TrustErrorCode } from './trust/errors.ts';
 export { signObject, verifySigned } from './trust/signed.ts';
 export { deriveAuthority, keyId, sameHolder } from './trust/keys.ts';
+export { parseRecoveryCode, personRoot, RECOVERY_BYTES, recoveryCode } from './trust/recovery.ts';
 export {
   addRotation,
   canActAsDm,
   checkLease,
   checkTable,
   currentAuthority,
+  hashGenesis,
   holds,
   makeGenesis,
   openTrust,

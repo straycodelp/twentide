@@ -1,0 +1,26 @@
+{
+  "name": "@twentide/desktop",
+  "private": true,
+  "version": "0.0.0",
+  "productName": "Twentide",
+  "description": "The program on the DM's PC: the server inside Electron",
+  "type": "module",
+  "main": "dist/main.mjs",
+  "exports": {
+    "./bridge": "./src/bridge.ts"
+  },
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "start": "node scripts/build.ts && electron .",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@twentide/core": "*",
+    "@twentide/server": "*",
+    "@twentide/table": "*"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "esbuild": "0.28.2"
+  }
+}
