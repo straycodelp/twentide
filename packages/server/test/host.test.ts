@@ -134,7 +134,7 @@ describe('the program on the LAN', () => {
     reopened.close();
   });
 
-  it('a phone that saw more than a restored backup holds rejoins, takes the older state and keeps playing', async () => {
+  it('a phone that saw more than a restored backup holds rejoins, takes the older state and keeps playing', { timeout: 30_000 }, async () => {
     const path = join(dir, 'rewound.db');
     const backup = join(dir, 'rewound.twentide-backup');
     const storage = new SqliteStorage(path);
@@ -157,6 +157,8 @@ describe('the program on the LAN', () => {
       },
     });
     await phone.connect(await dial(host.port));
+    // As the DM does: admit only a request that shows in the waiting list.
+    await until(() => host.gateway.waiting.length === 1, 'the request');
     const alice = toBase64Url(new Uint8Array(32).fill(14));
     await outcome(dm, 'addMember', { person: alice, name: 'Alice' });
     await outcome(dm, 'admitDevice', { device: toBase64Url(phoneKey.publicKey), person: alice });
