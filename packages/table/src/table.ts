@@ -59,6 +59,9 @@ export type Submitted =
   | { readonly kind: 'duplicate', readonly fact: Fact | null }
   | { readonly kind: 'drop', readonly code: Extract<Outcome, { kind: 'drop' }>['code'] };
 
+/** Called inside the serial queue after each recorded fact; must not throw or wait. */
+export type FactListener = (fact: Fact, state: CampaignState) => void;
+
 /** What a connection is sent: the whole view when it attaches, then one message per fact. */
 export interface Renderer {
   full(state: CampaignState, at: LogPoint | null): Uint8Array
@@ -110,6 +113,7 @@ export class Table {
   readonly #queue = new SerialQueue();
   readonly #connections = new Set<SendQueue>();
   readonly #limiter = new RateLimiter();
+  readonly #listeners = new Set<FactListener>();
   #state: CampaignState;
   #last: Fact | null;
   #since: number;
@@ -183,6 +187,27 @@ export class Table {
       if (!known) throw new Error(`the history of ${key} was not read ahead`);
       return known;
     };
+  }
+
+  /**
+   * Runs `start` inside the serial queue with the current state, then calls `listener` after every fact.
+   * Returns the function that stops the calls.
+   */
+  watch(listener: FactListener, start: (state: CampaignState) => void = () => {}): Promise<() => void> {
+    return this.#queue.run(async () => {
+      start(this.#state);
+      this.#listeners.add(listener);
+      return () => this.#listeners.delete(listener);
+    });
+  }
+
+  /** Runs `task` inside the serial queue with the current state. */
+  read<T>(task: (state: CampaignState) => T): Promise<T> {
+    return this.#queue.run(async () => task(this.#state));
+  }
+
+  get closed(): boolean {
+    return this.#closed;
   }
 
   /** Sends `connection` the whole view, then every fact from here on. */
@@ -262,6 +287,7 @@ export class Table {
       const message = this.#options.render.update(next, fact);
       for (const queue of this.#connections) queue.push(message);
     }
+    for (const listener of this.#listeners) listener(fact, next);
     return fact;
   }
 

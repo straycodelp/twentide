@@ -1,0 +1,451 @@
+// Connections to the table: the Noise handshake, admission, and each client's view.
+import {
+  canActAsDm,
+  Channel,
+  commandKey,
+  comparisonCode,
+  diffViews,
+  fromBase64Url,
+  IKHandshake,
+  keyId,
+  MAX_CLIENT_MESSAGE,
+  noiseKeyPairFromSeed,
+  noisePublicKey,
+  parseClientMessage,
+  parseHello,
+  PROTOCOL_VERSION,
+  resultFor,
+  sameKey,
+  toBase64Url,
+  utf8Decode,
+  utf8Encode,
+  view,
+  type CampaignId,
+  type CampaignState,
+  type CharacterId,
+  type Clock,
+  type Command,
+  type CommandResult,
+  type Connection,
+  type DerivedSheet,
+  type Fact,
+  type Genesis,
+  type Hello,
+  type Key,
+  type PersonId,
+  type Presented,
+  type Random,
+  type Refusal,
+  type Rotation,
+  type SigningKeyPair,
+  type TableMessage,
+  type Trust,
+  type View,
+  type Welcome,
+} from '@twentide/core';
+import { SendQueue } from './send-queue.ts';
+import type { Table } from './table.ts';
+
+export const HANDSHAKE_TIMEOUT_MS = 30_000;
+export const SESSION_SEND_LIMIT = 4096;
+/** Handshakes of devices that are not members, answered and not yet followed by a transport message. */
+export const MAX_HALF_OPEN = 8;
+export const MAX_WAITING = 8;
+export const MAX_BACKOFF_MS = 60_000;
+/** Abandoned attempts after which the DM is told that someone is trying to join. */
+export const ATTEMPTS_ALERT = 20;
+
+export interface GatewayOptions {
+  readonly table: Table
+  readonly key: SigningKeyPair
+  readonly campaign: CampaignId
+  readonly trust: Trust
+  readonly genesis: Genesis
+  readonly rotations: readonly Rotation[]
+  /** Grants and revocations sent in `Welcome` and used to recognise DM devices. */
+  readonly presented: Presented
+  /** The secret of the invitation; `renewSecret` changes it. */
+  readonly secret: string
+  readonly random: Random
+  readonly clock: Clock
+  /** Derived sheets for the views; called once per fact. */
+  readonly derive: (state: CampaignState) => Readonly<Record<CharacterId, DerivedSheet>>
+  readonly playerPacks: ReadonlySet<string>
+  readonly monsterMax?: (entry: string) => number | null
+}
+
+/** What the DM's window shows about attempts to join. */
+export interface JoinAlerts {
+  /** Abandoned handshakes and requests that left without being admitted, in this opening of the table. */
+  readonly attempts: number
+  /** Pairs of waiting requests refused because they showed the same code. */
+  readonly collisions: number
+  readonly suspicious: boolean
+}
+
+/** A device waiting for the DM, shown with its comparison code. */
+export interface WaitingRequest {
+  readonly key: Key
+  readonly name: string
+  readonly code: string
+}
+
+const message = (body: Record<string, unknown>): TableMessage => ({ p: PROTOCOL_VERSION, ...body }) as TableMessage;
+
+/** One authenticated connection. */
+class Session {
+  readonly id: string
+  readonly key: Key
+  readonly channel: Channel
+  readonly queue: SendQueue
+  readonly code: string
+  readonly name: string
+  admitted: boolean
+  last: View | null = null
+
+  constructor(channel: Channel, connection: Connection, hello: Hello, admitted: boolean, onDrop: () => void) {
+    this.id = toBase64Url(channel.remoteStatic);
+    this.key = hello.key;
+    this.channel = channel;
+    this.queue = new SendQueue(connection, SESSION_SEND_LIMIT, onDrop);
+    this.code = comparisonCode(channel.handshakeHash);
+    this.name = hello.name ?? '';
+    this.admitted = admitted;
+  }
+
+  send(body: Record<string, unknown>): void {
+    for (const frame of this.channel.seal(message(body))) this.queue.push(frame);
+  }
+}
+
+export class Gateway {
+  readonly #options: GatewayOptions;
+  readonly #sessions = new Set<Session>();
+  readonly #listeners = new Set<() => void>();
+  #unwatch: (() => void) | null = null;
+  #derived: Readonly<Record<CharacterId, DerivedSheet>> = {};
+  #halfOpen = 0;
+  readonly #memberHalfOpen = new Map<string, Connection>();
+  /** Abandoned attempts since the last admission; sets the delay before answering the next stranger. */
+  #strikes = 0;
+  #attempts = 0;
+  #collisions = 0;
+
+  private constructor(options: GatewayOptions) {
+    this.#options = options;
+  }
+
+  static async start(options: GatewayOptions): Promise<Gateway> {
+    const gateway = new Gateway(options);
+    gateway.#unwatch = await options.table.watch(
+      (fact, state) => gateway.#onFact(fact, state),
+      (state) => {
+        gateway.#derived = options.derive(state);
+      },
+    );
+    return gateway;
+  }
+
+  /** Devices waiting for the DM. */
+  get waiting(): readonly WaitingRequest[] {
+    return [...this.#sessions].filter((s) => !s.admitted).map((s) => ({ key: s.key, name: s.name, code: s.code }));
+  }
+
+  get alerts(): JoinAlerts {
+    return { attempts: this.#attempts, collisions: this.#collisions, suspicious: this.#attempts >= ATTEMPTS_ALERT };
+  }
+
+  /** Calls `listener` when the waiting list or the alerts change. */
+  onWaiting(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  /** Turns a waiting device away. */
+  refuse(key: Key): void {
+    for (const s of this.#sessions) if (!s.admitted && s.key === key) this.#drop(s);
+  }
+
+  #abandoned(): void {
+    this.#strikes++;
+    this.#attempts++;
+    this.#notify();
+  }
+
+  #backoff(): number {
+    return this.#strikes === 0 ? 0 : Math.min(MAX_BACKOFF_MS, 1000 * 2 ** (this.#strikes - 1));
+  }
+
+  stop(): void {
+    this.#unwatch?.();
+    for (const s of this.#sessions) this.#drop(s);
+  }
+
+  /** Runs one connection to its end. Never throws. */
+  async accept(connection: Connection): Promise<void> {
+    let session: Session | null = null;
+    try {
+      session = await this.#handshake(connection);
+      if (session) await this.#serve(session);
+    } catch {
+      // A malformed or hostile peer: the connection is closed below.
+    } finally {
+      if (session) this.#drop(session);
+      else await connection.close().catch(() => {});
+    }
+  }
+
+  async #within<T>(work: Promise<T>): Promise<T> {
+    const timeout = this.#options.clock.wait(HANDSHAKE_TIMEOUT_MS).then(() => {
+      throw new Error('timeout');
+    });
+    return Promise.race([work, timeout]);
+  }
+
+  async #handshake(connection: Connection): Promise<Session | null> {
+    const { key, campaign, random } = this.#options;
+    const first = await this.#within(connection.receive());
+    if (!first) return null;
+    const noise = new IKHandshake({
+      initiator: false,
+      prologue: utf8Encode(`twentide/1${campaign}`),
+      staticKey: noiseKeyPairFromSeed(key.secretKey),
+      ephemeralSecret: await random.bytes(32),
+    });
+    const hello = parseHello(JSON.parse(utf8Decode(noise.readMessage1(first))) as unknown);
+    const admission = await this.#admission(hello, noise.remoteStaticKey());
+    if (admission === 'refused') {
+      await connection.send(noise.writeMessage2(utf8Encode(JSON.stringify({ protocol: PROTOCOL_VERSION, admission } satisfies Refusal))));
+      return null;
+    }
+    const id = toBase64Url(noise.remoteStaticKey());
+    if (admission === 'member') return this.#memberHandshake(id, connection, noise, hello);
+    // Strangers with the secret: a bounded number at once, and slower after each abandoned attempt.
+    if (this.#halfOpen >= MAX_HALF_OPEN || this.#waitingCount() >= MAX_WAITING) return null;
+    this.#halfOpen++;
+    try {
+      const delay = this.#backoff();
+      if (delay > 0) await this.#options.clock.wait(delay);
+      const session = await this.#complete(connection, noise, hello, admission);
+      if (!session) this.#abandoned();
+      return session;
+    } catch (error) {
+      this.#abandoned();
+      throw error;
+    } finally {
+      this.#halfOpen--;
+    }
+  }
+
+  /** Anyone can replay a member's `Hello`: a member has one half-open handshake, and a newer one replaces it. */
+  async #memberHandshake(id: string, connection: Connection, noise: IKHandshake, hello: Hello): Promise<Session | null> {
+    const older = this.#memberHalfOpen.get(id);
+    this.#memberHalfOpen.set(id, connection);
+    await older?.close().catch(() => {});
+    try {
+      return await this.#complete(connection, noise, hello, 'member');
+    } finally {
+      if (this.#memberHalfOpen.get(id) === connection) this.#memberHalfOpen.delete(id);
+    }
+  }
+
+  /** Sends the `Welcome` and waits for the first transport message: before it, nothing of the `Hello` shows. */
+  async #complete(connection: Connection, noise: IKHandshake, hello: Hello, admission: 'member' | 'waiting'): Promise<Session | null> {
+    await connection.send(noise.writeMessage2(utf8Encode(JSON.stringify(await this.#welcome(hello, admission)))));
+    const channel = new Channel(connection, noise.transport(), MAX_CLIENT_MESSAGE);
+    const raw = await this.#within(channel.receive());
+    if (raw === null || parseClientMessage(raw).t !== 'ready') return null;
+    const session = new Session(channel, connection, hello, admission === 'member', () => this.#forget(session));
+    this.#replaceOlder(session);
+    this.#sessions.add(session);
+    if (session.admitted) await this.#sendFull(session);
+    else this.#arrived(session);
+    return session;
+  }
+
+  #waitingCount(): number {
+    let count = 0;
+    for (const s of this.#sessions) if (!s.admitted) count++;
+    return count;
+  }
+
+  /** A new waiting request. Two showing the same code are both refused: the DM could not tell them apart. */
+  #arrived(session: Session): void {
+    const twin = [...this.#sessions].find((s) => s !== session && !s.admitted && s.code === session.code);
+    if (twin) {
+      this.#collisions++;
+      this.#drop(twin);
+      this.#drop(session);
+    }
+    this.#notify();
+  }
+
+  async #admission(hello: Hello, remote: Uint8Array): Promise<'member' | 'waiting' | 'refused'> {
+    const { campaign, trust, presented, secret, table } = this.#options;
+    const [low, high] = hello.protocol;
+    if (hello.campaign !== campaign || low > PROTOCOL_VERSION || high < PROTOCOL_VERSION) return 'refused';
+    let own: Uint8Array;
+    try {
+      own = noisePublicKey(fromBase64Url(hello.key));
+    } catch {
+      return 'refused';
+    }
+    if (!sameKey(own, remote)) return 'refused';
+    const entry = await table.read((state) => {
+      const id = keyId(hello.key);
+      return id !== null && Object.hasOwn(state.devices, id) ? state.devices[id] : undefined;
+    });
+    if (entry?.revoked) return 'refused';
+    if (entry || canActAsDm(trust, hello.key, presented)) return 'member';
+    return hello.secret !== undefined && hello.secret === secret ? 'waiting' : 'refused';
+  }
+
+  async #welcome(hello: Hello, admission: 'member' | 'waiting'): Promise<Welcome> {
+    const { table, genesis, rotations, presented, campaign } = this.#options;
+    const recorded = await table.read((state) => (Object.hasOwn(state.dedup, hello.key) ? state.dedup[hello.key] : undefined) ?? []);
+    return {
+      protocol: PROTOCOL_VERSION,
+      admission,
+      campaign,
+      lease: table.lease,
+      genesis,
+      rotations,
+      grants: presented.grants,
+      revocations: presented.revocations,
+      recorded,
+    };
+  }
+
+  /** A member's device has at most one session: a newer one replaces the older. */
+  #replaceOlder(session: Session): void {
+    for (const s of this.#sessions) if (s.id === session.id) this.#drop(s);
+  }
+
+  async #serve(session: Session): Promise<void> {
+    for (;;) {
+      const raw = await session.channel.receive();
+      if (raw === null) return;
+      const msg = parseClientMessage(raw);
+      switch (msg.t) {
+        case 'submit':
+          await this.#submit(session, msg.commands ?? []);
+          break;
+        case 'resync':
+          if (session.admitted) await this.#sendFull(session);
+          break;
+        case 'ping':
+          session.send({ t: 'pong' });
+          break;
+        case 'bye':
+          return;
+        default:
+          break;
+      }
+    }
+  }
+
+  async #submit(session: Session, commands: readonly Command[]): Promise<void> {
+    for (const command of commands) {
+      const key = commandKey(command);
+      if (!session.admitted) {
+        session.send({ t: 'error', code: 'waiting', command: key });
+        continue;
+      }
+      if (keyId(command.id.dev) !== session.id) {
+        session.send({ t: 'error', code: 'device', command: key });
+        continue;
+      }
+      const submitted = await this.#options.table.submit(command);
+      if (submitted.kind === 'drop') session.send({ t: 'error', code: submitted.code, command: key });
+      else if (submitted.kind === 'duplicate') this.#sendResults(session, submitted.fact ? [submitted.fact] : []);
+    }
+  }
+
+  #viewOf(session: Session, state: CampaignState): View {
+    const { table, trust, presented, playerPacks, monsterMax } = this.#options;
+    const person = this.#personOf(session, state);
+    const isDm = canActAsDm(trust, session.key, presented);
+    const ctx = { at: table.at, time: 0, derived: this.#derived, playerPacks };
+    return view(state, { person, isDm, session: table.closed ? 'closed' : 'open' }, ctx, monsterMax);
+  }
+
+  #personOf(session: Session, state: CampaignState): PersonId {
+    const entry = Object.hasOwn(state.devices, session.id) ? state.devices[session.id] : undefined;
+    return entry?.person ?? this.#options.genesis.body.dm;
+  }
+
+  async #sendFull(session: Session): Promise<void> {
+    await this.#options.table.read((state) => {
+      const full = this.#viewOf(session, state);
+      session.last = full;
+      session.send({ t: 'view', view: full, results: [] });
+    });
+  }
+
+  #sendResults(session: Session, facts: readonly Fact[]): void {
+    const results = this.#resultsFor(session, facts);
+    if (results.length > 0) session.send({ t: 'patch', patch: { from: session.last?.at ?? null, to: session.last?.at ?? null, ops: [] }, results });
+  }
+
+  #resultsFor(session: Session, facts: readonly Fact[]): CommandResult[] {
+    const viewer = { person: '', isDm: canActAsDm(this.#options.trust, session.key, this.#options.presented), session: 'open' as const };
+    return facts.flatMap((f) => {
+      if (!f.command || keyId(f.command.id.dev) !== session.id) return [];
+      const result = resultFor(f, viewer);
+      return result ? [result] : [];
+    });
+  }
+
+  /** Inside the table's queue: every session gets what changed for it. */
+  #onFact(fact: Fact, state: CampaignState): void {
+    try {
+      this.#derived = this.#options.derive(state);
+    } catch {
+      // A sheet the engine cannot derive is left out of the views until it can.
+    }
+    let waitingChanged = false;
+    for (const session of this.#sessions) {
+      const entry = Object.hasOwn(state.devices, session.id) ? state.devices[session.id] : undefined;
+      if (entry?.revoked) {
+        this.#drop(session);
+        waitingChanged ||= !session.admitted;
+        continue;
+      }
+      if (!session.admitted) {
+        if (!entry) continue;
+        session.admitted = true;
+        this.#strikes = 0;
+        waitingChanged = true;
+        session.send({ t: 'admitted' });
+      }
+      this.#update(session, fact, state);
+      if (fact.system?.type === 'epochEnd') {
+        session.send({ t: 'closing', reason: 'closed' });
+        session.queue.finish();
+      }
+    }
+    if (waitingChanged) this.#notify();
+  }
+
+  #update(session: Session, fact: Fact, state: CampaignState): void {
+    const next = this.#viewOf(session, state);
+    const results = this.#resultsFor(session, [fact]);
+    const ops = session.last ? diffViews(session.last, next) : null;
+    if (ops === null) session.send({ t: 'view', view: next, results });
+    else if (ops.length > 0 || results.length > 0) session.send({ t: 'patch', patch: { from: session.last?.at ?? null, to: next.at, ops }, results });
+    session.last = next;
+  }
+
+  #drop(session: Session): void {
+    session.queue.drop();
+    this.#forget(session);
+  }
+
+  #forget(session: Session): void {
+    if (this.#sessions.delete(session) && !session.admitted) this.#abandoned();
+  }
+
+  #notify(): void {
+    for (const listener of this.#listeners) listener();
+  }
+}

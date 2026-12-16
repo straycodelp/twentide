@@ -3,8 +3,8 @@ import { canonicalJson, type Json } from '../encoding/json.ts';
 import { applyEffects } from '../log/effects.ts';
 import type { Effect, Reason, RuleId } from '../log/types.ts';
 import type { RulesCheck } from '../pipeline/types.ts';
-import type { CampaignState, Character } from '../state/types.ts';
-import { RulesError, type RulesCharacter, type RulesEngine, type RulesPacks, type RulesWarning } from './types.ts';
+import type { CampaignState, Character, CharacterId } from '../state/types.ts';
+import { RulesError, type DerivedSheet, type RulesCharacter, type RulesEngine, type RulesPacks, type RulesWarning } from './types.ts';
 
 /** The engine's warning codes that carry another name in our rules; the others keep theirs. */
 const RULE_IDS: Readonly<Record<string, RuleId>> = {
@@ -57,5 +57,32 @@ export function createRulesCheck(engine: RulesEngine, packs: RulesPacks): RulesC
       }
     }
     return { hard, broken: [...broken] };
+  };
+}
+
+/**
+ * The derived sheets of a state, for the views. A character the engine cannot derive is left out. Characters are
+ * immutable, so a sheet is derived again only when its character changed.
+ */
+export function createSheetDeriver(engine: RulesEngine, packs: RulesPacks): (state: CampaignState) => Readonly<Record<CharacterId, DerivedSheet>> {
+  const cache = new WeakMap<Character, DerivedSheet | null>();
+  const sheetOf = (c: Character): DerivedSheet | null => {
+    if (cache.has(c)) return cache.get(c) ?? null;
+    let sheet: DerivedSheet | null = null;
+    try {
+      sheet = engine.derive(toRules(c), packs);
+    } catch (error) {
+      if (!(error instanceof RulesError)) throw error;
+    }
+    cache.set(c, sheet);
+    return sheet;
+  };
+  return (state) => {
+    const out: Record<CharacterId, DerivedSheet> = {};
+    for (const [id, c] of Object.entries(state.characters)) {
+      const sheet = sheetOf(c);
+      if (sheet) out[id] = sheet;
+    }
+    return out;
   };
 }

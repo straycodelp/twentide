@@ -91,10 +91,36 @@ export { COUNTER_WINDOW, MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, re
 export { DECIDE_TYPES } from './pipeline/decide.ts';
 export { cellFor, DEFAULT_PERMISSIONS, matrixPermission } from './permissions/matrix.ts';
 export { createHandlers } from './commands/index.ts';
-export { createRulesCheck } from './rules/check.ts';
+export { createRulesCheck, createSheetDeriver } from './rules/check.ts';
 export type { CharacterSummary, CombatView, CommandResult, DmView, HistoryEntry, PendingView, PlayerView, PlayerVisibleSettings, View, ViewContext, Viewer } from './views/types.ts';
 export { authorPerson, view, visibilityNow } from './views/view.ts';
 export { filterReasons, history, historyEntry, NOT_POSSIBLE, resultFor, type ViewHistoryOptions } from './views/history.ts';
 export { applyViewPatch, diffViews, type JsonPatchOp } from './views/patch.ts';
 export { predict, type Prediction } from './views/predict.ts';
 export { epochStartEvent, epochStartOf, leaseMismatch, ownLease, PROTOCOL_RANGE, type EpochStart } from './log/epoch.ts';
+export { Assembler, FRAME_PAYLOAD, FrameError, MAX_ASSEMBLING, MAX_CLIENT_MESSAGE, MAX_TABLE_MESSAGE, split } from './protocol/frames.ts';
+export { Channel, comparisonCode } from './protocol/channel.ts';
+export {
+  MAX_COMMANDS_PER_SUBMIT,
+  parseClientMessage,
+  parseHello,
+  PROTOCOL_VERSION,
+  ProtocolError,
+  type ClientMessage,
+  type Hello,
+  type Refusal,
+  type TableMessage,
+  type ViewPatch,
+  type Welcome,
+} from './protocol/messages.ts';
+export {
+  ClientError,
+  COUNTER_JUMP,
+  newClientState,
+  OUTBOX_MAX_AGE_MS,
+  TableClient,
+  type ClientErrorCode,
+  type ClientOptions,
+  type ClientState,
+  type OutboxEntry,
+} from './client/client.ts';
