@@ -25,6 +25,7 @@ import {
   type CharacterId,
   type Clock,
   type Command,
+  type CommandKey,
   type CommandResult,
   type Connection,
   type DerivedSheet,
@@ -54,6 +55,8 @@ export const MAX_WAITING = 8;
 export const MAX_BACKOFF_MS = 60_000;
 /** Abandoned attempts after which the DM is told that someone is trying to join. */
 export const ATTEMPTS_ALERT = 20;
+/** Commands whose fact records the final status of the command it `resolves`. */
+const DECISIONS: ReadonlySet<string> = new Set(['approve', 'deny', 'withdraw']);
 
 export interface GatewayOptions {
   readonly table: Table
@@ -390,9 +393,12 @@ export class Gateway {
   #resultsFor(session: Session, facts: readonly Fact[]): CommandResult[] {
     const viewer = { person: '', isDm: canActAsDm(this.#options.trust, session.key, this.#options.presented), session: 'open' as const };
     return facts.flatMap((f) => {
-      if (!f.command || keyId(f.command.id.dev) !== session.id) return [];
       const result = resultFor(f, viewer);
-      return result ? [result] : [];
+      if (!f.command || !result) return [];
+      const own = keyId(f.command.id.dev) === session.id ? [result] : [];
+      // A decision on this device's pending command answers that command too.
+      const decided = f.resolves && DECISIONS.has(f.command.type) && keyId(f.resolves.slice(0, f.resolves.lastIndexOf('/'))) === session.id;
+      return decided ? [...own, { ...result, command: f.resolves as CommandKey }] : own;
     });
   }
 

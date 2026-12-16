@@ -299,7 +299,8 @@ describe('a table on the LAN', () => {
     expect(playerView(bobPhone).pending[k]).toBeUndefined();
 
     await r.accepted(dm, 'approve', { command: k });
-    await until(() => playerView(alicePhone).pending[k] === undefined, 'the approval');
+    await until(() => entryOf(alicePhone, k)?.result?.status === 'accepted', 'the approval');
+    await until(() => playerView(alicePhone).pending[k] === undefined, 'the approval in the view');
     expect(playerView(alicePhone).characters[HERO]).toMatchObject({ classes: [{ levels: 2 }] });
   });
 
@@ -424,6 +425,28 @@ describe('a table on the LAN', () => {
     const fresh = r.client(alice);
     await r.join(fresh);
     expect(fresh.state.next).toBeGreaterThan(offline.id.n);
+  });
+
+  it('tells a phone that its request was denied, also when it was away at the time', async () => {
+    const { room: r, dm } = await campaign();
+    const phone = await admit(r, dm, alice, ALICE);
+    await r.accepted(dm, 'createCharacter', character(HERO, 'Vex'));
+    await r.accepted(dm, 'assignCharacter', { character: HERO, person: ALICE });
+    await until(() => playerView(phone).me.characters.length === 1, "Alice's character");
+    const ask = async (): Promise<string> => commandKey((await r.send(phone, 'gainLevel', { character: HERO, class: 'srd52:class/warlock' })).command);
+
+    const first = await ask();
+    // A decision fact records the final status of the command it resolves.
+    expect((await r.send(dm, 'deny', { command: first, reason: 'Not yet.' })).result?.status).toBe('rejected');
+    await until(() => entryOf(phone, first)?.result?.status === 'rejected', 'the refusal');
+    expect(entryOf(phone, first)?.result?.reasons?.[0]?.code).toBe('denied');
+
+    const second = await ask();
+    await phone.close();
+    await until(() => !phone.connected, 'the disconnection');
+    await r.accepted(dm, 'approve', { command: second });
+    await r.join(phone);
+    await until(() => entryOf(phone, second)?.result?.status === 'accepted', 'the outcome after the reconnection');
   });
 
   it('drops a revoked device and closes every session at the end of the table', async () => {

@@ -208,9 +208,9 @@ export class TableClient {
     return command;
   }
 
-  /** Commands without an outcome, oldest first. */
+  /** Commands without a final outcome, oldest first: a pending one may have been decided while away. */
   #unanswered(): Command[] {
-    return this.#state.outbox.filter((e) => !e.result && !e.dropped).map((e) => e.command);
+    return this.#state.outbox.filter((e) => !e.dropped && (!e.result || e.result.status === 'pending')).map((e) => e.command);
   }
 
   async #resubmit(): Promise<void> {
