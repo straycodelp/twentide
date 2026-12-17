@@ -3,6 +3,7 @@
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/preflight.css' layer(base);
 @import 'tailwindcss/utilities.css' layer(utilities);
+@import 'tw-animate-css';
 
 /* The names a screen uses for the variables a theme sets (theme/appearance.tsx). */
 @theme inline {
@@ -13,6 +14,9 @@
   --color-card: var(--card);
   --color-raise: var(--raise);
   --color-border: var(--border);
+  --color-secondary: var(--raise);
+  --color-popover: var(--raise);
+  --color-sunken: var(--background);
   --color-muted: var(--raise);
   --color-muted-foreground: var(--muted-foreground);
   --color-primary: var(--primary);
@@ -131,8 +135,9 @@ footer { margin-top: 2rem; white-space: pre-line; }
 /* The frame: a side menu on a wide screen, a bar at the bottom on a narrow one. */
 .shell { display: grid; grid-template-columns: 14rem minmax(0, 1fr); min-height: 100vh; }
 .side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1.1rem; padding: 1.1rem 0.8rem; background: var(--panel); border-right: 1px solid var(--line); }
-.brand { display: flex; align-items: center; gap: 0.6rem; margin: 0.2rem 0.6rem 0.4rem; color: var(--accent); }
-.side-title { font-size: 1.45rem; margin: 0; overflow-wrap: anywhere; line-height: 1.1; color: var(--ink); }
+.side-title { font-size: 1.4rem; margin: 0.2rem 0.6rem 0.4rem; overflow-wrap: anywhere; line-height: 1.15; color: var(--ink); }
+.menu-group { margin: 0.9rem 0.6rem 0.25rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.menu-group:first-child { margin-top: 0; }
 .menu { display: flex; flex-direction: column; gap: 0.25rem; }
 .menu-item { display: flex; align-items: center; gap: 0.7rem; text-align: left; background: none; border-color: transparent; color: var(--muted); font-weight: 500; }
 .menu-item:hover:not(:disabled) { background: var(--raise); color: var(--ink); filter: none; }
@@ -144,7 +149,7 @@ footer { margin-top: 2rem; white-space: pre-line; }
 @media (max-width: 52rem) {
   .shell { display: block; padding-bottom: 4.25rem; }
   .side { position: fixed; z-index: 10; inset: auto 0 0 0; height: auto; flex-direction: row; align-items: center; padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom)); border-right: none; border-top: 1px solid var(--line); }
-  .brand { display: none; }
+  .side-title, .menu-group { display: none; }
   .menu { flex: 1; min-width: 0; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .menu-item { flex: 1 1 0; min-width: 4.5rem; flex-direction: column; justify-content: center; gap: 0.15rem; text-align: center; padding: 0.35rem 0.25rem; font-size: 0.72rem; line-height: 1.15; position: relative; }
   .menu-label { flex: none; }

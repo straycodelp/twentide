@@ -1,0 +1,322 @@
+// The parts every screen is made of. They take their colours, type and shapes from the theme in use.
+import { AlertTriangle, Clock, Minus, Plus, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useI18n } from '../i18n/index.ts';
+import { cn } from './cn.ts';
+
+export function Panel({ className, children }: { readonly className?: string, readonly children: ReactNode }) {
+  return <section className={cn('rounded-lg border border-border bg-card text-foreground', className)}>{children}</section>;
+}
+
+export function PanelHeader({ title, action, className }: { readonly title: ReactNode, readonly action?: ReactNode, readonly className?: string }) {
+  return (
+    <div className={cn('flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2', className)}>
+      <h3 className="font-serif text-lg leading-tight font-semibold">{title}</h3>
+      {action}
+    </div>
+  );
+}
+
+export function PageHeader({ title, sub, action }: { readonly title: ReactNode, readonly sub?: ReactNode, readonly action?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h2 className="m-0 font-serif text-3xl leading-tight font-semibold text-balance">{title}</h2>
+        {sub && <p className="m-0 mt-1 leading-relaxed text-pretty text-muted-foreground">{sub}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export function SectionTitle({ children, action }: { readonly children: ReactNode, readonly action?: ReactNode }) {
+  return (
+    <div className="flex min-h-11 flex-wrap items-center justify-between gap-2">
+      <h3 className="m-0 font-serif text-lg font-semibold">{children}</h3>
+      {action}
+    </div>
+  );
+}
+
+export type Tone = 'neutral' | 'accent' | 'success' | 'pending' | 'error';
+
+const TONES: Readonly<Record<Tone, string>> = {
+  neutral: 'border-border bg-secondary text-foreground',
+  accent: 'border-primary/40 bg-primary/15 text-foreground',
+  success: 'border-success/40 bg-success/15 text-foreground',
+  pending: 'border-pending/50 bg-pending/15 text-foreground',
+  error: 'border-error/50 bg-error/15 text-foreground',
+};
+
+export function Badge({ tone = 'neutral', children, className }: { readonly tone?: Tone, readonly children: ReactNode, readonly className?: string }) {
+  return <span className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm leading-6 font-medium', TONES[tone], className)}>{children}</span>;
+}
+
+export function PendingBadge() {
+  const { t } = useI18n();
+  return (
+    <Badge tone="pending">
+      <Clock className="size-3.5 text-pending" aria-hidden />
+      {t('ui.waiting')}
+    </Badge>
+  );
+}
+
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'outline';
+
+const VARIANTS: Readonly<Record<ButtonVariant, string>> = {
+  primary: 'border-transparent bg-primary text-primary-foreground hover:bg-primary/90',
+  secondary: 'border-transparent bg-secondary text-foreground hover:bg-secondary/70',
+  ghost: 'border-transparent bg-transparent text-foreground hover:bg-secondary',
+  danger: 'border-transparent bg-error text-primary-foreground hover:bg-error/90',
+  success: 'border-transparent bg-success text-primary-foreground hover:bg-success/90',
+  outline: 'border-border bg-transparent text-foreground hover:bg-secondary',
+};
+
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { readonly variant?: ButtonVariant, readonly size?: 'sm' | 'md' };
+
+export function Btn({ variant = 'secondary', size = 'md', className, children, type = 'button', ...props }: ButtonProps) {
+  return (
+    <button
+      type={type}
+      className={cn(
+        'inline-flex shrink-0 items-center justify-center gap-2 rounded-md border font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50',
+        size === 'md' ? 'min-h-11 px-4 text-base' : 'min-h-9 px-3 text-sm',
+        VARIANTS[variant],
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function IconBtn({ label, className, children, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { readonly label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={cn(
+        'inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-transparent bg-transparent text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
+
+export interface TabItem<T extends string> {
+  readonly id: T
+  readonly label: string
+  readonly count?: number | undefined
+}
+
+export function Tabs<T extends string>({ tabs, value, onChange, className }: { readonly tabs: readonly TabItem<T>[], readonly value: T, readonly onChange: (id: T) => void, readonly className?: string }) {
+  return (
+    <div role="tablist" className={cn('flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]', className)}>
+      {tabs.map((tab) => (
+        <button
+          key={tab.id}
+          role="tab"
+          type="button"
+          aria-selected={value === tab.id}
+          onClick={() => onChange(tab.id)}
+          className={cn(
+            'flex min-h-11 shrink-0 items-center gap-2 rounded-none border-0 border-b-2 bg-transparent px-3 text-base font-medium whitespace-nowrap transition-colors',
+            value === tab.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {tab.label}
+          {tab.count ? <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground">{tab.count}</span> : null}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Things that run out: spell slots, uses. A filled diamond is left, an empty one is spent. */
+export function Pips({ max, used, onToggle, label, size = 'md' }: { readonly max: number, readonly used: number, readonly onToggle?: (index: number) => void, readonly label: string, readonly size?: 'sm' | 'md' }) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('ui.pips', { label, left: max - used, max })}>
+      {Array.from({ length: max }, (_, i) => {
+        const spent = i < used;
+        return (
+          <button
+            key={i}
+            type="button"
+            disabled={!onToggle}
+            onClick={() => onToggle?.(i)}
+            aria-label={t(spent ? 'ui.pipUsed' : 'ui.pipFree', { label, n: i + 1 })}
+            className={cn('flex items-center justify-center border-0 bg-transparent p-0 disabled:pointer-events-none', size === 'md' ? 'size-11' : 'size-7')}
+          >
+            <span className={cn('block rotate-45 border-2 transition-colors', size === 'md' ? 'size-4' : 'size-3', spent ? 'border-muted-foreground/60 bg-transparent' : 'border-primary bg-primary')} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Stepper({ value, min = 0, max = 99, onChange, label }: { readonly value: number, readonly min?: number, readonly max?: number, readonly onChange: (n: number) => void, readonly label: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="inline-flex items-center rounded-md border border-border" role="group" aria-label={label}>
+      <IconBtn label={t('ui.decrease', { label })} disabled={value <= min} onClick={() => onChange(value - 1)}>
+        <Minus className="size-4" />
+      </IconBtn>
+      <span className="min-w-8 text-center font-serif text-xl font-semibold tabular-nums" aria-live="polite">
+        {value}
+      </span>
+      <IconBtn label={t('ui.increase', { label })} disabled={value >= max} onClick={() => onChange(value + 1)}>
+        <Plus className="size-4" />
+      </IconBtn>
+    </div>
+  );
+}
+
+export function Switch({ checked, onChange, label, description }: { readonly checked: boolean, readonly onChange: (v: boolean) => void, readonly label: string, readonly description?: string }) {
+  return (
+    <label className="m-0 flex min-h-11 cursor-pointer flex-row items-center justify-between gap-4 py-1 text-base">
+      <span className="flex flex-col">
+        <span>{label}</span>
+        {description && <span className="text-sm leading-relaxed text-muted-foreground">{description}</span>}
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={cn('relative h-7 min-h-0 w-12 shrink-0 rounded-full border-0 p-0 transition-colors', checked ? 'bg-primary' : 'bg-secondary ring-1 ring-border')}
+      >
+        <span className={cn('absolute top-1 size-5 rounded-full transition-all', checked ? 'left-6 bg-primary-foreground' : 'left-1 bg-foreground')} />
+        <span className="sr-only">{label}</span>
+      </button>
+    </label>
+  );
+}
+
+export function Warning({ children, className }: { readonly children: ReactNode, readonly className?: string }) {
+  return (
+    <div role="note" className={cn('flex items-start gap-2 rounded-md border border-pending/40 bg-pending/10 px-3 py-2 text-sm leading-relaxed', className)}>
+      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-pending" aria-hidden />
+      <span>{children}</span>
+    </div>
+  );
+}
+
+export function EmptyState({ icon, title, text, action }: { readonly icon: ReactNode, readonly title: string, readonly text: string, readonly action?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border px-6 py-10 text-center">
+      <span className="text-muted-foreground">{icon}</span>
+      <p className="m-0 font-serif text-lg font-semibold">{title}</p>
+      <p className="m-0 max-w-sm text-sm leading-relaxed text-pretty text-muted-foreground">{text}</p>
+      {action}
+    </div>
+  );
+}
+
+/** Hit points as a bar: green, then amber, then red as they fall; temporary points show as a lighter end. */
+export function Bar({ value, max, temp = 0, className }: { readonly value: number, readonly max: number, readonly temp?: number, readonly className?: string }) {
+  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
+  const tone = pct < 35 ? 'bg-error' : pct < 65 ? 'bg-pending' : 'bg-success';
+  return (
+    <div className={cn('relative h-2.5 w-full overflow-hidden rounded-full bg-sunken ring-1 ring-border', className)} aria-hidden="true">
+      <div className={cn('h-full rounded-full transition-all', tone)} style={{ width: `${pct}%` }} />
+      {temp > 0 && <div className="absolute inset-y-0 right-0 bg-foreground/40" style={{ width: `${Math.min(30, (temp / Math.max(1, max)) * 100)}%` }} />}
+    </div>
+  );
+}
+
+/** A panel anchored to its trigger; it closes on a click outside and on Escape. */
+export function Popover({ trigger, children, align = 'start', label }: {
+  readonly trigger: (props: { readonly open: boolean, readonly toggle: () => void }) => ReactNode
+  readonly children: (close: () => void) => ReactNode
+  readonly align?: 'start' | 'end' | 'center'
+  readonly label: string
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent): void => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      {trigger({ open, toggle: () => setOpen((o) => !o) })}
+      {open && (
+        <div
+          role="dialog"
+          aria-label={label}
+          className={cn(
+            'absolute top-full z-30 mt-2 w-72 max-w-[85vw] animate-in rounded-lg border border-border bg-popover p-4 text-foreground shadow-2xl shadow-black/40 fade-in zoom-in-95',
+            align === 'start' && 'left-0',
+            align === 'end' && 'right-0',
+            align === 'center' && 'left-1/2 -translate-x-1/2',
+          )}
+        >
+          {children(() => setOpen(false))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A dialog over the page: centred, from the right, or from the bottom on a phone. */
+export function Overlay({ open, onClose, title, children, side = 'center' }: {
+  readonly open: boolean
+  readonly onClose: () => void
+  readonly title: string
+  readonly children: ReactNode
+  readonly side?: 'center' | 'right' | 'bottom'
+}) {
+  const { t } = useI18n();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-40 flex animate-in bg-background/70 backdrop-blur-sm fade-in" onMouseDown={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onMouseDown={(e) => e.stopPropagation()}
+        className={cn(
+          'flex max-h-full flex-col border border-border bg-popover text-foreground shadow-2xl',
+          side === 'center' && 'm-auto w-[min(32rem,calc(100%-2rem))] rounded-xl',
+          side === 'right' && 'ml-auto h-full w-[min(30rem,100%)] animate-in slide-in-from-right',
+          side === 'bottom' && 'mt-auto w-full animate-in rounded-t-2xl slide-in-from-bottom',
+        )}
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-border py-2 pr-2 pl-4">
+          <h2 className="m-0 font-serif text-xl font-semibold">{title}</h2>
+          <IconBtn label={t('ui.close')} onClick={onClose}>
+            <X className="size-5" />
+          </IconBtn>
+        </div>
+        <div className="overflow-y-auto p-4">{children}</div>
+      </div>
+    </div>
+  );
+}

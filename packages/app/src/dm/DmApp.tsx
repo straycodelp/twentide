@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { DeskBridge } from '@twentide/desktop/bridge';
 import { loadContent, type Content } from '../content.ts';
-import { useI18n } from '../i18n/index.ts';
+import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext } from '../shared/content-context.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { Settings } from '../shared/Settings.tsx';
@@ -14,8 +14,11 @@ import { FightTab } from './Fight.tsx';
 import { Players } from './JoinPanel.tsx';
 import { Permissions } from './Permissions.tsx';
 
-const TABS = ['join', 'characters', 'fight', 'requests', 'history', 'permissions', 'backup', 'settings'] as const;
+const TABS = ['join', 'requests', 'fight', 'characters', 'history', 'permissions', 'backup', 'settings'] as const;
 type Tab = (typeof TABS)[number];
+
+/** The tab that starts each group of the menu. */
+const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', history: 'nav.world', permissions: 'nav.settings' };
 
 function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, readonly onCreated: (code: string) => void }) {
   const { t } = useI18n();
@@ -129,7 +132,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
     <ContentContext.Provider value={content}>
       <Shell
         title={snapshot.campaign?.name ?? ''}
-        items={TABS.map((id) => ({ id, label: t(`dm.tab.${id}`), count: counts[id] }))}
+        items={TABS.map((id) => ({ id, label: t(`dm.tab.${id}`), count: counts[id], group: GROUPS[id] && t(GROUPS[id]) }))}
         value={tab}
         onChange={setTab}
         banner={error && <p className="banner warning">{error}</p>}

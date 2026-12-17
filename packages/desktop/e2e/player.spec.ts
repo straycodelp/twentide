@@ -20,6 +20,7 @@ test('player: joins, is given a character, and plays their turn', async ({ progr
 
   // The DM gives Vex to Alice.
   await dm.locator('.menu-item', { hasText: /Personaggi|Characters/ }).click();
+  await dm.locator('button', { hasText: 'Vex' }).first().click();
   await dm.getByRole('tab', { name: /Dettagli|Details/ }).click();
   await dm.getByLabel(/Giocato da|Played by/).selectOption({ label: 'Alice' });
   await expect(player.locator('.sheet-head')).toContainText('Vex');

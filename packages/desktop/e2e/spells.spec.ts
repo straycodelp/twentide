@@ -45,6 +45,7 @@ test('spells: a player on a phone sees the spellbook without sideways scrolling'
   await player.getByRole('button', { name: /Chiedi di entrare|Ask to join/ }).click();
   await dm.getByRole('button', { name: /Ammetti|Admit/ }).click();
   await dm.locator('.menu-item', { hasText: /Personaggi|Characters/ }).click();
+  await dm.locator('button', { hasText: 'Vex' }).first().click();
   await dm.getByRole('tab', { name: /Dettagli|Details/ }).click();
   await dm.getByLabel(/Giocato da|Played by/).selectOption({ label: 'Alice' });
   await expect(player.locator('.sheet-head')).toContainText('Vex');

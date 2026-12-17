@@ -66,7 +66,7 @@ const armsLight: ArmsShades = {
 export const THEMES: Readonly<Record<ThemeId, Theme>> = {
   heraldic: {
     id: 'heraldic',
-    fonts: { ui: `'Atkinson Hyperlegible Next'${SANS}`, name: `'Grenze Gotisch'${SERIF}` },
+    fonts: { ui: `'Atkinson Hyperlegible Next'${SANS}`, name: `'Spectral'${SERIF}` },
     radius: 6,
     drawings: { hitPoints: 'bar', mark: 'shield', slot: 'shield' },
     dark: {

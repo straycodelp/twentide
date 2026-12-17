@@ -1,3 +1,4 @@
+import { ArrowLeft, Plus, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { CampaignState, Character, DmView } from '@twentide/core';
 import { characterId } from '../ids.ts';
@@ -6,7 +7,9 @@ import { useContent } from '../shared/content-context.ts';
 import { ContentSelect } from '../shared/ContentSelect.tsx';
 import { PlayControls } from '../shared/Play.tsx';
 import { Sheet } from '../shared/Sheet.tsx';
+import { Btn, EmptyState, PageHeader } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { PartyCard } from './PartyCard.tsx';
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 const STANDARD_ARRAY: Readonly<Record<(typeof ABILITIES)[number], number>> = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
@@ -27,10 +30,9 @@ function OwnerSelect({ state, value, onChange }: { readonly state: CampaignState
   );
 }
 
-function NewCharacter({ state, run, onCreated }: { readonly state: CampaignState, readonly run: Run, readonly onCreated: (id: string) => void }) {
+function NewCharacter({ state, run, onCreated, onClose }: { readonly state: CampaignState, readonly run: Run, readonly onCreated: (id: string) => void, readonly onClose: () => void }) {
   const { t } = useI18n();
   const { idsOfKind } = useContent();
-  const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [species, setSpecies] = useState(() => idsOfKind('species')[0] ?? '');
   const [background, setBackground] = useState(() => idsOfKind('background')[0] ?? '');
@@ -39,8 +41,6 @@ function NewCharacter({ state, run, onCreated }: { readonly state: CampaignState
   const [owner, setOwner] = useState('');
   const [busy, setBusy] = useState(false);
 
-  if (!open) return <button onClick={() => setOpen(true)}>{t('dm.chars.new')}</button>;
-
   const create = async (): Promise<void> => {
     setBusy(true);
     const id = characterId();
@@ -48,8 +48,7 @@ function NewCharacter({ state, run, onCreated }: { readonly state: CampaignState
     if (made && owner) await run('assignCharacter', { character: id, person: owner });
     setBusy(false);
     if (made) {
-      setOpen(false);
-      setName('');
+      onClose();
       onCreated(id);
     }
   };
@@ -94,7 +93,7 @@ function NewCharacter({ state, run, onCreated }: { readonly state: CampaignState
         <button type="submit" disabled={busy || !name.trim()}>
           {t('dm.chars.create')}
         </button>
-        <button type="button" className="secondary" onClick={() => setOpen(false)}>
+        <button type="button" className="secondary" onClick={onClose}>
           {t('common.cancel')}
         </button>
       </div>
@@ -132,36 +131,30 @@ function Manage({ character, state, run }: { readonly character: Character, read
   );
 }
 
-/** The characters as a list, and the chosen one as a sheet beside it (below it on a narrow screen). */
+/** The party as cards; the chosen character opens as its sheet. */
 export function Characters({ view, run }: { readonly view: DmView, readonly run: Run }) {
-  const { t, locale } = useI18n();
-  const { derive, nameOf } = useContent();
+  const { t } = useI18n();
+  const { derive } = useContent();
   const characters = Object.values(view.state.characters);
   const [picked, setPicked] = useState<string | null>(null);
-  const current = characters.find((c) => c.id === picked) ?? characters[0];
-  const sheet = current ? (view.derived[current.id] ?? derive(current)) : null;
+  const [creating, setCreating] = useState(false);
+  const current = characters.find((c) => c.id === picked);
+  const sheetOf = (c: Character) => view.derived[c.id] ?? derive(c);
+  const playerOf = (c: Character): string | null => (c.owner === null ? null : (view.state.members[c.owner]?.name ?? null));
   const send = (type: string, args: Record<string, unknown>): void => void run(type, args);
-  return (
-    <section className="split">
-      <div className="split-list">
-        <h2>{t('dm.chars.title')}</h2>
-        <NewCharacter state={view.state} run={run} onCreated={setPicked} />
-        {characters.length === 0 && <p className="muted">{t('dm.chars.empty')}</p>}
-        <ul className="pick-list">
-          {characters.map((c) => (
-            <li key={c.id}>
-              <button className={c.id === current?.id ? 'pick active' : 'pick'} onClick={() => setPicked(c.id)}>
-                <strong>{c.name}</strong>
-                <span className="muted small">
-                  {nameOf(c.species, locale)} · {c.classes.map((x) => `${nameOf(x.class, locale)} ${x.levels}`).join(' / ')}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {current && (
-        <div className="split-detail card" key={current.id}>
+
+  if (current) {
+    const sheet = sheetOf(current);
+    const player = playerOf(current);
+    return (
+      <section className="flex flex-col gap-4">
+        <div className="flex items-center gap-3">
+          <Btn size="sm" variant="ghost" onClick={() => setPicked(null)}>
+            <ArrowLeft className="size-4" /> {t('dm.chars.title')}
+          </Btn>
+          {player && <span className="text-sm text-muted-foreground">{t('dm.chars.playedBy', { name: player })}</span>}
+        </div>
+        <div className="card" key={current.id}>
           <Sheet
             character={current}
             sheet={sheet}
@@ -173,6 +166,30 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
             play={sheet && <PlayControls character={current} sheet={sheet} send={send} />}
             manage={<Manage character={current} state={view.state} run={run} />}
           />
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="flex flex-col gap-6">
+      <PageHeader
+        title={t('dm.chars.title')}
+        sub={t('dm.chars.count', { count: characters.length })}
+        action={
+          <Btn variant="primary" onClick={() => setCreating(true)}>
+            <Plus className="size-4" /> {t('dm.chars.new')}
+          </Btn>
+        }
+      />
+      {creating && <NewCharacter state={view.state} run={run} onCreated={setPicked} onClose={() => setCreating(false)} />}
+      {characters.length === 0 && !creating ? (
+        <EmptyState icon={<Users className="size-8" />} title={t('dm.chars.empty')} text={t('dm.chars.emptyHint')} />
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {characters.map((c) => (
+            <PartyCard key={c.id} character={c} sheet={sheetOf(c)} player={playerOf(c)} onOpen={() => setPicked(c.id)} />
+          ))}
         </div>
       )}
     </section>

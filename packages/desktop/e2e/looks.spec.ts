@@ -17,6 +17,8 @@ test('looks: every main screen, in light and dark, at three widths', async ({ pr
     for (const [width, size] of Object.entries(WIDTHS)) {
       await page.setViewportSize(size);
       for (const [screen, label] of SCREENS) {
+        // Through another section first, so that a screen opens as it does for a person arriving.
+        await page.locator('.menu-item').last().click();
         await page.locator('.menu-item', { hasText: label }).click();
         const overflow = await page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth);
         expect(overflow, `${screen} at ${width} in ${scheme} scrolls sideways`).toBeLessThanOrEqual(0);
