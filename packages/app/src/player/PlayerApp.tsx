@@ -4,6 +4,8 @@ import { useI18n } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
 import { commandLabel, reasonText } from '../shared/outcome.ts';
 import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
+import { Settings } from '../shared/Settings.tsx';
+import type { Party } from '../shared/EffectsPanel.tsx';
 import { Shell } from '../shared/Shell.tsx';
 import { classLine, Sheet, Tile } from '../shared/Sheet.tsx';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
@@ -171,7 +173,7 @@ function Downloading({ session }: { readonly session: PlayerSession }) {
 
 const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
 
-type Section = 'mine' | 'party' | 'requests';
+type Section = 'mine' | 'party' | 'requests' | 'settings';
 
 function Home({ view, session }: { readonly view: PlayerView, readonly session: PlayerSession }) {
   const { t, locale } = useI18n();
@@ -192,6 +194,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     { id: 'mine' as const, label: t('player.myCharacters') },
     ...(others.length > 0 ? [{ id: 'party' as const, label: t('player.others') }] : []),
     { id: 'requests' as const, label: t('player.requests'), count: waiting },
+    { id: 'settings' as const, label: t('common.settings') },
   ];
   return (
     <Shell title={view.campaign.name} items={items} value={section} onChange={setSection} footer={attribution.join(' ')}>
@@ -207,7 +210,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
               ))}
             </div>
           )}
-          {current && <OwnCharacter key={current.id} character={current} session={session} />}
+          {current && <OwnCharacter key={current.id} character={current} session={session} party={[...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))]} />}
         </section>
       )}
       {section === 'party' && (
@@ -235,11 +238,12 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
         </section>
       )}
       {section === 'requests' && <Requests session={session} />}
+      {section === 'settings' && <Settings />}
     </Shell>
   );
 }
 
-function OwnCharacter({ character, session }: { readonly character: Character, readonly session: PlayerSession }) {
+function OwnCharacter({ character, session, party }: { readonly character: Character, readonly session: PlayerSession, readonly party: readonly Party[] }) {
   const { t, locale } = useI18n();
   const { derive, idsOfKind, nameOf } = useContent();
   const [cls, setCls] = useState(character.classes[0]?.class ?? '');
@@ -254,6 +258,7 @@ function OwnCharacter({ character, session }: { readonly character: Character, r
         send={send}
         disabled={!online}
         editing="text"
+        party={party}
         play={sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={send} />}
         manage={
           <div className="row">

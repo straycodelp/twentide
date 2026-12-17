@@ -6,6 +6,7 @@ import type { Content } from '../content.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
 import { OriginsEdit, TextEdit, type TextField } from './EditCharacter.tsx';
+import { EffectsPanel, type Party } from './EffectsPanel.tsx';
 import { Explain } from './Explain.tsx';
 import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
@@ -34,13 +35,15 @@ interface SheetProps {
   readonly editing?: Editing
   /** The DM may fix computed values. */
   readonly canForce?: boolean
+  /** The characters an effect can be put on, and cast by. */
+  readonly party?: readonly Party[]
   /** Play controls, on the overview. */
   readonly play?: ReactNode
   /** What only the one who manages the character sees: owner, levels. */
   readonly manage?: ReactNode
 }
 
-export function Sheet({ character, sheet, send, disabled, editing = false, canForce = false, play, manage }: SheetProps) {
+export function Sheet({ character, sheet, send, disabled, editing = false, canForce = false, party = [], play, manage }: SheetProps) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('overview');
   const [editOn, setEditOn] = useState(false);
@@ -62,6 +65,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
           <>
             {sheet && <Warnings sheet={sheet} />}
             {play}
+            {sheet && <EffectsPanel character={character} party={party.length > 0 ? party : [{ id: character.id, name: character.name, mine: true }]} isDm={canForce} send={send} disabled={disabled} />}
             {!sheet && <p className="muted">{t('sheet.noSheet')}</p>}
           </>
         )}

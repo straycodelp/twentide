@@ -1,29 +1,18 @@
-import { LOCALES, useI18n, UNITS, type Locale, type Unit } from '../i18n/index.ts';
+import { LOCALES, useI18n, type Locale } from '../i18n/index.ts';
 
+/** The language alone: what a first screen needs. */
 export function LanguagePicker() {
-  const { locale, setLocale, unit, setUnit, t } = useI18n();
+  const { locale, setLocale, t } = useI18n();
   return (
-    <span className="language">
-      <label>
-        <span className="visually-hidden">{t('common.language')}</span>
-        <select value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>
-          {Object.keys(LOCALES).map((l) => (
-            <option key={l} value={l}>
-              {l.toUpperCase()}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        <span className="visually-hidden">{t('common.units')}</span>
-        <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
-          {UNITS.map((u) => (
-            <option key={u} value={u}>
-              {t(u === 'ft' ? 'common.unitFeet' : 'common.unitMetres')}
-            </option>
-          ))}
-        </select>
-      </label>
-    </span>
+    <label className="language">
+      <span className="visually-hidden">{t('common.language')}</span>
+      <select value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>
+        {Object.keys(LOCALES).map((l) => (
+          <option key={l} value={l}>
+            {l.toUpperCase()}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

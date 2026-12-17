@@ -4,6 +4,7 @@ import { loadContent, type Content } from '../content.ts';
 import { useI18n } from '../i18n/index.ts';
 import { ContentContext } from '../shared/content-context.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
+import { Settings } from '../shared/Settings.tsx';
 import { Shell } from '../shared/Shell.tsx';
 import { HistoryList, Requests } from './Activity.tsx';
 import { Backups, Restore } from './Backups.tsx';
@@ -12,7 +13,7 @@ import { useDesk } from './desk.ts';
 import { Players } from './JoinPanel.tsx';
 import { Permissions } from './Permissions.tsx';
 
-const TABS = ['join', 'characters', 'requests', 'history', 'permissions', 'backup'] as const;
+const TABS = ['join', 'characters', 'requests', 'history', 'permissions', 'backup', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, readonly onCreated: (code: string) => void }) {
@@ -130,6 +131,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
         {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
         {tab === 'permissions' && <Permissions state={view.state} run={run} />}
         {tab === 'backup' && <Backups bridge={bridge} status={snapshot.backup} />}
+        {tab === 'settings' && <Settings />}
       </Shell>
     </ContentContext.Provider>
   );

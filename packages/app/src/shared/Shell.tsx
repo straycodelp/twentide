@@ -1,6 +1,5 @@
 // The frame of both apps: a side menu on a wide screen, a bar at the bottom on a narrow one.
 import type { ReactNode } from 'react';
-import { LanguagePicker } from './LanguagePicker.tsx';
 
 export interface NavItem<T extends string> {
   readonly id: T
@@ -31,9 +30,6 @@ export function Shell<T extends string>({ title, items, value, onChange, banner,
             </button>
           ))}
         </nav>
-        <div className="side-foot">
-          <LanguagePicker />
-        </div>
       </aside>
       <main className="page">
         {banner}
