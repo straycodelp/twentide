@@ -31,6 +31,15 @@ import { systemSealer } from './sealer.ts';
 import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem, type PickedBackup } from './bridge.ts';
 
 const here = import.meta.dirname;
+
+const MAX_PORT = 65_535;
+
+/** `TWENTIDE_PORT` moves the table off its default port (0 takes any free one); anything else is ignored. */
+function portFromEnv(): { readonly port?: number } {
+  const text = process.env['TWENTIDE_PORT'];
+  const port = text === undefined || text === '' ? Number.NaN : Number(text);
+  return Number.isInteger(port) && port >= 0 && port <= MAX_PORT ? { port } : {};
+}
 // Installed, the app and the packs are among the program's resources; from the repository, where they are built.
 const APP_DIR = app.isPackaged ? join(process.resourcesPath, 'app') : resolve(here, '../../app/dist');
 const APP_INDEX = join(APP_DIR, 'index.html');
@@ -162,6 +171,7 @@ class Program {
       code: app.getVersion(),
       appDir: existsSync(APP_INDEX) ? APP_DIR : null,
       listen: lanAddresses()[0] ?? LOOPBACK,
+      ...portFromEnv(),
     });
     const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
     this.#host = host;

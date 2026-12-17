@@ -2,7 +2,7 @@
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { _electron as electron, expect, test as base, type Page } from '@playwright/test';
+import { _electron as electron, expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import electronPath from 'electron';
 
 const DESKTOP = join(import.meta.dirname, '..');
@@ -10,9 +10,10 @@ const SHOTS = join(import.meta.dirname, 'shots');
 const VIEWPORT = { width: 1280, height: 860 };
 
 export interface Program {
+  readonly app: ElectronApplication
   readonly page: Page
-  /** Saves the window as `e2e/shots/<name>.png`, to be looked at. */
-  readonly shot: (name: string) => Promise<void>
+  /** Saves a window (the DM's by default) as `e2e/shots/<name>.png`, to be looked at. */
+  readonly shot: (name: string, window?: Page) => Promise<void>
 }
 
 export const test = base.extend<{ program: Program }>({
@@ -20,14 +21,16 @@ export const test = base.extend<{ program: Program }>({
   program: async ({}, use) => {
     const data = await mkdtemp(join(tmpdir(), 'twentide-e2e-'));
     await mkdir(SHOTS, { recursive: true });
-    const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: DESKTOP });
+    // A free port, so that a program already open does not stop the run.
+    const env = { ...process.env, TWENTIDE_PORT: '0' } as Record<string, string>;
+    const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: DESKTOP, env });
     const page = await app.firstWindow();
     await page.setViewportSize(VIEWPORT);
     const errors: string[] = [];
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(String(e)));
     try {
-      await use({ page, shot: async (name) => void (await page.screenshot({ path: join(SHOTS, `${name}.png`) })) });
+      await use({ app, page, shot: async (name, window = page) => void (await window.screenshot({ path: join(SHOTS, `${name}.png`) })) });
       // A screen that logs an error is broken even when it looks right. Closing the window logs some, so look first.
       expect(errors).toEqual([]);
     } finally {
@@ -38,6 +41,21 @@ export const test = base.extend<{ program: Program }>({
 });
 
 export { expect };
+
+const PHONE = { width: 420, height: 820 };
+
+/**
+ * A player's phone: a window with no bridge to the program, so it runs the player's app as a browser would, at the
+ * address the DM's QR holds.
+ */
+export async function openPlayer({ app }: Program, url: string): Promise<Page> {
+  const [window] = await Promise.all([
+    app.waitForEvent('window'),
+    app.evaluate(({ BrowserWindow }, address) => void new BrowserWindow({ width: 420, height: 820 }).loadURL(address), url),
+  ]);
+  await window.setViewportSize(PHONE);
+  return window;
+}
 
 /** Text in either locale: the program opens in the system's language. */
 export const either = (en: string, it: string): RegExp => new RegExp(`^(${en}|${it})$`);
