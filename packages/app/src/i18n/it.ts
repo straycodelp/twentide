@@ -63,6 +63,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'qa.finishLong': 'Concludi il riposo lungo',
   'play.addCondition': 'Aggiungi una condizione',
   'play.exhaustionTitle': 'Sfinimento',
+  'sheet.ability': 'Caratteristica',
+  'cast.endsConcentration': 'Lanciarlo termina la tua concentrazione su {spell}.',
   'common.settings': 'Impostazioni',
   'dm.tab.settings': 'Impostazioni',
   'common.unitsHint': 'Vale solo su questo dispositivo. Le distanze sono salvate in piedi.',

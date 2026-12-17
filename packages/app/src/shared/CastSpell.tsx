@@ -1,7 +1,10 @@
 // Casting one spell: what pays for it, whether it holds concentration, an effect on the party, a costly component.
+import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import type { Character, DerivedSheet } from '@twentide/core';
 import { concentrationId, effectId } from '../ids.ts';
+import { cn } from '../ui/cn.ts';
+import { Btn, Overlay, Switch, Warning } from '../ui/kit.tsx';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
@@ -12,6 +15,7 @@ const LASTS = ['shortRest', 'longRest', 'removed'] as const;
 const MAX_LEVEL = 9;
 const MAX_ROUNDS = 14_400;
 const MAX_COINS = 1_000_000;
+const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 
 interface Way {
   readonly key: string
@@ -78,81 +82,71 @@ export function CastSpell({ character, sheet, spell, caster, send, disabled, par
   };
 
   const text = descOf(spell, locale);
+  const endsConcentration = facts.concentration && concentrate && character.concentration !== null && character.concentration.spell !== spell;
   return (
-    <div className="card cast-panel">
-      <h5>{t('cast.title', { spell: nameOf(spell, locale) })}</h5>
-      {ways.length === 0 ? (
-        <p className="muted small">{t('cast.noWay')}</p>
-      ) : (
-        <fieldset>
-          <legend>{t('cast.pay')}</legend>
-          {ways.map((w) => (
-            <label key={w.key} className="check-label">
-              <input type="radio" name={`pay-${spell}`} checked={w.key === way?.key} onChange={() => setPick(w.key)} />
-              {w.label}
-            </label>
-          ))}
-        </fieldset>
-      )}
-      {facts.concentration && (
-        <label className="check-label">
-          <input type="checkbox" checked={concentrate} onChange={(e) => setConcentrate(e.target.checked)} />
-          {t('cast.concentrate')}
-        </label>
-      )}
-      <label className="check-label">
-        <input type="checkbox" checked={withEffect} onChange={(e) => setWithEffect(e.target.checked)} />
-        {t('cast.effect')}
-      </label>
-      {withEffect && (
-        <div className="stack">
-          <div className="row">
-            {party.map((p) => (
-              <label key={p.id} className="check-label">
-                <input type="checkbox" checked={targets.includes(p.id)} onChange={() => setTargets(toggle(targets, p.id))} />
-                {p.name}
+    <Overlay open onClose={onDone} title={t('cast.title', { spell: nameOf(spell, locale) })} side="bottom">
+      <div className="cast-panel mx-auto flex max-w-md flex-col gap-4">
+        {ways.length === 0 ? (
+          <p className="m-0 text-sm text-muted-foreground">{t('cast.noWay')}</p>
+        ) : (
+          <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+            <legend className="mb-1 p-0 text-sm font-semibold text-foreground">{t('cast.pay')}</legend>
+            {ways.map((w) => (
+              <label key={w.key} className={cn('m-0 flex min-h-12 cursor-pointer flex-row items-center gap-3 rounded-md border px-3 text-base', w.key === way?.key ? 'border-primary bg-primary/10' : 'border-border')}>
+                <input type="radio" className="size-5 min-h-0 accent-primary" name={`pay-${spell}`} checked={w.key === way?.key} onChange={() => setPick(w.key)} />
+                {w.label}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {facts.concentration && <Switch checked={concentrate} onChange={setConcentrate} label={t('cast.concentrate')} />}
+        {endsConcentration && character.concentration && <Warning>{t('cast.endsConcentration', { spell: nameOf(character.concentration.spell, locale) })}</Warning>}
+        <Switch checked={withEffect} onChange={setWithEffect} label={t('cast.effect')} />
+        {withEffect && (
+          <div className="flex flex-col gap-3 rounded-md border border-border p-3">
+            <div className="flex flex-wrap gap-2">
+              {party.map((p) => (
+                <label key={p.id} className="m-0 flex min-h-9 cursor-pointer flex-row items-center gap-2 text-base">
+                  <input type="checkbox" className="size-5 min-h-0 accent-primary" checked={targets.includes(p.id)} onChange={() => setTargets(toggle(targets, p.id))} />
+                  {p.name}
+                </label>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input className={`${FIELD} w-32`} type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} placeholder={t('fx.roundsPlaceholder')} aria-label={t('fx.roundsLabel')} value={rounds} onChange={(e) => setRounds(e.target.value)} />
+              <select className={`${FIELD} min-w-0 flex-1`} value={lasts} aria-label={t('fx.lastsLabel')} onChange={(e) => setLasts(LASTS.find((l) => l === e.target.value) ?? 'removed')}>
+                {LASTS.map((l) => (
+                  <option key={l} value={l}>
+                    {t(`fx.lasts.${l}` as MessageKey)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+        <details className="rounded-md border border-border p-3">
+          <summary className="cursor-pointer text-sm font-medium">{t('cast.components')}</summary>
+          <p className="mt-2 mb-3 text-sm text-muted-foreground">{t('cast.componentsHint')}</p>
+          <div className="flex flex-wrap gap-3">
+            {COINS.map((c) => (
+              <label key={c} className="m-0 flex flex-col gap-1 text-sm text-muted-foreground">
+                {t(`coin.${c}`)}
+                <input className={`${FIELD} w-24`} type="number" inputMode="numeric" min={0} max={MAX_COINS} value={coins[c]} onChange={(e) => setCoins({ ...coins, [c]: e.target.value })} />
               </label>
             ))}
           </div>
-          <div className="row">
-            <input className="amount" type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} placeholder={t('fx.roundsPlaceholder')} aria-label={t('fx.roundsLabel')} value={rounds} onChange={(e) => setRounds(e.target.value)} />
-            <select value={lasts} aria-label={t('fx.lastsLabel')} onChange={(e) => setLasts(LASTS.find((l) => l === e.target.value) ?? 'removed')}>
-              {LASTS.map((l) => (
-                <option key={l} value={l}>
-                  {t(`fx.lasts.${l}` as MessageKey)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-      )}
-      <details className="help">
-        <summary>{t('cast.components')}</summary>
-        <p className="muted small">{t('cast.componentsHint')}</p>
-        <div className="row">
-          {COINS.map((c) => (
-            <label key={c}>
-              {t(`coin.${c}`)}
-              <input className="amount" type="number" inputMode="numeric" min={0} max={MAX_COINS} value={coins[c]} onChange={(e) => setCoins({ ...coins, [c]: e.target.value })} />
-            </label>
-          ))}
-        </div>
-      </details>
-      {text && (
-        <details className="help">
-          <summary>{t('cast.text')}</summary>
-          <p className="entry-text">{text}</p>
         </details>
-      )}
-      <div className="row">
-        <button disabled={disabled || !valid} onClick={cast}>
-          {t('cast.button')}
-        </button>
-        <button className="secondary" onClick={onDone}>
-          {t('common.cancel')}
-        </button>
+        {text && (
+          <details className="rounded-md border border-border p-3">
+            <summary className="cursor-pointer text-sm font-medium">{t('cast.text')}</summary>
+            <p className="mt-2 mb-0 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{text}</p>
+          </details>
+        )}
+        <Btn variant="primary" className="min-h-14 text-lg" disabled={disabled || !valid} onClick={cast}>
+          <Sparkles className="size-5" aria-hidden /> {t('cast.button')}
+        </Btn>
       </div>
-    </div>
+    </Overlay>
   );
 }
 

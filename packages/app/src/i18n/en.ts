@@ -61,6 +61,8 @@ export const en = {
   'qa.finishLong': 'Finish the long rest',
   'play.addCondition': 'Add a condition',
   'play.exhaustionTitle': 'Exhaustion',
+  'sheet.ability': 'Ability',
+  'cast.endsConcentration': 'Casting this ends your concentration on {spell}.',
   'common.settings': 'Settings',
   'dm.tab.settings': 'Settings',
   'common.unitsHint': 'Used on this device only. Distances are kept in feet.',
