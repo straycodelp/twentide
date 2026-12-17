@@ -24,6 +24,10 @@ export interface Handler {
   readonly resolve: (state: CampaignState, args: Args, dice: Dice, by: Author) => HandlerResult
   /** The highest a counter its effects touch may reach, null when it has none: an undo is capped there. */
   readonly limit?: (state: CampaignState, path: Path) => number | null
+  /** The category of these effects, when it depends on them (an effect written by hand is an override). */
+  readonly categoryOf?: (state: CampaignState, effects: readonly Effect[]) => Category
+  /** Whether an effect follows from another change and so does not count for the scope. */
+  readonly consequential?: (effect: Effect) => boolean
 }
 
 /** The verified author of a command. */

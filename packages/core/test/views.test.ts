@@ -64,6 +64,7 @@ const sheet = (max: number): DerivedSheet => ({
   resources: [],
   spellcasting: [],
   defenses: { resistance: [], immunity: [], vulnerability: [] },
+  overridden: {},
   warnings: [],
 });
 
@@ -93,10 +94,24 @@ function character(id: string, owner: string | null, secret: string): Character 
     forms: { active: null },
     inventory: { [`itm_${secret}`]: { entry: `srd52:item/${secret}`, shownAs: null, quantity: 1, charges: 0, equipped: false, attuned: false } },
     coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
+    effects: {
+      eff_bless001: {
+        source: { kind: 'custom', name: 'Blessing', note: secret, changes: [] },
+        cause: { combatant: `cmb_${SECRET}hidden` },
+        addedBy: 'dm',
+        group: 'eff_bless001',
+        concentration: null,
+        duration: { rounds: 10, at: 'start' },
+        ends: { combat: 'fight1', round: 11, turn: `cmb_${SECRET}hidden`, at: 'start' },
+        lasts: 'longRest',
+      },
+    },
+    overrides: {},
   };
 }
 
 const combat = (): Combat => ({
+  id: 'fight1',
   round: 1,
   turn: `cmb_${SECRET}hidden`,
   order: ['cmb_a', `cmb_${SECRET}hidden`, 'cmb_b', 'cmb_c'],
@@ -155,9 +170,12 @@ describe("a player's view", () => {
       classes: [{ class: 'srd52:class/wizard', levels: 1 }],
       conditions: ['srd52:condition/prone'],
       concentration: null,
+      effects: [{ entry: null, name: 'Blessing' }],
       hp: { current: 30, max: 30, temp: 0 },
       ac: 13,
     });
+    // A hidden monster is neither the cause of an effect on one's own character nor the turn it ends on.
+    expect(v.characters['chr_mine']).toMatchObject({ effects: { eff_bless001: { cause: null, ends: { round: 11, turn: null } } } });
     expect(v.me).toEqual({ person: 'p1', role: 'player', characters: ['chr_mine'] });
   });
 

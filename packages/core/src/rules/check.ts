@@ -3,8 +3,8 @@ import { canonicalJson, type Json } from '../encoding/json.ts';
 import { applyEffects } from '../log/effects.ts';
 import type { Effect, Reason, RuleId } from '../log/types.ts';
 import type { RulesCheck } from '../pipeline/types.ts';
-import type { CampaignState, Character, CharacterId } from '../state/types.ts';
-import { RulesError, type DerivedSheet, type RulesCharacter, type RulesEngine, type RulesPacks, type RulesWarning } from './types.ts';
+import type { ActiveEffect, CampaignState, Character, CharacterId } from '../state/types.ts';
+import { RulesError, type DerivedSheet, type RulesActive, type RulesCharacter, type RulesEngine, type RulesPacks, type RulesWarning } from './types.ts';
 
 /** The engine's warning codes that carry another name in our rules; the others keep theirs. */
 const RULE_IDS: Readonly<Record<string, RuleId>> = {
@@ -13,10 +13,62 @@ const RULE_IDS: Readonly<Record<string, RuleId>> = {
   attunementTooMany: 'attunementLimit',
 };
 const HARD: ReadonlySet<string> = new Set(['levelTooHigh', 'unknownEntry']);
+/** Warnings that inform and break no rule: a forced value whose computation changed. */
+const INFORMATIVE: ReadonlySet<string> = new Set(['overrideStale']);
 
-function toRules(c: Character): RulesCharacter {
+/** What is in effect, as the engine counts it; dice are rolled, not counted. */
+function activeOf(c: Character): RulesActive[] {
+  return Object.keys(c.effects)
+    .toSorted()
+    .flatMap((id): RulesActive[] => {
+      const source = (c.effects[id] as ActiveEffect).source;
+      if (source.kind === 'die') return [];
+      if (source.kind === 'custom') {
+        const changes = source.changes.flatMap((ch) => (ch.kind === 'die' ? [] : [ch]));
+        return changes.length > 0 ? [{ kind: 'custom', id, changes }] : [];
+      }
+      const instance = source.instance === undefined || !Object.hasOwn(c.inventory, source.instance) ? undefined : c.inventory[source.instance];
+      return [{ kind: 'entry', entry: source.entry, level: source.level ?? null, item: instance?.entry ?? null }];
+    });
+}
+
+export function toRules(c: Character): RulesCharacter {
   const inventory = Object.values(c.inventory).map((i) => ({ item: i.entry, quantity: i.quantity, equipped: i.equipped, attuned: i.attuned }));
-  return { id: c.id, species: c.species, background: c.background, abilities: c.abilities, classes: c.classes, choices: c.choices, inventory };
+  return {
+    id: c.id,
+    species: c.species,
+    background: c.background,
+    abilities: c.abilities,
+    classes: c.classes,
+    choices: c.choices,
+    inventory,
+    exhaustion: c.exhaustion,
+    active: activeOf(c),
+    overrides: c.overrides,
+  };
+}
+
+/** Whether `cause` has the entry an effect names: a spell it knows or could cast, a feature, an item it carries. */
+function holds(engine: RulesEngine, packs: RulesPacks, cause: Character, entry: string): boolean {
+  const id = packs.resolve(entry);
+  if (id === null) return false;
+  if (Object.hasOwn(cause.spells.known, id) || Object.hasOwn(cause.spells.prepared, id)) return true;
+  if (Object.values(cause.inventory).some((i) => i.entry === id)) return true;
+  const classes = new Set(cause.classes.map((cl) => cl.class));
+  if (packs.spellClasses(id).some((cl) => classes.has(cl))) return true;
+  const sheet = sheetOf(engine, packs, cause);
+  return sheet !== null && [...sheet.features, ...sheet.traits, ...sheet.feats].includes(id);
+}
+
+/** Effects put whose cause does not hold their entry (`effectSource`). */
+function unheldSources(engine: RulesEngine, packs: RulesPacks, state: CampaignState, effects: readonly Effect[]): boolean {
+  return effects.some((e) => {
+    if (e.op !== 'put' || e.path[0] !== 'characters' || e.path[2] !== 'effects' || e.path.length !== 4) return false;
+    const effect = e.value as unknown as ActiveEffect;
+    if (effect.source.kind === 'custom' || effect.cause === null || !('character' in effect.cause)) return false;
+    const cause = Object.hasOwn(state.characters, effect.cause.character) ? state.characters[effect.cause.character] : undefined;
+    return cause !== undefined && !holds(engine, packs, cause, effect.source.entry);
+  });
 }
 
 const signature = (w: RulesWarning): string => canonicalJson(w as unknown as Json);
@@ -41,16 +93,16 @@ export function createRulesCheck(engine: RulesEngine, packs: RulesPacks): RulesC
   return (state, _command, effects) => {
     const ids = changed(effects);
     if (ids.size === 0) return { hard: [], broken: [] };
+    const broken = new Set<RuleId>(unheldSources(engine, packs, state, effects) ? ['effectSource'] : []);
     const next = applyEffects(state as unknown as Record<string, unknown>, effects) as unknown as CampaignState;
     const hard: Reason[] = [];
-    const broken = new Set<RuleId>();
     for (const id of ids) {
       try {
         const before = Object.hasOwn(state.characters, id) ? state.characters[id] : undefined;
         const after = Object.hasOwn(next.characters, id) ? next.characters[id] : undefined;
         for (const w of added(warnings(before), warnings(after))) {
           if (HARD.has(w.code)) hard.push({ code: w.code, params: w.params });
-          else broken.add(RULE_IDS[w.code] ?? w.code);
+          else if (!INFORMATIVE.has(w.code)) broken.add(RULE_IDS[w.code] ?? w.code);
         }
       } catch (error) {
         if (!(error instanceof RulesError)) throw error;

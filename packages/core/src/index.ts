@@ -49,6 +49,8 @@ export {
   type ContentId,
   type DamageSheet,
   type DerivedSheet,
+  type Explained,
+  type ExplainTarget,
   type RulesCharacter,
   type RulesEngine,
   type RulesErrorCode,
@@ -97,7 +99,8 @@ export { MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, resolveCommand, sc
 export { DECIDE_TYPES } from './pipeline/decide.ts';
 export { cellFor, DEFAULT_PERMISSIONS, matrixPermission } from './permissions/matrix.ts';
 export { createHandlers } from './commands/index.ts';
-export { createRulesCheck, createSheetDeriver, sheetOf } from './rules/check.ts';
+export { createRulesCheck, createSheetDeriver, sheetOf, toRules } from './rules/check.ts';
+export { isOverrideKey } from './rules/overrides.ts';
 export type { CharacterSummary, CombatView, CommandResult, DmView, HistoryEntry, PendingView, PlayerView, PlayerVisibleSettings, View, ViewContext, Viewer } from './views/types.ts';
 export { authorPerson, outsideView, view, visibilityNow } from './views/view.ts';
 export { filterReasons, history, historyEntry, NOT_POSSIBLE, resultFor, type ViewHistoryOptions } from './views/history.ts';

@@ -25,6 +25,43 @@ export interface RulesCharacter {
   readonly choices?: Readonly<Record<string, unknown>>;
   /** What the character carries. Only what is equipped, and attuned when the item asks for it, takes effect. */
   readonly inventory?: readonly RulesItem[];
+  /** Levels of exhaustion, 0 to 6. */
+  readonly exhaustion?: number;
+  /** What is in effect on the character now. */
+  readonly active?: readonly RulesActive[];
+  /** Values forced by the DM, by override key, with the value the derivation gave when they were set. */
+  readonly overrides?: Readonly<Record<string, { readonly value: number, readonly computed: number }>>;
+}
+
+/** An active effect as the engine counts it. Dice are not counted: they are rolled. */
+export type RulesActive =
+  /** An entry of the packs in effect; `item` is the entry of the weapon a spell is on. */
+  | { readonly kind: 'entry', readonly entry: ContentId, readonly level: number | null, readonly item: ContentId | null }
+  | { readonly kind: 'custom', readonly id: string, readonly changes: readonly RulesChange[] };
+
+export type RulesChange =
+  | { readonly kind: 'modifier', readonly target: 'ac' | 'attack' | 'damage' | 'save' | 'check' | 'initiative' | 'speed' | 'spellAttack' | 'spellDc' | 'hpMax', readonly value: number }
+  | { readonly kind: 'defense', readonly defense: 'resistance' | 'immunity' | 'vulnerability', readonly damage: string };
+
+/** A number of the sheet that can be taken apart. */
+export type ExplainTarget =
+  | { readonly kind: 'ac' | 'initiative' | 'speed' | 'passivePerception' | 'spellDc' | 'spellAttack' }
+  | { readonly kind: 'save', readonly ability: AbilityKey }
+  | { readonly kind: 'skill', readonly id: ContentId }
+  | { readonly kind: 'attack', readonly source: ContentId };
+
+/** A number and what it is made of, as the derivation computes it. */
+export interface Explained {
+  /** The number the sheet shows. */
+  readonly total: number;
+  /** Forced by the DM: the parts say what the derivation gives. */
+  readonly forced: boolean;
+  readonly parts: readonly {
+    readonly part: 'base' | 'armor' | 'shield' | 'ability' | 'feature' | 'proficiency' | 'expertise' | 'halfProficiency' | 'enhancement' | 'other';
+    readonly value: number;
+    /** An entry id or an ability, for the words of the part. */
+    readonly ref: string | null;
+  }[];
 }
 
 export interface RulesItem {
@@ -134,6 +171,11 @@ export interface DerivedSheet {
   readonly resources: readonly ResourceSheet[];
   readonly spellcasting: readonly SpellcastingSheet[];
   readonly defenses: Readonly<Record<'resistance' | 'immunity' | 'vulnerability', readonly string[]>>;
+  /**
+   * The values forced by the DM, by override key: the forced value, and what the derivation gives now without
+   * active effects. The sheet's fields already show the forced value plus the active effects.
+   */
+  readonly overridden: Readonly<Record<string, { readonly value: number, readonly computed: number }>>;
   readonly warnings: readonly RulesWarning[];
 }
 
@@ -148,6 +190,8 @@ export interface RulesPacks {
   hitDie(id: ContentId): number | null;
   /** Whether an item asks for attunement before its magic works. */
   attunement(id: ContentId): boolean;
+  /** The classes whose spell list has the spell; empty for anything else. */
+  spellClasses(id: ContentId): readonly ContentId[];
 }
 
 /** The counters of a character that play changes, as the state keeps them. */
@@ -184,6 +228,8 @@ export interface RulesEngine {
   loadPacks(packs: readonly unknown[]): RulesPacks;
   /** The derived sheet. Pure: no clock, no randomness, inputs untouched. */
   derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet;
+  /** A number of the derived sheet taken apart; null when the sheet has no such number. */
+  explain(character: RulesCharacter, packs: RulesPacks, target: ExplainTarget): Explained | null;
   readonly play: PlayRules;
 }
 

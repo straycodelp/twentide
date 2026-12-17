@@ -101,6 +101,8 @@ function createCharacter(packs: RulesPacks, players: PlayerPacks): Handler['reso
       forms: { active: null },
       inventory: {},
       coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
+      effects: {},
+      overrides: {},
     };
     return { effects: [put(['characters', a.id], character, undefined)], rolls: points.rolls };
   };

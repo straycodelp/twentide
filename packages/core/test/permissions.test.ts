@@ -20,6 +20,7 @@ const DOC: Record<Category, [PermissionValue, PermissionValue, PermissionValue]>
   play: ['yes', 'approval', 'no'],
   inventory: ['yes', 'approval', 'no'],
   acquire: ['approval', 'approval', 'no'],
+  override: ['approval', 'no', 'no'],
   spells: ['yes', 'no', 'no'],
   build: ['yes', 'no', 'approval'],
   advance: ['approval', 'no', 'no'],

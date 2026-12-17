@@ -2,9 +2,9 @@
 import { canonicalJson, type Json } from '../encoding/json.ts';
 import { commandKey } from '../log/command.ts';
 import { decidedKey } from '../log/decision.ts';
-import { invertEffects } from '../log/effects.ts';
+import { applyEffects, invertEffects } from '../log/effects.ts';
 import type { Command, Effect, Fact, Path, Reason } from '../log/types.ts';
-import type { CampaignState } from '../state/types.ts';
+import type { ActiveEffect, CampaignState } from '../state/types.ts';
 import { authorOf, evaluate, permissionFor, type Granted } from './pipeline.ts';
 import type { Author, Handler, PipelineInput, Resolution } from './types.ts';
 
@@ -136,6 +136,23 @@ function inverseNow(state: CampaignState, effects: readonly Effect[], limit: Lim
   return { effects: out, capped };
 }
 
+/**
+ * The inverse without the effects it would put back on a concentration that no longer holds them: the caster
+ * stopped concentrating, or concentrates on another casting.
+ */
+function heldOnly(state: CampaignState, effects: readonly Effect[]): { effects: Effect[], capped: boolean } {
+  const next = applyEffects(state as unknown as Record<string, unknown>, effects) as unknown as CampaignState;
+  const orphan = (e: Effect): boolean => {
+    if (e.op !== 'put' || e.path[0] !== 'characters' || e.path[2] !== 'effects' || e.path.length !== 4) return false;
+    const effect = e.value as unknown as ActiveEffect;
+    if (effect.concentration === null || effect.cause === null || !('character' in effect.cause)) return false;
+    const caster = Object.hasOwn(next.characters, effect.cause.character) ? next.characters[effect.cause.character] : undefined;
+    return caster?.concentration?.id !== effect.concentration;
+  };
+  const kept = effects.filter((e) => !orphan(e));
+  return { effects: kept, capped: kept.length !== effects.length };
+}
+
 function undo(input: PipelineInput, author: Author, target: string, { granted }: Granted): Resolution {
   const facts = input.history(target);
   const applied = appliedFact(facts, target);
@@ -149,15 +166,16 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   const handler = Object.hasOwn(input.handlers, original.type) ? input.handlers[original.type] : undefined;
   const inverse = inverseNow(input.state, applied.effects, handler?.limit ?? noLimit);
   if (inverse === 'superseded') return no('superseded');
-  const capped = inverse.capped ? { reasons: [{ code: 'capped' }] } : {};
-  const resolution: Resolution = { status: 'accepted', effects: inverse.effects, resolves: target, ...capped };
+  const held = heldOnly(input.state, inverse.effects);
+  const capped = inverse.capped || held.capped ? { reasons: [{ code: 'capped' }] } : {};
+  const resolution: Resolution = { status: 'accepted', effects: held.effects, resolves: target, ...capped };
   if (author.isDm) return resolution;
 
   // The original command's permission, applied to the inverse effects.
   const originalAuthor = authorOf(input, original);
   if (typeof originalAuthor === 'string' || originalAuthor.person !== author.person) return no('permission');
   if (!handler || handler.category === 'campaign') return no('permission');
-  const permission = permissionFor(input, author, handler.category, inverse.effects);
+  const permission = permissionFor(input, author, handler, held.effects);
   if (permission === 'no') return no('permission');
   if (permission === 'approval' && !granted) return { status: 'pending', reasons: [{ code: 'permission' }], effects: [] };
   return resolution;

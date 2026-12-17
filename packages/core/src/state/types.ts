@@ -9,13 +9,15 @@ export type CombatantId = string;
 export type ItemInstanceId = string;
 export type ResourceId = string;
 export type TimerId = string;
+export type EffectId = string;
+export type CombatId = string;
 
 export type Role = 'dm' | 'player';
 export type PermissionValue = 'yes' | 'no' | 'approval';
 /** Whose thing a command touches: one's own character, another's, or the table's. */
 export type Scope = 'mine' | 'others' | 'table';
 /** The categories a matrix covers; `campaign` and `decide` are never in it. */
-export type Category = 'play' | 'inventory' | 'acquire' | 'spells' | 'build' | 'advance' | 'text' | 'combat' | 'world' | 'homebrew';
+export type Category = 'play' | 'inventory' | 'acquire' | 'override' | 'spells' | 'build' | 'advance' | 'text' | 'combat' | 'world' | 'homebrew';
 export type PermissionRow = { readonly [C in Category]?: { readonly [S in Scope]?: PermissionValue } };
 
 export interface PermissionMatrix {
@@ -82,6 +84,65 @@ export interface ItemInstance {
   readonly attuned: boolean
 }
 
+export type Die = 4 | 6 | 8 | 10 | 12;
+export type RollKind = 'attack' | 'save' | 'check';
+
+/** The 13 damage types of the rules. */
+export const DAMAGE_TYPES = [
+  'acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic',
+  'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder',
+] as const;
+export type DamageType = (typeof DAMAGE_TYPES)[number];
+
+export const MODIFIER_TARGETS = ['ac', 'attack', 'damage', 'save', 'check', 'initiative', 'speed', 'spellAttack', 'spellDc', 'hpMax'] as const;
+
+/** What an effect written by hand changes: a closed list of our own, never the engine's format. */
+export type CustomChange =
+  | { readonly kind: 'modifier', readonly target: (typeof MODIFIER_TARGETS)[number], readonly value: number }
+  | { readonly kind: 'defense', readonly defense: 'resistance' | 'immunity' | 'vulnerability', readonly damage: DamageType }
+  | { readonly kind: 'die', readonly die: Die, readonly sign: 1 | -1, readonly on: readonly RollKind[] };
+
+export type EffectSource =
+  | { readonly kind: 'entry', readonly entry: ContentId, readonly level?: number | undefined, readonly instance?: ItemInstanceId | undefined }
+  | {
+      readonly kind: 'die'
+      readonly entry: ContentId
+      readonly die: Die
+      readonly sign: 1 | -1
+      readonly on: readonly RollKind[]
+      /** Used up by one roll (Bardic Inspiration). */
+      readonly spent: boolean
+    }
+  | { readonly kind: 'custom', readonly name: string, readonly note: string, readonly changes: readonly CustomChange[] };
+
+export type CreatureRef = { readonly character: CharacterId } | { readonly combatant: CombatantId };
+
+/** A turn in a fight: its start or its end. */
+export type TurnEdge = 'start' | 'end';
+
+/** Something in effect on a character: a spell, a feature switched on, a die to roll, a ruling. */
+export interface ActiveEffect {
+  readonly source: EffectSource
+  /** Who cast or gave it; null when no creature is behind it. */
+  readonly cause: CreatureRef | null
+  /** Who entered it, set by the table. */
+  readonly addedBy: PersonId
+  /** The casting it belongs to, on every target: the first of its effect ids. */
+  readonly group: EffectId
+  /** The cause's concentration that holds it. */
+  readonly concentration: string | null
+  readonly duration: { readonly rounds: number, readonly at: TurnEdge } | null
+  /** Where the duration ends, once anchored in a fight; `turn` is null in a player's view when it is hidden. */
+  readonly ends: { readonly combat: CombatId, readonly round: number, readonly turn: CombatantId | null, readonly at: TurnEdge } | null
+  readonly lasts: 'shortRest' | 'longRest' | 'removed'
+}
+
+/** A value the DM forced, with what the derivation gave without active effects when it was set. */
+export interface Override {
+  readonly value: number
+  readonly computed: number
+}
+
 export interface Character {
   readonly id: CharacterId
   readonly owner: PersonId | null
@@ -104,11 +165,15 @@ export interface Character {
   readonly conditions: Readonly<Record<ContentId, { readonly source?: CombatantId }>>
   readonly slots: { readonly used: Readonly<Record<string, number>>, readonly pactUsed: number }
   readonly resources: Readonly<Record<ResourceId, { readonly used: number }>>
-  readonly concentration: { readonly spell: ContentId, readonly since: Rev } | null
+  /** `id` names one casting, so the effects it holds end with it. */
+  readonly concentration: { readonly spell: ContentId, readonly id: string } | null
   readonly inspiration: number
   readonly forms: { readonly active: ContentId | null }
   readonly inventory: Readonly<Record<ItemInstanceId, ItemInstance>>
   readonly coins: { readonly cp: number, readonly sp: number, readonly ep: number, readonly gp: number, readonly pp: number }
+  readonly effects: Readonly<Record<EffectId, ActiveEffect>>
+  /** By override key: `ac`, `save.dex`, `skill.<id>`... */
+  readonly overrides: Readonly<Record<string, Override>>
 }
 
 export type Reveal = 'hidden' | 'name' | 'band' | 'full';
@@ -134,6 +199,7 @@ export interface Timer {
 }
 
 export interface Combat {
+  readonly id: CombatId
   readonly round: number
   readonly turn: CombatantId | null
   readonly order: readonly CombatantId[]

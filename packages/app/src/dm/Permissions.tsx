@@ -12,6 +12,7 @@ const CELLS: readonly { readonly category: Category, readonly scope: Scope, read
   { category: 'advance', scope: 'mine', label: 'dm.perm.advance' },
   { category: 'inventory', scope: 'mine', label: 'dm.perm.inventory' },
   { category: 'acquire', scope: 'mine', label: 'dm.perm.acquire' },
+  { category: 'override', scope: 'mine', label: 'dm.perm.override' },
   { category: 'text', scope: 'mine', label: 'dm.perm.text' },
 ];
 const VALUES: readonly PermissionValue[] = ['yes', 'approval', 'no'];

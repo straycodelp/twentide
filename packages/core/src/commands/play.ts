@@ -8,6 +8,7 @@ import type { DerivedSheet, PlayCounters, RulesEngine, RulesPacks } from '../rul
 import type { CampaignState, Character } from '../state/types.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
+import { restDrops } from './active.ts';
 import { add, done, drop, own, put, refuse } from './effects.ts';
 
 const MAX_AMOUNT = 100_000;
@@ -190,7 +191,9 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
 
   const rest = (kind: 'shortRest' | 'longRest'): Handler['resolve'] => (state, args) => {
     const a = parseArgs(v.strictObject({ character: characterId }), args);
-    return change(state, a.character, (p, sheet) => rules[kind](p, sheet));
+    const result = change(state, a.character, (p, sheet) => rules[kind](p, sheet));
+    const c = own(state.characters, a.character);
+    return 'reject' in result || !c ? result : done(...result.effects, ...restDrops(c, kind));
   };
 
   return {

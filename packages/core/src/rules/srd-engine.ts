@@ -9,20 +9,40 @@ import {
   createPlayState,
   createStory,
   deriveSheet,
+  explain as explainEngine,
   indexPacks,
   parsePack as parseEnginePack,
   withOriginRules,
   type AttackResult,
   type Character,
+  type CustomEffect,
+  type DerivedSheet as EngineSheet,
+  type ExplainTarget as EngineTarget,
   type InventoryItem,
   type PackIndex,
+  type PlayState,
 } from 'srd-rules-engine';
 import { PackError } from '../packs/errors.ts';
 import { toEnginePack } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { parsePack } from '../packs/schema.ts';
 import { srdPlay } from './srd-engine-play.ts';
-import { RulesError, type AbilityKey, type AttackSheet, type DamageSheet, type DerivedSheet, type RulesCharacter, type RulesEngine, type RulesItem, type RulesPacks } from './types.ts';
+import { withOverrides } from './overrides.ts';
+import {
+  RulesError,
+  type AbilityKey,
+  type AttackSheet,
+  type DamageSheet,
+  type DerivedSheet,
+  type Explained,
+  type ExplainTarget,
+  type RulesActive,
+  type RulesChange,
+  type RulesCharacter,
+  type RulesEngine,
+  type RulesItem,
+  type RulesPacks,
+} from './types.ts';
 
 const VERSION = 'srd-rules-engine@1.47.0';
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
@@ -83,6 +103,14 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
         }),
       ),
     );
+    const spellClasses = new Map(
+      ours.flatMap((pack) =>
+        Object.entries(pack.entries).flatMap(([id, entry]) => {
+          const classes = entry.data['classes'];
+          return entry.kind === 'spell' && Array.isArray(classes) ? [[id, classes.filter((c): c is string => typeof c === 'string')] as const] : [];
+        }),
+      ),
+    );
     const attuned = new Set(
       ours.flatMap((pack) => Object.entries(pack.entries).flatMap(([id, entry]) => (entry.kind === 'item' && entry.data['attunement'] === true ? [id] : []))),
     );
@@ -93,6 +121,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       resolve: (id: string) => ids.resolve(id),
       hitDie: (id: string) => hitDice.get(ids.resolve(id) ?? '') ?? null,
       attunement: (id: string) => attuned.has(ids.resolve(id) ?? ''),
+      spellClasses: (id: string) => spellClasses.get(ids.resolve(id) ?? '') ?? [],
     });
     indexes.set(handle, index);
     slugIds.set(handle, slugIndex(handle.ids));
@@ -154,14 +183,75 @@ function toSelections(choices: Readonly<Record<string, unknown>>) {
  * engine would add their charges up. An item no pack holds any more is left out, so the rest of the
  * sheet still derives.
  */
-function toInventory(items: readonly RulesItem[], packs: RulesPacks, index: PackIndex): InventoryItem[] {
+function toInventory(items: readonly RulesItem[], packs: RulesPacks, index: PackIndex, active: readonly RulesActive[]): InventoryItem[] {
+  // Magic Weapon is set on the item itself: the engine would count it only when the wielder knows the spell.
+  const enchanted = new Map<string, number>();
+  for (const a of active) {
+    const spell = a.kind === 'entry' ? packs.resolve(a.entry) : null;
+    const item = a.kind === 'entry' && a.item !== null ? packs.resolve(a.item) : null;
+    if (a.kind === 'entry' && spell !== null && item !== null && MAGIC_WEAPON.test(spell)) {
+      enchanted.set(item, Math.max(enchanted.get(item) ?? 0, magicWeaponBonus(a.level)));
+    }
+  }
   return items.flatMap((i) => {
     const id = packs.resolve(i.item);
     const entry = id === null ? undefined : index.get(id);
     if (id === null || !entry) return [];
     const needsAttunement = entry.data.attunement === true;
-    return [{ itemId: id, quantity: i.quantity, equipped: i.equipped && (!needsAttunement || i.attuned) }];
+    const bonus = enchanted.get(id);
+    return [{ itemId: id, quantity: i.quantity, equipped: i.equipped && (!needsAttunement || i.attuned), ...(bonus !== undefined && { bonus, magical: true }) }];
   });
+}
+
+const MAGIC_WEAPON = /:spell\/magic-weapon$/;
+const SHILLELAGH = /:spell\/shillelagh$/;
+const SACRED_WEAPON = /\/(channel-divinity|oath-of-devotion)-sacred-weapon$/;
+const RAGE = /:feature\/(barbarian-)?rage$/;
+
+/** Magic Weapon (2024): +1, +2 with a slot of level 3 to 5, +3 with level 6 or higher. */
+const magicWeaponBonus = (level: number | null): number => ((level ?? 2) >= 6 ? 3 : (level ?? 2) >= 3 ? 2 : 1);
+
+const ENGINE_TARGET = { check: 'skill', hpMax: 'hp' } as const;
+
+function toEngineChange(change: RulesChange): CustomEffect['effects'][number] {
+  if (change.kind === 'defense') return { type: 'defense', kind: change.defense, damage: change.damage };
+  const target = change.target === 'check' || change.target === 'hpMax' ? ENGINE_TARGET[change.target] : change.target;
+  return { type: 'modifier', target, value: change.value };
+}
+
+/**
+ * What is in effect, in the engine's play state. Spells and items in effect count their own effects; a feature is
+ * already held, so only Rage is switched on. Weapons carry Magic Weapon themselves (see `toInventory`).
+ */
+function toPlay(character: RulesCharacter, packs: RulesPacks, index: PackIndex): PlayState {
+  const spells = new Set<string>();
+  const custom: CustomEffect[] = [];
+  let raging = false;
+  let shillelagh: string | undefined;
+  let sacredWeapon: string | undefined;
+  for (const a of character.active ?? []) {
+    if (a.kind === 'custom') {
+      if (a.changes.length > 0) custom.push({ id: a.id, name: a.id, effects: a.changes.map(toEngineChange) });
+      continue;
+    }
+    const id = packs.resolve(a.entry);
+    if (id === null || MAGIC_WEAPON.test(id)) continue;
+    const item = a.item === null ? undefined : (packs.resolve(a.item) ?? undefined);
+    if (SHILLELAGH.test(id)) shillelagh = item;
+    else if (SACRED_WEAPON.test(id)) sacredWeapon = item;
+    else if (RAGE.test(id)) raging = true;
+    else if (index.get(id)?.kind !== 'feature') spells.add(id);
+  }
+  const exhaustion = character.exhaustion ?? 0;
+  return {
+    ...createPlayState(),
+    ...(exhaustion > 0 && { exhaustion }),
+    ...(spells.size > 0 && { activeSpells: [...spells] }),
+    ...(custom.length > 0 && { customEffects: custom }),
+    ...(raging && { raging }),
+    ...(shillelagh !== undefined && { shillelagh }),
+    ...(sacredWeapon !== undefined && { sacredWeapon }),
+  };
 }
 
 /** Attuned items over the limit, counted on every attuned item, worn or not. */
@@ -197,7 +287,18 @@ function attackOf(a: AttackResult): AttackSheet {
 const feetOf = (record: Readonly<Record<string, number | { feet: number } | undefined>>): Record<string, number> =>
   Object.fromEntries(Object.entries(record).flatMap(([k, v]) => (v === undefined ? [] : [[k, typeof v === 'number' ? v : v.feet]])));
 
-function toEngine(character: RulesCharacter, inventory: InventoryItem[]): Character {
+/** Our override keys the engine forces itself, so that they flow into what derives from them. */
+const FLOWING: Readonly<Record<string, string>> = {
+  'ability.str': 'ability.str',
+  'ability.dex': 'ability.dex',
+  'ability.con': 'ability.con',
+  'ability.int': 'ability.int',
+  'ability.wis': 'ability.wis',
+  'ability.cha': 'ability.cha',
+  proficiency: 'proficiencyBonus',
+};
+
+function toEngine(character: RulesCharacter, inventory: InventoryItem[], play: PlayState, forced: Readonly<Record<string, number>>): Character {
   const picked = toSelections(character.choices ?? {});
   return {
     id: character.id,
@@ -219,75 +320,163 @@ function toEngine(character: RulesCharacter, inventory: InventoryItem[]): Charac
     abilityMethod: 'manual',
     selections: picked.selections,
     spells: {},
-    play: createPlayState(),
+    play,
     story: createStory(),
     asi: picked.asi as Character['asi'],
     feats: picked.feats,
-    overrides: {},
+    overrides: { ...forced },
   };
 }
 
-function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
+/** The character as the engine takes it: with or without what is in effect, and with the overrides it forces. */
+function engineCharacter(character: RulesCharacter, packs: RulesPacks, index: PackIndex, withActive: boolean, forceFlowing: boolean): Character {
+  const active = withActive ? (character.active ?? []) : [];
+  const play = toPlay({ ...character, active }, packs, index);
+  const forced = forceFlowing
+    ? Object.fromEntries(Object.entries(character.overrides ?? {}).flatMap(([key, o]) => (Object.hasOwn(FLOWING, key) ? [[FLOWING[key] as string, o.value]] : [])))
+    : {};
+  return toEngine(character, toInventory(character.inventory ?? [], packs, index, active), play, forced);
+}
+
+/** Our sheet from the engine's. */
+function toSheet(sheet: EngineSheet, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
+  const pact = sheet.spellcasters.some((c) => c.pact);
+  const slugs = slugIds.get(packs) ?? new Map<string, string>();
+  // Languages are language entries; tools are items, or proficiencies when the pack has no item for them.
+  const kinds = { armor: ['proficiency'], weapon: ['proficiency'], tool: ['proficiency', 'item'], language: ['language'] } as const;
+  const held = (kind: keyof typeof kinds): string[] =>
+    sheet.proficiencies[kind].map((slug) => kinds[kind].map((k) => slugs.get(`${k}/${slug}`)).find((id) => id !== undefined) ?? slug);
+  return {
+    level: sheet.level,
+    proficiencyBonus: sheet.proficiencyBonus,
+    hitPoints: { max: sheet.hitPoints.max, hitDice: { ...sheet.hitPoints.hitDice } },
+    abilities: byAbility((k) => ({ score: sheet.abilities[k].score, modifier: sheet.abilities[k].modifier })),
+    abilityModifiers: byAbility((k) => sheet.abilities[k].modifier),
+    saves: byAbility((k) => ({ bonus: sheet.saves[k].bonus, proficient: sheet.saves[k].proficient })),
+    skills: sheet.skills.map((s) => ({ id: s.id, ability: s.ability, bonus: s.bonus, proficient: s.proficient })),
+    passivePerception: sheet.passivePerception,
+    initiative: sheet.initiative,
+    speed: sheet.speed ?? null,
+    movement: feetOf(sheet.movement),
+    senses: feetOf(sheet.senses),
+    size: sheet.size ?? null,
+    proficiencies: { armor: held('armor'), weapon: held('weapon'), tool: held('tool'), language: held('language') },
+    armorClass: sheet.armorClass.value,
+    attacks: allAttacks(sheet).map(attackOf),
+    attacksPerAction: sheet.attacksPerAction,
+    attunement: { used: items.filter((i) => i.attuned).length, max: sheet.attunement.max },
+    features: [...sheet.features],
+    traits: [...sheet.traits],
+    feats: [...sheet.feats],
+    conditionImmunities: [...sheet.conditionImmunities],
+    spellSlots: [...sheet.spellSlots],
+    pactSlots: sheet.pactSlots ? { ...sheet.pactSlots } : null,
+    // Pact Magic kept apart comes back alone; a warlock with no other casting has only pact slots.
+    shortRestSlots: sheet.pactSlots ? 'pact' : pact ? 'all' : 'none',
+    resources: sheet.resources
+      .filter((r) => !r.unlimited)
+      .map((r) => ({ id: r.id, max: r.max, recovery: r.recovery, ...(r.shortRegain !== undefined && { shortRegain: r.shortRegain }) })),
+    spellcasting: sheet.spellcasters.map((c) => ({
+      class: c.classId,
+      ability: c.ability,
+      saveDc: c.saveDc,
+      attackBonus: c.attackBonus,
+    })),
+    defenses: {
+      resistance: [...sheet.defenses.resistance],
+      immunity: [...sheet.defenses.immunity],
+      vulnerability: [...sheet.defenses.vulnerability],
+    },
+    warnings: [
+      ...sheet.warnings.filter((w) => w.code !== 'attunementTooMany').map((w) => ({ code: w.code, params: { ...w.params } })),
+      ...attunementOver(items, sheet.attunement.max),
+    ],
+  };
+}
+
+function prepared(character: RulesCharacter, packs: RulesPacks): { resolved: RulesCharacter, index: PackIndex } {
   const index = indexes.get(packs);
   if (!index) throw new RulesError('bad-pack', 'packs not loaded by this engine');
   const resolved = resolveCharacter(character, packs);
   checkCharacter(resolved);
+  return { resolved, index };
+}
+
+function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
+  const { resolved, index } = prepared(character, packs);
   return inEngine(() => {
     const items = character.inventory ?? [];
-    const sheet = deriveSheet(toEngine(resolved, toInventory(items, packs, index)), index);
-    const pact = sheet.spellcasters.some((c) => c.pact);
-    const slugs = slugIds.get(packs) ?? new Map<string, string>();
-    // Languages are language entries; tools are items, or proficiencies when the pack has no item for them.
-    const kinds = { armor: ['proficiency'], weapon: ['proficiency'], tool: ['proficiency', 'item'], language: ['language'] } as const;
-    const held = (kind: keyof typeof kinds): string[] =>
-      sheet.proficiencies[kind].map((slug) => kinds[kind].map((k) => slugs.get(`${k}/${slug}`)).find((id) => id !== undefined) ?? slug);
+    const sheetOf = (withActive: boolean, forceFlowing: boolean): Omit<DerivedSheet, 'overridden'> =>
+      toSheet(deriveSheet(engineCharacter(resolved, packs, index, withActive, forceFlowing), index), packs, items);
+    const full = sheetOf(true, true);
+    const overrides = Object.entries(resolved.overrides ?? {});
+    if (overrides.length === 0) return { ...full, overridden: {} };
+    const plain = sheetOf(false, true);
+    // What a forced ability or proficiency bonus would be is read from a derivation that does not force it.
+    const unforced = overrides.some(([key]) => Object.hasOwn(FLOWING, key)) ? sheetOf(false, false) : plain;
+    return withOverrides(full, plain, unforced, overrides);
+  });
+}
+
+function toEngineTarget(target: ExplainTarget, packs: RulesPacks): EngineTarget | null {
+  if (target.kind === 'skill') return { kind: 'skill', id: packs.resolve(target.id) ?? target.id };
+  if (target.kind === 'attack') {
+    const id = packs.resolve(target.source);
+    return id === null ? null : { kind: 'attack', itemId: id };
+  }
+  if (target.kind === 'save') return { kind: 'save', ability: target.ability };
+  return { kind: target.kind };
+}
+
+/** The override key of a number of the sheet, when it has one. */
+function keyOf(target: ExplainTarget): string | null {
+  if (target.kind === 'save') return `save.${target.ability}`;
+  if (target.kind === 'skill') return `skill.${target.id}`;
+  if (target.kind === 'attack' || target.kind === 'passivePerception') return null;
+  return target.kind;
+}
+
+/** The number as our sheet shows it, overrides and effects included. */
+function shown(sheet: DerivedSheet, target: ExplainTarget): number | null {
+  switch (target.kind) {
+    case 'ac':
+      return sheet.armorClass;
+    case 'initiative':
+      return sheet.initiative;
+    case 'speed':
+      return sheet.speed;
+    case 'passivePerception':
+      return sheet.passivePerception;
+    case 'spellDc':
+      return sheet.spellcasting[0]?.saveDc ?? null;
+    case 'spellAttack':
+      return sheet.spellcasting[0]?.attackBonus ?? null;
+    case 'save':
+      return sheet.saves[target.ability].bonus;
+    case 'skill':
+      return sheet.skills.find((s) => s.id === target.id)?.bonus ?? null;
+    case 'attack':
+      return sheet.attacks.find((a) => a.source === target.source)?.attackBonus ?? null;
+  }
+}
+
+function explain(character: RulesCharacter, packs: RulesPacks, target: ExplainTarget): Explained | null {
+  const { resolved, index } = prepared(character, packs);
+  const engineTarget = toEngineTarget(target, packs);
+  if (engineTarget === null) return null;
+  const ours = derive(character, packs);
+  return inEngine(() => {
+    const engineChar = engineCharacter(resolved, packs, index, true, true);
+    const result = explainEngine(engineTarget, deriveSheet(engineChar, index), engineChar, index);
+    const total = shown(ours, target);
+    if (!result || total === null) return null;
+    const key = keyOf(target);
     return {
-      level: sheet.level,
-      proficiencyBonus: sheet.proficiencyBonus,
-      hitPoints: { max: sheet.hitPoints.max, hitDice: { ...sheet.hitPoints.hitDice } },
-      abilities: byAbility((k) => ({ score: sheet.abilities[k].score, modifier: sheet.abilities[k].modifier })),
-      abilityModifiers: byAbility((k) => sheet.abilities[k].modifier),
-      saves: byAbility((k) => ({ bonus: sheet.saves[k].bonus, proficient: sheet.saves[k].proficient })),
-      skills: sheet.skills.map((s) => ({ id: s.id, ability: s.ability, bonus: s.bonus, proficient: s.proficient })),
-      passivePerception: sheet.passivePerception,
-      initiative: sheet.initiative,
-      speed: sheet.speed ?? null,
-      movement: feetOf(sheet.movement),
-      senses: feetOf(sheet.senses),
-      size: sheet.size ?? null,
-      proficiencies: { armor: held('armor'), weapon: held('weapon'), tool: held('tool'), language: held('language') },
-      armorClass: sheet.armorClass.value,
-      attacks: allAttacks(sheet).map(attackOf),
-      attacksPerAction: sheet.attacksPerAction,
-      attunement: { used: items.filter((i) => i.attuned).length, max: sheet.attunement.max },
-      features: [...sheet.features],
-      traits: [...sheet.traits],
-      feats: [...sheet.feats],
-      conditionImmunities: [...sheet.conditionImmunities],
-      spellSlots: [...sheet.spellSlots],
-      pactSlots: sheet.pactSlots ? { ...sheet.pactSlots } : null,
-      // Pact Magic kept apart comes back alone; a warlock with no other casting has only pact slots.
-      shortRestSlots: sheet.pactSlots ? 'pact' : pact ? 'all' : 'none',
-      resources: sheet.resources
-        .filter((r) => !r.unlimited)
-        .map((r) => ({ id: r.id, max: r.max, recovery: r.recovery, ...(r.shortRegain !== undefined && { shortRegain: r.shortRegain }) })),
-      spellcasting: sheet.spellcasters.map((c) => ({
-        class: c.classId,
-        ability: c.ability,
-        saveDc: c.saveDc,
-        attackBonus: c.attackBonus,
-      })),
-      defenses: {
-        resistance: [...sheet.defenses.resistance],
-        immunity: [...sheet.defenses.immunity],
-        vulnerability: [...sheet.defenses.vulnerability],
-      },
-      warnings: [
-        ...sheet.warnings.filter((w) => w.code !== 'attunementTooMany').map((w) => ({ code: w.code, params: { ...w.params } })),
-        ...attunementOver(items, sheet.attunement.max),
-      ],
+      total,
+      forced: key !== null && Object.hasOwn(ours.overridden, key),
+      parts: result.lines.map((l) => ({ part: l.part, value: l.value, ref: l.ref ?? null })),
     };
   });
 }
 
-export const srdEngine: RulesEngine = Object.freeze({ version: VERSION, loadPacks, derive, play: srdPlay });
+export const srdEngine: RulesEngine = Object.freeze({ version: VERSION, loadPacks, derive, explain, play: srdPlay });

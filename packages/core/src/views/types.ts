@@ -50,6 +50,8 @@ export interface CharacterSummary {
   readonly ac?: number
   readonly conditions?: readonly ContentId[]
   readonly concentration?: ContentId | null
+  /** What is in effect on it: an entry, or the name of an effect written by hand. */
+  readonly effects?: readonly { readonly entry: ContentId | null, readonly name: string | null }[]
   readonly slots?: Readonly<Record<string, { readonly used: number, readonly max: number }>>
 }
 

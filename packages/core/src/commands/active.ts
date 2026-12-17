@@ -1,0 +1,247 @@
+// Active effects, concentration and the DM's overrides.
+import * as v from 'valibot';
+import type { Effect } from '../log/types.ts';
+import type { Author, Handler } from '../pipeline/types.ts';
+import { sheetOf } from '../rules/check.ts';
+import { isOverrideKey, overrideRange } from '../rules/overrides.ts';
+import type { RulesEngine, RulesPacks } from '../rules/types.ts';
+import {
+  DAMAGE_TYPES,
+  MODIFIER_TARGETS,
+  type ActiveEffect,
+  type CampaignState,
+  type Category,
+  type Character,
+  type Combat,
+  type CreatureRef,
+} from '../state/types.ts';
+import { characterId, contentId, parseArgs } from './args.ts';
+import type { PlayerPacks } from './character.ts';
+import { done, drop, own, put, refuse, set } from './effects.ts';
+import { itemInstanceId } from './inventory.ts';
+
+const MAX_TARGETS = 20;
+const MAX_CHANGES = 20;
+const MAX_ROUNDS = 14_400;
+const MAX_MODIFIER = 100;
+
+const effectId = v.pipe(v.string(), v.regex(/^eff_[A-Za-z0-9_-]{4,40}$/));
+const concentrationId = v.pipe(v.string(), v.regex(/^con_[A-Za-z0-9_-]{4,40}$/));
+const die = v.picklist([4, 6, 8, 10, 12]);
+const sign = v.picklist([1, -1]);
+const rollKinds = v.pipe(v.array(v.picklist(['attack', 'save', 'check'])), v.minLength(1), v.maxLength(3));
+const integer = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
+
+const change = v.variant('kind', [
+  v.strictObject({ kind: v.literal('modifier'), target: v.picklist(MODIFIER_TARGETS), value: integer(-MAX_MODIFIER, MAX_MODIFIER) }),
+  v.strictObject({ kind: v.literal('defense'), defense: v.picklist(['resistance', 'immunity', 'vulnerability']), damage: v.picklist(DAMAGE_TYPES) }),
+  v.strictObject({ kind: v.literal('die'), die, sign, on: rollKinds }),
+]);
+
+const source = v.variant('kind', [
+  v.strictObject({ kind: v.literal('entry'), entry: contentId, level: v.optional(integer(1, 9)), instance: v.optional(itemInstanceId) }),
+  v.strictObject({ kind: v.literal('die'), entry: contentId, die, sign, on: rollKinds, spent: v.boolean() }),
+  v.strictObject({
+    kind: v.literal('custom'),
+    name: v.pipe(v.string(), v.minLength(1), v.maxLength(80)),
+    note: v.pipe(v.string(), v.maxLength(500)),
+    changes: v.pipe(v.array(change), v.maxLength(MAX_CHANGES)),
+  }),
+]);
+
+const cause = v.nullable(
+  v.union([v.strictObject({ character: characterId }), v.strictObject({ combatant: v.pipe(v.string(), v.minLength(1), v.maxLength(100)) })]),
+);
+
+const addSchema = v.strictObject({
+  targets: v.record(characterId, effectId),
+  effect: v.strictObject({
+    source,
+    cause,
+    concentration: v.boolean(),
+    duration: v.nullable(v.strictObject({ rounds: integer(1, MAX_ROUNDS), at: v.picklist(['start', 'end']) })),
+    lasts: v.picklist(['shortRest', 'longRest', 'removed']),
+  }),
+  combat: v.nullable(v.pipe(v.string(), v.maxLength(100))),
+});
+
+const endSchema = v.union([v.strictObject({ character: characterId, effect: effectId }), v.strictObject({ group: effectId })]);
+
+const isEffectPath = (e: Effect): boolean => e.path[0] === 'characters' && e.path[2] === 'effects' && e.path.length === 4;
+
+const effectIn = (e: Effect): ActiveEffect | null => {
+  if (!isEffectPath(e)) return null;
+  const value = e.op === 'put' ? e.value : e.op === 'drop' ? e.prev : null;
+  return value as unknown as ActiveEffect | null;
+};
+
+/** Effects written by hand, and ending one the DM added, are overrides; the rest is play. */
+function effectCategory(state: CampaignState, effects: readonly Effect[]): Category {
+  const forced = effects.some((e) => {
+    const effect = effectIn(e);
+    if (!effect) return false;
+    if (effect.source.kind === 'custom') return true;
+    return e.op === 'drop' && state.members[effect.addedBy]?.role === 'dm';
+  });
+  return forced ? 'override' : 'play';
+}
+
+/** The drops of every effect held by the concentration `id`, on every character. */
+export function concentrationDrops(state: CampaignState, id: string): Effect[] {
+  return Object.values(state.characters).flatMap((c) =>
+    Object.entries(c.effects).flatMap(([eid, e]) => (e.concentration === id ? [drop(['characters', c.id, 'effects', eid], e)] : [])),
+  );
+}
+
+/** The drops of the effects of `c` that a rest of `kind` ends. */
+export function restDrops(c: Character, kind: 'shortRest' | 'longRest'): Effect[] {
+  const ends = kind === 'shortRest' ? ['shortRest'] : ['shortRest', 'longRest'];
+  return Object.entries(c.effects).flatMap(([id, e]) => (ends.includes(e.lasts) ? [drop(['characters', c.id, 'effects', id], e)] : []));
+}
+
+/**
+ * Where a duration ends in a fight: at the turn of the cause if it fights, else at the current one, that many of its turns
+ * on. A turn of the cause still to come in this round is the first of them; with no turn on yet, all are to come.
+ */
+export function anchor(combat: Combat, by: CreatureRef | null, duration: NonNullable<ActiveEffect['duration']>): ActiveEffect['ends'] {
+  const fighting = by && 'character' in by ? Object.keys(combat.combatants).find((id) => {
+    const x = combat.combatants[id];
+    return x?.kind === 'character' && x.character === by.character;
+  }) : by && Object.hasOwn(combat.combatants, by.combatant) ? by.combatant : undefined;
+  const turn = fighting ?? combat.turn ?? combat.order[0];
+  return turn === undefined ? null : { combat: combat.id, round: combat.round + duration.rounds, turn, at: duration.at };
+}
+
+/** Whether an effect's end has come as the turn passes from `leaving` to `reaching` in `round`. */
+export function hasEnded(ends: NonNullable<ActiveEffect['ends']>, round: number, leaving: string | null, reaching: string | null): boolean {
+  if (round > ends.round) return true;
+  if (round < ends.round) return false;
+  return ends.at === 'start' ? reaching === ends.turn : leaving === ends.turn;
+}
+
+/** A content id the author may name: any kind, through aliases, and for a player only the packs they have. */
+function visible(packs: RulesPacks, players: PlayerPacks, by: Author, id: string): string | null {
+  const live = packs.resolve(id);
+  if (live === null) return null;
+  return by.isDm || !players || players.has(live.slice(0, live.indexOf(':'))) ? live : null;
+}
+
+const consequential = (e: Effect): boolean => isEffectPath(e) && e.op === 'drop';
+
+const endEffect: Handler['resolve'] = (state, args) => {
+  const a = parseArgs(endSchema, args);
+  const drops =
+    'group' in a
+      ? Object.values(state.characters).flatMap((c) =>
+          Object.entries(c.effects).flatMap(([id, e]) => (e.group === a.group ? [drop(['characters', c.id, 'effects', id], e)] : [])),
+        )
+      : (() => {
+          const e = own(own(state.characters, a.character)?.effects ?? {}, a.effect);
+          return e ? [drop(['characters', a.character, 'effects', a.effect], e)] : [];
+        })();
+  return drops.length > 0 ? done(...drops) : refuse('noEffect');
+};
+
+const useEffectDie: Handler['resolve'] = (state, args) => {
+  const a = parseArgs(v.strictObject({ character: characterId, effect: effectId }), args);
+  const e = own(own(state.characters, a.character)?.effects ?? {}, a.effect);
+  if (!e) return refuse('noEffect');
+  if (e.source.kind !== 'die' || !e.source.spent) return refuse('notSpent');
+  return done(drop(['characters', a.character, 'effects', a.effect], e));
+};
+
+const endConcentration: Handler['resolve'] = (state, args) => {
+  const a = parseArgs(v.strictObject({ character: characterId }), args);
+  const c = own(state.characters, a.character);
+  if (!c) return refuse('noCharacter');
+  if (!c.concentration) return done();
+  return done(...concentrationDrops(state, c.concentration.id), set(['characters', c.id, 'concentration'], null, c.concentration));
+};
+
+const play = (resolve: Handler['resolve'], extra: Partial<Handler> = {}): Handler => ({ category: 'play', version: 1, resolve, ...extra });
+
+export function activeHandlers(engine: RulesEngine, packs: RulesPacks, players?: PlayerPacks): Readonly<Record<string, Handler>> {
+  const addEffect: Handler['resolve'] = (state, args, _dice, by) => {
+    const a = parseArgs(addSchema, args);
+    const targets = Object.entries(a.targets).toSorted(([x], [y]) => (x < y ? -1 : 1));
+    const ids = new Set(targets.map(([, id]) => id));
+    if (targets.length === 0 || targets.length > MAX_TARGETS || ids.size !== targets.length) return refuse('invalidArgs');
+    const { effect } = a;
+
+    let src = effect.source;
+    if (src.kind !== 'custom') {
+      const live = visible(packs, players, by, src.entry);
+      if (live === null) return refuse('unknownContent');
+      src = { ...src, entry: live };
+    }
+    if (src.kind === 'entry' && src.instance !== undefined) {
+      const [only] = targets;
+      if (targets.length !== 1 || !only || !own(own(state.characters, only[0])?.inventory ?? {}, src.instance)) return refuse('noItem');
+    }
+
+    const causedBy = effect.cause;
+    if (causedBy && 'character' in causedBy && !own(state.characters, causedBy.character)) return refuse('noCharacter');
+    // A player names as cause only a character of their own: a spell cast by someone else is entered by its caster.
+    if (!by.isDm && (causedBy === null || !('character' in causedBy) || own(state.characters, causedBy.character)?.owner !== by.person)) return refuse('permission');
+
+    let concentration: string | null = null;
+    if (effect.concentration) {
+      const caster = causedBy && 'character' in causedBy ? own(state.characters, causedBy.character) : undefined;
+      const held = caster?.concentration;
+      if (src.kind === 'custom' || !held || packs.resolve(held.spell) !== src.entry) return refuse('notConcentrating');
+      concentration = held.id;
+    }
+
+    const combat = state.combat;
+    if (a.combat !== null && combat?.id !== a.combat) return refuse('staleCombat');
+    const ends = combat && effect.duration ? anchor(combat, causedBy, effect.duration) : null;
+    const group = targets[0]?.[1] ?? '';
+    const value: ActiveEffect = { source: src, cause: causedBy, addedBy: by.person, group, concentration, duration: effect.duration, ends, lasts: effect.lasts };
+
+    const effects: Effect[] = [];
+    for (const [character, id] of targets) {
+      const c = own(state.characters, character);
+      if (!c) return refuse('noCharacter');
+      if (own(c.effects, id)) return refuse('exists');
+      effects.push(put(['characters', character, 'effects', id], value, undefined));
+    }
+    return done(...effects);
+  };
+
+  const setOverride: Handler['resolve'] = (state, args) => {
+    const a = parseArgs(v.strictObject({ character: characterId, key: v.pipe(v.string(), v.maxLength(220)), value: v.nullable(v.pipe(v.number(), v.integer())) }), args);
+    if (!isOverrideKey(a.key)) return refuse('invalidArgs');
+    const c = own(state.characters, a.character);
+    if (!c) return refuse('noCharacter');
+    const path = ['characters', c.id, 'overrides', a.key];
+    const before = own(c.overrides, a.key);
+    if (a.value === null) return before ? done(drop(path, before)) : done();
+    const range = overrideRange(a.key);
+    if (a.value < range.min || a.value > range.max) return refuse('invalidArgs');
+    // What the derivation gives without active effects, read through the override itself.
+    const probe = sheetOf(engine, packs, { ...c, overrides: { ...c.overrides, [a.key]: { value: a.value, computed: 0 } } });
+    const computed = probe?.overridden[a.key]?.computed;
+    if (computed === undefined) return refuse('noSuchValue');
+    return done(put(path, { value: a.value, computed }, before));
+  };
+
+  const startConcentration: Handler['resolve'] = (state, args, _dice, by) => {
+    const a = parseArgs(v.strictObject({ character: characterId, spell: contentId, id: concentrationId }), args);
+    const spell = visible(packs, players, by, a.spell);
+    if (spell === null || !spell.includes(':spell/')) return refuse('unknownContent');
+    const c = own(state.characters, a.character);
+    if (!c) return refuse('noCharacter');
+    if (c.concentration?.id === a.id) return refuse('exists');
+    const ended = c.concentration ? concentrationDrops(state, c.concentration.id) : [];
+    return done(...ended, set(['characters', c.id, 'concentration'], { spell, id: a.id }, c.concentration));
+  };
+
+  return {
+    addEffect: play(addEffect, { categoryOf: effectCategory }),
+    endEffect: play(endEffect, { categoryOf: effectCategory }),
+    useEffectDie: play(useEffectDie),
+    setOverride: { category: 'override', version: 1, resolve: setOverride },
+    startConcentration: play(startConcentration, { consequential }),
+    endConcentration: play(endConcentration, { consequential }),
+  };
+}

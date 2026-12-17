@@ -7,7 +7,7 @@ import type { CampaignState, Category, PermissionValue, PersonId, Scope } from '
 import { keyId } from '../trust/keys.ts';
 import { canActAsDm, revocableByDevice } from '../trust/trust.ts';
 import { decide, DECIDE_TYPES } from './decide.ts';
-import { ArgsError, type Args, type Author, type DropCode, type Outcome, type PipelineInput, type Resolution } from './types.ts';
+import { ArgsError, type Args, type Author, type DropCode, type Handler, type Outcome, type PipelineInput, type Resolution } from './types.ts';
 
 export const MAX_PENDING_PER_DEVICE = 100;
 
@@ -68,10 +68,13 @@ export function scopesOf(state: CampaignState, person: PersonId, effects: readon
 
 const STRICTNESS: Record<PermissionValue, number> = { yes: 0, approval: 1, no: 2 };
 
-export function permissionFor(input: Pick<PipelineInput, 'state' | 'permission'>, author: Author, category: Category | 'campaign', effects: readonly Effect[]): PermissionValue {
+/** The author's permission for the effects of a command of `handler`. */
+export function permissionFor(input: Pick<PipelineInput, 'state' | 'permission'>, author: Author, handler: Handler, effects: readonly Effect[]): PermissionValue {
   if (author.isDm) return 'yes';
-  if (category === 'campaign') return 'no';
-  return scopesOf(input.state, author.person, effects)
+  if (handler.category === 'campaign') return 'no';
+  const category: Category = handler.categoryOf?.(input.state, effects) ?? handler.category;
+  const counted = handler.consequential ? effects.filter((e) => !handler.consequential?.(e)) : effects;
+  return scopesOf(input.state, author.person, counted)
     .map((scope) => input.permission(input.state, author.person, category, scope))
     .reduce<PermissionValue>((a, b) => (STRICTNESS[b] > STRICTNESS[a] ? b : a), 'yes');
 }
@@ -107,7 +110,7 @@ export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type
   const { effects } = result;
   const rolls = result.rolls && result.rolls.length > 0 ? { rolls: result.rolls } : {};
 
-  const permission = permissionFor(input, author, handler.category, effects);
+  const permission = permissionFor(input, author, handler, effects);
   if (permission === 'no') return rejected([reason('permission')]);
   const checked = input.rules(input.state, { type: command.type, args }, effects);
   if (checked.hard.length > 0) return rejected(checked.hard);

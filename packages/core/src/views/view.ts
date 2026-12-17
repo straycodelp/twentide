@@ -7,7 +7,7 @@ import type { CampaignState, Category, Character, CharacterId, Combat, Permissio
 import { keyId } from '../trust/keys.ts';
 import type { CharacterSummary, CombatView, MonsterView, PendingView, PlayerView, View, ViewContext, Viewer } from './types.ts';
 
-const CATEGORIES: readonly Category[] = ['play', 'inventory', 'acquire', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'];
+const CATEGORIES: readonly Category[] = ['play', 'inventory', 'acquire', 'override', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'];
 const SCOPES: readonly Scope[] = ['mine', 'others', 'table'];
 
 /** The visibility setting that applies now. */
@@ -51,7 +51,15 @@ function ownCharacter(c: Character, shown: ReadonlySet<string>): Character {
   const conditions = Object.fromEntries(
     Object.entries(c.conditions).map(([id, cond]) => [id, cond.source === undefined || shown.has(cond.source) ? cond : {}]),
   );
-  return { ...c, inventory, conditions };
+  // A hidden monster is neither named as the cause of an effect nor as the turn it ends on.
+  const effects = Object.fromEntries(
+    Object.entries(c.effects).map(([id, e]) => {
+      const cause = e.cause && 'combatant' in e.cause && !shown.has(e.cause.combatant) ? null : e.cause;
+      const ends = e.ends && e.ends.turn !== null && !shown.has(e.ends.turn) ? { ...e.ends, turn: null } : e.ends;
+      return [id, { ...e, cause, ends }];
+    }),
+  );
+  return { ...c, inventory, conditions, effects };
 }
 
 function summary(c: Character, sheet: DerivedSheet | undefined, level: 'summary' | 'summary+resources'): CharacterSummary {
@@ -63,6 +71,7 @@ function summary(c: Character, sheet: DerivedSheet | undefined, level: 'summary'
     classes: c.classes.map((x) => ({ class: x.class, levels: x.levels })),
     conditions: Object.keys(c.conditions),
     concentration: c.concentration?.spell ?? null,
+    effects: Object.values(c.effects).map((e) => (e.source.kind === 'custom' ? { entry: null, name: e.source.name } : { entry: e.source.entry, name: null })),
   };
   if (!sheet) return base;
   const max = sheet.hitPoints.max + c.hp.bonusMax;
