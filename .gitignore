@@ -26,3 +26,7 @@ release
 
 desktop.ini
 
+# End-to-end runs
+packages/desktop/e2e/.out
+packages/desktop/e2e/shots
+test-results

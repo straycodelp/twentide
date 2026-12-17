@@ -16,7 +16,8 @@
     "lint": "oxlint",
     "test": "node scripts/test.ts",
     "start": "npm run build -w @twentide/app && npm run start -w @twentide/desktop",
-    "check": "npm run typecheck && npm run lint && npm run test"
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "shots": "npm run build -w @twentide/app && npm run build -w @twentide/desktop && playwright test -c packages/desktop/e2e"
   },
   "devDependencies": {
     "@types/node": "26.6.12",

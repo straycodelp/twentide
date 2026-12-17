@@ -16,6 +16,7 @@
     "installer": "npm run build -w @twentide/app && node scripts/build.ts && electron-builder --win --publish never"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@twentide/core": "*",
     "@twentide/server": "*",
     "@twentide/table": "*",

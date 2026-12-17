@@ -1,0 +1,60 @@
+// The built program, started on a data folder of its own so that no real campaign is touched.
+import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { _electron as electron, expect, test as base, type Page } from '@playwright/test';
+import electronPath from 'electron';
+
+const DESKTOP = join(import.meta.dirname, '..');
+const SHOTS = join(import.meta.dirname, 'shots');
+const VIEWPORT = { width: 1280, height: 860 };
+
+export interface Program {
+  readonly page: Page
+  /** Saves the window as `e2e/shots/<name>.png`, to be looked at. */
+  readonly shot: (name: string) => Promise<void>
+}
+
+export const test = base.extend<{ program: Program }>({
+  // oxlint-disable-next-line no-empty-pattern -- Playwright reads the fixtures a function needs from this parameter
+  program: async ({}, use) => {
+    const data = await mkdtemp(join(tmpdir(), 'twentide-e2e-'));
+    await mkdir(SHOTS, { recursive: true });
+    const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: DESKTOP });
+    const page = await app.firstWindow();
+    await page.setViewportSize(VIEWPORT);
+    const errors: string[] = [];
+    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+    page.on('pageerror', (e) => errors.push(String(e)));
+    try {
+      await use({ page, shot: async (name) => void (await page.screenshot({ path: join(SHOTS, `${name}.png`) })) });
+      // A screen that logs an error is broken even when it looks right. Closing the window logs some, so look first.
+      expect(errors).toEqual([]);
+    } finally {
+      await app.close();
+      await rm(data, { recursive: true, force: true });
+    }
+  },
+});
+
+export { expect };
+
+/** Text in either locale: the program opens in the system's language. */
+export const either = (en: string, it: string): RegExp => new RegExp(`^(${en}|${it})$`);
+
+/** A new campaign with one character, on the DM's screen. */
+export async function campaignWithCharacter({ page }: Program, character = 'Vex'): Promise<void> {
+  await page.waitForSelector('form.center-card');
+  const inputs = page.locator('form.center-card input');
+  await inputs.nth(0).fill('La Rocca');
+  await inputs.nth(1).fill('Sam');
+  await page.locator('button[type=submit]').click();
+  await page.waitForSelector('.recovery');
+  await page.getByRole('button').first().click();
+  await page.waitForSelector('.shell');
+  await page.locator('.menu-item', { hasText: /Personaggi|Characters/ }).click();
+  await page.getByRole('button', { name: /Nuovo|New/ }).first().click();
+  await page.locator('form.card input').first().fill(character);
+  await page.locator('form.card button[type=submit]').click();
+  await page.waitForSelector('.sheet');
+}
