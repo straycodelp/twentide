@@ -2,7 +2,8 @@
 import type { ReactNode } from 'react';
 import type { AttackSheet, Character, DamageSheet, DerivedSheet, SpellcastingSheet } from '@twentide/core';
 import { useI18n, type MessageKey, type Translate } from '../i18n/index.ts';
-import { Badge, Warning } from '../ui/kit.tsx';
+import { cn } from '../ui/cn.ts';
+import { Badge, SectionTitle, Warning } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 import { ABILITIES, ScoresEdit } from './EditCharacter.tsx';
 import { Explain } from './Explain.tsx';
@@ -32,8 +33,8 @@ export function Tile(props: { readonly label: string, readonly value: string | n
 
 export function Part({ title, children }: { readonly title: string, readonly children: ReactNode }) {
   return (
-    <section className="sheet-part">
-      <h4>{title}</h4>
+    <section className="mt-6 first:mt-0">
+      <SectionTitle>{title}</SectionTitle>
       {children}
     </section>
   );
@@ -46,25 +47,31 @@ interface Context {
   readonly force?: Send | undefined
 }
 
+const ABILITY_TILE = 'flex flex-col items-center gap-1 rounded-lg border border-border bg-sunken px-2 py-3 text-center font-normal text-foreground hover:border-primary/60';
+const CHECKS = 'm-0 grid list-none grid-cols-1 gap-x-6 p-0 sm:grid-cols-2';
+const CHECK = 'flex min-h-11 items-center gap-2 rounded-none border-0 border-b border-border/60 bg-transparent px-1 text-left font-normal text-foreground hover:bg-secondary';
+
 export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: Context & { readonly edit: boolean, readonly send?: Send | undefined, readonly disabled?: boolean | undefined }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   const name = (a: string): string => t(`ability.${a}` as MessageKey);
   return (
     <>
-      <div className="stats abilities">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         {ABILITIES.map((a) => (
-          <Explain key={a} character={character} sheet={sheet} title={name(a)} overrideKey={`ability.${a}`} send={force}>
-            <Stat label={name(a)} value={sheet.abilities[a].score} detail={signed(sheet.abilities[a].modifier)} />
+          <Explain key={a} character={character} sheet={sheet} title={name(a)} overrideKey={`ability.${a}`} send={force} block className={ABILITY_TILE}>
+            <span className="text-sm text-muted-foreground">{name(a)}</span>
+            <span className="font-serif text-3xl leading-none font-semibold tabular-nums">{signed(sheet.abilities[a].modifier)}</span>
+            <span className="rounded-md border border-border px-3 text-sm tabular-nums">{sheet.abilities[a].score}</span>
           </Explain>
         ))}
       </div>
       {edit && send && <ScoresEdit character={character} send={send} disabled={disabled} />}
       <Part title={t('sheet.saves')}>
-        <ul className="checks">
+        <ul className={CHECKS}>
           {ABILITIES.map((a) => (
             <li key={a}>
-              <Explain character={character} sheet={sheet} title={`${t('sheet.saves')}: ${name(a)}`} target={{ kind: 'save', ability: a }} overrideKey={`save.${a}`} send={force} className="check">
+              <Explain character={character} sheet={sheet} title={`${t('sheet.saves')}: ${name(a)}`} target={{ kind: 'save', ability: a }} overrideKey={`save.${a}`} send={force} block className={CHECK}>
                 <Check name={name(a)} bonus={sheet.saves[a].bonus} proficient={sheet.saves[a].proficient} />
               </Explain>
             </li>
@@ -72,10 +79,10 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
         </ul>
       </Part>
       <Part title={t('sheet.skills')}>
-        <ul className="checks">
+        <ul className={CHECKS}>
           {sheet.skills.map((s) => (
             <li key={s.id}>
-              <Explain character={character} sheet={sheet} title={nameOf(s.id, locale)} target={{ kind: 'skill', id: s.id }} overrideKey={`skill.${s.id}`} send={force} className="check">
+              <Explain character={character} sheet={sheet} title={nameOf(s.id, locale)} target={{ kind: 'skill', id: s.id }} overrideKey={`skill.${s.id}`} send={force} block className={CHECK}>
                 <Check name={`${nameOf(s.id, locale)} (${name(s.ability)})`} bonus={s.bonus} proficient={s.proficient} />
               </Explain>
             </li>
@@ -91,9 +98,9 @@ function Check({ name, bonus, proficient }: { readonly name: string, readonly bo
   const { t } = useI18n();
   return (
     <>
-      <span className={proficient ? 'dot on' : 'dot'} role="img" aria-label={proficient ? t('sheet.proficient') : undefined} />
-      <span className="check-name">{name}</span>
-      <span className="check-bonus">{signed(bonus)}</span>
+      <span className={cn('size-2.5 shrink-0 rounded-full border', proficient ? 'border-primary bg-primary' : 'border-muted-foreground/50')} role="img" aria-label={proficient ? t('sheet.proficient') : undefined} />
+      <span className="flex-1">{name}</span>
+      <span className="font-serif text-xl font-semibold tabular-nums">{signed(bonus)}</span>
     </>
   );
 }
@@ -104,8 +111,8 @@ export function AttacksTab({ character, sheet }: Context) {
   const { t } = useI18n();
   return (
     <>
-      {sheet.attacksPerAction > 1 && <p className="muted small">{t('sheet.attacksPerAction', { n: sheet.attacksPerAction })}</p>}
-      <ul className="list">
+      {sheet.attacksPerAction > 1 && <p className="m-0 mb-3 text-sm text-muted-foreground">{t('sheet.attacksPerAction', { n: sheet.attacksPerAction })}</p>}
+      <ul className="m-0 grid list-none gap-3 p-0 xl:grid-cols-2">
         {sheet.attacks.map((a, i) => (
           <Attack key={`${a.source ?? 'unarmed'}-${i}`} attack={a} character={character} sheet={sheet} />
         ))}
@@ -127,19 +134,21 @@ function Attack({ attack: a, character, sheet }: Context & { readonly attack: At
     ...a.properties.map((p) => nameOf(p, locale)),
     a.mastery && t('sheet.mastery', { name: nameOf(a.mastery, locale) }),
   ].filter(Boolean);
-  const toHit = <span>{t('sheet.toHit', { bonus: signed(a.attackBonus) })}</span>;
+  const toHit = <span className="font-serif text-xl font-semibold tabular-nums">{t('sheet.toHit', { bonus: signed(a.attackBonus) })}</span>;
   return (
-    <li className="attack">
-      <strong>{name}</strong>
-      {a.source === null ? (
-        toHit
-      ) : (
-        <Explain character={character} sheet={sheet} title={name} target={{ kind: 'attack', source: a.source }} className="inline-explain">
-          {toHit}
-        </Explain>
-      )}
-      {a.damage && <span>{damageText(t, a.damage)}</span>}
-      <span className="muted small">{details.join(' · ')}</span>
+    <li className="flex flex-col gap-2 rounded-lg border border-border bg-sunken p-4">
+      <div className="flex items-start justify-between gap-3">
+        <strong className="font-serif text-xl font-semibold">{name}</strong>
+        {a.source === null ? (
+          toHit
+        ) : (
+          <Explain character={character} sheet={sheet} title={name} target={{ kind: 'attack', source: a.source }} className="rounded-md border-0 bg-transparent p-0 font-normal text-foreground">
+            {toHit}
+          </Explain>
+        )}
+      </div>
+      {a.damage && <span className="text-lg font-semibold tabular-nums">{damageText(t, a.damage)}</span>}
+      <span className="text-sm text-muted-foreground">{details.join(' · ')}</span>
     </li>
   );
 }
