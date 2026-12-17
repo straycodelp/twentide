@@ -14,6 +14,7 @@ import {
   type Handler,
   type Predictor,
   type RulesCheck,
+  type SpellFacts,
 } from '@twentide/core';
 import type { Locale } from './i18n/index.ts';
 
@@ -39,6 +40,8 @@ export interface Content {
   readonly idsOfKind: (kind: string) => string[]
   /** Whether an item asks for attunement. */
   readonly attunement: (id: string) => boolean
+  /** The level, ritual tag and concentration of a spell; null for anything else. */
+  readonly spell: (id: string) => SpellFacts | null
   readonly derive: (character: Character) => DerivedSheet | null
   /** A number of the sheet taken apart into its parts; null when it has none. */
   readonly explain: (character: Character, target: ExplainTarget) => Explained | null
@@ -66,6 +69,7 @@ export function loadContent(packs: readonly unknown[]): Content {
     },
     idsOfKind: (kind) => Object.keys(entries).filter((id) => entries[id]?.kind === kind),
     attunement: (id) => loaded.attunement(id),
+    spell: (id) => loaded.spell(id),
     derive: (character) => sheetOf(srdEngine, loaded, character),
     explain: (character, target) => {
       try {

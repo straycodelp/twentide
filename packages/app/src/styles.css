@@ -156,7 +156,12 @@ footer { margin-top: 2rem; white-space: pre-line; }
 .parts { list-style: none; padding: 0; margin: 0.25rem 0; }
 .parts li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0; border-bottom: 1px solid var(--line); }
 .checks li { display: block; }
-.cast { flex: 1 1 14rem; }
+.casts { display: flex; flex-wrap: wrap; gap: 1.2rem; }
+.cast { flex: 1 1 20rem; min-width: 0; }
+.cast h5 { margin: 0.9rem 0 0.2rem; }
+.cast-panel { flex-basis: 100%; margin: 0.4rem 0; }
+.stack { display: flex; flex-direction: column; gap: 0.35rem; margin: 0.5rem 0; }
+.warn { color: var(--wait); }
 .effect { align-items: center; }
 .check-label { flex-direction: row; align-items: center; gap: 0.4rem; margin: 0; }
 .check-label input { min-height: 0; }

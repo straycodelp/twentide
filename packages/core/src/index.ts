@@ -58,6 +58,8 @@ export {
   type RulesWarning,
   type SkillSheet,
   type SpellcastingSheet,
+  type SpellFacts,
+  type SpellPickSheet,
 } from './rules/types.ts';
 export { srdEngine } from './rules/srd-engine.ts';
 export { indexIds, LANGS, PackError, packBytes, packHash, packHashOfBytes, parsePack, toEnginePack } from './packs/index.ts';

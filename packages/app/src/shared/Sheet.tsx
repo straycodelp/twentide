@@ -11,6 +11,7 @@ import { Explain } from './Explain.tsx';
 import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
 import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, SpellsTab, State, Stat, Tile, Warnings, signed } from './SheetParts.tsx';
+import { ClassSpells, FeatureSpells } from './Spellbook.tsx';
 import { Tabs } from './Tabs.tsx';
 
 export { Stat, Tile };
@@ -57,6 +58,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
     label: t(`tab.${id}`),
   }));
   const shown: Tab = tabs.some((x) => x.id === tab) ? tab : 'overview';
+  const spellParty = party.length > 0 ? party : [{ id: character.id, name: character.name, mine: true }];
 
   return (
     <div className="sheet">
@@ -67,13 +69,18 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
           <>
             {sheet && <Warnings sheet={sheet} />}
             {play}
-            {sheet && <EffectsPanel character={character} party={party.length > 0 ? party : [{ id: character.id, name: character.name, mine: true }]} isDm={canForce} send={send} disabled={disabled} combat={combat} />}
+            {sheet && <EffectsPanel character={character} party={spellParty} isDm={canForce} send={send} disabled={disabled} combat={combat} />}
             {!sheet && <p className="muted">{t('sheet.noSheet')}</p>}
           </>
         )}
         {shown === 'abilities' && sheet && <AbilitiesTab character={character} sheet={sheet} force={force} edit={edit && editing === 'build'} send={send} disabled={disabled} />}
         {shown === 'attacks' && sheet && <AttacksTab character={character} sheet={sheet} />}
-        {shown === 'spells' && sheet && <SpellsTab character={character} sheet={sheet} force={force} />}
+        {shown === 'spells' && sheet && (
+          <>
+            <SpellsTab character={character} sheet={sheet} force={force} after={(caster) => <ClassSpells character={character} sheet={sheet} caster={caster} send={send} disabled={disabled} party={spellParty} combat={combat} />} />
+            <FeatureSpells character={character} sheet={sheet} send={send} disabled={disabled} party={spellParty} combat={combat} />
+          </>
+        )}
         {shown === 'inventory' && <Inventory character={character} attunement={sheet?.attunement ?? null} send={send} disabled={disabled} />}
         {shown === 'features' && sheet && (
           <>

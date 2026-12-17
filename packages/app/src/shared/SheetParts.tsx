@@ -1,6 +1,6 @@
 // What the tabs of a sheet are made of.
 import type { ReactNode } from 'react';
-import type { AttackSheet, Character, DamageSheet, DerivedSheet } from '@twentide/core';
+import type { AttackSheet, Character, DamageSheet, DerivedSheet, SpellcastingSheet } from '@twentide/core';
 import { useI18n, type MessageKey, type Translate } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
 import { ABILITIES, ScoresEdit } from './EditCharacter.tsx';
@@ -143,11 +143,11 @@ function Attack({ attack: a, character, sheet }: Context & { readonly attack: At
   );
 }
 
-export function SpellsTab({ character, sheet, force }: Context) {
+export function SpellsTab({ character, sheet, force, after }: Context & { readonly after?: ((caster: SpellcastingSheet) => ReactNode) | undefined }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   return (
-    <div className="stats">
+    <div className="casts">
       {sheet.spellcasting.map((c) => (
         <div key={c.class} className="cast">
           <h4>{nameOf(c.class, locale)}</h4>
@@ -159,6 +159,7 @@ export function SpellsTab({ character, sheet, force }: Context) {
               <Stat label={t('sheet.spellAttack')} value={signed(c.attackBonus)} />
             </Explain>
           </div>
+          {after?.(c)}
         </div>
       ))}
     </div>
