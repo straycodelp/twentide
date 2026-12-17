@@ -1,5 +1,6 @@
 // The table's skeleton: one serial queue, a send queue per connection, durable before visible.
 import {
+  emptyState,
   epochStartOf,
   hashFact,
   ManualClock,
@@ -7,6 +8,7 @@ import {
   MemoryTransport,
   signingKeyFromSeed,
   signObject,
+  STATE_SCHEMA_VERSION,
   stateHash,
   toBase64Url,
   verifySigned,
@@ -14,6 +16,7 @@ import {
   type Connection,
   type Fact,
   type Lease,
+  type Snapshot,
   type Storage,
 } from '@twentide/core';
 import { describe, expect, it } from 'vitest';
@@ -172,6 +175,36 @@ describe('recovery', () => {
     expect(snapshot?.code).toBe('old');
     const second = await openTable(ports, { code: 'new' });
     expect(second.state.world).toEqual({ count: 4 });
+  });
+});
+
+describe('a log of an older format', () => {
+  const old = (seq: number, effects: Fact['effects']): Fact => ({
+    epoch: 'E0', seq, prev: 'p', sv: 1, time: seq, kind: 'system', system: { type: seq === 1 ? 'epochStart' : 'clamp' }, status: 'accepted', effects, sig: 's',
+  });
+  const born = old(2, [{ op: 'put', path: ['characters', 'chr_a'], value: { name: 'Ada', spells: { known: {}, prepared: {} } }, prev: null }]);
+
+  it('opens converted, goes on in today’s format, and opens again the same', async () => {
+    const ports = memoryPorts();
+    await ports.storage.append(old(1, []));
+    await ports.storage.append(born);
+    const first = await openTable(ports, {});
+    expect(first.state.characters['chr_a']).toMatchObject({ name: 'Ada', spells: {}, effects: {} });
+    expect(recorded(await first.submit(command(1, { by: 4 }))).sv).toBe(STATE_SCHEMA_VERSION);
+    for (const code of ['test', 'other']) {
+      const again = await openTable(ports, { code });
+      expect(again.state).toEqual(first.state);
+    }
+  });
+
+  it('does not trust a snapshot in another format, even from a program of the same version', async () => {
+    const ports = memoryPorts();
+    await ports.storage.append(old(1, []));
+    const code = 'same';
+    const stale = { at: { epoch: 'E0', seq: 2 }, state: emptyState('cmp_1'), hash: 'h', code };
+    await ports.storage.append(born, stale as unknown as Snapshot);
+    const table = await openTable(ports, { code });
+    expect(Object.keys(table.state.characters)).toEqual(['chr_a']);
   });
 });
 

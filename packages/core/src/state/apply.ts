@@ -3,11 +3,9 @@ import { commandKey } from '../log/command.ts';
 import { applyEffects } from '../log/effects.ts';
 import type { Command, Fact, LogPoint } from '../log/types.ts';
 import { StateError } from './errors.ts';
+import { migrateState, STATE_SCHEMA_VERSION } from './migrations.ts';
 import type { CampaignState, Pending, PendingWhy } from './types.ts';
 import { decidedKey } from '../log/decision.ts';
-
-/** The schema facts are written against today. */
-export const STATE_SCHEMA_VERSION = 1;
 
 /** Parts of the state that only replay writes: a fact's effects may not touch them. */
 const BOOKKEEPING: ReadonlySet<string> = new Set<keyof CampaignState>(['pending']);
@@ -43,7 +41,7 @@ function withPending(pending: CampaignState['pending'], fact: Fact, command: Com
   return { ...out, [commandKey(command)]: pendingEntry(fact, command) };
 }
 
-/** The state after `fact`. The input is not modified. */
+/** The state after `fact`, which must be in the format the fact was written against. The input is not modified. */
 export function applyFact(state: CampaignState, fact: Fact): CampaignState {
   if (fact.sv > STATE_SCHEMA_VERSION) throw new StateError('schema', `fact of state schema ${fact.sv} needs a newer version`);
   if (fact.status !== 'accepted' && fact.effects.length > 0) {
@@ -61,6 +59,8 @@ export function applyFact(state: CampaignState, fact: Fact): CampaignState {
 export interface Replayed {
   readonly state: CampaignState
   readonly at: LogPoint | null
+  /** The format of `state`. */
+  readonly sv: number
 }
 
 function checkOrder(at: LogPoint | null, fact: Fact): void {
@@ -71,12 +71,14 @@ function checkOrder(at: LogPoint | null, fact: Fact): void {
 }
 
 /**
- * Applies `facts` after `from`, which may be a snapshot. It checks only their order: hashes, signatures and
- * parents are the business of `verifyEpoch` and the table.
+ * Applies `facts` after `from`, which may be a snapshot, converting the state where their format changes. It checks
+ * only their order: hashes, signatures and parents are the business of `verifyEpoch` and the table.
  */
 export function replay(from: Replayed, facts: readonly Fact[]): Replayed {
   return facts.reduce<Replayed>((current, fact) => {
     checkOrder(current.at, fact);
-    return { state: applyFact(current.state, fact), at: { epoch: fact.epoch, seq: fact.seq } };
+    if (fact.sv > STATE_SCHEMA_VERSION) throw new StateError('schema', `fact of state schema ${fact.sv} needs a newer version`);
+    const state = fact.sv === current.sv ? current.state : migrateState(current.state, current.sv, fact.sv);
+    return { state: applyFact(state, fact), at: { epoch: fact.epoch, seq: fact.seq }, sv: fact.sv };
   }, from);
 }

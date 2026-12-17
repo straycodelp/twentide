@@ -146,13 +146,13 @@ describe('applying a fact', () => {
 
 describe('replay', () => {
   it('returns the state and the last point applied', () => {
-    const result = replay({ state: emptyState('cmp_1'), at: null }, [START, fact({ seq: 2, effects: [counter(4)] })]);
+    const result = replay({ state: emptyState('cmp_1'), at: null, sv: STATE_SCHEMA_VERSION }, [START, fact({ seq: 2, effects: [counter(4)] })]);
     expect(result.state.world).toEqual({ count: 4 });
     expect(result.at).toEqual({ epoch: 'E1', seq: 2 });
   });
 
   it('follows a new epoch that starts at seq 1', () => {
-    const result = replay({ state: emptyState('cmp_1'), at: null }, [START, fact({ seq: 2 }), fact({ seq: 1, epoch: 'E2' })]);
+    const result = replay({ state: emptyState('cmp_1'), at: null, sv: STATE_SCHEMA_VERSION }, [START, fact({ seq: 2 }), fact({ seq: 1, epoch: 'E2' })]);
     expect(result.at).toEqual({ epoch: 'E2', seq: 1 });
   });
 
@@ -162,7 +162,7 @@ describe('replay', () => {
     ['a new epoch that does not start at 1', [START, fact({ seq: 2, epoch: 'E2' })]],
     ['a first fact that is not the start of an epoch', [fact({ seq: 2 })]],
   ])('refuses %s', (_name, facts) => {
-    expect(() => replay({ state: emptyState('cmp_1'), at: null }, facts)).toThrow(StateError);
+    expect(() => replay({ state: emptyState('cmp_1'), at: null, sv: STATE_SCHEMA_VERSION }, facts)).toThrow(StateError);
   });
 });
 
@@ -177,7 +177,7 @@ describe('snapshots', () => {
   it('carry the state, its hash and the code version', () => {
     const state = emptyState('cmp_1');
     const snapshot = takeSnapshot({ epoch: 'E1', seq: 1 }, state, '0.1.0');
-    expect(snapshot).toEqual({ at: { epoch: 'E1', seq: 1 }, state, hash: stateHash(state), code: '0.1.0' });
+    expect(snapshot).toEqual({ at: { epoch: 'E1', seq: 1 }, state, hash: stateHash(state), code: '0.1.0', sv: STATE_SCHEMA_VERSION });
   });
 
   it('the hash does not depend on the order in which keys were added', () => {
@@ -263,7 +263,7 @@ function randomLog(seed: number, length: number): { facts: Fact[]; snapshots: Sn
 
 describe('determinism', () => {
   const { facts, snapshots } = randomLog(1234, 1000);
-  const start = { state: emptyState('cmp_1'), at: null };
+  const start = { state: emptyState('cmp_1'), at: null, sv: STATE_SCHEMA_VERSION };
 
   it('the random log exercises what it should', () => {
     expect(facts).toHaveLength(1000);
@@ -277,7 +277,7 @@ describe('determinism', () => {
   });
 
   it('replaying the log gives the state hash of every snapshot', () => {
-    let from: { state: CampaignState; at: Snapshot['at'] | null } = start;
+    let from: { state: CampaignState; at: Snapshot['at'] | null; sv: number } = start;
     let done = 0;
     for (const snapshot of snapshots) {
       const end = facts.findIndex((f) => f.epoch === snapshot.at.epoch && f.seq === snapshot.at.seq) + 1;
@@ -291,6 +291,6 @@ describe('determinism', () => {
     const snapshot = snapshots[1] as Snapshot;
     const end = facts.findIndex((f) => f.epoch === snapshot.at.epoch && f.seq === snapshot.at.seq) + 1;
     const stored = JSON.parse(JSON.stringify(snapshot)) as Snapshot;
-    expect(stateHash(replay({ state: stored.state, at: stored.at }, facts.slice(end)).state)).toBe(stateHash(replay(start, facts).state));
+    expect(stateHash(replay(stored, facts.slice(end)).state)).toBe(stateHash(replay(start, facts).state));
   });
 });

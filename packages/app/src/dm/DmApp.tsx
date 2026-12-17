@@ -98,6 +98,15 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   }
   if (!snapshot) return <p className="center">{t('common.loading')}</p>;
   if (snapshot.phase === 'new') return <NewCampaign bridge={bridge} onCreated={setCode} />;
+  if (snapshot.phase === 'newer') {
+    return (
+      <div className="card center-card">
+        <LanguagePicker />
+        <h2>{t('dm.newer.title')}</h2>
+        <p>{t('dm.newer.body')}</p>
+      </div>
+    );
+  }
   if (snapshot.phase === 'damaged') {
     return (
       <div className="card center-card">

@@ -3,6 +3,7 @@ import { DOMAINS } from '../crypto/domains.ts';
 import { hashJson } from '../crypto/hash.ts';
 import { toBase64Url } from '../encoding/base64url.ts';
 import type { Fact, LogPoint } from '../log/types.ts';
+import { STATE_SCHEMA_VERSION } from './migrations.ts';
 import type { CampaignState } from './types.ts';
 
 export const SNAPSHOT_EVERY = 500;
@@ -13,6 +14,8 @@ export interface Snapshot {
   readonly hash: string
   /** Version of the code that made it: after an update, snapshots are rebuilt from the log. */
   readonly code: string
+  /** The format of `state`. */
+  readonly sv: number
 }
 
 export function stateHash(state: CampaignState): string {
@@ -26,5 +29,5 @@ export function snapshotDue(fact: Fact, since: number): boolean {
 }
 
 export function takeSnapshot(at: LogPoint, state: CampaignState, code: string): Snapshot {
-  return { at, state, hash: stateHash(state), code };
+  return { at, state, hash: stateHash(state), code, sv: STATE_SCHEMA_VERSION };
 }

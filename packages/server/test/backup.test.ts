@@ -1,9 +1,11 @@
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { STATE_SCHEMA_VERSION } from '@twentide/core';
 import {
   AutoBackup,
+  backupBeforeUpdate,
   backupName,
   BackupError,
   createCampaign,
@@ -12,6 +14,7 @@ import {
   restoreBackup,
   rotateBackups,
   sameVolume,
+  savedFormat,
   SqliteStorage,
   systemRandom,
   unsealed,
@@ -96,5 +99,35 @@ describe('backups', () => {
 
   it('says when a folder is on the same volume as the database', () => {
     expect(sameVolume(dir, dir)).toBe(true);
+  });
+});
+
+describe('a campaign of another format', () => {
+  it('an older one is copied as it was, once per format, and the copy opens', async () => {
+    const { storage } = await campaign('Older');
+    expect(await savedFormat(storage)).toBe('older');
+    const copy = await backupBeforeUpdate(storage, dir);
+    expect(await backupBeforeUpdate(storage, dir)).toBe(copy);
+    expect(await inspectBackup(copy as string, unsealed)).toMatchObject({ name: 'Older' });
+
+    const record = await readCampaign(storage);
+    rotateBackups(dir, record?.id ?? '', 0);
+    expect(existsSync(copy as string)).toBe(true);
+
+    await storage.append({ ...fact(2), sv: STATE_SCHEMA_VERSION });
+    expect(await savedFormat(storage)).toBe('current');
+    expect(await backupBeforeUpdate(storage, dir)).toBeNull();
+    storage.close();
+  });
+
+  it('a newer one is told apart, and its backup is refused', async () => {
+    const { storage } = await campaign('Newer');
+    await storage.append({ ...fact(2), sv: STATE_SCHEMA_VERSION + 1 });
+    expect(await savedFormat(storage)).toBe('newer');
+    expect(await backupBeforeUpdate(storage, dir)).toBeNull();
+    const backup = join(dir, 'newer.twentide-backup');
+    writeBackup(storage, backup);
+    await expect(inspectBackup(backup, unsealed)).rejects.toThrow('newer program');
+    storage.close();
   });
 });

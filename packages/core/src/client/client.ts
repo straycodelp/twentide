@@ -15,6 +15,7 @@ import { addRotation, checkTable, openTrust, type Trust } from '../trust/trust.t
 import type { Genesis, Rotation } from '../trust/types.ts';
 import { applyViewPatch } from '../views/patch.ts';
 import type { CommandResult, View } from '../views/types.ts';
+import { STATE_SCHEMA_VERSION } from '../state/migrations.ts';
 import { outsideView } from '../views/view.ts';
 import { PackReceiver, type PackStore, type PackTransfer } from './packs.ts';
 import { shownView, type Predictor, type Shown } from './shown.ts';
@@ -48,6 +49,8 @@ export interface ClientState {
   readonly rotations: readonly Rotation[]
   readonly outbox: readonly OutboxEntry[]
   readonly view: View | null
+  /** The state format `view` was saved in. */
+  readonly viewFormat?: number
   /** When the table was last heard from, in ms since 1970. */
   readonly heard?: number
 }
@@ -108,10 +111,10 @@ export class TableClient {
   #answeredAt: number[] = [];
   #shown: { readonly from: ClientState, readonly shown: Shown } | null = null;
 
-  /** Starts from a saved state. */
+  /** Starts from a saved state. A view saved in another format is left out: the table sends it again. */
   constructor(state: ClientState, options: ClientOptions) {
     this.#options = options;
-    this.#state = state;
+    this.#state = state.viewFormat === STATE_SCHEMA_VERSION ? state : { ...state, view: null };
     this.#packs = options.packs ? new PackReceiver(options.packs, (hash, from) => this.#send({ t: 'pack', hash, from }), () => this.#changed()) : null;
   }
 
@@ -425,7 +428,7 @@ export class TableClient {
         return result ? { ...e, result } : e;
       })
       .filter((e) => now - e.created < OUTBOX_MAX_AGE_MS);
-    await this.#set({ ...this.#state, view, outbox, heard: now });
+    await this.#set({ ...this.#state, view, viewFormat: STATE_SCHEMA_VERSION, outbox, heard: now });
     if (this.#admission === 'member') await this.#packs?.askFor(view);
   }
 

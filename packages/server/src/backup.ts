@@ -3,6 +3,7 @@
 import { copyFileSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { STATE_SCHEMA_VERSION, type Fact, type Storage } from '@twentide/core';
 import { openKeys, readCampaign, type CampaignRecord } from './campaign.ts';
 import type { KeySealer } from './sealer.ts';
 import { SCHEMA_VERSION, SqliteStorage } from './storage.ts';
@@ -37,6 +38,27 @@ export function writeBackup(storage: SqliteStorage, path: string): void {
   renameSync(partial, path);
 }
 
+/** How the campaign's saved format compares with the one this program writes. */
+export async function savedFormat(storage: Storage): Promise<'current' | 'older' | 'newer'> {
+  const last = await storage.lastFact();
+  if (!last || last.sv === STATE_SCHEMA_VERSION) return 'current';
+  return last.sv < STATE_SCHEMA_VERSION ? 'older' : 'newer';
+}
+
+/**
+ * Before a campaign of an older format is first opened, a copy as that program left it, in `folder`. Null when there is
+ * nothing to convert. Its name is not one `rotateBackups` deletes. One file per format: until a fact of the new one is
+ * written, the copy is the same.
+ */
+export async function backupBeforeUpdate(storage: SqliteStorage, folder: string): Promise<string | null> {
+  const last = await storage.lastFact();
+  const record = await readCampaign(storage);
+  if (!last || !record || (await savedFormat(storage)) !== 'older') return null;
+  const path = join(folder, `before-update_${record.id}_format-${last.sv}${BACKUP_SUFFIX}`);
+  writeBackup(storage, path);
+  return path;
+}
+
 /** Checks that `path` is a whole database of a campaign this program can open. Changes nothing. */
 export async function inspectBackup(path: string, sealer: KeySealer): Promise<BackupInfo> {
   if (!existsSync(path)) throw new BackupError('the file does not exist');
@@ -52,7 +74,9 @@ export async function inspectBackup(path: string, sealer: KeySealer): Promise<Ba
     const record = JSON.parse(kept.value) as CampaignRecord;
     await openKeys(record, sealer);
     const last = database.prepare('SELECT body FROM facts ORDER BY id DESC LIMIT 1').get() as { body: string } | undefined;
-    const time = last ? (JSON.parse(last.body) as { time: number }).time : null;
+    const fact = last ? (JSON.parse(last.body) as Pick<Fact, 'time' | 'sv'>) : null;
+    if (fact && fact.sv > STATE_SCHEMA_VERSION) throw new BackupError('written by a newer program');
+    const time = fact?.time ?? null;
     return { campaignId: record.id, name: record.name, lastChange: time === null ? null : new Date(time).toISOString() };
   } catch (error) {
     if (error instanceof BackupError) throw error;

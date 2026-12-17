@@ -5,6 +5,11 @@ import { canonicalJson, commandKey, type CommandKey, type EpochId, type Fact, ty
 
 export const SCHEMA_VERSION = 1;
 
+/** The database was written by a newer program: nothing is wrong with it. */
+export class NewerDatabaseError extends Error {
+  override readonly name = 'NewerDatabaseError';
+}
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS facts (
     id INTEGER PRIMARY KEY,
@@ -55,7 +60,7 @@ export class SqliteStorage implements Storage {
     try {
       this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;');
       const version = Number((this.#db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
-      if (version > SCHEMA_VERSION) throw new Error(`the database was written by a newer version (schema ${version})`);
+      if (version > SCHEMA_VERSION) throw new NewerDatabaseError(`the database was written by a newer version (schema ${version})`);
       this.#db.exec(SCHEMA);
       this.#db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       const p = (sql: string): StatementSync => this.#db.prepare(sql);

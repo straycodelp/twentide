@@ -29,7 +29,7 @@ export interface PickedBackup {
 
 export interface DeskSnapshot {
   /** `damaged`: the campaign database cannot be read, and only a restore helps. */
-  readonly phase: 'new' | 'open' | 'damaged'
+  readonly phase: 'new' | 'open' | 'damaged' | 'newer'
   readonly campaign: { readonly id: string, readonly name: string } | null
   /** Join URLs to show as QR: the one the table listens on first, then the other addresses it could use. */
   readonly joinUrls: readonly string[]

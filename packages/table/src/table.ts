@@ -8,7 +8,8 @@ import {
   leaseMismatch,
   ownLease,
   PROTOCOL_RANGE,
-  emptyState,
+  logStart,
+  migrateState,
   hashFact,
   keyId,
   newEpochId,
@@ -96,11 +97,12 @@ interface Recovered extends Replayed {
 
 async function recover({ ports, campaign, code }: TableOptions): Promise<Recovered> {
   const snapshot = await ports.storage.readSnapshot();
-  // A snapshot made by other code is ignored; the log is replayed.
-  const usable = snapshot?.code === code ? snapshot : null;
+  // A snapshot made by other code, or in another format, is ignored; the log is replayed.
+  const usable = snapshot?.code === code && snapshot.sv === STATE_SCHEMA_VERSION ? snapshot : null;
   const facts = await ports.storage.readFacts(usable?.at ?? null);
-  const from = usable ? { state: usable.state, at: usable.at } : { state: emptyState(campaign), at: null };
-  return { ...replay(from, facts), last: await ports.storage.lastFact(), since: facts.length };
+  const end = replay(usable ?? logStart(campaign), facts);
+  // The next fact is written in today's format, so the state is converted now.
+  return { at: end.at, state: migrateState(end.state, end.sv), sv: STATE_SCHEMA_VERSION, last: await ports.storage.lastFact(), since: facts.length };
 }
 
 /** Whether `fact` belongs to an epoch this table may continue: still open, and signed by its key. */

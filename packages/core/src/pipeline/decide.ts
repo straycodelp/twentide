@@ -4,6 +4,7 @@ import { commandKey } from '../log/command.ts';
 import { decidedKey } from '../log/decision.ts';
 import { applyEffects, invertEffects } from '../log/effects.ts';
 import type { Command, Effect, Fact, Path, Reason } from '../log/types.ts';
+import { STATE_SCHEMA_VERSION } from '../state/migrations.ts';
 import type { ActiveEffect, CampaignState } from '../state/types.ts';
 import { authorOf, evaluate, permissionFor, type Granted } from './pipeline.ts';
 import type { Author, Handler, PipelineInput, Resolution } from './types.ts';
@@ -162,6 +163,8 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   const original = facts.find((f) => keyOf(f) === target)?.command;
   if (!original) return no('notApplied');
   if (FINAL_TYPES.has(original.type)) return no('final');
+  // Its effects are written against a shape the state no longer has.
+  if (applied.sv !== STATE_SCHEMA_VERSION) return no('olderFormat');
 
   const handler = Object.hasOwn(input.handlers, original.type) ? input.handlers[original.type] : undefined;
   const inverse = inverseNow(input.state, applied.effects, handler?.limit ?? noLimit);

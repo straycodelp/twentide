@@ -357,6 +357,8 @@ export const en = {
   'dm.backup.confirm': 'Restore “{name}”, last changed {date}?',
   'dm.backup.undoes': 'Everything after it is undone, removed players and revoked devices included. Devices admitted later must scan the QR again. The campaign being replaced is kept beside the database.',
   'dm.backup.restore': 'Restore',
+  'dm.newer.title': 'This campaign needs a newer version',
+  'dm.newer.body': 'It was saved by a newer version of the program. Nothing is lost: update this one to open it.',
   'dm.damaged.title': 'The campaign cannot be read',
   'dm.damaged.body': 'The database is damaged. Restore a backup to continue; the damaged file is kept.',
 
@@ -511,6 +513,7 @@ export const en = {
   'reason.noHitDie': 'No hit die of that size is left.',
   'reason.dead': 'The character is dead.',
   'reason.superseded': 'It was changed since: nothing was undone.',
+  'reason.olderFormat': 'It was recorded before the program was updated: it can no longer be undone. Change the value by hand.',
   'reason.alreadyUndone': 'Already undone.',
   'reason.notApplied': 'It changed nothing, so there is nothing to undo.',
   'reason.final': 'This cannot be undone.',

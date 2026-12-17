@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import {
   applyFact,
+  STATE_SCHEMA_VERSION,
   commandKey,
   createDice,
   createHandlers,
@@ -86,7 +87,7 @@ export class Session {
       history: (k) => this.facts.filter((f) => (f.command && commandKey(f.command) === k) || f.resolves === k),
     });
     if (outcome.kind !== 'record') throw new Error(`not recorded: ${JSON.stringify(outcome)}`);
-    const fact = { epoch: 'E1', seq: this.facts.length + 1, prev: 'p', sv: 1, time: 1, kind: 'command', command, ...outcome.resolution, sig: 's' } as Fact;
+    const fact = { epoch: 'E1', seq: this.facts.length + 1, prev: 'p', sv: STATE_SCHEMA_VERSION, time: 1, kind: 'command', command, ...outcome.resolution, sig: 's' } as Fact;
     this.state = applyFact(this.state, fact);
     this.facts.push(fact);
     return fact;

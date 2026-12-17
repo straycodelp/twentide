@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyFact,
+  STATE_SCHEMA_VERSION,
   commandKey,
   createDice,
   deriveAuthority,
@@ -147,7 +148,7 @@ const recorded = (outcome: Outcome) => {
 
 /** The fact the table would write for `command` with `resolution`, at `seq`. */
 function factOf(command: Command, outcome: Outcome, seq: number): Fact {
-  return { epoch: 'E1', seq, prev: 'p', sv: 1, time: seq, kind: 'command', command, ...recorded(outcome), sig: 's' } as Fact;
+  return { epoch: 'E1', seq, prev: 'p', sv: STATE_SCHEMA_VERSION, time: seq, kind: 'command', command, ...recorded(outcome), sig: 's' } as Fact;
 }
 
 /** Applies `command` to `state` as the table would, returning the new state and its fact. */

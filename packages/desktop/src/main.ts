@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
 import { commandKey, type TableClient } from '@twentide/core';
 import {
+  backupBeforeUpdate,
   BACKUP_SUFFIX,
   backupName,
   createCampaign,
@@ -13,9 +14,11 @@ import {
   inspectBackup,
   lanAddresses,
   LOOPBACK,
+  NewerDatabaseError,
   openDm,
   readCampaign,
   restoreBackup,
+  savedFormat,
   SqliteStorage,
   startCampaign,
   systemClock,
@@ -91,22 +94,25 @@ function whenView(dm: TableClient): Promise<void> {
 
 const fileStamp = (): string => new Date().toISOString().slice(0, 19).replaceAll(':', '');
 
-/** The database, or null when it cannot be read. */
-async function openStorage(path: string): Promise<SqliteStorage | null> {
+/** The database, or why it cannot be used: `newer` when a newer program wrote it. */
+async function openStorage(path: string): Promise<SqliteStorage | 'damaged' | 'newer'> {
   let storage: SqliteStorage | null = null;
   try {
     storage = new SqliteStorage(path);
     await readCampaign(storage);
-    await storage.lastFact();
-    return storage;
-  } catch {
+    if ((await savedFormat(storage)) !== 'newer') return storage;
+    storage.close();
+    return 'newer';
+  } catch (error) {
     storage?.close();
-    return null;
+    return error instanceof NewerDatabaseError ? 'newer' : 'damaged';
   }
 }
 
 class Program {
   #storage: SqliteStorage | null = null;
+  /** Why there is no storage. */
+  #unusable: 'damaged' | 'newer' = 'damaged';
   readonly #dir: string;
   readonly #dbPath: string;
   readonly #backups: Backups;
@@ -140,12 +146,18 @@ class Program {
   }
 
   async start(): Promise<void> {
-    this.#storage = await openStorage(this.#dbPath);
+    await this.#openDatabase();
     if (this.#storage && (await readCampaign(this.#storage))) await this.#open();
     this.#backups.start();
     this.#serveBridge();
     this.#shell.start();
     this.#showWindow();
+  }
+
+  async #openDatabase(): Promise<void> {
+    const opened = await openStorage(this.#dbPath);
+    this.#storage = typeof opened === 'string' ? null : opened;
+    if (typeof opened === 'string') this.#unusable = opened;
   }
 
   /** The window, brought back from the tray or from behind. */
@@ -163,6 +175,7 @@ class Program {
 
   async #open(): Promise<{ readonly host: Host, readonly dm: TableClient }> {
     const storage = this.#requireStorage();
+    await backupBeforeUpdate(storage, this.#dir);
     const host = await Host.open({
       storage,
       clock: systemClock,
@@ -280,6 +293,7 @@ class Program {
 
   /** The database replaced is kept beside it, so a restore can itself be undone. */
   async #restore(): Promise<void> {
+    if (!this.#storage && this.#unusable === 'newer') throw new Error('the campaign was saved by a newer program');
     const path = this.#picked;
     if (!path) throw new Error('no backup was picked');
     await inspectBackup(path, this.#sealer);
@@ -290,7 +304,7 @@ class Program {
     await this.#close();
     if (damaged && existsSync(this.#dbPath)) renameSync(this.#dbPath, join(this.#dir, `damaged_${fileStamp()}.db`));
     restoreBackup(path, this.#dbPath);
-    this.#storage = await openStorage(this.#dbPath);
+    await this.#openDatabase();
     await this.#open();
     this.#push();
   }
@@ -305,7 +319,7 @@ class Program {
     const dm = this.#dm;
     const backup = this.#backups.status;
     if (!host || !dm) {
-      return { phase: this.#storage ? 'new' : 'damaged', campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup };
+      return { phase: this.#storage ? 'new' : this.#unusable, campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup };
     }
     return {
       phase: 'open',
