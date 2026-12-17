@@ -1,29 +1,52 @@
+/* Tailwind, in layers: what is still written by hand sits between its base and its utilities, so a utility always wins. */
+@layer theme, base, legacy, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* The names a screen uses for the variables a theme sets (theme/appearance.tsx). */
+@theme inline {
+  --font-sans: var(--font-ui);
+  --font-serif: var(--font-name);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-raise: var(--raise);
+  --color-border: var(--border);
+  --color-muted: var(--raise);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-error: var(--error);
+  --color-success: var(--success);
+  --color-pending: var(--pending);
+  --color-ring: var(--ring);
+  --color-hole: var(--hole);
+  --color-peg: var(--peg);
+  --color-extra: var(--extra);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+/* The names the hand-written styles below use. */
 :root {
-  --bg: #16141a;
-  --panel: #221f28;
-  --line: #37323f;
-  --ink: #ece8f0;
-  --muted: #a49db0;
-  --accent: #c8553d;
-  --accent-ink: #fff;
-  --ok: #4f9d69;
-  --wait: #c99a2e;
-  --bad: #c0475a;
-  color-scheme: dark;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --bg: var(--background);
+  --panel: var(--card);
+  --line: var(--border);
+  --ink: var(--foreground);
+  --muted: var(--muted-foreground);
+  --accent: var(--primary);
+  --accent-ink: var(--primary-foreground);
+  --ok: var(--success);
+  --wait: var(--pending);
+  --bad: var(--error);
 }
-@media (prefers-color-scheme: light) {
-  :root {
-    --bg: #f4f1ee;
-    --panel: #fff;
-    --line: #ddd6cf;
-    --ink: #1f1b24;
-    --muted: #6d6574;
-    color-scheme: light;
-  }
-}
+
+@layer legacy {
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.4; }
+body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.4; font-family: var(--font-ui); }
 main { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem calc(2rem + env(safe-area-inset-bottom)); }
 h1 { font-size: 1.4rem; margin: 0.5rem 0; }
 h2 { font-size: 1.1rem; margin: 1.25rem 0 0.5rem; }
@@ -182,3 +205,10 @@ legend { font-size: 0.8rem; color: var(--muted); padding: 0 0.3rem; }
 .initiative input { width: 4.5rem; }
 .initiative-value { min-width: 3rem; text-align: right; font-weight: 700; }
 .banner.your-turn { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.75rem; border-color: var(--accent); margin-bottom: 0.75rem; }
+}
+
+/* Motion off, from the device's setting or from this app's. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-motion='on']) *, :root:not([data-motion='on']) *::before, :root:not([data-motion='on']) *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+}
+:root[data-motion='off'] *, :root[data-motion='off'] *::before, :root[data-motion='off'] *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }

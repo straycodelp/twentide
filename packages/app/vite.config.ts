@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -17,6 +18,7 @@ const buildName = (): Plugin => ({
 // Relative asset paths: the same build is served over HTTP to phones and loaded from disk by the PC program.
 export default defineConfig({
   base: './',
-  plugins: [react(), buildName()],
-  build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 4000 },
+  plugins: [react(), tailwindcss(), buildName()],
+  // A font is a file of its own: the page's policy allows no data: URL for one.
+  build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },
 });
