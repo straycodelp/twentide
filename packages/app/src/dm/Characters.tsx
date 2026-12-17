@@ -3,32 +3,14 @@ import type { CampaignState, Character, DmView } from '@twentide/core';
 import { characterId } from '../ids.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
+import { ContentSelect } from '../shared/ContentSelect.tsx';
+import { EditCharacter } from '../shared/EditCharacter.tsx';
 import { PlayControls } from '../shared/Play.tsx';
 import { Sheet } from '../shared/Sheet.tsx';
 import type { Run } from './desk.ts';
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 const STANDARD_ARRAY: Readonly<Record<(typeof ABILITIES)[number], number>> = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
-
-function ContentSelect({ kind, value, onChange, allowNone = false }: {
-  readonly kind: string
-  readonly value: string
-  readonly onChange: (id: string) => void
-  readonly allowNone?: boolean
-}) {
-  const { t, locale } = useI18n();
-  const { idsOfKind, nameOf } = useContent();
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value)}>
-      {allowNone && <option value="">{t('common.none')}</option>}
-      {idsOfKind(kind).map((id) => (
-        <option key={id} value={id}>
-          {nameOf(id, locale)}
-        </option>
-      ))}
-    </select>
-  );
-}
 
 function OwnerSelect({ state, value, onChange }: { readonly state: CampaignState, readonly value: string, readonly onChange: (id: string) => void }) {
   const { t } = useI18n();
@@ -137,6 +119,7 @@ function CharacterCard({ character, view, run }: { readonly character: Character
           </details>
         )}
       </Sheet>
+      <EditCharacter character={character} send={(type, args) => void run(type, args)} build />
       <label>
         {t('dm.chars.owner')}
         <OwnerSelect state={view.state} value={character.owner ?? ''} onChange={(id) => void run('assignCharacter', { character: character.id, person: id || null })} />

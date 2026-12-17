@@ -27,7 +27,7 @@ interface SheetProps {
 }
 
 export function Sheet({ character, sheet, send, disabled, children }: SheetProps) {
-  const { t, locale } = useI18n();
+  const { t, locale, distance } = useI18n();
   const content = useContent();
   const { nameOf } = content;
   const max = sheet ? sheet.hitPoints.max + character.hp.bonusMax : null;
@@ -44,7 +44,7 @@ export function Sheet({ character, sheet, send, disabled, children }: SheetProps
           {character.hp.temp > 0 && <Stat label={t('sheet.temp')} value={character.hp.temp} />}
           <Stat label={t('sheet.ac')} value={sheet.armorClass} />
           <Stat label={t('sheet.initiative')} value={signed(sheet.initiative)} />
-          {sheet.speed !== null && <Stat label={t('sheet.speed')} value={t('sheet.feet', { n: sheet.speed })} />}
+          {sheet.speed !== null && <Stat label={t('sheet.speed')} value={distance(sheet.speed)} />}
           <Stat label={t('sheet.proficiency')} value={signed(sheet.proficiencyBonus)} />
           <Stat label={t('sheet.passivePerception')} value={sheet.passivePerception} />
         </div>
@@ -147,10 +147,10 @@ const damageText = (t: Translate, d: DamageSheet): string =>
   `${d.dice}${d.bonus === 0 ? '' : d.bonus > 0 ? `+${d.bonus}` : d.bonus} ${slugText(t, 'damage', d.type)}`;
 
 function Attack({ attack: a }: { readonly attack: AttackSheet }) {
-  const { t, locale } = useI18n();
+  const { t, locale, distance } = useI18n();
   const { nameOf } = useContent();
   const name = a.source === null ? t('sheet.unarmed') : nameOf(a.source, locale);
-  const range = a.range.long === null ? t('sheet.feet', { n: a.range.normal }) : `${a.range.normal}/${t('sheet.feet', { n: a.range.long })}`;
+  const range = a.range.long === null ? distance(a.range.normal) : `${distance(a.range.normal)}/${distance(a.range.long)}`;
   const details = [
     a.ranged ? t('sheet.range', { range }) : t('sheet.reach', { range }),
     a.twoHandedDamage && t('sheet.twoHanded', { damage: damageText(t, a.twoHandedDamage) }),
@@ -185,11 +185,10 @@ function Defenses({ sheet }: { readonly sheet: DerivedSheet }) {
 }
 
 function SensesAndSpeeds({ sheet }: { readonly sheet: DerivedSheet }) {
-  const { t } = useI18n();
-  const feet = (n: number): string => t('sheet.feet', { n });
+  const { t, distance } = useI18n();
   const lines: (readonly [string, string])[] = [
-    ...Object.entries(sheet.movement).map(([mode, n]) => [slugText(t, 'move', mode), feet(n)] as const),
-    ...Object.entries(sheet.senses).map(([sense, n]) => [slugText(t, 'sense', sense), feet(n)] as const),
+    ...Object.entries(sheet.movement).map(([mode, n]) => [slugText(t, 'move', mode), distance(n)] as const),
+    ...Object.entries(sheet.senses).map(([sense, n]) => [slugText(t, 'sense', sense), distance(n)] as const),
   ];
   if (sheet.size !== null) lines.push([t('sheet.size'), slugText(t, 'size', sheet.size)]);
   if (lines.length === 0) return null;
@@ -256,14 +255,14 @@ function Entries({ title, ids }: { readonly title: string, readonly ids: readonl
 }
 
 function Warnings({ sheet }: { readonly sheet: DerivedSheet }) {
-  const { t, locale } = useI18n();
+  const { t, locale, distance } = useI18n();
   const { nameOf } = useContent();
   if (sheet.warnings.length === 0) return null;
   return (
     <Part title={t('sheet.warnings')}>
       <ul className="list warnings">
         {sheet.warnings.map((w, i) => {
-          const params = { ...w.params, ...(typeof w.params['item'] === 'string' && { item: nameOf(w.params['item'], locale) }) };
+          const params = { speed: distance(10), ...w.params, ...(typeof w.params['item'] === 'string' && { item: nameOf(w.params['item'], locale) }) };
           return <li key={`${w.code}-${i}`}>{slugText(t, 'warn', w.code) === w.code ? t('warn.other', { code: w.code }) : t(`warn.${w.code}` as MessageKey, params)}</li>;
         })}
       </ul>

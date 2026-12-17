@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Character, CharacterSummary, PlayerView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
+import { LanguagePicker } from '../shared/LanguagePicker.tsx';
+import { EditCharacter } from '../shared/EditCharacter.tsx';
 import { commandLabel, reasonText } from '../shared/outcome.ts';
 import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
 import { classLine, Sheet, Stat } from '../shared/Sheet.tsx';
@@ -185,6 +187,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     <main>
       <header>
         <h1>{view.campaign.name}</h1>
+        <LanguagePicker />
       </header>
       <section>
         <h2>{t('player.myCharacters')}</h2>
@@ -224,7 +227,6 @@ function OwnCharacter({ character, session }: { readonly character: Character, r
   const { t, locale } = useI18n();
   const { derive, idsOfKind, nameOf } = useContent();
   const [cls, setCls] = useState(character.classes[0]?.class ?? '');
-  const [notes, setNotes] = useState(character.text.notes);
   const online = session.status === 'online';
   const sheet = derive(character);
   return (
@@ -244,16 +246,7 @@ function OwnCharacter({ character, session }: { readonly character: Character, r
           {t('player.askLevel')}
         </button>
       </div>
-      <label>
-        {t('player.notes')}
-        <textarea rows={3} value={notes} maxLength={20_000} onChange={(e) => setNotes(e.target.value)} />
-      </label>
-      <button
-        disabled={!online || notes === character.text.notes}
-        onClick={() => void session.client.submit('setText', { character: character.id, field: 'notes', value: notes })}
-      >
-        {t('common.save')}
-      </button>
+      <EditCharacter character={character} send={(type, args) => void session.client.submit(type, args)} disabled={!online} build={false} />
     </div>
   );
 }
