@@ -80,7 +80,7 @@ function character(id: string, owner: string | null, secret: string): Character 
     abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
     classes: [{ class: 'srd52:class/wizard', subclass: null, levels: 1, hpRolls: [6] }],
     choices: { [`x/${secret}`]: [secret] },
-    spells: { known: { [secret]: {} }, prepared: {} },
+    spells: { 'srd52:class/wizard': { cantrips: {}, known: { [secret]: {} }, prepared: {} } },
     text: { backstory: secret, notes: secret, appearance: secret },
     hp: { damage: 0, temp: 0, bonusMax: 0 },
     deathSaves: { successes: 0, failures: 0 },

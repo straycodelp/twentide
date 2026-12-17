@@ -31,6 +31,15 @@ export interface RulesCharacter {
   readonly active?: readonly RulesActive[];
   /** Values forced by the DM, by override key, with the value the derivation gave when they were set. */
   readonly overrides?: Readonly<Record<string, { readonly value: number, readonly computed: number }>>;
+  /** Spells held, by class. */
+  readonly spells?: Readonly<Record<ContentId, RulesSpells>>;
+}
+
+/** The spells of one class: cantrips, known spells (or a spellbook) and those prepared. */
+export interface RulesSpells {
+  readonly cantrips: readonly ContentId[];
+  readonly known: readonly ContentId[];
+  readonly prepared: readonly ContentId[];
 }
 
 /** An active effect as the engine counts it. Dice are not counted: they are rolled. */
@@ -71,11 +80,30 @@ export interface RulesItem {
   readonly attuned: boolean;
 }
 
+/** One list a class picks spells for: how many, the valid picks, and what it may pick from. */
+export interface SpellPickSheet {
+  readonly allowed: number;
+  readonly chosen: readonly ContentId[];
+  readonly pool: readonly ContentId[];
+}
+
 export interface SpellcastingSheet {
   readonly class: ContentId;
   readonly ability: AbilityKey;
   readonly saveDc: number;
   readonly attackBonus: number;
+  /** How the class holds spells: it knows them, prepares them, or prepares them from a book. */
+  readonly preparation: 'known' | 'prepared' | 'spellbook';
+  /** The highest spell level the class can take now. */
+  readonly maxSpellLevel: number;
+  readonly cantrips: SpellPickSheet | null;
+  /** Known spells, or the spellbook. */
+  readonly known: SpellPickSheet | null;
+  readonly prepared: SpellPickSheet | null;
+  /** Given by the subclass, prepared and counted against no limit. */
+  readonly alwaysPrepared: readonly ContentId[];
+  /** What the class can cast now: cantrips, known or prepared spells, and those always prepared. */
+  readonly ready: readonly ContentId[];
 }
 
 export interface RulesWarning {
@@ -90,6 +118,8 @@ export interface ResourceSheet {
   readonly recovery: 'short' | 'long';
   /** With `long`, the uses a short rest gives back all the same. */
   readonly shortRegain?: number;
+  /** A use that casts this spell without a slot (a feat, a trait, an item). */
+  readonly spell?: ContentId;
 }
 
 export interface CheckSheet {
@@ -192,6 +222,15 @@ export interface RulesPacks {
   attunement(id: ContentId): boolean;
   /** The classes whose spell list has the spell; empty for anything else. */
   spellClasses(id: ContentId): readonly ContentId[];
+  /** What casting the spell needs to know, or null when the id is not a spell. */
+  spell(id: ContentId): SpellFacts | null;
+}
+
+export interface SpellFacts {
+  /** 0 for a cantrip. */
+  readonly level: number;
+  readonly ritual: boolean;
+  readonly concentration: boolean;
 }
 
 /** The counters of a character that play changes, as the state keeps them. */

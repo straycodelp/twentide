@@ -46,7 +46,7 @@ describe('RulesEngine over the engine', () => {
       armorClass: 12,
       spellSlots: [4, 3, 2, 0, 0, 0, 0, 0, 0],
     });
-    expect(sheet.spellcasting).toEqual([{ class: 'srd52:class/wizard', ability: 'int', saveDc: 14, attackBonus: 6 }]);
+    expect(sheet.spellcasting).toMatchObject([{ class: 'srd52:class/wizard', ability: 'int', saveDc: 14, attackBonus: 6, preparation: 'spellbook', maxSpellLevel: 3 }]);
   });
 
   it('is deterministic without a clock, randomness or host APIs, and leaves its inputs alone', () => {

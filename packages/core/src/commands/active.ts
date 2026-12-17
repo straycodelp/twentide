@@ -20,17 +20,17 @@ import type { PlayerPacks } from './character.ts';
 import { done, drop, own, put, refuse, set } from './effects.ts';
 import { itemInstanceId } from './inventory.ts';
 
-const MAX_TARGETS = 20;
+export const MAX_TARGETS = 20;
 const MAX_CHANGES = 20;
 const MAX_ROUNDS = 14_400;
 const MAX_MODIFIER = 100;
 
-const effectId = v.pipe(v.string(), v.regex(/^eff_[A-Za-z0-9_-]{4,40}$/));
-const concentrationId = v.pipe(v.string(), v.regex(/^con_[A-Za-z0-9_-]{4,40}$/));
+export const effectId = v.pipe(v.string(), v.regex(/^eff_[A-Za-z0-9_-]{4,40}$/));
+export const concentrationId = v.pipe(v.string(), v.regex(/^con_[A-Za-z0-9_-]{4,40}$/));
 const die = v.picklist([4, 6, 8, 10, 12]);
 const sign = v.picklist([1, -1]);
 const rollKinds = v.pipe(v.array(v.picklist(['attack', 'save', 'check'])), v.minLength(1), v.maxLength(3));
-const integer = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
+export const integer = (min: number, max: number) => v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max));
 
 const change = v.variant('kind', [
   v.strictObject({ kind: v.literal('modifier'), target: v.picklist(MODIFIER_TARGETS), value: integer(-MAX_MODIFIER, MAX_MODIFIER) }),
@@ -53,14 +53,17 @@ const cause = v.nullable(
   v.union([v.strictObject({ character: characterId }), v.strictObject({ combatant: v.pipe(v.string(), v.minLength(1), v.maxLength(100)) })]),
 );
 
+export const durationSchema = v.nullable(v.strictObject({ rounds: integer(1, MAX_ROUNDS), at: v.picklist(['start', 'end']) }));
+export const lastsSchema = v.picklist(['shortRest', 'longRest', 'removed']);
+
 const addSchema = v.strictObject({
   targets: v.record(characterId, effectId),
   effect: v.strictObject({
     source,
     cause,
     concentration: v.boolean(),
-    duration: v.nullable(v.strictObject({ rounds: integer(1, MAX_ROUNDS), at: v.picklist(['start', 'end']) })),
-    lasts: v.picklist(['shortRest', 'longRest', 'removed']),
+    duration: durationSchema,
+    lasts: lastsSchema,
   }),
   combat: v.nullable(v.pipe(v.string(), v.maxLength(100))),
 });

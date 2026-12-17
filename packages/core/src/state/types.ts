@@ -143,6 +143,14 @@ export interface Override {
   readonly computed: number
 }
 
+/** The spells of one class, as set members. */
+export interface SpellSection {
+  readonly cantrips: Readonly<Record<ContentId, Json>>
+  /** Known spells, or a spellbook. */
+  readonly known: Readonly<Record<ContentId, Json>>
+  readonly prepared: Readonly<Record<ContentId, Json>>
+}
+
 export interface Character {
   readonly id: CharacterId
   readonly owner: PersonId | null
@@ -154,7 +162,8 @@ export interface Character {
   readonly abilities: Readonly<Record<AbilityKey, number>>
   readonly classes: readonly CharacterClass[]
   readonly choices: Readonly<Record<string, Json>>
-  readonly spells: { readonly known: Readonly<Record<ContentId, Json>>, readonly prepared: Readonly<Record<ContentId, Json>> }
+  /** By class. */
+  readonly spells: Readonly<Record<ContentId, SpellSection>>
   readonly text: { readonly backstory: string, readonly notes: string, readonly appearance: string }
 
   readonly hp: { readonly damage: number, readonly temp: number, readonly bonusMax: number }

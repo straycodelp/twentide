@@ -10,6 +10,7 @@ import { RulesError, type DerivedSheet, type RulesActive, type RulesCharacter, t
 const RULE_IDS: Readonly<Record<string, RuleId>> = {
   featPrerequisiteEither: 'featPrerequisite',
   invalidSpell: 'spellNotOnList',
+  tooManySpells: 'spellLimit',
   attunementTooMany: 'attunementLimit',
 };
 const HARD: ReadonlySet<string> = new Set(['levelTooHigh', 'unknownEntry']);
@@ -45,6 +46,9 @@ export function toRules(c: Character): RulesCharacter {
     exhaustion: c.exhaustion,
     active: activeOf(c),
     overrides: c.overrides,
+    spells: Object.fromEntries(
+      Object.entries(c.spells).map(([cls, s]) => [cls, { cantrips: Object.keys(s.cantrips).toSorted(), known: Object.keys(s.known).toSorted(), prepared: Object.keys(s.prepared).toSorted() }]),
+    ),
   };
 }
 
@@ -52,7 +56,7 @@ export function toRules(c: Character): RulesCharacter {
 function holds(engine: RulesEngine, packs: RulesPacks, cause: Character, entry: string): boolean {
   const id = packs.resolve(entry);
   if (id === null) return false;
-  if (Object.hasOwn(cause.spells.known, id) || Object.hasOwn(cause.spells.prepared, id)) return true;
+  if (Object.values(cause.spells).some((s) => Object.hasOwn(s.cantrips, id) || Object.hasOwn(s.known, id) || Object.hasOwn(s.prepared, id))) return true;
   if (Object.values(cause.inventory).some((i) => i.entry === id)) return true;
   const classes = new Set(cause.classes.map((cl) => cl.class));
   if (packs.spellClasses(id).some((cl) => classes.has(cl))) return true;

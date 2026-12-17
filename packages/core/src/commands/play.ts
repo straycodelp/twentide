@@ -72,7 +72,7 @@ const slotOf = (a: v.InferOutput<typeof slotSchema>, c: Character, sheet: Derive
 type Limit = NonNullable<Handler['limit']>;
 
 /** The sheet of a character as it plays: the hit point maximum with its bonus. */
-function playSheet(engine: RulesEngine, packs: RulesPacks, c: Character): DerivedSheet | null {
+export function playSheet(engine: RulesEngine, packs: RulesPacks, c: Character): DerivedSheet | null {
   const sheet = sheetOf(engine, packs, c);
   return sheet && { ...sheet, hitPoints: { ...sheet.hitPoints, max: sheet.hitPoints.max + c.hp.bonusMax } };
 }
@@ -90,14 +90,18 @@ function limitOf(sheet: DerivedSheet, path: Path): number | null {
   return null;
 }
 
-export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: PlayerPacks): Readonly<Record<string, Handler>> {
-  const rules = engine.play;
-
-  const limit: Limit = (state, path) => {
+/** The cap of a play counter, so an undo never takes it past its maximum. */
+export function counterLimit(engine: RulesEngine, packs: RulesPacks): Limit {
+  return (state, path) => {
     const c = path[0] === 'characters' && path[1] !== undefined ? own(state.characters, path[1]) : undefined;
     const sheet = c ? playSheet(engine, packs, c) : null;
     return sheet ? limitOf(sheet, path.slice(2)) : null;
   };
+}
+
+export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: PlayerPacks): Readonly<Record<string, Handler>> {
+  const rules = engine.play;
+  const limit = counterLimit(engine, packs);
   const play = (resolve: Handler['resolve']): Handler => ({ category: 'play', version: 1, resolve, limit });
 
   /** The character and its derived sheet, or the refusal. */

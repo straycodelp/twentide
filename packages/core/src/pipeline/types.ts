@@ -9,7 +9,8 @@ import type { Trust } from '../trust/trust.ts';
 export type Args = Readonly<Record<string, unknown>>;
 
 export type HandlerResult =
-  | { readonly effects: readonly Effect[], readonly rolls?: readonly Roll[] }
+  /** `broken`: rules the handler itself finds broken, beside those the rules check finds. */
+  | { readonly effects: readonly Effect[], readonly rolls?: readonly Roll[], readonly broken?: readonly RuleId[] }
   | { readonly reject: readonly Reason[] };
 
 /**

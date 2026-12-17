@@ -11,11 +11,11 @@ import { add, done, drop, own, put, refuse, set } from './effects.ts';
 
 const MAX_QUANTITY = 10_000;
 const MAX_COINS = 1_000_000;
-const COINS = ['cp', 'sp', 'ep', 'gp', 'pp'] as const;
+export const COINS = ['cp', 'sp', 'ep', 'gp', 'pp'] as const;
 
 export const itemInstanceId = v.pipe(v.string(), v.regex(/^itm_[A-Za-z0-9_-]{4,40}$/));
 const quantity = v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_QUANTITY));
-const coinAmount = v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_COINS)));
+export const coinAmount = v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_COINS)));
 const coinsSchema = v.strictObject({
   character: characterId,
   coins: v.strictObject({ cp: coinAmount, sp: coinAmount, ep: coinAmount, gp: coinAmount, pp: coinAmount }),
@@ -40,7 +40,7 @@ const flag = (field: 'equipped' | 'attuned', value: boolean): Handler['resolve']
 };
 
 /** Each coin of `coins` added `sign` times. */
-function coinEffects(c: Character, coins: Readonly<Record<string, number | undefined>>, sign: 1 | -1): Effect[] {
+export function coinEffects(c: Character, coins: Readonly<Record<string, number | undefined>>, sign: 1 | -1): Effect[] {
   return COINS.flatMap((coin) => {
     const amount = coins[coin] ?? 0;
     return amount === 0 ? [] : [add(['characters', c.id, 'coins', coin], sign * amount)];

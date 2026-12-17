@@ -42,6 +42,9 @@ import {
   type RulesEngine,
   type RulesItem,
   type RulesPacks,
+  type SpellcastingSheet,
+  type SpellFacts,
+  type SpellPickSheet,
 } from './types.ts';
 
 const VERSION = 'srd-rules-engine@1.47.0';
@@ -111,6 +114,16 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
         }),
       ),
     );
+    const spells = new Map(
+      ours.flatMap((pack) =>
+        Object.entries(pack.entries).flatMap(([id, entry]) => {
+          const level = entry.data['level'];
+          if (entry.kind !== 'spell' || typeof level !== 'number') return [];
+          const facts: SpellFacts = { level, ritual: entry.data['ritual'] === true, concentration: entry.data['concentration'] === true };
+          return [[id, facts] as const];
+        }),
+      ),
+    );
     const attuned = new Set(
       ours.flatMap((pack) => Object.entries(pack.entries).flatMap(([id, entry]) => (entry.kind === 'item' && entry.data['attunement'] === true ? [id] : []))),
     );
@@ -122,6 +135,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       hitDie: (id: string) => hitDice.get(ids.resolve(id) ?? '') ?? null,
       attunement: (id: string) => attuned.has(ids.resolve(id) ?? ''),
       spellClasses: (id: string) => spellClasses.get(ids.resolve(id) ?? '') ?? [],
+      spell: (id: string) => spells.get(ids.resolve(id) ?? '') ?? null,
     });
     indexes.set(handle, index);
     slugIds.set(handle, slugIndex(handle.ids));
@@ -145,7 +159,16 @@ function resolveCharacter(character: RulesCharacter, packs: RulesPacks): RulesCh
       class: live(cl.class, 'class'),
       subclass: cl.subclass === null ? null : live(cl.subclass, 'subclass'),
     })),
+    // A spell that no pack holds stays as it is: the engine warns that it is off the list.
+    ...(character.spells && { spells: resolveSpells(character.spells, packs) }),
   };
+}
+
+function resolveSpells(spells: NonNullable<RulesCharacter['spells']>, packs: RulesPacks): NonNullable<RulesCharacter['spells']> {
+  const live = (ids: readonly string[]): string[] => ids.map((id) => packs.resolve(id) ?? id);
+  return Object.fromEntries(
+    Object.entries(spells).map(([cls, s]) => [packs.resolve(cls) ?? cls, { cantrips: live(s.cantrips), known: live(s.known), prepared: live(s.prepared) }]),
+  );
 }
 
 function checkCharacter(character: RulesCharacter): void {
@@ -319,7 +342,9 @@ function toEngine(character: RulesCharacter, inventory: InventoryItem[], play: P
     abilityBase: { ...character.abilities },
     abilityMethod: 'manual',
     selections: picked.selections,
-    spells: {},
+    spells: Object.fromEntries(
+      Object.entries(character.spells ?? {}).map(([cls, s]) => [cls, { cantrips: [...s.cantrips], known: [...s.known], prepared: [...s.prepared] }]),
+    ),
     play,
     story: createStory(),
     asi: picked.asi as Character['asi'],
@@ -375,13 +400,14 @@ function toSheet(sheet: EngineSheet, packs: RulesPacks, items: readonly RulesIte
     shortRestSlots: sheet.pactSlots ? 'pact' : pact ? 'all' : 'none',
     resources: sheet.resources
       .filter((r) => !r.unlimited)
-      .map((r) => ({ id: r.id, max: r.max, recovery: r.recovery, ...(r.shortRegain !== undefined && { shortRegain: r.shortRegain }) })),
-    spellcasting: sheet.spellcasters.map((c) => ({
-      class: c.classId,
-      ability: c.ability,
-      saveDc: c.saveDc,
-      attackBonus: c.attackBonus,
-    })),
+      .map((r) => ({
+        id: r.id,
+        max: r.max,
+        recovery: r.recovery,
+        ...(r.shortRegain !== undefined && { shortRegain: r.shortRegain }),
+        ...(r.spell !== undefined && { spell: r.spell }),
+      })),
+    spellcasting: sheet.spellcasters.map(casterOf),
     defenses: {
       resistance: [...sheet.defenses.resistance],
       immunity: [...sheet.defenses.immunity],
@@ -391,6 +417,30 @@ function toSheet(sheet: EngineSheet, packs: RulesPacks, items: readonly RulesIte
       ...sheet.warnings.filter((w) => w.code !== 'attunementTooMany').map((w) => ({ code: w.code, params: { ...w.params } })),
       ...attunementOver(items, sheet.attunement.max),
     ],
+  };
+}
+
+type SpellcastingResult = EngineSheet['spellcasters'][number];
+type SpellPick = NonNullable<SpellcastingResult['lists']['cantrips']>;
+
+const pickOf = (p: SpellPick | undefined): SpellPickSheet | null => (p ? { allowed: p.allowed, chosen: [...p.chosen], pool: [...p.pool] } : null);
+
+/** A casting class on the sheet: its numbers, its lists, and what it can cast now. */
+function casterOf(c: SpellcastingResult): SpellcastingSheet {
+  const { lists } = c;
+  const castable = lists.preparation === 'known' ? lists.known : lists.prepared;
+  return {
+    class: c.classId,
+    ability: c.ability,
+    saveDc: c.saveDc,
+    attackBonus: c.attackBonus,
+    preparation: lists.preparation,
+    maxSpellLevel: lists.maxSpellLevel,
+    cantrips: pickOf(lists.cantrips),
+    known: pickOf(lists.known),
+    prepared: pickOf(lists.prepared),
+    alwaysPrepared: [...lists.alwaysPrepared],
+    ready: [...new Set([...(lists.cantrips?.chosen ?? []), ...(castable?.chosen ?? []), ...lists.alwaysPrepared])],
   };
 }
 

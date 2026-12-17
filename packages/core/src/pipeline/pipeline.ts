@@ -3,7 +3,7 @@ import { canonicalJson, type Json } from '../encoding/json.ts';
 import { commandKey, verifyCommand } from '../log/command.ts';
 import type { Command, CommandKey, Effect, Reason, RuleId } from '../log/types.ts';
 import { decidedKey, DECISION_TYPES } from '../log/decision.ts';
-import type { CampaignState, Category, CharacterId, PermissionValue, PersonId, Scope } from '../state/types.ts';
+import type { ActiveEffect, CampaignState, Category, CharacterId, PermissionValue, PersonId, Scope } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
 import { canActAsDm, revocableByDevice } from '../trust/trust.ts';
 import { decide, DECIDE_TYPES } from './decide.ts';
@@ -56,17 +56,35 @@ function deduplicate(input: PipelineInput): Outcome | null {
   return null;
 }
 
+/** The character whose play an active effect is: its cause, unless it was written by hand. */
+function causeOf(effect: Effect): CharacterId | null {
+  if (effect.path[0] !== 'characters' || effect.path[2] !== 'effects' || effect.path.length !== 4) return null;
+  const value = (effect.op === 'put' ? effect.value : effect.op === 'drop' ? effect.prev : null) as unknown as ActiveEffect | null;
+  if (!value || value.source.kind === 'custom' || value.cause === null || !('character' in value.cause)) return null;
+  return value.cause.character;
+}
+
+function scopeOf(state: CampaignState, person: PersonId, character: CharacterId | null | undefined): Scope {
+  if (character === undefined || character === null) return 'table';
+  const owner = (Object.hasOwn(state.characters, character) ? state.characters[character]?.owner : null) ?? null;
+  if (owner === null) return 'table';
+  return owner === person ? 'mine' : 'others';
+}
+
 /**
  * The scope of each entity an effect touches. Effects on the fight count as
- * `fighting`'s when a command acts for that character.
+ * `fighting`'s when a command acts for that character. An active effect is put in its cause's scope, and
+ * ended in its cause's or its target's, whichever is the author's. The party's stash is as much the author's as
+ * what their own characters carry.
  */
 export function scopesOf(state: CampaignState, person: PersonId, effects: readonly Effect[], fighting: CharacterId | null = null): Scope[] {
   return effects.map((effect): Scope => {
-    const character = effect.path[0] === 'combat' ? fighting : effect.path[0] === 'characters' ? effect.path[1] : undefined;
-    if (character === undefined || character === null) return 'table';
-    const owner = (Object.hasOwn(state.characters, character) ? state.characters[character]?.owner : null) ?? null;
-    if (owner === null) return 'table';
-    return owner === person ? 'mine' : 'others';
+    if (effect.path[0] === 'combat') return scopeOf(state, person, fighting);
+    if (effect.path[0] !== 'characters') return 'table';
+    const target = scopeOf(state, person, effect.path[1]);
+    const cause = causeOf(effect);
+    if (cause === null || (effect.op === 'drop' && target === 'mine')) return target;
+    return scopeOf(state, person, cause);
   });
 }
 
@@ -125,7 +143,7 @@ export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type
   const checked = input.rules(input.state, { type: command.type, args }, effects);
   if (checked.hard.length > 0) return rejected(checked.hard);
   const houseRules = input.state.campaign.houseRules;
-  const broken: RuleId[] = checked.broken.filter((rule) => !Object.hasOwn(houseRules, rule));
+  const broken: RuleId[] = [...new Set([...(result.broken ?? []), ...checked.broken])].filter((rule) => !Object.hasOwn(houseRules, rule));
 
   const why: Reason[] = [];
   if (permission === 'approval' && !granted) why.push(reason('permission'));

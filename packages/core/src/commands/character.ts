@@ -87,7 +87,7 @@ function createCharacter(packs: RulesPacks, players: PlayerPacks): Handler['reso
       abilities: a.abilities,
       classes: [{ class: cls, subclass: null, levels: 1, hpRolls: [points.value] }],
       choices: {},
-      spells: { known: {}, prepared: {} },
+      spells: {},
       text: emptyText,
       hp: { damage: 0, temp: 0, bonusMax: 0 },
       deathSaves: { successes: 0, failures: 0 },
