@@ -36,9 +36,11 @@ interface Props {
   readonly isDm: boolean
   readonly send: Send
   readonly disabled: boolean | undefined
+  /** The fight the author sees, so an effect for a fight already over is refused. */
+  readonly combat: string | null
 }
 
-export function AddEffect({ character, party, isDm, send, disabled }: Props) {
+export function AddEffect({ character, party, isDm, send, disabled, combat }: Props) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   const mine = party.filter((p) => p.mine);
@@ -85,7 +87,7 @@ export function AddEffect({ character, party, isDm, send, disabled }: Props) {
     send('addEffect', {
       targets: Object.fromEntries(targets.map((id) => [id, effectId()])),
       effect: { source, cause: cause === '' ? null : { character: cause }, concentration: holds, duration: duration === null ? null : { rounds: duration, at }, lasts },
-      combat: null,
+      combat,
     });
     setEntry('');
     setName('');

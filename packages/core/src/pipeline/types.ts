@@ -2,7 +2,7 @@
 import type { Json } from '../encoding/json.ts';
 import type { Command, CommandKey, Effect, Fact, Path, Reason, Roll, RuleId } from '../log/types.ts';
 import type { Dice } from '../rules/dice.ts';
-import type { CampaignState, Category, PermissionValue, PersonId, Scope } from '../state/types.ts';
+import type { CampaignState, Category, CharacterId, PermissionValue, PersonId, Scope } from '../state/types.ts';
 import type { Presented } from '../trust/types.ts';
 import type { Trust } from '../trust/trust.ts';
 
@@ -28,6 +28,8 @@ export interface Handler {
   readonly categoryOf?: (state: CampaignState, effects: readonly Effect[]) => Category
   /** Whether an effect follows from another change and so does not count for the scope. */
   readonly consequential?: (effect: Effect) => boolean
+  /** The character a command on the fight acts for: its effects on `combat` count in that character's scope. */
+  readonly actingFor?: (state: CampaignState, args: Args) => CharacterId | null
 }
 
 /** The verified author of a command. */

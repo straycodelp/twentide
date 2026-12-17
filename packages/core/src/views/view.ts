@@ -115,14 +115,14 @@ function combatView(combat: Combat, monsterMax: (entry: string) => number | null
       const c = combat.combatants[id];
       if (!c || c.kind === 'character') return [id, c];
       const named: MonsterView = { kind: 'monster', name: c.name, initiative: c.initiative };
-      const max = monsterMax(c.monster);
-      if (c.reveal === 'name' || max === null) return [id, named];
+      const max = c.monster === null ? null : monsterMax(c.monster);
+      if (c.reveal === 'name' || c.monster === null || max === null) return [id, named];
       const banded = { ...named, band: band(c.damage, max) };
       return [id, c.reveal === 'full' ? { ...banded, hp: { current: Math.max(0, max - c.damage), max }, entry: c.monster } : banded];
     }),
   );
   const turn = combat.turn === null ? null : shown.includes(combat.turn) ? combat.turn : 'hidden';
-  return { round: combat.round, turn, order: shown, combatants, timers: combat.timers };
+  return { id: combat.id, round: combat.round, turn, order: shown, combatants, timers: combat.timers };
 }
 
 function pendingView(state: CampaignState, key: string): PendingView | null {

@@ -194,7 +194,8 @@ export function activeHandlers(engine: RulesEngine, packs: RulesPacks, players?:
 
     const combat = state.combat;
     if (a.combat !== null && combat?.id !== a.combat) return refuse('staleCombat');
-    const ends = combat && effect.duration ? anchor(combat, causedBy, effect.duration) : null;
+    // While initiative is rolled no turn is on: the first turn anchors it.
+    const ends = combat?.turn && effect.duration ? anchor(combat, causedBy, effect.duration) : null;
     const group = targets[0]?.[1] ?? '';
     const value: ActiveEffect = { source: src, cause: causedBy, addedBy: by.person, group, concentration, duration: effect.duration, ends, lasts: effect.lasts };
 

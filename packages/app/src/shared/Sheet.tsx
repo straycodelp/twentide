@@ -41,9 +41,11 @@ interface SheetProps {
   readonly play?: ReactNode
   /** What only the one who manages the character sees: owner, levels. */
   readonly manage?: ReactNode
+  /** The current fight's id, null when none. */
+  readonly combat?: string | null
 }
 
-export function Sheet({ character, sheet, send, disabled, editing = false, canForce = false, party = [], play, manage }: SheetProps) {
+export function Sheet({ character, sheet, send, disabled, editing = false, canForce = false, party = [], play, manage, combat = null }: SheetProps) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('overview');
   const [editOn, setEditOn] = useState(false);
@@ -65,7 +67,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
           <>
             {sheet && <Warnings sheet={sheet} />}
             {play}
-            {sheet && <EffectsPanel character={character} party={party.length > 0 ? party : [{ id: character.id, name: character.name, mine: true }]} isDm={canForce} send={send} disabled={disabled} />}
+            {sheet && <EffectsPanel character={character} party={party.length > 0 ? party : [{ id: character.id, name: character.name, mine: true }]} isDm={canForce} send={send} disabled={disabled} combat={combat} />}
             {!sheet && <p className="muted">{t('sheet.noSheet')}</p>}
           </>
         )}

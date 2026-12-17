@@ -6,6 +6,8 @@ import type {
   Character,
   CharacterId,
   CombatantId,
+  CombatId,
+  Initiative,
   PendingWhy,
   PermissionRow,
   PersonId,
@@ -58,17 +60,19 @@ export interface CharacterSummary {
 export type MonsterView = {
   readonly kind: 'monster'
   readonly name: string
-  readonly initiative: number
+  readonly initiative: Initiative
   readonly band?: 'unhurt' | 'bloodied' | 'nearDeath'
   readonly hp?: { readonly current: number, readonly max: number }
   readonly entry?: ContentId
 };
 
 export interface CombatView {
+  /** Random: it says nothing about the fight, and commands name it. */
+  readonly id: CombatId
   readonly round: number
   readonly turn: CombatantId | 'hidden' | null
   readonly order: readonly CombatantId[]
-  readonly combatants: Readonly<Record<CombatantId, { readonly kind: 'character', readonly character: CharacterId, readonly initiative: number } | MonsterView>>
+  readonly combatants: Readonly<Record<CombatantId, { readonly kind: 'character', readonly character: CharacterId, readonly initiative: Initiative } | MonsterView>>
   readonly timers: Readonly<Record<TimerId, Timer>>
 }
 

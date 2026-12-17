@@ -8,3 +8,5 @@ export const itemId = (): string => newId('itm', random(16));
 export const personId = (): string => toBase64Url(random(16));
 export const effectId = (): string => newId('eff', random(16));
 export const concentrationId = (): string => newId('con', random(16));
+export const combatId = (): string => newId('cmb', random(16));
+export const combatantId = (): string => newId('cbt', random(16));

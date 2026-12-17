@@ -3,7 +3,7 @@ import { canonicalJson, type Json } from '../encoding/json.ts';
 import { commandKey, verifyCommand } from '../log/command.ts';
 import type { Command, CommandKey, Effect, Reason, RuleId } from '../log/types.ts';
 import { decidedKey, DECISION_TYPES } from '../log/decision.ts';
-import type { CampaignState, Category, PermissionValue, PersonId, Scope } from '../state/types.ts';
+import type { CampaignState, Category, CharacterId, PermissionValue, PersonId, Scope } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
 import { canActAsDm, revocableByDevice } from '../trust/trust.ts';
 import { decide, DECIDE_TYPES } from './decide.ts';
@@ -56,11 +56,15 @@ function deduplicate(input: PipelineInput): Outcome | null {
   return null;
 }
 
-/** The scope of each entity an effect touches. */
-export function scopesOf(state: CampaignState, person: PersonId, effects: readonly Effect[]): Scope[] {
+/**
+ * The scope of each entity an effect touches. Effects on the fight count as
+ * `fighting`'s when a command acts for that character.
+ */
+export function scopesOf(state: CampaignState, person: PersonId, effects: readonly Effect[], fighting: CharacterId | null = null): Scope[] {
   return effects.map((effect): Scope => {
-    if (effect.path[0] !== 'characters' || effect.path.length < 2) return 'table';
-    const owner = state.characters[effect.path[1] as string]?.owner ?? null;
+    const character = effect.path[0] === 'combat' ? fighting : effect.path[0] === 'characters' ? effect.path[1] : undefined;
+    if (character === undefined || character === null) return 'table';
+    const owner = (Object.hasOwn(state.characters, character) ? state.characters[character]?.owner : null) ?? null;
     if (owner === null) return 'table';
     return owner === person ? 'mine' : 'others';
   });
@@ -68,13 +72,19 @@ export function scopesOf(state: CampaignState, person: PersonId, effects: readon
 
 const STRICTNESS: Record<PermissionValue, number> = { yes: 0, approval: 1, no: 2 };
 
-/** The author's permission for the effects of a command of `handler`. */
-export function permissionFor(input: Pick<PipelineInput, 'state' | 'permission'>, author: Author, handler: Handler, effects: readonly Effect[]): PermissionValue {
+/** The author's permission for the effects of a command of `handler`, sent with `args`. */
+export function permissionFor(
+  input: Pick<PipelineInput, 'state' | 'permission'>,
+  author: Author,
+  handler: Handler,
+  effects: readonly Effect[],
+  args: Args,
+): PermissionValue {
   if (author.isDm) return 'yes';
   if (handler.category === 'campaign') return 'no';
   const category: Category = handler.categoryOf?.(input.state, effects) ?? handler.category;
   const counted = handler.consequential ? effects.filter((e) => !handler.consequential?.(e)) : effects;
-  return scopesOf(input.state, author.person, counted)
+  return scopesOf(input.state, author.person, counted, handler.actingFor?.(input.state, args) ?? null)
     .map((scope) => input.permission(input.state, author.person, category, scope))
     .reduce<PermissionValue>((a, b) => (STRICTNESS[b] > STRICTNESS[a] ? b : a), 'yes');
 }
@@ -110,7 +120,7 @@ export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type
   const { effects } = result;
   const rolls = result.rolls && result.rolls.length > 0 ? { rolls: result.rolls } : {};
 
-  const permission = permissionFor(input, author, handler, effects);
+  const permission = permissionFor(input, author, handler, effects, args);
   if (permission === 'no') return rejected([reason('permission')]);
   const checked = input.rules(input.state, { type: command.type, args }, effects);
   if (checked.hard.length > 0) return rejected(checked.hard);

@@ -192,6 +192,7 @@ describe("a player's view", () => {
     const v = playerView(campaign());
     expect(json(v)).not.toContain('goblin');
     expect(v.combat).toEqual({
+      id: 'fight1',
       round: 1,
       turn: 'hidden',
       order: ['cmb_a', 'cmb_b', 'cmb_c'],

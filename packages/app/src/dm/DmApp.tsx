@@ -10,10 +10,11 @@ import { HistoryList, Requests } from './Activity.tsx';
 import { Backups, Restore } from './Backups.tsx';
 import { Characters } from './Characters.tsx';
 import { useDesk } from './desk.ts';
+import { FightTab } from './Fight.tsx';
 import { Players } from './JoinPanel.tsx';
 import { Permissions } from './Permissions.tsx';
 
-const TABS = ['join', 'characters', 'requests', 'history', 'permissions', 'backup', 'settings'] as const;
+const TABS = ['join', 'characters', 'fight', 'requests', 'history', 'permissions', 'backup', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, readonly onCreated: (code: string) => void }) {
@@ -127,6 +128,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
       >
         {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} />}
         {tab === 'characters' && <Characters view={view} run={run} />}
+        {tab === 'fight' && <FightTab view={view} run={run} />}
         {tab === 'requests' && <Requests state={view.state} run={run} />}
         {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
         {tab === 'permissions' && <Permissions state={view.state} run={run} />}

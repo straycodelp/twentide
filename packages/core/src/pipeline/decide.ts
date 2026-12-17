@@ -175,7 +175,7 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   const originalAuthor = authorOf(input, original);
   if (typeof originalAuthor === 'string' || originalAuthor.person !== author.person) return no('permission');
   if (!handler || handler.category === 'campaign') return no('permission');
-  const permission = permissionFor(input, author, handler, held.effects);
+  const permission = permissionFor(input, author, handler, held.effects, original.args);
   if (permission === 'no') return no('permission');
   if (permission === 'approval' && !granted) return { status: 'pending', reasons: [{ code: 'permission' }], effects: [] };
   return resolution;

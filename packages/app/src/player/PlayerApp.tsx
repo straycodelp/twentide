@@ -3,6 +3,7 @@ import type { Character, CharacterSummary, PlayerView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
 import { commandLabel, reasonText } from '../shared/outcome.ts';
+import { CombatPanel, myTurn, type Fight, type Fighter } from '../shared/Combat.tsx';
 import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import type { Party } from '../shared/EffectsPanel.tsx';
@@ -173,7 +174,20 @@ function Downloading({ session }: { readonly session: PlayerSession }) {
 
 const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
 
-type Section = 'mine' | 'party' | 'requests' | 'settings';
+type Section = 'mine' | 'fight' | 'party' | 'requests' | 'settings';
+
+/** The fight as a player sees it, in the shape the panel shows. */
+function fightOf(view: PlayerView): Fight | null {
+  const combat = view.combat;
+  if (!combat) return null;
+  const fighters = combat.order.flatMap((id): Fighter[] => {
+    const c = combat.combatants[id];
+    if (!c) return [];
+    if (c.kind === 'monster') return [{ id, name: c.name, initiative: c.initiative, character: null, mine: false }];
+    return [{ id, name: view.characters[c.character]?.name ?? '?', initiative: c.initiative, character: c.character, mine: view.me.characters.includes(c.character) }];
+  });
+  return { id: combat.id, round: combat.round, turn: combat.turn, fighters };
+}
 
 function Home({ view, session }: { readonly view: PlayerView, readonly session: PlayerSession }) {
   const { t, locale } = useI18n();
@@ -190,14 +204,38 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const send: Send = (type, args) => void session.client.submit(type, args);
   const healing = view.campaign.settings.permissions.play?.others;
   const waiting = Object.keys(view.pending).length;
+  const fight = fightOf(view);
+  const turn = fight && myTurn(fight);
+  const online = session.status === 'online';
   const items = [
     { id: 'mine' as const, label: t('player.myCharacters') },
+    ...(fight ? [{ id: 'fight' as const, label: t('fight.title'), count: turn ? 1 : undefined }] : []),
     ...(others.length > 0 ? [{ id: 'party' as const, label: t('player.others') }] : []),
     { id: 'requests' as const, label: t('player.requests'), count: waiting },
     { id: 'settings' as const, label: t('common.settings') },
   ];
   return (
-    <Shell title={view.campaign.name} items={items} value={section} onChange={setSection} footer={attribution.join(' ')}>
+    <Shell
+      title={view.campaign.name}
+      items={items}
+      value={section}
+      onChange={setSection}
+      footer={attribution.join(' ')}
+      banner={
+        turn &&
+        fight &&
+        section !== 'fight' && (
+          <div className="banner your-turn">
+            <strong>{t('fight.yourTurn', { name: turn.name })}</strong>
+            <button type="button" disabled={!online} onClick={() => send('endMyTurn', { combat: fight.id, from: turn.id })}>
+              {t('fight.endMyTurn')}
+            </button>
+          </div>
+        )
+      }
+    >
+      {section === 'fight' && fight && <CombatPanel fight={fight} isDm={false} send={send} disabled={!online} />}
+      {section === 'fight' && !fight && <p className="muted">{t('fight.over')}</p>}
       {section === 'mine' && (
         <section>
           {mine.length === 0 && <p className="muted">{t('player.noCharacter')}</p>}
@@ -210,7 +248,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
               ))}
             </div>
           )}
-          {current && <OwnCharacter key={current.id} character={current} session={session} party={[...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))]} />}
+          {current && <OwnCharacter key={current.id} character={current} session={session} combat={fight?.id ?? null} party={[...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))]} />}
         </section>
       )}
       {section === 'party' && (
@@ -243,7 +281,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   );
 }
 
-function OwnCharacter({ character, session, party }: { readonly character: Character, readonly session: PlayerSession, readonly party: readonly Party[] }) {
+function OwnCharacter({ character, session, party, combat }: { readonly character: Character, readonly session: PlayerSession, readonly party: readonly Party[], readonly combat: string | null }) {
   const { t, locale } = useI18n();
   const { derive, idsOfKind, nameOf } = useContent();
   const [cls, setCls] = useState(character.classes[0]?.class ?? '');
@@ -259,6 +297,7 @@ function OwnCharacter({ character, session, party }: { readonly character: Chara
         disabled={!online}
         editing="text"
         party={party}
+        combat={combat}
         play={sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={send} />}
         manage={
           <div className="row">

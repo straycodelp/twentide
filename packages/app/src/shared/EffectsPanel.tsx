@@ -19,6 +19,7 @@ interface Props {
   readonly isDm: boolean
   readonly send: Send | undefined
   readonly disabled: boolean | undefined
+  readonly combat: string | null
 }
 
 function EffectRow({ id, effect, character, party, send, disabled }: Pick<Props, 'character' | 'party' | 'send' | 'disabled'> & { readonly id: string, readonly effect: ActiveEffect }) {
@@ -58,7 +59,7 @@ function EffectRow({ id, effect, character, party, send, disabled }: Pick<Props,
   );
 }
 
-export function EffectsPanel({ character, party, isDm, send, disabled }: Props) {
+export function EffectsPanel({ character, party, isDm, send, disabled, combat }: Props) {
   const { t } = useI18n();
   const effects = Object.entries(character.effects);
   return (
@@ -72,7 +73,7 @@ export function EffectsPanel({ character, party, isDm, send, disabled }: Props) 
           ))}
         </ul>
       )}
-      {send && <AddEffect character={character} party={party} isDm={isDm} send={send} disabled={disabled} />}
+      {send && <AddEffect character={character} party={party} isDm={isDm} send={send} disabled={disabled} combat={combat} />}
     </Part>
   );
 }

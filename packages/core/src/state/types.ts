@@ -178,13 +178,17 @@ export interface Character {
 
 export type Reveal = 'hidden' | 'name' | 'band' | 'full';
 
+/** Null until it is entered. */
+export type Initiative = number | null;
+
 export type Combatant =
-  | { readonly kind: 'character', readonly character: CharacterId, readonly initiative: number }
+  | { readonly kind: 'character', readonly character: CharacterId, readonly initiative: Initiative }
   | {
       readonly kind: 'monster'
-      readonly monster: ContentId
+      /** Null for a monster the packs do not hold. */
+      readonly monster: ContentId | null
       readonly name: string
-      readonly initiative: number
+      readonly initiative: Initiative
       readonly damage: number
       readonly conditions: Readonly<Record<ContentId, Json>>
       readonly reveal: Reveal
