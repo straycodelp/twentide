@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isProgramUrl } from '../src/origin.ts';
+import { devOrigin, isDevUrl, isProgramUrl } from '../src/origin.ts';
 
 const APP = 'file:///C:/Users/me/Twentide/app/dist';
 
@@ -38,5 +38,24 @@ describe('which pages may call the program', () => {
   it('does not touch a path that has no drive letter', () => {
     expect(isProgramUrl('file:///home/me/app/dist/index.html', 'file:///home/me/app/dist')).toBe(true);
     expect(isProgramUrl('file:///home/ME/app/dist/index.html', 'file:///home/me/app/dist')).toBe(false);
+  });
+});
+
+describe('the development server', () => {
+  it('accepts only a plain-HTTP address on this machine, with a port', () => {
+    expect(devOrigin('http://localhost:5173')).toBe('http://localhost:5173');
+    expect(devOrigin('http://127.0.0.1:5173/some/path')).toBe('http://127.0.0.1:5173');
+    for (const bad of [undefined, '', 'https://localhost:5173', 'http://localhost', 'http://example.com:5173', 'http://localhost.evil.com:5173', 'file:///C:/app', 'nonsense']) {
+      expect(devOrigin(bad), String(bad)).toBeNull();
+    }
+  });
+
+  it('knows its own pages and no others', () => {
+    const origin = devOrigin('http://localhost:5173');
+    expect(isDevUrl('http://localhost:5173/', origin)).toBe(true);
+    expect(isDevUrl('http://localhost:5173', origin)).toBe(true);
+    expect(isDevUrl('http://localhost:5173.evil.com/', origin)).toBe(false);
+    expect(isDevUrl('http://localhost:5174/', origin)).toBe(false);
+    expect(isDevUrl('http://localhost:5173/', null)).toBe(false);
   });
 });

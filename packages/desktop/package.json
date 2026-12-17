@@ -12,6 +12,7 @@
   "scripts": {
     "build": "node scripts/build.ts",
     "start": "node scripts/build.ts && electron .",
+    "electron": "electron .",
     "typecheck": "tsc -p tsconfig.json",
     "installer": "npm run build -w @twentide/app && node scripts/build.ts && electron-builder --win --publish never"
   },

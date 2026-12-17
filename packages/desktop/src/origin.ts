@@ -10,3 +10,20 @@ export function isProgramUrl(url: string, appUrl: string): boolean {
   const page = upperDrive(url);
   return page === base || page.startsWith(`${base}/`);
 }
+
+/**
+ * The origin of the development server a program run from the repository may load its page from: a plain-HTTP
+ * address on this machine, nothing else. Null for anything that is not one.
+ */
+export function devOrigin(address: string | undefined): string | null {
+  if (!address) return null;
+  try {
+    const url = new URL(address);
+    return url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1') && url.port !== '' ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True for a page of the development server `origin` (from `devOrigin`). */
+export const isDevUrl = (url: string, origin: string | null): boolean => origin !== null && (url === origin || url.startsWith(`${origin}/`));

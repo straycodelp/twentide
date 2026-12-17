@@ -29,7 +29,7 @@ import {
 } from '@twentide/server';
 import { Backups } from './backups.ts';
 import { NetworkWatch } from './network.ts';
-import { isProgramUrl } from './origin.ts';
+import { devOrigin, isDevUrl, isProgramUrl } from './origin.ts';
 import { Shell } from './shell.ts';
 import { systemSealer } from './sealer.ts';
 import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem, type PickedBackup } from './bridge.ts';
@@ -48,6 +48,8 @@ function portFromEnv(): { readonly port?: number } {
 const APP_DIR = app.isPackaged ? join(process.resourcesPath, 'app') : resolve(here, '../../app/dist');
 const APP_INDEX = join(APP_DIR, 'index.html');
 const PACKS_DIR = app.isPackaged ? join(process.resourcesPath, 'packs') : resolve(here, '../../../packs/srd');
+// Run from the repository with `npm run dev`, the page comes from the development server, with hot reload.
+const DEV_ORIGIN = app.isPackaged ? null : devOrigin(process.env['TWENTIDE_DEV_URL']);
 const PACK_PATHS = [join(PACKS_DIR, 'srd52-5.2.1.twentide.json')];
 const NAME_MAX = 80;
 /** How often the program looks for a change of network, to follow the PC's address. */
@@ -349,7 +351,7 @@ class Program {
   /** Only the program's own page may call: a frame from anywhere else gets nothing. */
   #fromApp(event: IpcMainInvokeEvent): void {
     const url = event.senderFrame?.url ?? '';
-    if (!isProgramUrl(url, pathToFileURL(APP_DIR).href)) throw new Error('not the program window');
+    if (!isProgramUrl(url, pathToFileURL(APP_DIR).href) && !isDevUrl(url, DEV_ORIGIN)) throw new Error('not the program window');
   }
 
   #serveBridge(): void {
@@ -423,7 +425,8 @@ class Program {
     });
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    if (existsSync(APP_INDEX)) void window.loadFile(APP_INDEX);
+    if (DEV_ORIGIN) void window.loadURL(DEV_ORIGIN);
+    else if (existsSync(APP_INDEX)) void window.loadFile(APP_INDEX);
     else void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent('<!doctype html><meta charset="utf-8"><title>Twentide</title><p>The app is not built: run <code>npm run build -w @twentide/app</code>.</p>')}`);
     // An open table goes on behind the closed window, reachable from the tray.
     window.on('close', (event) => {
