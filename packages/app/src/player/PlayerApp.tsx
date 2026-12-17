@@ -2,11 +2,10 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Character, CharacterSummary, PlayerView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
-import { LanguagePicker } from '../shared/LanguagePicker.tsx';
-import { EditCharacter } from '../shared/EditCharacter.tsx';
 import { commandLabel, reasonText } from '../shared/outcome.ts';
 import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
-import { classLine, Sheet, Stat } from '../shared/Sheet.tsx';
+import { Shell } from '../shared/Shell.tsx';
+import { classLine, Sheet, Tile } from '../shared/Sheet.tsx';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
 import { parseHash, type Invitation } from './join.ts';
 import { PlayerSession } from './session.ts';
@@ -172,32 +171,46 @@ function Downloading({ session }: { readonly session: PlayerSession }) {
 
 const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
 
+type Section = 'mine' | 'party' | 'requests';
+
 function Home({ view, session }: { readonly view: PlayerView, readonly session: PlayerSession }) {
   const { t, locale } = useI18n();
   const content = useContent();
   const { nameOf, attribution } = content;
+  const [section, setSection] = useState<Section>('mine');
   const mine = view.me.characters.flatMap((id) => {
     const c = view.characters[id];
     return c && isWhole(c) ? [c] : [];
   });
+  const [picked, setPicked] = useState<string | null>(null);
+  const current = mine.find((c) => c.id === picked) ?? mine[0];
   const others = Object.values(view.characters).filter((c): c is CharacterSummary => !view.me.characters.includes(c.id));
   const send: Send = (type, args) => void session.client.submit(type, args);
   const healing = view.campaign.settings.permissions.play?.others;
+  const waiting = Object.keys(view.pending).length;
+  const items = [
+    { id: 'mine' as const, label: t('player.myCharacters') },
+    ...(others.length > 0 ? [{ id: 'party' as const, label: t('player.others') }] : []),
+    { id: 'requests' as const, label: t('player.requests'), count: waiting },
+  ];
   return (
-    <main>
-      <header>
-        <h1>{view.campaign.name}</h1>
-        <LanguagePicker />
-      </header>
-      <section>
-        <h2>{t('player.myCharacters')}</h2>
-        {mine.length === 0 && <p className="muted">{t('player.noCharacter')}</p>}
-        {mine.map((c) => (
-          <OwnCharacter key={c.id} character={c} session={session} />
-        ))}
-      </section>
-      <Requests session={session} />
-      {others.length > 0 && (
+    <Shell title={view.campaign.name} items={items} value={section} onChange={setSection} footer={attribution.join(' ')}>
+      {section === 'mine' && (
+        <section>
+          {mine.length === 0 && <p className="muted">{t('player.noCharacter')}</p>}
+          {mine.length > 1 && (
+            <div className="row">
+              {mine.map((c) => (
+                <button key={c.id} className={c.id === current?.id ? '' : 'secondary'} onClick={() => setPicked(c.id)}>
+                  {c.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {current && <OwnCharacter key={current.id} character={current} session={session} />}
+        </section>
+      )}
+      {section === 'party' && (
         <section>
           <h2>{t('player.others')}</h2>
           {others.map((c) => (
@@ -208,18 +221,21 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
               </p>
               {c.hp && (
                 <div className="stats">
-                  <Stat label={t('sheet.hp')} value={`${c.hp.current} / ${c.hp.max}`} />
-                  {c.ac !== undefined && <Stat label={t('sheet.ac')} value={c.ac} />}
+                  <Tile label={t('sheet.hp')} value={`${c.hp.current} / ${c.hp.max}`} />
+                  {c.ac !== undefined && <Tile label={t('sheet.ac')} value={c.ac} />}
                 </div>
               )}
               {c.conditions && c.conditions.length > 0 && <p className="muted small">{c.conditions.map((id) => nameOf(id, locale)).join(' · ')}</p>}
+              {c.effects && c.effects.length > 0 && (
+                <p className="muted small">{c.effects.map((e) => (e.name ?? (e.entry === null ? '' : nameOf(e.entry, locale)))).join(' · ')}</p>
+              )}
               {healing !== 'no' && <HealOther character={c.id} send={send} asks={healing === 'approval'} disabled={session.status !== 'online'} />}
             </div>
           ))}
         </section>
       )}
-      <footer className="muted small">{attribution.join(' ')}</footer>
-    </main>
+      {section === 'requests' && <Requests session={session} />}
+    </Shell>
   );
 }
 
@@ -229,24 +245,31 @@ function OwnCharacter({ character, session }: { readonly character: Character, r
   const [cls, setCls] = useState(character.classes[0]?.class ?? '');
   const online = session.status === 'online';
   const sheet = derive(character);
+  const send: Send = (type, args) => void session.client.submit(type, args);
   return (
     <div className="card">
-      <Sheet character={character} sheet={sheet} disabled={!online} send={(type, args) => void session.client.submit(type, args)}>
-        {sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={(type, args) => void session.client.submit(type, args)} />}
-      </Sheet>
-      <div className="row">
-        <select value={cls} onChange={(e) => setCls(e.target.value)}>
-          {idsOfKind('class').map((id) => (
-            <option key={id} value={id}>
-              {nameOf(id, locale)}
-            </option>
-          ))}
-        </select>
-        <button onClick={() => void session.client.submit('gainLevel', { character: character.id, class: cls })} disabled={!online}>
-          {t('player.askLevel')}
-        </button>
-      </div>
-      <EditCharacter character={character} send={(type, args) => void session.client.submit(type, args)} disabled={!online} build={false} />
+      <Sheet
+        character={character}
+        sheet={sheet}
+        send={send}
+        disabled={!online}
+        editing="text"
+        play={sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={send} />}
+        manage={
+          <div className="row">
+            <select value={cls} onChange={(e) => setCls(e.target.value)}>
+              {idsOfKind('class').map((id) => (
+                <option key={id} value={id}>
+                  {nameOf(id, locale)}
+                </option>
+              ))}
+            </select>
+            <button onClick={() => send('gainLevel', { character: character.id, class: cls })} disabled={!online}>
+              {t('player.askLevel')}
+            </button>
+          </div>
+        }
+      />
     </div>
   );
 }
@@ -257,10 +280,10 @@ const SHOWN_REQUESTS = 5;
 function Requests({ session }: { readonly session: PlayerSession }) {
   const { t } = useI18n();
   const entries = session.client.state.outbox.slice(-SHOWN_REQUESTS).toReversed();
-  if (entries.length === 0) return null;
   return (
     <section>
       <h2>{t('player.requests')}</h2>
+      {entries.length === 0 && <p className="muted">{t('player.noRequests')}</p>}
       <ul className="list">
         {entries.map((e) => {
           const status = e.dropped ? 'dropped' : (e.result?.status ?? 'sent');

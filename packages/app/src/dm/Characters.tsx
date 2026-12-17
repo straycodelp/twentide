@@ -4,7 +4,6 @@ import { characterId } from '../ids.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { ContentSelect } from '../shared/ContentSelect.tsx';
-import { EditCharacter } from '../shared/EditCharacter.tsx';
 import { PlayControls } from '../shared/Play.tsx';
 import { Sheet } from '../shared/Sheet.tsx';
 import type { Run } from './desk.ts';
@@ -28,7 +27,7 @@ function OwnerSelect({ state, value, onChange }: { readonly state: CampaignState
   );
 }
 
-function NewCharacter({ state, run }: { readonly state: CampaignState, readonly run: Run }) {
+function NewCharacter({ state, run, onCreated }: { readonly state: CampaignState, readonly run: Run, readonly onCreated: (id: string) => void }) {
   const { t } = useI18n();
   const { idsOfKind } = useContent();
   const [open, setOpen] = useState(false);
@@ -51,6 +50,7 @@ function NewCharacter({ state, run }: { readonly state: CampaignState, readonly 
     if (made) {
       setOpen(false);
       setName('');
+      onCreated(id);
     }
   };
 
@@ -102,27 +102,18 @@ function NewCharacter({ state, run }: { readonly state: CampaignState, readonly 
   );
 }
 
-function CharacterCard({ character, view, run }: { readonly character: Character, readonly view: DmView, readonly run: Run }) {
+/** The owner and the levels: what the DM manages and a player does not. */
+function Manage({ character, state, run }: { readonly character: Character, readonly state: CampaignState, readonly run: Run }) {
   const { t, locale } = useI18n();
   const { idsOfKind, nameOf } = useContent();
   const [cls, setCls] = useState(character.classes[0]?.class ?? '');
   const total = character.classes.reduce((sum, c) => sum + c.levels, 0);
   const has = character.classes.some((c) => c.class === cls);
-  const sheet = view.derived[character.id] ?? null;
   return (
-    <div className="card">
-      <Sheet character={character} sheet={sheet} send={(type, args) => void run(type, args)}>
-        {sheet && (
-          <details className="help">
-            <summary>{t('play.title')}</summary>
-            <PlayControls character={character} sheet={sheet} send={(type, args) => void run(type, args)} />
-          </details>
-        )}
-      </Sheet>
-      <EditCharacter character={character} send={(type, args) => void run(type, args)} build />
+    <>
       <label>
         {t('dm.chars.owner')}
-        <OwnerSelect state={view.state} value={character.owner ?? ''} onChange={(id) => void run('assignCharacter', { character: character.id, person: id || null })} />
+        <OwnerSelect state={state} value={character.owner ?? ''} onChange={(id) => void run('assignCharacter', { character: character.id, person: id || null })} />
       </label>
       <div className="row">
         <select value={cls} onChange={(e) => setCls(e.target.value)}>
@@ -137,21 +128,51 @@ function CharacterCard({ character, view, run }: { readonly character: Character
           {t('dm.chars.removeLevel')}
         </button>
       </div>
-    </div>
+    </>
   );
 }
 
+/** The characters as a list, and the chosen one as a sheet beside it (below it on a narrow screen). */
 export function Characters({ view, run }: { readonly view: DmView, readonly run: Run }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { derive, nameOf } = useContent();
   const characters = Object.values(view.state.characters);
+  const [picked, setPicked] = useState<string | null>(null);
+  const current = characters.find((c) => c.id === picked) ?? characters[0];
+  const sheet = current ? (view.derived[current.id] ?? derive(current)) : null;
+  const send = (type: string, args: Record<string, unknown>): void => void run(type, args);
   return (
-    <section>
-      <h2>{t('dm.chars.title')}</h2>
-      {characters.length === 0 && <p className="muted">{t('dm.chars.empty')}</p>}
-      <NewCharacter state={view.state} run={run} />
-      {characters.map((c) => (
-        <CharacterCard key={c.id} character={c} view={view} run={run} />
-      ))}
+    <section className="split">
+      <div className="split-list">
+        <h2>{t('dm.chars.title')}</h2>
+        <NewCharacter state={view.state} run={run} onCreated={setPicked} />
+        {characters.length === 0 && <p className="muted">{t('dm.chars.empty')}</p>}
+        <ul className="pick-list">
+          {characters.map((c) => (
+            <li key={c.id}>
+              <button className={c.id === current?.id ? 'pick active' : 'pick'} onClick={() => setPicked(c.id)}>
+                <strong>{c.name}</strong>
+                <span className="muted small">
+                  {nameOf(c.species, locale)} · {c.classes.map((x) => `${nameOf(x.class, locale)} ${x.levels}`).join(' / ')}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {current && (
+        <div className="split-detail card" key={current.id}>
+          <Sheet
+            character={current}
+            sheet={sheet}
+            send={send}
+            editing="build"
+            canForce
+            play={sheet && <PlayControls character={current} sheet={sheet} send={send} />}
+            manage={<Manage character={current} state={view.state} run={run} />}
+          />
+        </div>
+      )}
     </section>
   );
 }

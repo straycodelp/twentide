@@ -6,8 +6,11 @@ import {
   srdEngine,
   predict,
   sheetOf,
+  toRules,
   type Character,
   type DerivedSheet,
+  type Explained,
+  type ExplainTarget,
   type Handler,
   type Predictor,
   type RulesCheck,
@@ -37,6 +40,8 @@ export interface Content {
   /** Whether an item asks for attunement. */
   readonly attunement: (id: string) => boolean
   readonly derive: (character: Character) => DerivedSheet | null
+  /** A number of the sheet taken apart into its parts; null when it has none. */
+  readonly explain: (character: Character, target: ExplainTarget) => Explained | null
   /** Shows the player's own commands before the table answers. */
   readonly predict: Predictor
   /** The attribution each pack asks to be shown. */
@@ -62,6 +67,13 @@ export function loadContent(packs: readonly unknown[]): Content {
     idsOfKind: (kind) => Object.keys(entries).filter((id) => entries[id]?.kind === kind),
     attunement: (id) => loaded.attunement(id),
     derive: (character) => sheetOf(srdEngine, loaded, character),
+    explain: (character, target) => {
+      try {
+        return srdEngine.explain(toRules(character), loaded, target);
+      } catch {
+        return null;
+      }
+    },
     predict: (view, command) => {
       pipeline ??= { handlers: createHandlers(srdEngine, loaded), rules: createRulesCheck(srdEngine, loaded) };
       return predict(view, command, pipeline.handlers, pipeline.rules);

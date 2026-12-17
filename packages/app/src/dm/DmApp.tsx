@@ -4,6 +4,7 @@ import { loadContent, type Content } from '../content.ts';
 import { useI18n } from '../i18n/index.ts';
 import { ContentContext } from '../shared/content-context.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
+import { Shell } from '../shared/Shell.tsx';
 import { HistoryList, Requests } from './Activity.tsx';
 import { Backups, Restore } from './Backups.tsx';
 import { Characters } from './Characters.tsx';
@@ -115,28 +116,21 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
 
   return (
     <ContentContext.Provider value={content}>
-      <main>
-        <header>
-          <h1>{snapshot.campaign?.name}</h1>
-          <LanguagePicker />
-        </header>
-        <nav>
-          {TABS.map((id) => (
-            <button key={id} className={tab === id ? 'tab active' : 'tab'} onClick={() => setTab(id)}>
-              {t(`dm.tab.${id}`)}
-              {counts[id] ? <span className="count">{counts[id]}</span> : null}
-            </button>
-          ))}
-        </nav>
-        {error && <p className="banner warning">{error}</p>}
+      <Shell
+        title={snapshot.campaign?.name ?? ''}
+        items={TABS.map((id) => ({ id, label: t(`dm.tab.${id}`), count: counts[id] }))}
+        value={tab}
+        onChange={setTab}
+        banner={error && <p className="banner warning">{error}</p>}
+        footer={content.attribution.join(' ')}
+      >
         {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} />}
         {tab === 'characters' && <Characters view={view} run={run} />}
         {tab === 'requests' && <Requests state={view.state} run={run} />}
         {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
         {tab === 'permissions' && <Permissions state={view.state} run={run} />}
         {tab === 'backup' && <Backups bridge={bridge} status={snapshot.backup} />}
-        <footer className="muted small">{content.attribution.join(' ')}</footer>
-      </main>
+      </Shell>
     </ContentContext.Provider>
   );
 }

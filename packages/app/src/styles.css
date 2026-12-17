@@ -25,7 +25,6 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.4; }
 main { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem calc(2rem + env(safe-area-inset-bottom)); }
-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 h1 { font-size: 1.4rem; margin: 0.5rem 0; }
 h2 { font-size: 1.1rem; margin: 1.25rem 0 0.5rem; }
 h3 { margin: 0 0 0.25rem; font-size: 1.05rem; }
@@ -52,7 +51,6 @@ button.heal { background: var(--ok); border-color: var(--ok); }
 .play { margin-bottom: 0.75rem; }
 .abilities-form label { flex: 1 1 4rem; }
 .abilities-form input { width: 100%; }
-nav { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--line); margin-bottom: 0.75rem; }
 .tab { background: none; border: none; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); }
 .tab.active { color: var(--ink); border-bottom-color: var(--accent); }
 .count { background: var(--accent); color: var(--accent-ink); border-radius: 1rem; padding: 0 0.45rem; margin-left: 0.4rem; font-size: 0.8rem; }
@@ -102,7 +100,61 @@ footer { margin-top: 2rem; white-space: pre-line; }
 .coins { display: flex; flex-wrap: wrap; gap: 0.9rem; margin: 0.25rem 0; font-variant-numeric: tabular-nums; }
 .help input[type='search'] { width: 100%; box-sizing: border-box; }
 .warnings li { color: var(--wait); }
-.edit-field { margin-top: 0.75rem; }
-.edit-field label { display: block; }
-.edit-field input:not([type='number']), .edit-field textarea, .edit-field select { width: 100%; box-sizing: border-box; }
-.edit-field button { margin-top: 0.4rem; }
+
+/* The frame: a side menu on a wide screen, a bar at the bottom on a narrow one. */
+.shell { display: grid; grid-template-columns: 14rem minmax(0, 1fr); min-height: 100vh; }
+.side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1rem; padding: 1rem 0.75rem; background: var(--panel); border-right: 1px solid var(--line); }
+.side-title { font-size: 1.1rem; margin: 0.25rem 0.5rem; overflow-wrap: anywhere; }
+.menu { display: flex; flex-direction: column; gap: 0.2rem; }
+.menu-item { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; text-align: left; background: none; border-color: transparent; color: var(--muted); }
+.menu-item.active { background: var(--bg); border-color: var(--line); color: var(--ink); }
+.side-foot { margin-top: auto; }
+.page { width: 100%; max-width: 72rem; margin: 0; padding: 1rem 1.25rem 2rem; }
+@media (max-width: 52rem) {
+  .shell { display: block; padding-bottom: 4.25rem; }
+  .side { position: fixed; z-index: 10; inset: auto 0 0 0; height: auto; flex-direction: row; align-items: center; padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom)); border-right: none; border-top: 1px solid var(--line); }
+  .side-title { display: none; }
+  .menu { flex: 1; flex-direction: row; overflow-x: auto; }
+  .menu-item { flex: 0 0 auto; white-space: nowrap; }
+  .side-foot { margin: 0; }
+  .page { padding: 0.75rem 0.75rem 1.5rem; }
+}
+
+/* Master and detail: a list beside the chosen one, above it on a narrow screen. */
+.split { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+.split-list { position: sticky; top: 1rem; }
+.split-list h2 { margin-top: 0; }
+.pick-list { list-style: none; padding: 0; margin: 0.75rem 0 0; display: flex; flex-direction: column; gap: 0.3rem; }
+.pick { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; text-align: left; background: var(--panel); border-color: var(--line); color: var(--ink); }
+.pick.active { border-color: var(--accent); }
+.split-detail { margin: 0; }
+@media (max-width: 64rem) {
+  .split { grid-template-columns: 1fr; }
+  .split-list { position: static; }
+  .pick-list { flex-direction: row; overflow-x: auto; }
+  .pick { min-width: 11rem; }
+}
+
+/* The sheet: a header, tabs, a body. */
+.sheet-head { display: block; }
+.sheet-title { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.sheet-title .inline-edit { flex: 1; }
+.tabs { display: flex; gap: 0.25rem; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 0.75rem 0; }
+.tab-body { min-height: 12rem; }
+.inline-edit { display: flex; flex-direction: column; gap: 0.4rem; align-items: flex-start; }
+.inline-edit input:not([type='number']), .inline-edit textarea { width: 100%; }
+
+/* A number that opens on what it is made of. */
+.explain { position: relative; display: inline-block; }
+.explain-button { background: none; color: inherit; font-weight: inherit; text-align: left; }
+.explain-button.stat { display: flex; flex-direction: column; align-items: center; background: var(--bg); }
+.explain-button.check { display: flex; align-items: center; gap: 0.45rem; width: 100%; border-color: transparent; padding: 0.15rem 0.3rem; min-height: 2rem; }
+.explain-button.inline-explain { border-color: transparent; padding: 0 0.2rem; min-height: 0; text-decoration: underline dotted; }
+.forced .stat-value, .forced .check-bonus { color: var(--wait); }
+.forced-mark { position: absolute; top: 0.3rem; right: 0.3rem; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: var(--wait); }
+.popover { position: absolute; z-index: 5; top: 100%; left: 0; min-width: 16rem; max-width: 22rem; margin-top: 0.3rem; padding: 0.75rem; background: var(--panel); border: 1px solid var(--line); border-radius: 0.6rem; box-shadow: 0 6px 24px rgb(0 0 0 / 0.35); }
+.popover h4 { margin-top: 0; }
+.parts { list-style: none; padding: 0; margin: 0.25rem 0; }
+.parts li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0; border-bottom: 1px solid var(--line); }
+.checks li { display: block; }
+.cast { flex: 1 1 14rem; }
