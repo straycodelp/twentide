@@ -6,6 +6,7 @@ import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
 import type { Dice } from '../rules/dice.ts';
 import type { Roll } from '../log/types.ts';
 import type { RulesPacks } from '../rules/types.ts';
+import { COLOURS, freeArms, PATTERNS, SECOND_COLOURS } from '../state/arms.ts';
 import type { Character, CharacterClass, CampaignState } from '../state/types.ts';
 import { abilities, abilityKey, characterId, contentId, freeText, name, parseArgs } from './args.ts';
 import { done, drop, own, put, refuse, set } from './effects.ts';
@@ -77,6 +78,8 @@ function createCharacter(packs: RulesPacks, players: PlayerPacks): Handler['reso
     if (species === null || (a.background !== null && background === null) || cls === null || die === null) return refuse('unknownContent');
     const points = hitPoints(die, true, a.hp, dice);
     if (!points) return refuse('invalidHp');
+    // A player's refusal or colour never tells them of a character nobody plays.
+    const party = Object.values(state.characters).filter((c) => by.isDm || c.owner !== null);
     const character: Character = {
       id: a.id,
       owner: by.isDm ? null : by.person,
@@ -89,6 +92,7 @@ function createCharacter(packs: RulesPacks, players: PlayerPacks): Handler['reso
       choices: {},
       spells: {},
       text: emptyText,
+      arms: freeArms(party.map((c) => c.arms)),
       hp: { damage: 0, temp: 0, bonusMax: 0 },
       deathSaves: { successes: 0, failures: 0 },
       hitDice: { used: {} },
@@ -196,6 +200,16 @@ const setText: Handler['resolve'] = (state, args) => {
   );
 };
 
+const armsSchema = v.pipe(
+  v.strictObject({ character: characterId, colour: v.picklist(COLOURS), second: v.picklist(SECOND_COLOURS), pattern: v.picklist(PATTERNS) }),
+  v.check((a) => a.second !== a.colour, 'the two colours must differ'),
+);
+
+const setArms: Handler['resolve'] = (state, args) => {
+  const { character, ...arms } = parseArgs(armsSchema, args);
+  return withCharacter(state, character, (c) => done(set(['characters', c.id, 'arms'], arms, c.arms)));
+};
+
 const build = (resolve: Handler['resolve']): Handler => ({ category: 'build', version: 1, resolve });
 const advance = (resolve: Handler['resolve']): Handler => ({ category: 'advance', version: 1, resolve });
 
@@ -210,5 +224,6 @@ export function characterHandlers(packs: RulesPacks, players?: PlayerPacks): Rea
     gainLevel: advance(gainLevel(packs, players)),
     removeLevel: advance(removeLevel),
     setText: { category: 'text', version: 1, resolve: setText },
+    setArms: { category: 'text', version: 1, resolve: setArms },
   };
 }

@@ -449,6 +449,7 @@ export const en = {
   'command.gainLevel': 'Level up',
   'command.removeLevel': 'Level removed',
   'command.setText': 'Text changed',
+  'command.setArms': 'Colours changed',
   'command.applyDamage': 'Damage',
   'command.heal': 'Healing',
   'command.setTempHp': 'Temporary hit points',

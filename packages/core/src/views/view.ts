@@ -69,6 +69,7 @@ function summary(c: Character, sheet: DerivedSheet | undefined, level: 'summary'
     owner: c.owner,
     species: c.species,
     classes: c.classes.map((x) => ({ class: x.class, levels: x.levels })),
+    arms: c.arms,
     conditions: Object.keys(c.conditions),
     concentration: c.concentration?.spell ?? null,
     effects: Object.values(c.effects).map((e) => (e.source.kind === 'custom' ? { entry: null, name: e.source.name } : { entry: e.source.entry, name: null })),

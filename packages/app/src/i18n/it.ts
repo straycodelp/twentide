@@ -437,6 +437,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'command.gainLevel': 'Nuovo livello',
   'command.removeLevel': 'Livello tolto',
   'command.setText': 'Testo modificato',
+  'command.setArms': 'Colori modificati',
   'command.applyDamage': 'Danno',
   'command.heal': 'Cura',
   'command.setTempHp': 'Punti ferita temporanei',

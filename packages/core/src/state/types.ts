@@ -1,4 +1,5 @@
 // The campaign state: plain JSON, records keyed by id.
+import type { Arms } from './arms.ts';
 import type { Json } from '../encoding/json.ts';
 import type { CampaignId, Command, CommandKey, DeviceId, LogPoint, RuleId } from '../log/types.ts';
 import type { AbilityKey, ContentId } from '../rules/types.ts';
@@ -165,6 +166,7 @@ export interface Character {
   /** By class. */
   readonly spells: Readonly<Record<ContentId, SpellSection>>
   readonly text: { readonly backstory: string, readonly notes: string, readonly appearance: string }
+  readonly arms: Arms
 
   readonly hp: { readonly damage: number, readonly temp: number, readonly bonusMax: number }
   readonly deathSaves: { readonly successes: number, readonly failures: number }

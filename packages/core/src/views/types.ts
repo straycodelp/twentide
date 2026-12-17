@@ -1,4 +1,5 @@
 // View types.
+import type { Arms } from '../state/arms.ts';
 import type { CommandKey, LogPoint, Reason, RuleId } from '../log/types.ts';
 import type { DerivedSheet } from '../rules/types.ts';
 import type {
@@ -48,6 +49,7 @@ export interface CharacterSummary {
   readonly owner: PersonId | null
   readonly species: ContentId
   readonly classes: readonly { readonly class: ContentId, readonly levels: number }[]
+  readonly arms: Arms
   readonly hp?: { readonly current: number, readonly max: number, readonly temp: number }
   readonly ac?: number
   readonly conditions?: readonly ContentId[]
