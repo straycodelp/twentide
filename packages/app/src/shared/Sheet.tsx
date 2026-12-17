@@ -12,7 +12,10 @@ import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
 import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, SpellsTab, State, Stat, Tile, Warnings, signed } from './SheetParts.tsx';
 import { ClassSpells, FeatureSpells } from './Spellbook.tsx';
-import { Tabs } from './Tabs.tsx';
+import { QuickActions } from './QuickActions.tsx';
+import { Bar, Btn, Panel, Tabs } from '../ui/kit.tsx';
+import { cn } from '../ui/cn.ts';
+import { useWide } from '../ui/useWide.ts';
 
 export { Stat, Tile };
 
@@ -46,55 +49,99 @@ interface SheetProps {
   readonly combat?: string | null
 }
 
+/** The room a sheet needs for two columns: the header and play beside the tabs. */
+const WIDE = 880;
+
 export function Sheet({ character, sheet, send, disabled, editing = false, canForce = false, party = [], play, manage, combat = null }: SheetProps) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('overview');
   const [editOn, setEditOn] = useState(false);
+  const [root, wide] = useWide<HTMLDivElement>(WIDE);
   const edit = editing !== false && editOn && send !== undefined;
   const force = canForce && !disabled ? send : undefined;
   const hasSpells = (sheet?.spellcasting.length ?? 0) > 0;
-  const tabs = TABS.filter((id) => (id === 'spells' ? hasSpells : sheet !== null || id === 'inventory' || id === 'details' || id === 'overview')).map((id) => ({
+  const all = TABS.filter((id) => (id === 'spells' ? hasSpells : sheet !== null || id === 'inventory' || id === 'details' || id === 'overview')).map((id) => ({
     id,
     label: t(`tab.${id}`),
   }));
-  const shown: Tab = tabs.some((x) => x.id === tab) ? tab : 'overview';
+  // Wide, what the overview holds sits under the header, so the tabs are only the rest.
+  const tabs = wide ? all.filter((x) => x.id !== 'overview') : all;
+  const fallback: Tab = wide ? (tabs[0]?.id ?? 'details') : 'overview';
+  const shown: Tab = tabs.some((x) => x.id === tab) ? tab : fallback;
   const spellParty = party.length > 0 ? party : [{ id: character.id, name: character.name, mine: true }];
 
+  const overview = (
+    <div className="flex flex-col gap-6">
+      {sheet && <Warnings sheet={sheet} />}
+      {play}
+      {sheet && <EffectsPanel character={character} party={spellParty} isDm={canForce} send={send} disabled={disabled} combat={combat} />}
+      {!sheet && <p className="muted">{t('sheet.noSheet')}</p>}
+    </div>
+  );
+  const header = (
+    <Header character={character} sheet={sheet} send={send} disabled={disabled} edit={edit} force={force} onToggle={editing === false || send === undefined ? undefined : () => setEditOn(!editOn)} />
+  );
+  const body = (
+    <div role="tabpanel" className="p-5">
+      {shown === 'overview' && overview}
+      {shown === 'abilities' && sheet && <AbilitiesTab character={character} sheet={sheet} force={force} edit={edit && editing === 'build'} send={send} disabled={disabled} />}
+      {shown === 'attacks' && sheet && <AttacksTab character={character} sheet={sheet} />}
+      {shown === 'spells' && sheet && (
+        <>
+          <SpellsTab character={character} sheet={sheet} force={force} after={(caster) => <ClassSpells character={character} sheet={sheet} caster={caster} send={send} disabled={disabled} party={spellParty} combat={combat} />} />
+          <FeatureSpells character={character} sheet={sheet} send={send} disabled={disabled} party={spellParty} combat={combat} />
+        </>
+      )}
+      {shown === 'inventory' && <Inventory character={character} attunement={sheet?.attunement ?? null} send={send} disabled={disabled} />}
+      {shown === 'features' && sheet && (
+        <>
+          <Entries title={t('sheet.features')} ids={sheet.features} />
+          <Entries title={t('sheet.traits')} ids={sheet.traits} />
+          <Entries title={t('sheet.feats')} ids={sheet.feats} />
+        </>
+      )}
+      {shown === 'proficiencies' && sheet && <ProficienciesTab sheet={sheet} />}
+      {shown === 'details' && <Details character={character} send={send} disabled={disabled} edit={edit} manage={manage} />}
+    </div>
+  );
+
   return (
-    <div className="sheet">
-      <Header character={character} sheet={sheet} send={send} disabled={disabled} edit={edit} force={force} onToggle={editing === false || send === undefined ? undefined : () => setEditOn(!editOn)} />
-      <Tabs tabs={tabs} value={shown} onChange={setTab} label={character.name} />
-      <div className="tab-body" role="tabpanel">
-        {shown === 'overview' && (
+    <div ref={root} className="sheet">
+      <div className={cn('grid items-start gap-4', wide ? 'grid-cols-[minmax(22rem,28rem)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]')}>
+        {wide ? (
           <>
-            {sheet && <Warnings sheet={sheet} />}
-            {play}
-            {sheet && <EffectsPanel character={character} party={spellParty} isDm={canForce} send={send} disabled={disabled} combat={combat} />}
-            {!sheet && <p className="muted">{t('sheet.noSheet')}</p>}
+            <Panel className="flex flex-col gap-6 p-5">
+              {header}
+              <div className="border-t border-border pt-5">{overview}</div>
+            </Panel>
+            <Panel>
+              <Tabs tabs={tabs} value={shown} onChange={setTab} className="px-3" />
+              {body}
+            </Panel>
           </>
+        ) : (
+          <Panel>
+            <div className="p-5">{header}</div>
+            <Tabs tabs={tabs} value={shown} onChange={setTab} className="px-2" />
+            {body}
+          </Panel>
         )}
-        {shown === 'abilities' && sheet && <AbilitiesTab character={character} sheet={sheet} force={force} edit={edit && editing === 'build'} send={send} disabled={disabled} />}
-        {shown === 'attacks' && sheet && <AttacksTab character={character} sheet={sheet} />}
-        {shown === 'spells' && sheet && (
-          <>
-            <SpellsTab character={character} sheet={sheet} force={force} after={(caster) => <ClassSpells character={character} sheet={sheet} caster={caster} send={send} disabled={disabled} party={spellParty} combat={combat} />} />
-            <FeatureSpells character={character} sheet={sheet} send={send} disabled={disabled} party={spellParty} combat={combat} />
-          </>
-        )}
-        {shown === 'inventory' && <Inventory character={character} attunement={sheet?.attunement ?? null} send={send} disabled={disabled} />}
-        {shown === 'features' && sheet && (
-          <>
-            <Entries title={t('sheet.features')} ids={sheet.features} />
-            <Entries title={t('sheet.traits')} ids={sheet.traits} />
-            <Entries title={t('sheet.feats')} ids={sheet.feats} />
-          </>
-        )}
-        {shown === 'proficiencies' && sheet && <ProficienciesTab sheet={sheet} />}
-        {shown === 'details' && <Details character={character} send={send} disabled={disabled} edit={edit} manage={manage} />}
       </div>
     </div>
   );
 }
+
+/** A figure of the header that opens on what it is made of. */
+function Figure({ label, children, className }: { readonly label: string, readonly children: ReactNode, readonly className?: string }) {
+  return (
+    <span className={cn('flex min-h-20 w-full flex-col justify-between gap-1', className)}>
+      <span className="text-sm leading-tight text-muted-foreground">{label}</span>
+      <span className="font-serif text-3xl leading-none font-semibold tabular-nums">{children}</span>
+    </span>
+  );
+}
+
+const TILE = 'rounded-lg border border-border bg-sunken px-3 py-2 text-left font-normal text-foreground hover:border-primary/60';
 
 function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
   readonly character: Character
@@ -109,50 +156,61 @@ function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
   const content = useContent();
   const { nameOf } = content;
   const max = sheet ? sheet.hitPoints.max + character.hp.bonusMax : null;
+  const current = max === null ? null : Math.max(0, max - character.hp.damage);
+  const tile = (title: string, key: string, target: Parameters<typeof Explain>[0]['target'], value: ReactNode, forceable = true) =>
+    sheet && (
+      <Explain character={character} sheet={sheet} title={title} target={target} {...(forceable && { overrideKey: key, send: force })} block className={TILE}>
+        <Figure label={title}>{value}</Figure>
+      </Explain>
+    );
   return (
-    <header className="sheet-head">
-      <div className="sheet-title">
-        {edit && send ? <TextEdit character={character} field="name" send={send} disabled={disabled} /> : <h3>{character.name}</h3>}
+    <header className="sheet-head flex flex-col gap-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          {edit && send ? <TextEdit character={character} field="name" send={send} disabled={disabled} /> : <h3 className="m-0 font-serif text-3xl leading-tight font-semibold text-balance">{character.name}</h3>}
+          {edit && send ? (
+            <OriginsEdit character={character} send={send} disabled={disabled} />
+          ) : (
+            <p className="m-0 mt-1 leading-relaxed text-pretty text-muted-foreground">
+              {nameOf(character.species, locale)} · {classLine(content, character.classes, locale)}
+              {character.background ? ` · ${nameOf(character.background, locale)}` : ''}
+            </p>
+          )}
+        </div>
         {onToggle && (
-          <button className={edit ? '' : 'secondary'} aria-pressed={edit} onClick={onToggle}>
+          <Btn size="sm" variant={edit ? 'primary' : 'outline'} aria-pressed={edit} onClick={onToggle}>
             {t(edit ? 'edit.done' : 'edit.title')}
-          </button>
+          </Btn>
         )}
       </div>
-      {edit && send ? (
-        <OriginsEdit character={character} send={send} disabled={disabled} />
-      ) : (
-        <p className="muted">
-          {nameOf(character.species, locale)} · {classLine(content, character.classes, locale)}
-          {character.background ? ` · ${nameOf(character.background, locale)}` : ''}
-        </p>
-      )}
-      {sheet && max !== null && (
-        <div className="stats">
-          <Explain character={character} sheet={sheet} title={t('sheet.hp')} overrideKey="hpMax" send={force}>
-            <Stat label={t('sheet.hp')} value={`${Math.max(0, max - character.hp.damage)} / ${max}`} />
-          </Explain>
-          {character.hp.temp > 0 && <Tile label={t('sheet.temp')} value={character.hp.temp} />}
-          <Explain character={character} sheet={sheet} title={t('sheet.ac')} target={{ kind: 'ac' }} overrideKey="ac" send={force}>
-            <Stat label={t('sheet.ac')} value={sheet.armorClass} />
-          </Explain>
-          <Explain character={character} sheet={sheet} title={t('sheet.initiative')} target={{ kind: 'initiative' }} overrideKey="initiative" send={force}>
-            <Stat label={t('sheet.initiative')} value={signed(sheet.initiative)} />
-          </Explain>
-          {sheet.speed !== null && (
-            <Explain character={character} sheet={sheet} title={t('sheet.speed')} target={{ kind: 'speed' }} overrideKey="speed" send={force}>
-              <Stat label={t('sheet.speed')} value={distance(sheet.speed)} />
+      {sheet && max !== null && current !== null && (
+        <div className="grid grid-cols-3 gap-2">
+          <div className="col-span-3">
+            <Explain character={character} sheet={sheet} title={t('sheet.hp')} overrideKey="hpMax" send={force} block className={TILE}>
+              <span className="flex flex-col gap-1">
+                <span className="flex items-center justify-between text-sm text-muted-foreground">
+                  {t('sheet.hp')}
+                  {character.hp.temp > 0 && <span className="rounded bg-secondary px-1.5 text-xs text-foreground">{t('party.temp', { n: character.hp.temp })}</span>}
+                </span>
+                <span className="flex items-baseline gap-1 font-serif tabular-nums">
+                  <span className={cn('text-4xl leading-none font-semibold', current === 0 && 'text-error')}>{current}</span>
+                  <span className="text-lg text-muted-foreground">/ {max}</span>
+                </span>
+                <Bar value={current} max={max} temp={character.hp.temp} />
+              </span>
             </Explain>
-          )}
-          <Explain character={character} sheet={sheet} title={t('sheet.proficiency')} overrideKey="proficiency" send={force}>
-            <Stat label={t('sheet.proficiency')} value={signed(sheet.proficiencyBonus)} />
-          </Explain>
-          <Explain character={character} sheet={sheet} title={t('sheet.passivePerception')} target={{ kind: 'passivePerception' }}>
-            <Stat label={t('sheet.passivePerception')} value={sheet.passivePerception} />
-          </Explain>
+          </div>
+          {tile(t('sheet.ac'), 'ac', { kind: 'ac' }, sheet.armorClass)}
+          {tile(t('sheet.initiative'), 'initiative', { kind: 'initiative' }, signed(sheet.initiative))}
+          {sheet.speed !== null && tile(t('sheet.speed'), 'speed', { kind: 'speed' }, distance(sheet.speed))}
+          <div className="col-span-3 grid grid-cols-2 gap-2">
+            {tile(t('sheet.proficiency'), 'proficiency', undefined, signed(sheet.proficiencyBonus))}
+            {tile(t('sheet.passivePerception'), '', { kind: 'passivePerception' }, sheet.passivePerception, false)}
+          </div>
         </div>
       )}
       <State character={character} down={max !== null && character.hp.damage >= max} />
+      {send && <QuickActions character={character} max={max} send={send} disabled={disabled} />}
     </header>
   );
 }

@@ -306,7 +306,7 @@ function OwnCharacter({ character, session, party, combat }: { readonly characte
   const sheet = derive(character);
   const send: Send = (type, args) => void session.client.submit(type, args);
   return (
-    <div className="card">
+    <div>
       <Sheet
         character={character}
         sheet={sheet}

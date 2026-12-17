@@ -1,8 +1,9 @@
-// The controls of play on one character: hit points, conditions, spell slots, hit dice and rests.
+// The controls of play on one character below the header: conditions, exhaustion, spell slots and hit dice.
+import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
 import type { Character, DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
-import { ConfirmButton } from './ConfirmButton.tsx';
+import { Badge, Btn, IconBtn, Pips, Popover, SectionTitle, Stepper } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 
 export type Send = (type: string, args: Record<string, unknown>) => void;
@@ -25,40 +26,11 @@ function typed(value: string, min: number, max: number): number | null {
 
 export function PlayControls(props: Props) {
   return (
-    <div className="play">
-      <HitPoints {...props} />
-      <Conditions {...props} />
-      <Slots {...props} />
+    <div className="flex flex-col gap-6">
       <HitDice {...props} />
-      <Rests {...props} />
-    </div>
-  );
-}
-
-function HitPoints({ character, send, disabled }: Props) {
-  const { t } = useI18n();
-  const [value, setValue] = useState('');
-  const amount = typed(value, 1, MAX_AMOUNT);
-  const act = (type: string): void => {
-    send(type, { character: character.id, amount });
-    setValue('');
-  };
-  const off = disabled || amount === null;
-  return (
-    <div className="row">
-      <input
-        className="amount"
-        type="number"
-        inputMode="numeric"
-        min={1}
-        aria-label={t('play.amount')}
-        placeholder={t('play.amount')}
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-      />
-      <button disabled={off} onClick={() => act('applyDamage')}>{t('play.damage')}</button>
-      <button className="heal" disabled={off} onClick={() => act('heal')}>{t('play.heal')}</button>
-      <button className="secondary" disabled={off} onClick={() => act('setTempHp')}>{t('play.tempHp')}</button>
+      <Conditions {...props} />
+      <Exhaustion {...props} />
+      <Slots {...props} />
     </div>
   );
 }
@@ -68,39 +40,69 @@ function Conditions({ character, send, disabled }: Props) {
   const { idsOfKind, nameOf } = useContent();
   // Exhaustion is a level of its own, not a condition to add.
   const free = idsOfKind('condition').filter((id) => !id.endsWith('/exhaustion') && !Object.hasOwn(character.conditions, id));
-  const [picked, setPicked] = useState('');
-  const condition = free.includes(picked) ? picked : (free[0] ?? '');
-  const setLevel = (level: number): void => send('setExhaustion', { character: character.id, level });
+  const held = Object.keys(character.conditions);
   return (
-    <>
-      <h4>{t('play.conditions')}</h4>
-      <div className="row">
-        {Object.keys(character.conditions).map((id) => (
-          <button key={id} className="secondary chip" disabled={disabled} aria-label={t('play.removeCondition', { name: nameOf(id, locale) })} onClick={() => send('removeCondition', { character: character.id, condition: id })}>
-            {nameOf(id, locale)} ×
-          </button>
-        ))}
-        <select aria-label={t('play.conditions')} value={condition} onChange={(e) => setPicked(e.target.value)}>
-          {free.map((id) => (
-            <option key={id} value={id}>
-              {nameOf(id, locale)}
-            </option>
+    <div>
+      <SectionTitle
+        action={
+          <Popover
+            label={t('play.addCondition')}
+            align="end"
+            trigger={({ toggle }) => (
+              <Btn size="sm" variant="outline" disabled={disabled || free.length === 0} onClick={toggle}>
+                <Plus className="size-4" /> {t('common.add')}
+              </Btn>
+            )}
+          >
+            {(close) => (
+              <div className="grid max-h-72 grid-cols-2 gap-1 overflow-y-auto">
+                {free.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className="min-h-11 rounded-md border-0 bg-transparent px-2 text-left text-sm font-normal text-foreground hover:bg-secondary"
+                    onClick={() => {
+                      send('addCondition', { character: character.id, condition: id });
+                      close();
+                    }}
+                  >
+                    {nameOf(id, locale)}
+                  </button>
+                ))}
+              </div>
+            )}
+          </Popover>
+        }
+      >
+        {t('play.conditions')}
+      </SectionTitle>
+      {held.length === 0 ? (
+        <p className="m-0 text-sm text-muted-foreground">{t('party.none')}</p>
+      ) : (
+        <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+          {held.map((id) => (
+            <li key={id}>
+              <Badge tone="pending" className="pr-1">
+                {nameOf(id, locale)}
+                <IconBtn label={t('play.removeCondition', { name: nameOf(id, locale) })} disabled={disabled} className="size-6" onClick={() => send('removeCondition', { character: character.id, condition: id })}>
+                  <X className="size-3.5" />
+                </IconBtn>
+              </Badge>
+            </li>
           ))}
-        </select>
-        <button className="secondary" disabled={disabled || !condition} onClick={() => send('addCondition', { character: character.id, condition })}>
-          {t('common.add')}
-        </button>
-      </div>
-      <div className="row">
-        <span>{t('play.exhaustion', { level: String(character.exhaustion) })}</span>
-        <button className="secondary" aria-label={t('play.exhaustionLess')} disabled={disabled || character.exhaustion <= 0} onClick={() => setLevel(character.exhaustion - 1)}>
-          −
-        </button>
-        <button className="secondary" aria-label={t('play.exhaustionMore')} disabled={disabled || character.exhaustion >= MAX_EXHAUSTION} onClick={() => setLevel(character.exhaustion + 1)}>
-          +
-        </button>
-      </div>
-    </>
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Exhaustion({ character, send, disabled }: Props) {
+  const { t } = useI18n();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h3 className="m-0 font-serif text-lg font-semibold">{t('play.exhaustionTitle')}</h3>
+      <Stepper label={t('play.exhaustionTitle')} value={character.exhaustion} max={MAX_EXHAUSTION} onChange={(level) => !disabled && send('setExhaustion', { character: character.id, level })} />
+    </div>
   );
 }
 
@@ -112,13 +114,10 @@ function SlotRow({ label, used, total, disabled, onSpend, onRestore }: {
   readonly onSpend: () => void
   readonly onRestore: () => void
 }) {
-  const { t } = useI18n();
   return (
-    <div className="row">
-      <span className="slot-label">{label}</span>
-      <strong>{`${Math.max(0, total - used)} / ${total}`}</strong>
-      <button disabled={disabled || used >= total} onClick={onSpend}>{t('play.use')}</button>
-      <button className="secondary" disabled={disabled || used <= 0} onClick={onRestore}>{t('play.restore')}</button>
+    <div className="flex items-center gap-3">
+      <span className="w-28 text-muted-foreground">{label}</span>
+      <Pips label={label} max={total} used={used} {...(!disabled && { onToggle: (i: number) => (i < used ? onRestore() : onSpend()) })} />
     </div>
   );
 }
@@ -129,34 +128,36 @@ function Slots({ character, sheet, send, disabled }: Props) {
   if (!pact && !sheet.spellSlots.some((n) => n > 0)) return null;
   const slot = (type: string, which: Record<string, unknown>): void => send(type, { character: character.id, ...which });
   return (
-    <>
-      <h4>{t('sheet.slots')}</h4>
-      {sheet.spellSlots.map((total, i) => {
-        if (total === 0) return null;
-        const level = i + 1;
-        return (
+    <div>
+      <SectionTitle>{t('sheet.slots')}</SectionTitle>
+      <div className="flex flex-col">
+        {sheet.spellSlots.map((total, i) => {
+          if (total === 0) return null;
+          const level = i + 1;
+          return (
+            <SlotRow
+              key={level}
+              label={t('sheet.slotLevel', { level: String(level) })}
+              used={character.slots.used[String(level)] ?? 0}
+              total={total}
+              disabled={disabled}
+              onSpend={() => slot('spendSlot', { level })}
+              onRestore={() => slot('restoreSlot', { level })}
+            />
+          );
+        })}
+        {pact && (
           <SlotRow
-            key={level}
-            label={t('sheet.slotLevel', { level: String(level) })}
-            used={character.slots.used[String(level)] ?? 0}
-            total={total}
+            label={t('play.pactSlots', { level: String(pact.level) })}
+            used={character.slots.pactUsed}
+            total={pact.count}
             disabled={disabled}
-            onSpend={() => slot('spendSlot', { level })}
-            onRestore={() => slot('restoreSlot', { level })}
+            onSpend={() => slot('spendSlot', { pact: true })}
+            onRestore={() => slot('restoreSlot', { pact: true })}
           />
-        );
-      })}
-      {pact && (
-        <SlotRow
-          label={t('play.pactSlots', { level: String(pact.level) })}
-          used={character.slots.pactUsed}
-          total={pact.count}
-          disabled={disabled}
-          onSpend={() => slot('spendSlot', { pact: true })}
-          onRestore={() => slot('restoreSlot', { pact: true })}
-        />
-      )}
-    </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -166,46 +167,39 @@ function HitDice({ character, sheet, send, disabled }: Props) {
   const dice = Object.entries(sheet.hitPoints.hitDice);
   if (dice.length === 0) return null;
   return (
-    <>
-      <h4>{t('play.hitDice')}</h4>
-      {dice.map(([die, total]) => {
-        const sides = Number(die.slice(1));
-        const used = character.hitDice.used[die] ?? 0;
-        const number = typed(roll, 1, sides);
-        const bad = roll.trim() !== '' && number === null;
-        return (
-          <div className="row" key={die}>
-            <span className="slot-label">{die}</span>
-            <strong>{`${Math.max(0, total - used)} / ${total}`}</strong>
-            <button
-              disabled={disabled || bad || used >= total}
-              onClick={() => {
-                send('spendHitDie', { character: character.id, die, ...(number !== null && { roll: number }) });
-                setRoll('');
-              }}
-            >
-              {number === null ? t('play.rollHitDie') : t('play.spendHitDie')}
-            </button>
-          </div>
-        );
-      })}
-      <label>
-        {t('play.ownRoll')}
-        <input className="amount" type="number" inputMode="numeric" min={1} value={roll} onChange={(e) => setRoll(e.target.value)} />
-      </label>
-    </>
-  );
-}
-
-/** A long rest asks twice: it gives back everything. */
-function Rests({ character, send, disabled }: Props) {
-  const { t } = useI18n();
-  return (
-    <div className="row">
-      <button className="secondary" disabled={disabled} onClick={() => send('shortRest', { character: character.id })}>
-        {t('play.shortRest')}
-      </button>
-      <ConfirmButton label={t('play.longRest')} confirm={t('play.confirmLongRest')} disabled={disabled} onConfirm={() => send('longRest', { character: character.id })} />
+    <div>
+      <SectionTitle>{t('play.hitDice')}</SectionTitle>
+      <div className="flex flex-col gap-2">
+        {dice.map(([die, total]) => {
+          const sides = Number(die.slice(1));
+          const used = character.hitDice.used[die] ?? 0;
+          const number = typed(roll, 1, sides);
+          const bad = roll.trim() !== '' && number === null;
+          return (
+            <div key={die} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+              <span className="text-base">
+                <strong className="font-serif text-xl">{Math.max(0, total - used)}</strong>
+                <span className="text-muted-foreground">{` / ${total} ${die}`}</span>
+              </span>
+              <Btn
+                size="sm"
+                variant="outline"
+                disabled={disabled || bad || used >= total}
+                onClick={() => {
+                  send('spendHitDie', { character: character.id, die, ...(number !== null && { roll: number }) });
+                  setRoll('');
+                }}
+              >
+                {number === null ? t('play.rollHitDie') : t('play.spendHitDie')}
+              </Btn>
+            </div>
+          );
+        })}
+        <label className="m-0 flex flex-col gap-1 text-sm text-muted-foreground">
+          {t('play.ownRoll')}
+          <input className="h-11 w-28 rounded-md border border-border bg-background px-3 text-foreground" type="number" inputMode="numeric" min={1} value={roll} onChange={(e) => setRoll(e.target.value)} />
+        </label>
+      </div>
     </div>
   );
 }
@@ -221,9 +215,9 @@ export function HealOther({ character, send, asks, disabled }: {
   const [value, setValue] = useState('');
   const amount = typed(value, 1, MAX_AMOUNT);
   return (
-    <div className="row">
+    <div className="mt-2 flex flex-wrap items-center gap-2">
       <input
-        className="amount"
+        className="h-11 w-28 rounded-md border border-border bg-background px-3"
         type="number"
         inputMode="numeric"
         min={1}
@@ -232,8 +226,8 @@ export function HealOther({ character, send, asks, disabled }: {
         value={value}
         onChange={(e) => setValue(e.target.value)}
       />
-      <button
-        className="secondary"
+      <Btn
+        variant="outline"
         disabled={disabled || amount === null}
         onClick={() => {
           send('heal', { character, amount });
@@ -241,7 +235,7 @@ export function HealOther({ character, send, asks, disabled }: {
         }}
       >
         {t(asks ? 'play.askHeal' : 'play.heal')}
-      </button>
+      </Btn>
     </div>
   );
 }

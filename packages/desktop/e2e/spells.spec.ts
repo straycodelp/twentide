@@ -29,9 +29,8 @@ test('spells: a wizard learns, prepares and casts', async ({ program }) => {
   await page.locator('.cast-panel').getByRole('button', { name: either('Cast', 'Lancia') }).click();
   await expect(page.locator('.cast-panel')).toHaveCount(0);
 
-  // The slot is spent: the overview shows one of two left.
-  await page.getByRole('tab', { name: either('Overview', 'Panoramica') }).click();
-  await expect(page.locator('.slot-label', { hasText: /1/ }).locator('xpath=following-sibling::strong')).toHaveText('1 / 2');
+  // The slot is spent: the slots, beside the header, show one of two left.
+  await expect(page.getByRole('group', { name: /(Level|Livello) 1: 1 (of|su) 2/ })).toBeVisible();
   await program.shot('spells-cast');
 });
 

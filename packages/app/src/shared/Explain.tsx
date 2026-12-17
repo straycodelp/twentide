@@ -18,12 +18,14 @@ interface Props {
   /** Given, the panel takes a fixed value. */
   readonly send?: Send | undefined
   readonly className?: string
+  /** Fills the cell it is in, instead of sitting in the line. */
+  readonly block?: boolean
   readonly children: ReactNode
 }
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 
-export function Explain({ character, sheet, title, target, overrideKey, send, className = 'stat', children }: Props) {
+export function Explain({ character, sheet, title, target, overrideKey, send, className = 'stat', block = false, children }: Props) {
   const { t, locale } = useI18n();
   const { explain, nameOf } = useContent();
   const [open, setOpen] = useState(false);
@@ -56,8 +58,8 @@ export function Explain({ character, sheet, title, target, overrideKey, send, cl
   };
 
   return (
-    <span className="explain" ref={root}>
-      <button type="button" className={`${className} explain-button${forced ? ' forced' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+    <span className={block ? 'explain block' : 'explain'} ref={root}>
+      <button type="button" className={`${className} explain-button${forced ? ' forced' : ''}${block ? ' w-full' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
         {children}
         {forced && <span className="forced-mark" role="img" aria-label={t('explain.forced')} />}
       </button>

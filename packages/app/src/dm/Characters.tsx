@@ -154,7 +154,7 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
           </Btn>
           {player && <span className="text-sm text-muted-foreground">{t('dm.chars.playedBy', { name: player })}</span>}
         </div>
-        <div className="card" key={current.id}>
+        <div key={current.id}>
           <Sheet
             character={current}
             sheet={sheet}

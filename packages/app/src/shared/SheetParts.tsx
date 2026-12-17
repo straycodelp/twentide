@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import type { AttackSheet, Character, DamageSheet, DerivedSheet, SpellcastingSheet } from '@twentide/core';
 import { useI18n, type MessageKey, type Translate } from '../i18n/index.ts';
+import { Badge, Warning } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 import { ABILITIES, ScoresEdit } from './EditCharacter.tsx';
 import { Explain } from './Explain.tsx';
@@ -254,12 +255,12 @@ export function Warnings({ sheet }: { readonly sheet: DerivedSheet }) {
   const { nameOf } = useContent();
   if (sheet.warnings.length === 0) return null;
   return (
-    <ul className="list warnings">
+    <div className="flex flex-col gap-2">
       {sheet.warnings.map((w, i) => {
         const params = { speed: distance(10), ...w.params, ...(typeof w.params['item'] === 'string' && { item: nameOf(w.params['item'], locale) }) };
-        return <li key={`${w.code}-${i}`}>{slugText(t, 'warn', w.code) === w.code ? t('warn.other', { code: w.code }) : t(`warn.${w.code}` as MessageKey, params)}</li>;
+        return <Warning key={`${w.code}-${i}`}>{slugText(t, 'warn', w.code) === w.code ? t('warn.other', { code: w.code }) : t(`warn.${w.code}` as MessageKey, params)}</Warning>;
       })}
-    </ul>
+    </div>
   );
 }
 
@@ -271,14 +272,14 @@ export function State({ character, down }: { readonly character: Character, read
   const conditions = Object.keys(character.conditions);
   if (!down && failures < 3 && character.exhaustion === 0 && conditions.length === 0) return null;
   return (
-    <div className="row">
-      {failures >= 3 ? <span className="badge rejected">{t('play.dead')}</span> : null}
-      {down && failures < 3 && <span className="badge rejected">{t('play.down', { successes: String(successes), failures: String(failures) })}</span>}
-      {character.exhaustion > 0 && <span className="badge pending">{t('play.exhaustion', { level: String(character.exhaustion) })}</span>}
+    <div className="flex flex-wrap gap-2">
+      {failures >= 3 ? <Badge tone="error">{t('play.dead')}</Badge> : null}
+      {down && failures < 3 && <Badge tone="error">{t('play.down', { successes: String(successes), failures: String(failures) })}</Badge>}
+      {character.exhaustion > 0 && <Badge tone="error">{t('play.exhaustion', { level: String(character.exhaustion) })}</Badge>}
       {conditions.map((id) => (
-        <span className="badge pending" key={id}>
+        <Badge tone="pending" key={id}>
           {nameOf(id, locale)}
-        </span>
+        </Badge>
       ))}
     </div>
   );

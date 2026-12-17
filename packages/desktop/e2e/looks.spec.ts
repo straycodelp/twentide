@@ -5,6 +5,7 @@ const WIDTHS = { phone: { width: 390, height: 800 }, tablet: { width: 820, heigh
 const SCHEMES = ['light', 'dark'] as const;
 const SCREENS = [
   ['characters', /Personaggi|Characters/],
+  ['sheet', /Personaggi|Characters/, 'Vex'],
   ['combat', /Combattimento|Combat/],
   ['settings', /Impostazioni|Settings/],
 ] as const;
@@ -16,10 +17,11 @@ test('looks: every main screen, in light and dark, at three widths', async ({ pr
     await page.emulateMedia({ colorScheme: scheme });
     for (const [width, size] of Object.entries(WIDTHS)) {
       await page.setViewportSize(size);
-      for (const [screen, label] of SCREENS) {
+      for (const [screen, label, card] of SCREENS) {
         // Through another section first, so that a screen opens as it does for a person arriving.
         await page.locator('.menu-item').last().click();
         await page.locator('.menu-item', { hasText: label }).click();
+        if (card) await page.locator('button', { hasText: card }).first().click();
         const overflow = await page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth);
         expect(overflow, `${screen} at ${width} in ${scheme} scrolls sideways`).toBeLessThanOrEqual(0);
         await program.shot(`look-${screen}-${width}-${scheme}`);
