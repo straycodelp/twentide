@@ -62,7 +62,10 @@ function InitiativeInput({ fight, fighter, send, disabled }: { readonly fight: F
         onKeyDown={(e) => e.key === 'Enter' && valid && send('setInitiative', { ...at, value: typed })}
       />
       {fighter.character === null && (
-        <input type="number" min={-50} max={50} value={bonus} aria-label={t('fight.bonus')} title={t('fight.bonus')} onChange={(e) => setBonus(e.target.value)} />
+        <label className="check-label small muted">
+          {t('fight.bonus')}
+          <input type="number" min={-50} max={50} value={bonus} onChange={(e) => setBonus(e.target.value)} />
+        </label>
       )}
       <button
         type="button"

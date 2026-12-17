@@ -107,7 +107,7 @@ export const en = {
   'fight.endMyTurn': 'End my turn',
   'fight.empty': 'Nobody in the fight yet.',
   'fight.initiative': 'Initiative',
-  'fight.bonus': 'Bonus to the roll',
+  'fight.bonus': 'Roll bonus',
   'fight.roll': 'Roll',
   'fight.up': 'Move up',
   'fight.down': 'Move down',

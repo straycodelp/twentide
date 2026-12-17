@@ -24,7 +24,7 @@ function fightOf(view: DmView, combat: Combat): Fight {
 function StartFight({ view, run }: { readonly view: DmView, readonly run: Run }) {
   const { t } = useI18n();
   const characters = Object.values(view.state.characters);
-  const [picked, setPicked] = useState<readonly string[]>(() => characters.filter((c) => c.owner !== null).map((c) => c.id));
+  const [picked, setPicked] = useState<readonly string[]>(() => characters.map((c) => c.id));
   const toggle = (id: string, on: boolean): void => setPicked(on ? [...picked, id] : picked.filter((x) => x !== id));
   const start = (): void =>
     void run('startCombat', {
