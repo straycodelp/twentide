@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import { isProgramUrl } from '../src/origin.ts';
+
+const APP = 'file:///C:/Users/me/Twentide/app/dist';
+
+describe('which pages may call the program', () => {
+  it('accepts a page inside the app folder', () => {
+    expect(isProgramUrl(`${APP}/index.html`, APP)).toBe(true);
+    expect(isProgramUrl(`${APP}/assets/x.js`, APP)).toBe(true);
+    expect(isProgramUrl(`${APP}/index.html#j=abc`, APP)).toBe(true);
+  });
+
+  it('treats the drive letter in either case as the same place', () => {
+    expect(isProgramUrl('file:///c:/Users/me/Twentide/app/dist/index.html', APP)).toBe(true);
+    expect(isProgramUrl(`${APP}/index.html`, 'file:///c:/Users/me/Twentide/app/dist')).toBe(true);
+  });
+
+  it('refuses another folder, even one whose name starts the same', () => {
+    expect(isProgramUrl('file:///C:/Users/me/Twentide/app/dist-evil/index.html', APP)).toBe(false);
+    expect(isProgramUrl('file:///C:/Users/me/Twentide/app/other/index.html', APP)).toBe(false);
+    expect(isProgramUrl('file:///D:/Users/me/Twentide/app/dist/index.html', APP)).toBe(false);
+  });
+
+  it('refuses the rest of the path in another case: only the drive letter is folded', () => {
+    expect(isProgramUrl('file:///C:/users/me/twentide/app/dist/index.html', APP)).toBe(false);
+  });
+
+  it('refuses a page from anywhere else, and an empty address', () => {
+    for (const url of ['https://example.com/', 'http://192.168.1.5:8787/', 'about:blank', 'file:///etc/passwd', '']) {
+      expect(isProgramUrl(url, APP), url).toBe(false);
+    }
+  });
+
+  it('accepts the program’s own fallback page, which is a data address', () => {
+    expect(isProgramUrl('data:text/html;charset=utf-8,%3Cp%3Ehi', APP)).toBe(true);
+  });
+
+  it('does not touch a path that has no drive letter', () => {
+    expect(isProgramUrl('file:///home/me/app/dist/index.html', 'file:///home/me/app/dist')).toBe(true);
+    expect(isProgramUrl('file:///home/ME/app/dist/index.html', 'file:///home/me/app/dist')).toBe(false);
+  });
+});

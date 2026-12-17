@@ -26,6 +26,7 @@ import {
 } from '@twentide/server';
 import { Backups } from './backups.ts';
 import { NetworkWatch } from './network.ts';
+import { isProgramUrl } from './origin.ts';
 import { Shell } from './shell.ts';
 import { systemSealer } from './sealer.ts';
 import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem, type PickedBackup } from './bridge.ts';
@@ -334,7 +335,7 @@ class Program {
   /** Only the program's own page may call: a frame from anywhere else gets nothing. */
   #fromApp(event: IpcMainInvokeEvent): void {
     const url = event.senderFrame?.url ?? '';
-    if (!url.startsWith(pathToFileURL(APP_DIR).href) && !url.startsWith('data:')) throw new Error('not the program window');
+    if (!isProgramUrl(url, pathToFileURL(APP_DIR).href)) throw new Error('not the program window');
   }
 
   #serveBridge(): void {
