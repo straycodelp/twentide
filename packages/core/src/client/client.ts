@@ -13,6 +13,7 @@ import { keepalive, type Keepalive } from '../protocol/keepalive.ts';
 import { PROTOCOL_VERSION, type Refusal, type TableMessage, type Welcome } from '../protocol/messages.ts';
 import { addRotation, checkTable, openTrust, type Trust } from '../trust/trust.ts';
 import type { Genesis, Rotation } from '../trust/types.ts';
+import { convertView } from '../views/convert.ts';
 import { applyViewPatch } from '../views/patch.ts';
 import type { CommandResult, View } from '../views/types.ts';
 import { STATE_SCHEMA_VERSION } from '../state/migrations.ts';
@@ -49,7 +50,7 @@ export interface ClientState {
   readonly rotations: readonly Rotation[]
   readonly outbox: readonly OutboxEntry[]
   readonly view: View | null
-  /** The state format `view` was saved in. */
+  /** The state format `view` was saved in; 1 when absent. */
   readonly viewFormat?: number
   /** When the table was last heard from, in ms since 1970. */
   readonly heard?: number
@@ -111,10 +112,10 @@ export class TableClient {
   #answeredAt: number[] = [];
   #shown: { readonly from: ClientState, readonly shown: Shown } | null = null;
 
-  /** Starts from a saved state. A view saved in another format is left out: the table sends it again. */
+  /** Starts from a saved state. A view saved in an older format is converted. */
   constructor(state: ClientState, options: ClientOptions) {
     this.#options = options;
-    this.#state = state.viewFormat === STATE_SCHEMA_VERSION ? state : { ...state, view: null };
+    this.#state = state.view ? { ...state, view: convertView(state.view, state.viewFormat ?? 1), viewFormat: STATE_SCHEMA_VERSION } : state;
     this.#packs = options.packs ? new PackReceiver(options.packs, (hash, from) => this.#send({ t: 'pack', hash, from }), () => this.#changed()) : null;
   }
 

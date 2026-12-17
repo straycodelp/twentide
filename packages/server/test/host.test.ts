@@ -118,10 +118,10 @@ describe('the program on the LAN', () => {
     await host.stop();
     storage.close();
 
-    // The program starts again: same campaign, same epoch, a new QR secret; the phone rejoins without waiting.
+    // The program starts again at once: same campaign, same epoch, same QR; the phone rejoins without waiting.
     const reopened = new SqliteStorage(path);
     const again = await open(reopened);
-    expect(again.joinPayload().secret).not.toBe(payload.secret);
+    expect(again.joinPayload().secret).toBe(payload.secret);
     const dmAgain = await openDm(again, { storage: reopened, clock: systemClock, random: systemRandom });
     await until(() => dmAgain.view !== null, 'the DM view after the restart');
     expect(await startCampaign(dmAgain, again, 'Sam')).toBeNull();

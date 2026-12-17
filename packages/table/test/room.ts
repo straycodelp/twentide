@@ -115,9 +115,8 @@ export class Room {
     void this.#serve();
   }
 
-  static async open(shown: Presented = presented, extra: Partial<GatewayOptions> = {}): Promise<Room> {
+  static async open(shown: Presented = presented, extra: Partial<GatewayOptions> = {}, storage = new MemoryStorage()): Promise<Room> {
     const clock = new ManualClock(Date.parse('2026-12-16T20:00:00Z'));
-    const storage = new MemoryStorage();
     const table = await Table.open({
       ports: { storage, clock, random: new SeededRandom(2) },
       campaign: CAMPAIGN,

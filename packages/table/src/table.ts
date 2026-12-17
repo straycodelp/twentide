@@ -8,7 +8,10 @@ import {
   leaseMismatch,
   ownLease,
   PROTOCOL_RANGE,
+  convertFact,
+  isUndoOf,
   logStart,
+  undoTarget,
   migrateState,
   hashFact,
   keyId,
@@ -95,10 +98,10 @@ interface Recovered extends Replayed {
   readonly since: number
 }
 
-async function recover({ ports, campaign, code }: TableOptions): Promise<Recovered> {
+async function recover({ ports, campaign }: TableOptions): Promise<Recovered> {
   const snapshot = await ports.storage.readSnapshot();
-  // A snapshot made by other code, or in another format, is ignored; the log is replayed.
-  const usable = snapshot?.code === code && snapshot.sv === STATE_SCHEMA_VERSION ? snapshot : null;
+  // Replay runs no handler and no engine, so a snapshot depends on its format alone; one that names none is ignored.
+  const usable = typeof snapshot?.sv === 'number' && snapshot.sv <= STATE_SCHEMA_VERSION ? snapshot : null;
   const facts = await ports.storage.readFacts(usable?.at ?? null);
   const end = replay(usable ?? logStart(campaign), facts);
   // The next fact is written in today's format, so the state is converted now.
@@ -111,12 +114,17 @@ function resumes(fact: Fact, secretKey: Uint8Array): boolean {
   return fact.system?.type !== 'epochEnd' && signFact(fact, secretKey).sig === fact.sig;
 }
 
+const pointKey = (fact: Fact): string => `${fact.epoch}:${fact.seq}`;
+
+const isOld = (f: Fact): boolean => f.sv !== STATE_SCHEMA_VERSION && f.status === 'accepted' && f.effects.length > 0;
+
 export class Table {
   readonly #options: TableOptions;
   readonly #queue = new SerialQueue();
   readonly #connections = new Set<SendQueue>();
   readonly #limiter = new RateLimiter();
   readonly #listeners = new Set<FactListener>();
+  readonly #convertedFacts = new Map<string, Fact>();
   #state: CampaignState;
   #last: Fact | null;
   #since: number;
@@ -180,16 +188,36 @@ export class Table {
     });
   }
 
-  /** Reads ahead the facts the pipeline may ask for, which keeps the pipeline synchronous and pure. */
+  /** Reads ahead the facts the pipeline may ask for, in today's format where it inverts them: it stays synchronous and pure. */
   async #history(command: Command): Promise<PipelineInput['history']> {
     const keys = relatedKeys(command, this.#state);
-    const facts = await Promise.all(keys.map((key) => this.#options.ports.storage.commandFacts(key)));
-    const found = new Map<CommandKey, readonly Fact[]>(keys.map((key, i) => [key, facts[i] ?? []]));
+    const undone = undoTarget(command, this.#state);
+    const found = new Map<CommandKey, readonly Fact[]>();
+    for (const key of keys) {
+      const facts = await this.#options.ports.storage.commandFacts(key);
+      found.set(key, key === undone ? await this.#converted(facts, key) : facts);
+    }
     return (key) => {
       const known = found.get(key);
       if (!known) throw new Error(`the history of ${key} was not read ahead`);
       return known;
     };
+  }
+
+  /** `facts` of the command `key`, with those an undo of it would invert in today's format. Replays the log once for each. */
+  async #converted(facts: readonly Fact[], key: CommandKey): Promise<readonly Fact[]> {
+    if (!facts.some(isOld) || facts.some((f) => isUndoOf(f, key))) return facts;
+    const log = await this.#options.ports.storage.readFacts(null);
+    return facts.map((fact) => {
+      if (!isOld(fact)) return fact;
+      const point = pointKey(fact);
+      const known = this.#convertedFacts.get(point);
+      if (known) return known;
+      const before = log.slice(0, log.findIndex((f) => pointKey(f) === point));
+      const converted = convertFact(replay(logStart(this.#options.campaign), before), fact);
+      this.#convertedFacts.set(point, converted);
+      return converted;
+    });
   }
 
   /**
@@ -236,7 +264,7 @@ export class Table {
   async #end(): Promise<void> {
     await this.#record(this.#systemFact({ type: 'epochEnd', state: stateHash(this.#state) }));
     this.#closed = true;
-    for (const queue of this.#connections) queue.finish();
+    for (const queue of this.#connections) void queue.finish();
   }
 
   #checkOpen(): void {

@@ -30,6 +30,7 @@ import {
   type Viewer,
 } from '../src/index.ts';
 import { nonceOf } from './nonce.ts';
+import { ALICE, HERO, withHero } from './session.ts';
 
 const SECRET = 'SECRET';
 const devicePub = (n: number): string => toBase64Url(signingKeyFromSeed(new Uint8Array(32).fill(n)).publicKey);
@@ -212,6 +213,15 @@ describe("a player's view", () => {
     const v = playerView(campaign());
     expect(v.campaign.settings.permissions).toMatchObject({ advance: { mine: 'approval', others: 'no', table: 'no' } });
     expect(v.campaign.packs).toEqual({ srd52: 'h1' });
+  });
+
+  it('a field nobody listed for players stays at the table', () => {
+    const s = withHero();
+    const hero = s.state.characters[HERO] as Character;
+    const hidden = { dmOnly: SECRET };
+    const item = { entry: 'srd52:item/shield', shownAs: null, quantity: 1, charges: 0, equipped: false, attuned: false, ...hidden };
+    const state = { ...s.state, characters: { [HERO]: { ...hero, ...hidden, inventory: { itm_1: item } } } } as CampaignState;
+    expect(JSON.stringify(view(state, { person: ALICE, isDm: false, session: 'open' }, { at: null, time: 0, derived: {}, playerPacks: new Set() }))).not.toContain(SECRET);
   });
 
   it('shows an unidentified item as what it looks like', () => {

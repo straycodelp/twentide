@@ -1,6 +1,18 @@
 // The table, its gateway and clients over the memory transport, with the real commands and the SRD pack.
 import { afterEach, describe, expect, it } from 'vitest';
-import { ClientError, commandKey, newClientState, SeededRandom, TableClient, type ClientState } from '@twentide/core';
+import {
+  ClientError,
+  commandKey,
+  MemoryStorage,
+  newClientState,
+  SeededRandom,
+  TableClient,
+  type ClientState,
+  type Command,
+  type Effect,
+  type Fact,
+  type Json,
+} from '@twentide/core';
 import {
   admit,
   ALICE,
@@ -232,6 +244,53 @@ describe('a table on the LAN', () => {
     await r.accepted(dm, 'approve', { command: second });
     await r.join(phone);
     await until(() => entryOf(phone, second)?.result?.status === 'accepted', 'the outcome after the reconnection');
+  });
+
+  it('after an update the DM undoes a hit and a creation recorded in an older format', async () => {
+    const { room: before, dm: oldDm } = await campaign();
+    await before.accepted(oldDm, 'createCharacter', character(HERO, 'Vex'));
+    await before.accepted(oldDm, 'createCharacter', character(BOBS, 'Mar'));
+    await before.accepted(oldDm, 'applyDamage', { character: HERO, amount: 3 });
+    const log = await before.storage.readFacts(null);
+    await before.close();
+
+    // The same log as the first build wrote it: characters without the fields of format 2.
+    const storage = new MemoryStorage();
+    for (const fact of log) {
+      const effects = fact.effects.map((e): Effect => {
+        if (e.op !== 'put' || e.path[0] !== 'characters') return e;
+        const { effects: _effects, overrides: _overrides, arms: _arms, ...value } = e.value as Record<string, Json>;
+        return { ...e, value };
+      });
+      await storage.append({ ...fact, sv: 1, effects });
+    }
+    room = await Room.open(presented, {}, storage);
+    // The first client of a room would draw the nonces the old one used.
+    room.client(stranger);
+    const dm = room.client(dmKey);
+    await room.join(dm);
+    await until(() => dm.view !== null, 'the DM view');
+    const keyOf = (type: string, nth = 0): string => {
+      const { command } = log.filter((f) => f.command?.type === type)[nth] as Fact;
+      return commandKey(command as Command);
+    };
+    expect(room.table.state.characters[HERO]?.hp.damage).toBe(3);
+    await room.accepted(dm, 'undo', { command: keyOf('applyDamage') });
+    expect(room.table.state.characters[HERO]?.hp.damage).toBe(0);
+    await room.accepted(dm, 'undo', { command: keyOf('createCharacter', 1) });
+    expect(Object.keys(room.table.state.characters)).toEqual([HERO]);
+    expect((await room.send(dm, 'undo', { command: keyOf('applyDamage') })).result?.reasons).toEqual([{ code: 'alreadyUndone' }]);
+  });
+
+  it('tells every device that it pauses, and they keep what they show', async () => {
+    const { room: r, dm } = await campaign();
+    const phone = await admit(r, dm, alice, ALICE);
+    const shown = phone.view;
+    await r.gateway.pause();
+    await until(() => !phone.connected && !dm.connected, 'the pause');
+    expect([phone.closedBy, dm.closedBy]).toEqual(['paused', 'paused']);
+    expect(phone.view).toBe(shown);
+    expect(r.table.closed).toBe(false);
   });
 
   it('drops a revoked device and closes every session at the end of the table', async () => {

@@ -25,6 +25,7 @@ import { Gateway, Table, type Processor, type Renderer } from '@twentide/table';
 import { genesisHashOf, openKeys, readCampaign, type CampaignKeys, type CampaignRecord } from './campaign.ts';
 import { createHttpServer } from './http.ts';
 import { lanAddresses } from './addresses.ts';
+import { keepSecret, openingSecret } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
 
 export const DEFAULT_PORT = 8787;
@@ -94,6 +95,7 @@ export class Host {
   /** The hash of each pack, by id, as `createCampaign` pins them. */
   readonly packs: Readonly<Record<string, string>>;
   readonly #history: () => Promise<HistoryEntry[]>;
+  readonly #keepSecret: () => Promise<void>;
 
   private constructor(
     record: CampaignRecord,
@@ -104,6 +106,7 @@ export class Host {
     secret: string,
     packs: Readonly<Record<string, string>>,
     readHistory: () => Promise<HistoryEntry[]>,
+    keep: () => Promise<void>,
   ) {
     this.record = record;
     this.keys = keys;
@@ -113,6 +116,7 @@ export class Host {
     this.#listener = listening.listener;
     this.packs = packs;
     this.#history = readHistory;
+    this.#keepSecret = keep;
     this.table = table;
     this.gateway = gateway;
     this.#secret = secret;
@@ -146,8 +150,7 @@ export class Host {
       processor,
       render: NO_RENDER,
     });
-    // A new secret each time the table opens: a QR seen at an earlier session no longer admits anyone.
-    const secret = toBase64Url(await random.bytes(16));
+    const secret = await openingSecret({ storage, clock, random, sealer: options.sealer });
     const gateway = await Gateway.start({
       table,
       key: keys.table,
@@ -172,7 +175,7 @@ export class Host {
       const viewer = { person: '', isDm: true, session: 'open' as const };
       return historyOf(table.state, facts, viewer, { categoryOf: (type) => handlers[type]?.category }).slice(-HISTORY_LIMIT);
     };
-    const host = new Host(record, keys, table, gateway, { server, address, listener }, secret, packHashes, readHistory);
+    const host = new Host(record, keys, table, gateway, { server, address, listener }, secret, packHashes, readHistory, () => keepSecret(secret, { storage, clock, sealer: options.sealer }));
     void host.#serveLocal();
     return host;
   }
@@ -228,8 +231,12 @@ export class Host {
     return addresses.map((address) => `http://${address}:${this.port}/#j=${fragment}`);
   }
 
+  /** Stops the table once what it is doing is stored. The storage must still be open. */
   async stop(): Promise<void> {
-    this.gateway.stop();
+    await this.gateway.pause();
+    await this.table.read(() => null);
+    // Without it the next opening makes a new secret, and the phones scan the QR again.
+    if (!this.table.closed) await this.#keepSecret().catch(() => {});
     await this.#local.close();
     await Promise.all([this.#server, ...this.#retired].map(async (server) => {
       const closed = new Promise<void>((done) => server.close(() => done()));

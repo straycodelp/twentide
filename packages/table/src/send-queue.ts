@@ -11,6 +11,8 @@ export class SendQueue {
   #sending = false;
   #finishing = false;
   #dropped = false;
+  readonly #over: Promise<void>;
+  #end: () => void = () => {};
 
   /** `limit` messages, and `maxBytes` bytes, may wait behind the one being sent. */
   constructor(connection: Connection, limit: number, onDrop: (queue: SendQueue) => void, maxBytes = Number.POSITIVE_INFINITY) {
@@ -18,6 +20,9 @@ export class SendQueue {
     this.#limit = limit;
     this.#onDrop = onDrop;
     this.#maxBytes = maxBytes;
+    this.#over = new Promise((done) => {
+      this.#end = done;
+    });
   }
 
   push(message: Uint8Array): void {
@@ -34,10 +39,11 @@ export class SendQueue {
     return message;
   }
 
-  /** Closes the connection once what is queued has gone out. */
-  finish(): void {
+  /** Closes the connection once what is queued has gone out; resolves then. */
+  finish(): Promise<void> {
     this.#finishing = true;
     void this.#pump();
+    return this.#over;
   }
 
   /** Closes the connection now; what was waiting is not needed, since a resync sends a full view. */
@@ -47,6 +53,7 @@ export class SendQueue {
     this.#waiting = [];
     this.#waitingBytes = 0;
     this.#onDrop(this);
+    this.#end();
     // A connection that cannot even close is already gone.
     this.#connection.close().catch(() => {});
   }

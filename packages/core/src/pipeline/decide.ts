@@ -163,8 +163,7 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   const original = facts.find((f) => keyOf(f) === target)?.command;
   if (!original) return no('notApplied');
   if (FINAL_TYPES.has(original.type)) return no('final');
-  // Its effects are written against a shape the state no longer has.
-  if (applied.sv !== STATE_SCHEMA_VERSION) return no('olderFormat');
+  if (applied.sv !== STATE_SCHEMA_VERSION) throw new Error(`the fact that applied ${target} was not converted`);
 
   const handler = Object.hasOwn(input.handlers, original.type) ? input.handlers[original.type] : undefined;
   const inverse = inverseNow(input.state, applied.effects, handler?.limit ?? noLimit);

@@ -89,7 +89,7 @@ export interface PipelineInput {
   readonly permission: PermissionCheck
   readonly rules: RulesCheck
   readonly dice: Dice
-  /** The facts of the log for a command key: the one that recorded it and those whose `resolves` names it. */
+  /** The facts of the log for a command key: the one that recorded it and those whose `resolves` names it. What an undo inverts is in today's format. */
   readonly history: (key: CommandKey) => readonly Fact[]
 }
 

@@ -1,8 +1,10 @@
 // Saved campaigns survive a change of the state's format.
 import { describe, expect, it } from 'vitest';
 import {
-  commandKey,
+  applyEffects,
+  convertFact,
   emptyState,
+  invertEffects,
   logStart,
   migrateState,
   newClientState,
@@ -12,14 +14,13 @@ import {
   STATE_SCHEMA_VERSION,
   StateError,
   TableClient,
-  type CampaignState,
-  type Command,
   type Effect,
   type Fact,
   type Json,
+  type PlayerView,
   type View,
 } from '../src/index.ts';
-import { dmKey, HERO, withHero } from './session.ts';
+import { aliceView, dmKey, HERO, withHero } from './session.ts';
 
 /** A character as the first build of format 1 wrote it. */
 const oldCharacter = (id: string): Json => ({
@@ -84,20 +85,57 @@ describe('state formats', () => {
   });
 });
 
-describe('what an update leaves behind', () => {
-  it('a command recorded in an older format is not undone', () => {
-    const s = withHero();
-    const damage = s.dm('applyDamage', { character: HERO, amount: 2 });
-    s.facts.splice(-1, 1, { ...damage, sv: 1 });
-    expect(s.dm('undo', { command: commandKey(damage.command as Command) })).toMatchObject({ status: 'rejected', reasons: [{ code: 'olderFormat' }] });
+describe('a fact of an older format, converted', () => {
+  it('keeps effects the new shape still takes', () => {
+    const before = replay(logStart('cmp_1'), [fact(1, 1, [born('chr_a')])]);
+    const damage = fact(2, 1, [hurt('chr_a')]);
+    expect(convertFact(before, damage)).toEqual({ ...damage, sv: STATE_SCHEMA_VERSION });
   });
 
-  it('a client leaves out a view saved in another format, and keeps its outbox', () => {
-    const view = { kind: 'dm', at: { epoch: 'E1', seq: 1 }, state: {} as CampaignState } as unknown as View;
-    const options = { key: dmKey, random: new SeededRandom(1), clock: new ManualClock() };
-    const saved = { ...newClientState('cmp_1', 'table'), view, outbox: [] };
-    expect(new TableClient(saved, options).view).toBeNull();
+  it('records what the conversion gives, so the inverse fits the converted state', () => {
+    const start = logStart('cmp_1');
+    const other = fact(1, 1, [born('chr_b')]);
+    const birth = fact(2, 1, [born('chr_a')]);
+    const now = migrateState(replay(start, [other, birth, fact(3, 1, [born('chr_0')])]).state, 1);
+    const converted = convertFact(replay(start, [other]), birth);
+    expect(converted.effects).toEqual([{ op: 'put', path: ['characters', 'chr_a'], value: now.characters['chr_a'], prev: null }]);
+    expect(Object.keys(applyEffects(now as never, invertEffects(converted.effects))['characters'] as object)).toEqual(['chr_b', 'chr_0']);
+  });
+
+  it('a counter stays a counter, a written value stays written', () => {
+    const before = replay(logStart('cmp_1'), [fact(1, 1, [born('chr_a')])]);
+    const mixed: Effect[] = [
+      { op: 'add', path: ['characters', 'chr_a', 'resources', 'x'], by: 2 },
+      { op: 'set', path: ['characters', 'chr_a', 'abilities', 'str'], value: 12, prev: 10 },
+      // The old shape of spells is gone in the new one, so these effects cannot be kept as they are.
+      { op: 'put', path: ['characters', 'chr_a', 'spells', 'known', 'srd52:spell/light'], value: true, prev: null },
+    ];
+    expect(convertFact(before, fact(2, 1, mixed)).effects).toEqual([
+      { op: 'set', path: ['characters', 'chr_a', 'abilities', 'str'], value: 12, prev: 10 },
+      { op: 'add', path: ['characters', 'chr_a', 'resources', 'x'], by: 2 },
+    ]);
+  });
+});
+
+describe('a saved view of an older format', () => {
+  const options = { key: dmKey, random: new SeededRandom(1), clock: new ManualClock() };
+  const view = {
+    kind: 'player', at: { epoch: 'E1', seq: 1 }, me: { person: 'p', role: 'player', characters: ['chr_a'] },
+    characters: { chr_a: oldCharacter('chr_a'), chr_b: { id: 'chr_b', name: 'B' } }, combat: { id: 'c' }, pending: {},
+  } as unknown as View;
+  const saved = { ...newClientState('cmp_1', 'table'), view, outbox: [] };
+
+  it('keeps the player’s own sheet, converted as the table converts it', () => {
+    const client = new TableClient(saved, options);
+    const now = migrateState(replay(logStart('cmp_1'), [fact(1, 1, [born('chr_a')])]).state, 1);
+    expect(client.view).toMatchObject({ at: view.at, characters: { chr_a: now.characters['chr_a'] }, combat: null });
+    expect(Object.keys((client.view as PlayerView).characters)).toEqual(['chr_a']);
+    expect(client.state.viewFormat).toBe(STATE_SCHEMA_VERSION);
+  });
+
+  it('leaves today’s as it is, and drops one it cannot read', () => {
     expect(new TableClient({ ...saved, viewFormat: STATE_SCHEMA_VERSION }, options).view).toBe(view);
+    expect(new TableClient({ ...saved, viewFormat: STATE_SCHEMA_VERSION + 1 }, options).view).toBeNull();
   });
 });
 
@@ -113,6 +151,7 @@ describe('a change of shape needs a new format', () => {
   // the view alone, which the table sends again whole, needs no number: `convertView` gives it a default.
   it('a new character and a new campaign have the shape of their format', () => {
     const s = withHero();
-    expect({ format: STATE_SCHEMA_VERSION, campaign: Object.keys(s.state).toSorted(), character: shapeOf(s.state.characters[HERO]) }).toMatchSnapshot();
+    const playerView = { ...aliceView(s), members: {}, me: {} };
+    expect({ format: STATE_SCHEMA_VERSION, campaign: Object.keys(s.state).toSorted(), character: shapeOf(s.state.characters[HERO]), playerView: shapeOf(playerView).filter((p) => !p.startsWith('.characters.')) }).toMatchSnapshot();
   });
 });

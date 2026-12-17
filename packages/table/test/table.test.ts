@@ -1,11 +1,14 @@
 // The table's skeleton: one serial queue, a send queue per connection, durable before visible.
 import {
+  commandKey,
   emptyState,
   epochStartOf,
   hashFact,
+  logStart,
   ManualClock,
   MemoryStorage,
   MemoryTransport,
+  replay,
   signingKeyFromSeed,
   signObject,
   STATE_SCHEMA_VERSION,
@@ -197,7 +200,45 @@ describe('a log of an older format', () => {
     }
   });
 
-  it('does not trust a snapshot in another format, even from a program of the same version', async () => {
+  it('starts from a snapshot of any program, converted, and reads only what follows it', async () => {
+    const ports = memoryPorts();
+    await ports.storage.append(old(1, []));
+    const { state } = replay(logStart('cmp_1'), [old(1, []), born]);
+    await ports.storage.append(born, { at: { epoch: 'E0', seq: 2 }, state, hash: 'h', code: 'an older program', sv: 1 });
+    const read: unknown[] = [];
+    const readFacts = ports.storage.readFacts.bind(ports.storage);
+    ports.storage.readFacts = (after) => {
+      read.push(after);
+      return readFacts(after);
+    };
+    const table = await openTable(ports);
+    expect(table.state.characters['chr_a']).toMatchObject({ name: 'Ada', spells: {}, effects: {} });
+    expect(read).toEqual([{ epoch: 'E0', seq: 2 }]);
+  });
+
+  it('gives the pipeline what an undo inverts in today’s format, whoever undoes it', async () => {
+    const ports = memoryPorts();
+    const creation = command(1);
+    const seen: Fact[] = [];
+    const undoing: Processor = (input) => {
+      if (input.command.type === 'undo') seen.push(...input.history(commandKey(creation)));
+      return processor(input);
+    };
+    await ports.storage.append(old(1, []));
+    const { system: _system, ...plain } = born;
+    await ports.storage.append({ ...plain, kind: 'command', command: creation });
+    const table = await openTable(ports, { processor: undoing });
+    const undo = (n: number) => ({ ...command(n, { command: commandKey(creation) }), type: 'undo' });
+    await table.submit(undo(2));
+    await table.submit(undo(3));
+    expect(seen).toHaveLength(2);
+    for (const fact of seen) {
+      expect(fact.sv).toBe(STATE_SCHEMA_VERSION);
+      expect(fact.effects).toMatchObject([{ op: 'put', path: ['characters', 'chr_a'], value: table.state.characters['chr_a'], prev: null }]);
+    }
+  });
+
+  it('does not trust a snapshot that names no format, even from a program of the same version', async () => {
     const ports = memoryPorts();
     await ports.storage.append(old(1, []));
     const code = 'same';

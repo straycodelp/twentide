@@ -3,7 +3,7 @@ import { commandKey } from '../log/command.ts';
 import type { Command } from '../log/types.ts';
 import { cellFor } from '../permissions/matrix.ts';
 import type { DerivedSheet } from '../rules/types.ts';
-import type { CampaignState, Category, Character, CharacterId, Combat, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
+import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, ItemInstance, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
 import type { CharacterSummary, CombatView, MonsterView, PendingView, PlayerView, View, ViewContext, Viewer } from './types.ts';
 
@@ -40,13 +40,32 @@ function shownCombatants(combat: Combat | null): ReadonlySet<string> {
   );
 }
 
+type Listed<T> = Readonly<Record<keyof T, true>>;
+
+/** What a player receives of their own character, item and effect: a new field has to be listed here to compile. */
+const OWN_CHARACTER: Listed<Character> = {
+  id: true, owner: true, rev: true, name: true, species: true, background: true, abilities: true, classes: true, choices: true,
+  spells: true, text: true, arms: true, hp: true, deathSaves: true, hitDice: true, exhaustion: true, conditions: true, slots: true,
+  resources: true, concentration: true, inspiration: true, forms: true, inventory: true, coins: true, effects: true, overrides: true,
+};
+const OWN_ITEM: Listed<ItemInstance> = { entry: true, shownAs: true, quantity: true, charges: true, equipped: true, attuned: true };
+const OWN_EFFECT: Listed<ActiveEffect> = {
+  source: true, cause: true, addedBy: true, group: true, concentration: true, duration: true, ends: true, lasts: true,
+};
+
+const only = <T extends object>(value: T, listed: Listed<T>): T =>
+  Object.fromEntries(Object.entries(value).filter(([field]) => Object.hasOwn(listed, field))) as T;
+
 /**
  * An own character as stored, except that an unidentified item shows what it looks like, and a condition's
  * source is removed when it is a combatant the player does not see.
  */
 function ownCharacter(c: Character, shown: ReadonlySet<string>): Character {
   const inventory = Object.fromEntries(
-    Object.entries(c.inventory).map(([id, item]) => [id, item.shownAs === null ? item : { ...item, entry: item.shownAs, shownAs: null }]),
+    Object.entries(c.inventory).map(([id, stored]) => {
+      const item = only(stored, OWN_ITEM);
+      return [id, item.shownAs === null ? item : { ...item, entry: item.shownAs, shownAs: null }];
+    }),
   );
   const conditions = Object.fromEntries(
     Object.entries(c.conditions).map(([id, cond]) => [id, cond.source === undefined || shown.has(cond.source) ? cond : {}]),
@@ -56,10 +75,10 @@ function ownCharacter(c: Character, shown: ReadonlySet<string>): Character {
     Object.entries(c.effects).map(([id, e]) => {
       const cause = e.cause && 'combatant' in e.cause && !shown.has(e.cause.combatant) ? null : e.cause;
       const ends = e.ends && e.ends.turn !== null && !shown.has(e.ends.turn) ? { ...e.ends, turn: null } : e.ends;
-      return [id, { ...e, cause, ends }];
+      return [id, { ...only(e, OWN_EFFECT), cause, ends }];
     }),
   );
-  return { ...c, inventory, conditions, effects };
+  return { ...only(c, OWN_CHARACTER), inventory, conditions, effects };
 }
 
 function summary(c: Character, sheet: DerivedSheet | undefined, level: 'summary' | 'summary+resources'): CharacterSummary {

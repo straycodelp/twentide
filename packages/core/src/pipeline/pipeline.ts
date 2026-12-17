@@ -26,6 +26,16 @@ export function relatedKeys(command: Command, state?: CampaignState): CommandKey
   return typeof undone === 'string' ? [commandKey(command), target, undone] : [commandKey(command), target];
 }
 
+/** The command whose effects `command` would invert: the one an undo names, or a pending undo that a decision names. */
+export function undoTarget(command: Command, state: CampaignState): CommandKey | null {
+  const target = command.args['command'];
+  if (typeof target !== 'string') return null;
+  if (command.type === 'undo') return target;
+  const pending = command.type === 'approve' && Object.hasOwn(state.pending, target) ? state.pending[target]?.command : undefined;
+  const undone = pending?.type === 'undo' ? pending.args['command'] : undefined;
+  return typeof undone === 'string' ? undone : null;
+}
+
 /** The author: an admitted, unrevoked device of a member, or a device holding act-as-dm. */
 export function authorOf(input: PipelineInput, command: Command): Author | DropCode {
   const id = keyId(command.id.dev);

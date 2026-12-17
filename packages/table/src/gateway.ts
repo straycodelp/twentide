@@ -67,6 +67,8 @@ export const STRIKE_DECAY_MS = 30_000;
 export const ATTEMPTS_ALERT = 20;
 /** How long a request may wait for the DM before it is closed. */
 export const WAITING_TIMEOUT_MS = 10 * 60_000;
+/** How long a pause waits for the devices to be told. */
+export const PAUSE_TIMEOUT_MS = 1000;
 /** Commands one device may hand to the table per second, before they reach its queue. */
 export const DEVICE_INPUT_PER_SECOND = 60;
 /** Handshake ephemerals remembered per member device, to tell a replayed `Hello` from a new one. */
@@ -207,7 +209,7 @@ export class Gateway {
   /** Tells a waiting device it was refused, so it does not ask again by itself, and closes its connection. */
   #turnAway(session: Session): void {
     session.send({ t: 'closing', reason: 'refused' });
-    session.queue.finish();
+    void session.queue.finish();
   }
 
   #abandoned(): void {
@@ -231,6 +233,16 @@ export class Gateway {
   stop(): void {
     this.#unwatch?.();
     for (const s of this.#sessions) this.#drop(s);
+  }
+
+  /** Stops a table that will be back, as for an update: every device is told, and keeps what it shows. */
+  async pause(): Promise<void> {
+    const told = [...this.#sessions].map((session) => {
+      session.send({ t: 'closing', reason: 'paused' });
+      return session.queue.finish();
+    });
+    await Promise.race([Promise.all(told), this.#options.clock.wait(PAUSE_TIMEOUT_MS)]);
+    this.stop();
   }
 
   /** Runs one connection to its end. Never throws. */
@@ -357,7 +369,7 @@ export class Gateway {
     await this.#options.clock.wait(WAITING_TIMEOUT_MS);
     if (!this.#sessions.has(session) || session.admitted) return;
     session.send({ t: 'closing', reason: 'expired' });
-    session.queue.finish();
+    void session.queue.finish();
   }
 
   #waitingCount(): number {
@@ -555,7 +567,7 @@ export class Gateway {
       this.#update(session, fact, state, closing);
       if (closing) {
         session.send({ t: 'closing', reason: 'closed' });
-        session.queue.finish();
+        void session.queue.finish();
       }
     }
     if (waitingChanged) this.#notify();

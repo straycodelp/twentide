@@ -12,9 +12,9 @@ export interface Snapshot {
   readonly at: LogPoint
   readonly state: CampaignState
   readonly hash: string
-  /** Version of the code that made it: after an update, snapshots are rebuilt from the log. */
+  /** Version of the code that made it, to trace a wrong one. */
   readonly code: string
-  /** The format of `state`. */
+  /** The format of `state`: an older one is converted. */
   readonly sv: number
 }
 

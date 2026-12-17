@@ -1,6 +1,8 @@
 // The formats of the state, and the step from each to the next. The log is signed and never
 // rewritten: replay converts the state where the first fact of a newer format comes. A published step never changes,
-// and uses nothing of today's code that may: another result would not match what later facts recorded.
+// and uses nothing of today's code that may: another result would not match what later facts recorded. It converts each
+// object from that object alone, and accepts a state with parts missing: a single fact and a player's own characters
+// are converted too.
 import type { CampaignId } from '../log/types.ts';
 import { StateError } from './errors.ts';
 import type { CampaignState } from './types.ts';
@@ -10,8 +12,8 @@ type Step = (state: Tree) => Tree;
 
 const isTree = (v: unknown): v is Tree => v !== null && typeof v === 'object' && !Array.isArray(v);
 const treeOf = (v: unknown): Tree => (isTree(v) ? v : {});
-const mapTree = (tree: Tree, of: (value: Tree, index: number) => Tree): Tree =>
-  Object.fromEntries(Object.entries(tree).toSorted(([a], [b]) => (a < b ? -1 : 1)).map(([key, value], i) => [key, of(treeOf(value), i)]));
+const mapTree = (tree: Tree, of: (value: Tree, key: string) => Tree): Tree =>
+  Object.fromEntries(Object.entries(tree).map(([key, value]) => [key, of(treeOf(value), key)]));
 
 /** The start of a campaign in format 1. */
 const firstState = (id: CampaignId): Tree => ({
@@ -35,16 +37,19 @@ const firstState = (id: CampaignId): Tree => ({
 
 const ARMS_COLOURS = ['blue', 'red', 'green', 'purple', 'orange', 'teal', 'pink', 'gold', 'brown', 'slate'];
 
+const colourOf = (id: string): string | undefined =>
+  ARMS_COLOURS[[...id].reduce((sum, c) => (sum * 31 + (c.codePointAt(0) ?? 0)) % 65_521, 0) % ARMS_COLOURS.length];
+
 /** Format 1 was written by several builds: 2 gives every character and item the fields the last of them wrote. */
 function toFormat2(state: Tree): Tree {
   const item = (value: Tree): Tree => ({ equipped: false, ...value });
-  const character = (c: Tree, i: number): Tree => {
+  const character = (c: Tree, id: string): Tree => {
     // Spells were one section for all classes, which no command could fill.
     const spells = Object.fromEntries(Object.entries(treeOf(c['spells'])).filter(([key]) => key.includes(':')));
     return {
       effects: {},
       overrides: {},
-      arms: { colour: ARMS_COLOURS[i % ARMS_COLOURS.length], second: 'white', pattern: 'chevron' },
+      arms: { colour: colourOf(id), second: 'white', pattern: 'chevron' },
       ...c,
       spells,
       inventory: mapTree(treeOf(c['inventory']), item),

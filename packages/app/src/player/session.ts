@@ -15,16 +15,22 @@ import { loadContent, type Content } from '../content.ts';
 import { browserClock, browserRandom, connectTable } from './browser-ports.ts';
 import type { DeviceStore } from './device-store.ts';
 import type { Invitation } from './join.ts';
+import { pageUpdates, type PageUpdates } from './updates.ts';
 
-export type Status = 'connecting' | 'online' | 'offline' | 'refused' | 'expired' | 'wrongTable' | 'elsewhere';
+export type Status = 'connecting' | 'online' | 'offline' | 'refused' | 'expired' | 'wrongTable' | 'elsewhere' | 'updating';
 
 const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 10_000;
+/** A table that said it is pausing will soon be back. */
+const RETRY_PAUSED_MAX_MS = 3000;
+const TYPING_CHECK_MS = 500;
 
 export interface SessionPorts {
   readonly clock: Clock
   readonly random: Random
   readonly connect: () => Promise<Connection>
+  /** Absent where the page is not served by the table. */
+  readonly updates?: PageUpdates
 }
 
 export class PlayerSession {
@@ -44,6 +50,9 @@ export class PlayerSession {
   #contentError = false;
   #loading: Promise<void> | null = null;
   #stale = false;
+  /** The page has just loaded: it is the build the table serves. */
+  #fresh = true;
+  #saving = 0;
 
   private constructor(client: TableClient, ports: SessionPorts, store: DeviceStore) {
     this.client = client;
@@ -61,7 +70,7 @@ export class PlayerSession {
     options: { readonly ports?: SessionPorts } = {},
   ): Promise<PlayerSession> {
     const { invitation, name } = joined;
-    const { ports = { clock: browserClock, random: browserRandom, connect: () => connectTable() } } = options;
+    const { ports = { clock: browserClock, random: browserRandom, connect: () => connectTable(), updates: pageUpdates() } } = options;
     const stored = await store.client(invitation.campaign.id);
     // A QR scanned now names the table to reach; the authority's lease still has to vouch for it.
     const saved: ClientState = stored ? { ...stored, table: invitation.table } : newClientState(invitation.campaign.id, invitation.table);
@@ -74,7 +83,7 @@ export class PlayerSession {
       ...(name ? { name } : {}),
       predict: (view, command) => session?.content?.predict(view, command) ?? { kind: 'sent' },
       packs: store,
-      save: (state) => store.saveClient(state),
+      save: (state) => (session ? session.#save(state) : store.saveClient(state)),
     });
     session = new PlayerSession(client, ports, store);
     await client.forgetOthersIfStale();
@@ -85,6 +94,25 @@ export class PlayerSession {
 
   get status(): Status {
     return this.#status;
+  }
+
+  /** Whether commands are taken: on the table, or kept for it while the page waits to reload. */
+  get accepts(): boolean {
+    return this.#status === 'online' || this.#status === 'updating';
+  }
+
+  async #save(state: ClientState): Promise<void> {
+    this.#saving++;
+    try {
+      await this.#store.saveClient(state);
+    } finally {
+      this.#saving--;
+    }
+  }
+
+  /** The table said it would be back. */
+  get paused(): boolean {
+    return this.client.closedBy === 'paused';
   }
 
   /** Null until every pack of the campaign has arrived. */
@@ -112,7 +140,14 @@ export class PlayerSession {
     this.#busy = true;
     this.#clearTimer();
     this.#set('connecting');
+    const fresh = this.#fresh;
+    this.#fresh = false;
     try {
+      const { updates } = this.#ports;
+      if (!fresh && updates && (await updates.available())) {
+        await this.#update(updates);
+        return;
+      }
       await this.client.connect(await this.#ports.connect());
       // Stopped while connecting: this session must not stay on the table.
       if (this.#stopped) {
@@ -128,6 +163,13 @@ export class PlayerSession {
     } finally {
       this.#busy = false;
     }
+  }
+
+  /** Reloads the page as the table's build, once nobody is typing and everything is stored. */
+  async #update(updates: PageUpdates): Promise<void> {
+    this.#set('updating');
+    while (!this.#stopped && (updates.typing() || this.#saving > 0)) await this.#ports.clock.wait(TYPING_CHECK_MS);
+    if (!this.#stopped) updates.reload();
   }
 
   /** Loads the content once every pack of the view is stored; runs once at a time. */
@@ -177,7 +219,7 @@ export class PlayerSession {
     void this.client.forgetOthersIfStale();
     this.#clearTimer();
     this.#timer = setTimeout(() => void this.connect(), this.#delay);
-    this.#delay = Math.min(RETRY_MAX_MS, this.#delay * 2);
+    this.#delay = Math.min(this.paused ? RETRY_PAUSED_MAX_MS : RETRY_MAX_MS, this.#delay * 2);
   }
 
   /** Another tab took over: two connections of one device would keep replacing each other. */

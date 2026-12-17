@@ -69,6 +69,7 @@ export { COLOURS, PATTERNS, SECOND_COLOURS, type Arms, type Colour, type Pattern
 export { emptyState } from './state/initial.ts';
 export { StateError, type StateErrorCode } from './state/errors.ts';
 export { applyFact, replay, type Replayed } from './state/apply.ts';
+export { convertFact } from './state/convert.ts';
 export { logStart, migrateState, STATE_SCHEMA_VERSION } from './state/migrations.ts';
 export { SNAPSHOT_EVERY, snapshotDue, stateHash, takeSnapshot, type Snapshot } from './state/snapshot.ts';
 export type { Clock, Connection, Random, Storage, Transport } from './ports/types.ts';
@@ -99,8 +100,8 @@ export {
 } from './trust/trust.ts';
 export { ArgsError, type Args, type Author, type DropCode, type Handler, type HandlerResult, type Outcome, type PermissionCheck, type PipelineInput, type Resolution, type RulesCheck } from './pipeline/types.ts';
 export { decidedKey, DECISION_TYPES } from './log/decision.ts';
-export { MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, resolveCommand, scopesOf, type ResolveInput } from './pipeline/pipeline.ts';
-export { DECIDE_TYPES } from './pipeline/decide.ts';
+export { MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, undoTarget, resolveCommand, scopesOf, type ResolveInput } from './pipeline/pipeline.ts';
+export { DECIDE_TYPES, isUndoOf } from './pipeline/decide.ts';
 export { cellFor, DEFAULT_PERMISSIONS, matrixPermission } from './permissions/matrix.ts';
 export { createHandlers } from './commands/index.ts';
 export { createRulesCheck, createSheetDeriver, sheetOf, toRules } from './rules/check.ts';

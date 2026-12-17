@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { Character, CharacterSummary, PlayerView } from '@twentide/core';
-import { useI18n } from '../i18n/index.ts';
+import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
 import { commandLabel, reasonText } from '../shared/outcome.ts';
 import { CombatPanel, myTurn, type Fight, type Fighter } from '../shared/Combat.tsx';
@@ -149,7 +149,7 @@ function Table({ session }: { readonly session: PlayerSession }) {
   const view = shown?.kind === 'player' ? shown : null;
   return (
     <>
-      {status !== 'online' && <p className="banner">{t(status === 'connecting' ? 'join.connecting' : 'join.lost')}</p>}
+      {status !== 'online' && <p className="banner">{t(bannerOf(session))}</p>}
       {!view && <p className="center">{t('join.connecting')}</p>}
       {view && session.content && (
         <ContentContext.Provider value={session.content}>
@@ -159,6 +159,12 @@ function Table({ session }: { readonly session: PlayerSession }) {
       {view && !session.content && <Downloading session={session} />}
     </>
   );
+}
+
+function bannerOf({ status, paused }: PlayerSession): MessageKey {
+  if (status === 'updating') return 'join.updating';
+  if (paused) return 'join.paused';
+  return status === 'connecting' ? 'join.connecting' : 'join.lost';
 }
 
 /** Shown while the campaign's packs are still arriving. */
@@ -175,6 +181,17 @@ function Downloading({ session }: { readonly session: PlayerSession }) {
 const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
 
 type Section = 'mine' | 'fight' | 'party' | 'requests' | 'settings';
+
+/** State that a reload of the page keeps, in this tab. */
+function useKept<T extends string | null>(key: string, initial: T): [T, (value: T) => void] {
+  const [value, setValue] = useState<T>(() => (sessionStorage.getItem(key) as T | null) ?? initial);
+  const keep = (next: T): void => {
+    setValue(next);
+    if (next === null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, next);
+  };
+  return [value, keep];
+}
 
 /** The fight as a player sees it, in the shape the panel shows. */
 function fightOf(view: PlayerView): Fight | null {
@@ -193,12 +210,12 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const { t, locale } = useI18n();
   const content = useContent();
   const { nameOf, attribution } = content;
-  const [section, setSection] = useState<Section>('mine');
+  const [section, setSection] = useKept<Section>('twentide-section', 'mine');
   const mine = view.me.characters.flatMap((id) => {
     const c = view.characters[id];
     return c && isWhole(c) ? [c] : [];
   });
-  const [picked, setPicked] = useState<string | null>(null);
+  const [picked, setPicked] = useKept<string | null>('twentide-character', null);
   const current = mine.find((c) => c.id === picked) ?? mine[0];
   const others = Object.values(view.characters).filter((c): c is CharacterSummary => !view.me.characters.includes(c.id));
   const send: Send = (type, args) => void session.client.submit(type, args);
@@ -206,7 +223,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const waiting = Object.keys(view.pending).length;
   const fight = fightOf(view);
   const turn = fight && myTurn(fight);
-  const online = session.status === 'online';
+  const online = session.accepts;
   const items = [
     { id: 'mine' as const, label: t('player.myCharacters') },
     ...(fight ? [{ id: 'fight' as const, label: t('fight.title'), count: turn ? 1 : undefined }] : []),
@@ -270,7 +287,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
               {c.effects && c.effects.length > 0 && (
                 <p className="muted small">{c.effects.map((e) => (e.name ?? (e.entry === null ? '' : nameOf(e.entry, locale)))).join(' · ')}</p>
               )}
-              {healing !== 'no' && <HealOther character={c.id} send={send} asks={healing === 'approval'} disabled={session.status !== 'online'} />}
+              {healing !== 'no' && <HealOther character={c.id} send={send} asks={healing === 'approval'} disabled={!online} />}
             </div>
           ))}
         </section>
@@ -285,7 +302,7 @@ function OwnCharacter({ character, session, party, combat }: { readonly characte
   const { t, locale } = useI18n();
   const { derive, idsOfKind, nameOf } = useContent();
   const [cls, setCls] = useState(character.classes[0]?.class ?? '');
-  const online = session.status === 'online';
+  const online = session.accepts;
   const sheet = derive(character);
   const send: Send = (type, args) => void session.client.submit(type, args);
   return (

@@ -6,6 +6,7 @@ import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock
 import type { DeviceStore } from '../src/player/device-store.ts';
 import { parseHash, type Invitation } from '../src/player/join.ts';
 import { PlayerSession } from '../src/player/session.ts';
+import type { PageUpdates } from '../src/player/updates.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const packs: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
@@ -61,8 +62,8 @@ async function table() {
   return { host, dm, invitation: parsed.invitation as Invitation };
 }
 
-async function session(invitation: Invitation, connect: () => Promise<Connection>, store = memoryStore()) {
-  const opened = await PlayerSession.open(store, { invitation, name: 'Alice' }, { ports: { clock: systemClock, random: systemRandom, connect } });
+async function session(invitation: Invitation, connect: () => Promise<Connection>, store = memoryStore(), updates?: PageUpdates) {
+  const opened = await PlayerSession.open(store, { invitation, name: 'Alice' }, { ports: { clock: systemClock, random: systemRandom, connect, ...(updates ? { updates } : {}) } });
   cleanups.push(() => opened.stop());
   return opened;
 }
@@ -134,5 +135,31 @@ describe('the phone session', () => {
     });
     await until(() => attempts >= 2, 'a second attempt');
     expect(phone.status).not.toBe('online');
+  });
+
+  it('waits for a paused table, then reloads as its new build once nobody is typing', async () => {
+    const { host, invitation } = await table();
+    const connections: Connection[] = [];
+    let typing = true;
+    let checks = 0;
+    let reloads = 0;
+    const phone = await session(invitation, async () => {
+      const connection = await host.connectLocal();
+      connections.push(connection);
+      return connection;
+    }, memoryStore(), { available: async () => ++checks > 0, typing: () => typing, reload: () => void reloads++ });
+    await until(() => phone.status === 'online', 'the first connection');
+    // A page that has just loaded is the table's own build.
+    expect(checks).toBe(0);
+
+    await host.gateway.pause();
+    await until(() => phone.paused, 'the pause');
+    await until(() => phone.status === 'updating', 'the new build');
+    expect(phone.accepts).toBe(true);
+    await new Promise((done) => setTimeout(done, 700));
+    expect(reloads).toBe(0);
+    typing = false;
+    await until(() => reloads === 1, 'the reload');
+    expect(connections).toHaveLength(1);
   });
 });
