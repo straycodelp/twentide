@@ -1,0 +1,27 @@
+// How the screens look: each main screen in light and dark at three widths, never scrolling sideways.
+import { campaignWithCharacter, expect, test } from './app.ts';
+
+const WIDTHS = { phone: { width: 390, height: 800 }, tablet: { width: 820, height: 1000 }, desktop: { width: 1280, height: 860 } } as const;
+const SCHEMES = ['light', 'dark'] as const;
+const SCREENS = [
+  ['characters', /Personaggi|Characters/],
+  ['combat', /Combattimento|Combat/],
+  ['settings', /Impostazioni|Settings/],
+] as const;
+
+test('looks: every main screen, in light and dark, at three widths', async ({ program }) => {
+  await campaignWithCharacter(program);
+  const { page } = program;
+  for (const scheme of SCHEMES) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const [width, size] of Object.entries(WIDTHS)) {
+      await page.setViewportSize(size);
+      for (const [screen, label] of SCREENS) {
+        await page.locator('.menu-item', { hasText: label }).click();
+        const overflow = await page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth);
+        expect(overflow, `${screen} at ${width} in ${scheme} scrolls sideways`).toBeLessThanOrEqual(0);
+        await program.shot(`look-${screen}-${width}-${scheme}`);
+      }
+    }
+  }
+});
