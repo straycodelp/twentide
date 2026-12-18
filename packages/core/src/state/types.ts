@@ -12,6 +12,7 @@ export type ResourceId = string;
 export type TimerId = string;
 export type EffectId = string;
 export type CombatId = string;
+export type EncounterId = string;
 
 export type Role = 'dm' | 'player';
 export type PermissionValue = 'yes' | 'no' | 'approval';
@@ -222,6 +223,8 @@ export interface Timer {
 
 export interface Combat {
   readonly id: CombatId
+  /** The encounter it was launched from; absent for a fight started on the spot. The DM's alone. */
+  readonly encounter?: EncounterId
   readonly round: number
   readonly turn: CombatantId | null
   readonly order: readonly CombatantId[]

@@ -9,11 +9,14 @@ interface Props {
   readonly kinds: readonly string[]
   readonly value: string
   readonly onChange: (id: string) => void
+  /** What the search looks for, when it is one kind of thing. */
+  readonly label?: string
 }
 
 /** An entry of the packs found by typing part of its name. */
-export function EntryPicker({ kinds, value, onChange }: Props) {
+export function EntryPicker({ kinds, value, onChange, label }: Props) {
   const { t, locale } = useI18n();
+  const search = label ?? t('fx.search');
   const { idsOfKind, nameOf } = useContent();
   const [query, setQuery] = useState('');
   const words = query.trim().toLocaleLowerCase(locale);
@@ -25,7 +28,7 @@ export function EntryPicker({ kinds, value, onChange }: Props) {
   }, [shown, value, onChange]);
   return (
     <>
-      <input type="search" value={query} placeholder={t('fx.search')} aria-label={t('fx.search')} onChange={(e) => setQuery(e.target.value)} />
+      <input type="search" value={query} placeholder={search} aria-label={search} onChange={(e) => setQuery(e.target.value)} />
       {words.length >= MIN_QUERY && matches.length === 0 && <p className="m-0 text-sm text-muted-foreground">{t('inv.noMatch')}</p>}
       {matches.length > 0 && (
         <select value={shown} onChange={(e) => onChange(e.target.value)}>

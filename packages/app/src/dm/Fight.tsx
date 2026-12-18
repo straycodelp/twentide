@@ -1,6 +1,6 @@
 // The DM's fight: starting it, adding to it, and the order.
 import { useState } from 'react';
-import type { Combat, DmView } from '@twentide/core';
+import { encounterOf, type Combat, type DmView } from '@twentide/core';
 import { combatantId, combatId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, PageHeader, Panel, PanelHeader } from '../ui/kit.tsx';
@@ -8,6 +8,7 @@ import { CombatPanel, type Fight, type Fighter } from '../shared/Combat.tsx';
 import { useContent } from '../shared/content-context.ts';
 import { EntryPicker } from '../shared/EntryPicker.tsx';
 import type { Run } from './desk.ts';
+import { PickCharacters, usePickedCharacters } from './PickCharacters.tsx';
 
 const MAX_INITIATIVE = 99;
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
@@ -22,32 +23,23 @@ function fightOf(view: DmView, combat: Combat): Fight {
     if (c.kind === 'character') return [{ id, name: view.state.characters[c.character]?.name ?? '?', arms: view.state.characters[c.character]?.arms, initiative: c.initiative, character: c.character, mine: true }];
     return [{ id, name: c.name, initiative: c.initiative, character: null, reveal: c.reveal, mine: true }];
   });
-  return { id: combat.id, round: combat.round, turn: combat.turn, fighters };
+  const encounter = combat.encounter === undefined ? null : encounterOf(view.state, combat.encounter);
+  return { id: combat.id, name: encounter?.name, round: combat.round, turn: combat.turn, fighters };
 }
 
 function StartFight({ view, run }: { readonly view: DmView, readonly run: Run }) {
   const { t } = useI18n();
-  const characters = Object.values(view.state.characters).filter((c) => !c.archived);
-  const [picked, setPicked] = useState<readonly string[]>(() => characters.map((c) => c.id));
-  const toggle = (id: string, on: boolean): void => setPicked(on ? [...picked, id] : picked.filter((x) => x !== id));
+  const choice = usePickedCharacters(view);
   const start = (): void =>
     void run('startCombat', {
       combat: combatId(),
-      combatants: characters.filter((c) => picked.includes(c.id)).map((c) => ({ kind: 'character', id: combatantId(), character: c.id })),
+      combatants: choice.picked.map((character) => ({ kind: 'character', id: combatantId(), character })),
     });
   return (
     <div className="flex flex-col gap-4">
       <PageHeader title={t('fight.title')} sub={t('fight.none')} />
       <Panel className="flex max-w-lg flex-col gap-3 p-4">
-        <fieldset className="m-0 border-0 p-0">
-          <legend className="mb-1 p-0 font-serif text-lg font-semibold text-foreground">{t('fight.who')}</legend>
-          {characters.map((c) => (
-            <label key={c.id} className={CHECK}>
-              <input type="checkbox" className="size-5 min-h-0 accent-primary" checked={picked.includes(c.id)} onChange={(e) => toggle(c.id, e.target.checked)} />
-              {c.name}
-            </label>
-          ))}
-        </fieldset>
+        <PickCharacters {...choice} />
         <Btn variant="primary" className="self-start" onClick={start}>
           {t('fight.start')}
         </Btn>
@@ -122,7 +114,7 @@ function AddFighter({ view, combat, run }: { readonly view: DmView, readonly com
             <input type="checkbox" className="size-5 min-h-0 accent-primary" checked={fromBook} onChange={(e) => setFromBook(e.target.checked)} />
             {t('fight.fromBook')}
           </label>
-          {fromBook && <EntryPicker kinds={['monster']} value={entry} onChange={setEntry} />}
+          {fromBook && <EntryPicker label={t('fight.searchMonster')} kinds={['monster']} value={entry} onChange={setEntry} />}
           <label className={LABEL}>
             {t('fight.initiative')}
             <input className={`${FIELD} w-28 tabular-nums`} type="number" min={-MAX_INITIATIVE} max={MAX_INITIATIVE} value={initiative} onChange={(e) => setInitiative(e.target.value)} />

@@ -4,9 +4,11 @@ import type { Effect, Roll } from '../log/types.ts';
 import type { Args, Handler, HandlerResult } from '../pipeline/types.ts';
 import { sheetOf } from '../rules/check.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
+import { encounterOf } from '../state/encounters.ts';
 import type { ActiveEffect, CampaignState, CharacterId, Combat, Combatant, CombatantId, Initiative } from '../state/types.ts';
 import { anchor, hasEnded } from './active.ts';
 import { characterId, contentId, name, parseArgs } from './args.ts';
+import { encounterId, monsterEntry } from './encounters.ts';
 import { done, drop, own, put, refuse, set } from './effects.ts';
 
 const MAX_COMBATANTS = 60;
@@ -26,7 +28,7 @@ const entrant = v.variant('kind', [
 type Entrant = v.InferOutput<typeof entrant>;
 
 const onFight = { combat: combatId };
-const startSchema = v.strictObject({ ...onFight, combatants: v.pipe(v.array(entrant), v.maxLength(MAX_COMBATANTS)) });
+const startSchema = v.strictObject({ ...onFight, encounter: v.optional(encounterId), combatants: v.pipe(v.array(entrant), v.maxLength(MAX_COMBATANTS)) });
 const addSchema = v.strictObject({ ...onFight, combatant: entrant, initiative: v.nullable(initiative) });
 const oneSchema = v.strictObject({ ...onFight, combatant: combatantId });
 const initiativeSchema = v.union([
@@ -61,8 +63,8 @@ export function placed(order: readonly CombatantId[], combatants: Combat['combat
 /** A combatant as stored, from what the command names. */
 function combatantOf(state: CampaignState, packs: RulesPacks, e: Entrant, value: Initiative): Combatant | null {
   if (e.kind === 'character') return own(state.characters, e.character) ? { kind: 'character', character: e.character, initiative: value } : null;
-  const monster = e.monster === null ? null : packs.resolve(e.monster);
-  if (e.monster !== null && (monster === null || !monster.includes(':monster/'))) return null;
+  const monster = e.monster === null ? null : monsterEntry(packs, e.monster);
+  if (e.monster !== null && monster === null) return null;
   return { kind: 'monster', monster, name: e.name, initiative: value, damage: 0, conditions: {}, reveal: e.reveal };
 }
 
@@ -108,6 +110,12 @@ function fightEnds(state: CampaignState, combat: Combat): Effect[] {
     const path = effectPath(character, id);
     return (effect.duration?.rounds ?? 0) <= FIGHT_LENGTH ? [drop(path, effect)] : [put(path, { ...effect, ends: null }, effect)];
   });
+}
+
+/** The encounter `combat` came from is concluded, if it is still there. */
+function encounterEnds(state: CampaignState, combat: Combat): Effect[] {
+  const encounter = combat.encounter === undefined ? null : encounterOf(state, combat.encounter);
+  return encounter === null || encounter.concluded ? [] : [put(['world', encounter.id, 'concluded'], true, undefined)];
 }
 
 const isEffectPath = (e: Effect): boolean => e.path[0] === 'characters' && e.path[2] === 'effects' && e.path.length === 4;
@@ -173,7 +181,7 @@ const endCombat: Handler['resolve'] = (state, args) => {
   const a = parseArgs(v.strictObject(onFight), args);
   const combat = fightOf(state, a.combat);
   if (!isFight(combat)) return combat;
-  return done(...fightEnds(state, combat), set(['combat'], null, combat));
+  return done(...fightEnds(state, combat), ...encounterEnds(state, combat), set(['combat'], null, combat));
 };
 
 const combatHandler = (resolve: Handler['resolve'], extra: Partial<Handler> = {}): Handler => ({ category: 'combat', version: 1, resolve, consequential, ...extra });
@@ -182,6 +190,7 @@ export function combatHandlers(engine: RulesEngine, packs: RulesPacks): Readonly
   const startCombat: Handler['resolve'] = (state, args) => {
     const a = parseArgs(startSchema, args);
     if (state.combat !== null) return refuse('combatOn');
+    if (a.encounter !== undefined && own(state.world, a.encounter) === undefined) return refuse('noEncounter');
     const ids = new Set(a.combatants.map((e) => e.id));
     const characters = a.combatants.flatMap((e) => (e.kind === 'character' ? [e.character] : []));
     if (ids.size !== a.combatants.length || new Set(characters).size !== characters.length) return refuse('invalidArgs');
@@ -191,7 +200,7 @@ export function combatHandlers(engine: RulesEngine, packs: RulesPacks): Readonly
       if (!c) return refuse(e.kind === 'character' ? 'noCharacter' : 'unknownContent');
       combatants[e.id] = c;
     }
-    const combat: Combat = { id: a.combat, round: 0, turn: null, order: a.combatants.map((e) => e.id), combatants, timers: {} };
+    const combat: Combat = { id: a.combat, ...(a.encounter === undefined ? {} : { encounter: a.encounter }), round: 0, turn: null, order: a.combatants.map((e) => e.id), combatants, timers: {} };
     return done(set(['combat'], combat, null));
   };
 

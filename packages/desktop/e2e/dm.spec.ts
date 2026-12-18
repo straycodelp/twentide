@@ -173,7 +173,7 @@ test('narrow window: every section is within reach, and the line is under the ch
   const { page } = program;
   for (const width of [360, 420, 600, 820]) {
     await page.setViewportSize({ width, height: 700 });
-    for (const label of [/Giocatori|Players/, /Richieste|Requests/, /Battaglia|Combat/, /Personaggi|Characters/, /Cronologia|History/, /Campagna|Campaign/, /Impostazioni app|App/]) {
+    for (const label of [/Giocatori|Players/, /Richieste|Requests/, /Battaglia|Combat/, /Personaggi|Characters/, /Incontri|Encounters/, /Cronologia|History/, /Campagna|Campaign/, /Impostazioni app|App/]) {
       await openSection(page, label);
       // Nothing of the bar may sit past the edge of the window.
       await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.menu .menu-item')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length), { message: `menu at ${width}` }).toBe(0);

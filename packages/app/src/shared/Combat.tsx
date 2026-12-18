@@ -27,6 +27,8 @@ export interface Fighter {
 
 export interface Fight {
   readonly id: string
+  /** The DM's only: the encounter it comes from. */
+  readonly name?: string | undefined
   readonly round: number
   /** `hidden` when a player cannot see whose turn it is. */
   readonly turn: CombatantId | 'hidden' | null
@@ -194,6 +196,7 @@ export function CombatPanel({ fight, isDm, send, disabled, onMove }: Props) {
   const rolling = fight.turn === null;
   return (
     <div className="fight flex flex-col gap-4">
+      {fight.name && <p className="fight-name m-0 font-serif text-xl font-semibold break-words text-muted-foreground">{fight.name}</p>}
       <div className="fight-head flex flex-wrap items-center justify-between gap-3">
         {rolling ? (
           <h2 className="m-0 font-serif text-3xl leading-tight font-semibold">{t('fight.rolling')}</h2>

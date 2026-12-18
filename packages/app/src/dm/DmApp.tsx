@@ -13,11 +13,12 @@ import { HistoryList, Requests } from './Activity.tsx';
 import { Restore } from './Backups.tsx';
 import { CampaignSettings } from './CampaignSettings.tsx';
 import { Characters } from './Characters.tsx';
+import { Encounters } from './Encounters.tsx';
 import { useDesk } from './desk.ts';
 import { FightTab } from './Fight.tsx';
 import { Players } from './JoinPanel.tsx';
 
-const TABS = ['join', 'requests', 'fight', 'characters', 'history', 'campaign', 'settings'] as const;
+const TABS = ['join', 'requests', 'fight', 'characters', 'encounters', 'history', 'campaign', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 const SHORT: Readonly<Partial<Record<Tab, MessageKey>>> = { campaign: 'nav.short.campaign', settings: 'nav.short.settings' };
@@ -140,6 +141,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
       >
         {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} />}
         {tab === 'characters' && <Characters view={view} run={run} />}
+        {tab === 'encounters' && <Encounters view={view} run={run} onFight={() => setTab('fight')} />}
         {tab === 'fight' && <FightTab view={view} run={run} />}
         {tab === 'requests' && <Requests state={view.state} run={run} />}
         {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}

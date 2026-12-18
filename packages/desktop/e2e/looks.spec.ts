@@ -14,6 +14,7 @@ const SCREENS = [
   ['requests', /Richieste|Requests/],
   ['history', /Cronologia|History/],
   ['combat', /Battaglia|Combat/],
+  ['encounters', /Incontri|Encounters/],
   ['campaign', /Campagna|Campaign/],
   ['settings', /Impostazioni app|App/],
 ] as const;

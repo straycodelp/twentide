@@ -72,6 +72,8 @@ export { srdEngine } from './rules/srd-engine.ts';
 export { indexIds, LANGS, PackError, packBytes, packHash, packHashOfBytes, parsePack, toEnginePack, toEnginePacks } from './packs/index.ts';
 export type { EnginePack, IdIndex, Lang, PackErrorCode, TwentideEntry, TwentidePack } from './packs/index.ts';
 export * from './state/types.ts';
+export { encounterOf, encountersOf, type Encounter, type EncounterMonster } from './state/encounters.ts';
+export { MAX_ENCOUNTER_MONSTERS, MAX_MONSTER_COPIES } from './commands/encounters.ts';
 export { COLOURS, PATTERNS, SECOND_COLOURS, type Arms, type Colour, type Pattern, type SecondColour } from './state/arms.ts';
 export { emptyState } from './state/initial.ts';
 export { StateError, type StateErrorCode } from './state/errors.ts';

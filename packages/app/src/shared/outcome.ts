@@ -20,7 +20,7 @@ export function reasonText(t: Translate, code: string): string {
 }
 
 /** What takes something away: done at once or after a question, and offered back. */
-export const REMOVALS: readonly string[] = ['removeItem', 'forgetSpell', 'endEffect', 'removeCondition', 'removeCombatant', 'endCombat'];
+export const REMOVALS: readonly string[] = ['removeItem', 'forgetSpell', 'endEffect', 'removeCondition', 'removeCombatant', 'endCombat', 'removeEncounter'];
 
 /** What deserves a notice: what takes much away, gives much back, or changes something off the screen. */
 export const NOTIFIED: ReadonlySet<string> = new Set(['applyDamage', 'heal', 'setTempHp', 'shortRest', 'longRest', 'gainLevel', 'removeLevel', 'castSpell', ...REMOVALS]);

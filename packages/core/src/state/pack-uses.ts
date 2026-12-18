@@ -1,9 +1,10 @@
 // Where a campaign's state refers to the content of one pack, so that it is not removed from under it.
+import { encountersOf } from './encounters.ts';
 import type { CampaignState, Character, Combatant } from './types.ts';
 
 export interface PackUse {
-  readonly kind: 'character' | 'combat' | 'request'
-  /** The character's or monster's name; for a request, the command's type. */
+  readonly kind: 'character' | 'combat' | 'encounter' | 'request'
+  /** The character's, monster's or encounter's name; for a request, the command's type. */
   readonly name: string
   readonly ids: readonly string[]
 }
@@ -42,6 +43,7 @@ export function packUses(state: CampaignState, packId: string, resolve: (id: str
   return [
     ...Object.values(state.characters).flatMap((c) => use('character', c.name, ofCharacter(c))),
     ...Object.values(state.combat?.combatants ?? {}).flatMap((c) => (c.kind === 'monster' ? use('combat', c.name, ofCombatant(c)) : [])),
+    ...encountersOf(state).flatMap((e) => use('encounter', e.name, idsIn(e.monsters.map((m) => m.monster)))),
     ...Object.values(state.pending).flatMap((p) => use('request', p.command.type, idsIn(p.command.args))),
   ];
 }
