@@ -85,7 +85,7 @@ export function CastSpell({ character, sheet, spell, caster, send, disabled, par
   const text = descOf(spell, locale);
   const endsConcentration = facts.concentration && concentrate && character.concentration !== null && character.concentration.spell !== spell;
   return (
-    <Overlay open onClose={onDone} title={t('cast.title', { spell: nameOf(spell, locale) })} side="bottom">
+    <Overlay open onClose={onDone} title={t('cast.title', { spell: nameOf(spell, locale) })}>
       <div className="cast-panel mx-auto flex max-w-md flex-col gap-4">
         {ways.length === 0 ? (
           <p className="m-0 text-sm text-muted-foreground">{t('cast.noWay')}</p>

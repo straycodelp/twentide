@@ -59,6 +59,7 @@ export function variablesOf(theme: Theme, palette: Palette & { readonly arms: Re
     '--hole': palette.hole,
     '--peg': palette.peg,
     '--extra': palette.extra,
+    '--mark': palette.mark,
     '--font-ui': theme.fonts.ui,
     '--font-name': theme.fonts.name,
     '--radius': `${theme.radius}px`,

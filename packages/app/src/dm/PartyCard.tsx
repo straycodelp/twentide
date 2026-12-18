@@ -77,7 +77,7 @@ export function PartyCard({ character, sheet, player, onOpen }: Props) {
       <div className="flex flex-wrap gap-1.5">
         {effects && (
           <Badge tone="accent">
-            <Sparkles className="size-3.5 text-primary" aria-hidden /> {effects}
+            <Sparkles className="size-3.5 text-mark" aria-hidden /> {effects}
           </Badge>
         )}
         {conditions.map((id) => (

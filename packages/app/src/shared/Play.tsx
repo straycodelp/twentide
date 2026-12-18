@@ -7,6 +7,7 @@ import { Badge, Btn, IconBtn, Pips, Popover, SectionTitle, Stepper } from '../ui
 import { ClassNumbers, resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
+import { useEditing } from './editing-context.ts';
 import { Explain } from './Explain.tsx';
 
 export type Send = (type: string, args: Record<string, unknown>) => void;
@@ -265,8 +266,11 @@ function Resources({ character, sheet, send, disabled }: Props) {
 }
 
 /** Values kept on the character that no other control sets to every valid number. */
-function StoredValues({ character, send, disabled }: Props) {
+function StoredValues({ character, sheet, send, disabled }: Props) {
   const { t } = useI18n();
+  const editing = useEditing();
+  // Death saves are played while down, so they show then without Edit.
+  const down = character.hp.damage >= sheet.hitPoints.max + character.hp.bonusMax;
   const rows = [
     { key: 'tempHp', name: t('play.tempHp'), field: { field: 'tempHp' }, current: character.hp.temp, max: 100_000, min: 0, counter: true },
     { key: 'bonusMax', name: t('play.bonusMax'), field: { field: 'bonusMax' }, current: character.hp.bonusMax, min: -10_000, max: 10_000, counter: false },
@@ -274,16 +278,18 @@ function StoredValues({ character, send, disabled }: Props) {
     { key: 'failures', name: t('play.deathFailures'), field: { field: 'deathSaves', which: 'failures' }, current: character.deathSaves.failures, min: 0, max: 3, counter: true },
     { key: 'inspiration', name: t('play.inspiration'), field: { field: 'inspiration' }, current: character.inspiration, min: 0, max: 1, counter: true },
   ];
+  const shown = rows.filter((r) => editing || (down && r.field.field === 'deathSaves') || (r.current !== 0 && r.key === 'inspiration'));
+  if (shown.length === 0) return null;
   return (
     <div>
       <SectionTitle>{t('play.stored')}</SectionTitle>
       <div className="flex flex-col">
-        {rows.map((r) => (
+        {shown.map((r) => (
           <div key={r.key} className="flex items-center justify-between gap-3">
             <span className="text-muted-foreground">{r.name}</span>
             <span className="flex items-center gap-1">
               <strong className="font-serif text-xl tabular-nums">{r.current}</strong>
-              <CorrectValue character={character.id} name={r.name} field={r.field} current={r.current} min={r.min} max={r.max} counter={r.counter} send={send} disabled={disabled} />
+              <CorrectValue always={down && r.field.field === 'deathSaves'} character={character.id} name={r.name} field={r.field} current={r.current} min={r.min} max={r.max} counter={r.counter} send={send} disabled={disabled} />
             </span>
           </div>
         ))}

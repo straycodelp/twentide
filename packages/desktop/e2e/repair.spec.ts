@@ -12,7 +12,9 @@ test('repair: the DM corrects a computed number and a stored one, and the histor
   await page.getByRole('dialog').getByRole('button', { name: /^(Correct|Correggi) / }).click();
   await expect(head.locator('.forced-mark')).toHaveCount(1);
 
-  await page.getByRole('button', { name: /^(Correct|Correggi) (Temporary|Temporanei)/ }).first().click();
+  // Stored values are corrected while the sheet is edited.
+  await head.getByRole('button', { name: either('Edit', 'Modifica') }).click();
+  await page.getByRole('button', { name: /^(Correct|Correggi) (Temp HP|Temporanei|PF temp)/ }).first().click();
   await page.getByRole('dialog').getByLabel(either('Corrected value', 'Valore corretto')).fill('5');
   await page.getByRole('dialog').getByRole('button', { name: /^(Correct|Correggi) / }).click();
   await program.shot('repair-stored');

@@ -15,7 +15,7 @@ const text: readonly (readonly [keyof Palette, keyof Palette])[] = [
 
 const drawn: readonly (readonly [keyof Palette, keyof Palette])[] = [
   ['peg', 'hole'], ['peg', 'card'], ['peg', 'background'],
-  ['extra', 'card'], ['focus', 'background'], ['focus', 'card'],
+  ['mark', 'card'], ['mark', 'background'], ['extra', 'card'], ['focus', 'background'], ['focus', 'card'],
 ];
 
 describe.each(modes)('%s', (_name, palette) => {

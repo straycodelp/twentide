@@ -1,5 +1,5 @@
 // The initiative order and its turns, as the DM and the players see it.
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import type { Arms, CharacterId, CombatantId, Initiative, Reveal } from '@twentide/core';
 import { ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff } from 'lucide-react';
 import { useI18n } from '../i18n/index.ts';
@@ -43,6 +43,12 @@ interface Props {
 /** Whose turn it is, for a notice; null when it is nobody's the viewer plays. */
 export function myTurn(fight: Fight): Fighter | null {
   return fight.fighters.find((f) => f.id === fight.turn && f.mine && f.character !== null) ?? null;
+}
+
+/** The row or banner of the turn in the colour of who plays it; the mark's for a monster. */
+function turnColour(arms: Arms | undefined): CSSProperties {
+  const colour = arms ? `var(--arms-${arms.colour})` : 'var(--mark)';
+  return { borderColor: colour, backgroundColor: `color-mix(in srgb, ${colour} 22%, transparent)` };
 }
 
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground tabular-nums';
@@ -134,7 +140,7 @@ export function CombatPanel({ fight, isDm, send, disabled }: Props) {
         )}
       </div>
       {mine && (
-        <div className="your-turn flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary bg-primary/10 p-4">
+        <div className="your-turn flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 p-4" style={turnColour(mine.arms)}>
           <strong className="font-serif text-lg">{t('fight.yourTurn', { name: mine.name })}</strong>
           <Btn variant="primary" disabled={disabled} onClick={() => send('endMyTurn', { combat: fight.id, from: mine.id })}>
             {t('fight.endMyTurn')}
@@ -150,7 +156,8 @@ export function CombatPanel({ fight, isDm, send, disabled }: Props) {
             return (
               <li
                 key={f.id}
-                className={cn('fighter flex flex-wrap items-center gap-3 border-b border-l-4 border-b-border px-3 py-2 last:border-b-0', active ? 'active border-l-primary bg-primary/10' : 'border-l-transparent', f.reveal === 'hidden' && !active && 'bg-sunken')}
+                className={cn('fighter flex flex-wrap items-center gap-3 border-b border-l-8 border-b-border px-3 py-2 last:border-b-0', active ? 'active' : 'border-l-transparent', f.reveal === 'hidden' && !active && 'bg-sunken')}
+                style={active ? turnColour(f.arms) : undefined}
                 aria-current={active ? 'step' : undefined}
               >
                 <span className="flex min-w-40 flex-1 flex-wrap items-center gap-2 font-medium">

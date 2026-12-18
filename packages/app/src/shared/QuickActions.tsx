@@ -78,7 +78,7 @@ function AmountDialog({ character, max, mode, title, send, onClose }: {
     onClose();
   };
   return (
-    <Overlay open onClose={onClose} title={`${title} · ${character.name}`} side="bottom">
+    <Overlay open onClose={onClose} title={`${title} · ${character.name}`}>
       <div className="mx-auto flex max-w-md flex-col gap-4">
         {current !== null && max !== null && (
           <p className="m-0 text-center text-sm text-muted-foreground">
@@ -97,7 +97,7 @@ function AmountDialog({ character, max, mode, title, send, onClose }: {
           placeholder="0"
           onChange={(e) => setAmount(Math.max(0, Math.min(MAX_AMOUNT, Math.trunc(Number(e.target.value)))))}
           onKeyDown={(e) => e.key === 'Enter' && apply()}
-          className="h-20 w-full rounded-lg border border-border bg-background text-center font-serif text-5xl font-semibold tabular-nums"
+          className="h-20 w-full rounded-lg border border-border bg-background text-center font-serif text-5xl font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
         />
         <div className="grid grid-cols-4 gap-2">
           {STEPS.map((d) => (
@@ -128,7 +128,7 @@ function RestDialog({ character, mode, title, send, onClose }: {
 }) {
   const { t } = useI18n();
   return (
-    <Overlay open onClose={onClose} title={`${title} · ${character.name}`} side="bottom">
+    <Overlay open onClose={onClose} title={`${title} · ${character.name}`}>
       <div className="mx-auto flex max-w-md flex-col gap-3 text-base leading-relaxed">
         <p className="m-0">{t(mode === 'short' ? 'qa.shortRest' : 'qa.longRest')}</p>
         <Btn

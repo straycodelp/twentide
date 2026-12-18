@@ -155,7 +155,7 @@ function AddItem({ character, send, disabled }: { readonly character: string, re
       <Btn size="sm" variant="primary" disabled={disabled} onClick={() => setOpen(true)}>
         <Plus className="size-4" aria-hidden /> {t('inv.add')}
       </Btn>
-      <Overlay open={open} onClose={() => setOpen(false)} title={t('inv.add')} side="bottom">
+      <Overlay open={open} onClose={() => setOpen(false)} title={t('inv.add')}>
         <div className="mx-auto flex max-w-md flex-col gap-3">
           <div className="flex gap-2">
             <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-background px-3">

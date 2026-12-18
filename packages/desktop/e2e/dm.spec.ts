@@ -73,3 +73,44 @@ for (const [name, className, number] of [
     await program.shot(`numbers-${name}-features`);
   });
 }
+
+test('dialogs and popovers: kept on screen, hold the focus, keep what was typed; every tab is in reach', async ({ program }) => {
+  await campaignWithCharacter(program);
+  const { page } = program;
+
+  // Every tab of the sheet can be clicked, at the narrowest two columns too.
+  for (const tab of await page.getByRole('tab').all()) await expect(tab).toBeInViewport({ ratio: 1 });
+
+  // A popover whose button is low on the screen still opens inside it.
+  const conditions = page.getByRole('heading', { name: either('Conditions', 'Condizioni') }).locator('..').getByRole('button');
+  await conditions.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  await conditions.click();
+  await expect(page.getByRole('dialog')).toBeInViewport({ ratio: 1 });
+  await program.shot('popover-low');
+  await page.keyboard.press('Escape');
+  await expect(conditions).toBeFocused();
+
+  // Tab stays inside a dialog.
+  await page.locator('.sheet-head').getByRole('button', { name: either('Damage', 'Danno') }).click();
+  const dialog = page.getByRole('dialog');
+  for (let i = 0; i < 9; i++) await page.keyboard.press('Tab');
+  expect(await dialog.evaluate((el) => el.contains(document.activeElement) || document.activeElement === document.body)).toBe(true);
+  // A click outside closes an untouched dialog, and leaves one that was typed in.
+  await dialog.getByRole('spinbutton').fill('7');
+  await page.mouse.click(5, 5);
+  await expect(dialog.getByRole('spinbutton')).toHaveValue('7');
+  await program.shot('dialog-damage');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+test('turn: the row is in the colour of who plays', async ({ program }) => {
+  await campaignWithCharacter(program);
+  const { page } = program;
+  await page.locator('.menu-item', { hasText: /Combattimento|Combat/ }).click();
+  await page.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
+  await page.getByRole('button', { name: either('Tira', 'Roll') }).first().click();
+  await page.getByRole('button', { name: /Inizia il round 1|Begin round 1/ }).click();
+  await expect(page.locator('.fighter.active')).toHaveAttribute('style', /arms-/);
+  await program.shot('fight-turn-colour');
+});

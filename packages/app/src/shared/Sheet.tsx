@@ -9,6 +9,7 @@ import { OriginsEdit, TextEdit, type TextField } from './EditCharacter.tsx';
 import { EffectsPanel, type Party } from './EffectsPanel.tsx';
 import { ClassCorrections } from './ClassCorrections.tsx';
 import { Explain } from './Explain.tsx';
+import { EditingContext } from './editing-context.ts';
 import { RepairContext } from './repair-context.ts';
 import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
@@ -107,7 +108,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
       {shown === 'details' && (
         <>
           <Details character={character} send={send} disabled={disabled} edit={edit} manage={manage} />
-          {force && <ClassCorrections character={character} send={force} disabled={disabled} />}
+          {force && edit && <ClassCorrections character={character} send={force} disabled={disabled} />}
         </>
       )}
     </div>
@@ -115,15 +116,16 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
 
   return (
     <RepairContext value={canForce ? 'correct' : 'ask'}>
+    <EditingContext value={edit}>
     <div ref={root} className="sheet">
       <div className={cn('grid items-start gap-4', wide ? 'grid-cols-[minmax(22rem,28rem)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]')}>
         {wide ? (
           <>
-            <Panel className="flex flex-col gap-6 p-5">
+            <Panel className="sticky top-4 flex max-h-[calc(100dvh-2rem)] flex-col gap-6 overflow-y-auto p-5 [&>*]:shrink-0">
               {header}
               <div className="border-t border-border pt-5">{overview}</div>
             </Panel>
-            <Panel>
+            <Panel className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto">
               <Tabs tabs={tabs} value={shown} onChange={setTab} className="px-3" />
               {body}
             </Panel>
@@ -137,6 +139,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
         )}
       </div>
     </div>
+    </EditingContext>
     </RepairContext>
   );
 }

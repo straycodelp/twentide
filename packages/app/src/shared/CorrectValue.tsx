@@ -3,6 +3,7 @@ import { Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, IconBtn, Popover } from '../ui/kit.tsx';
+import { useEditing } from './editing-context.ts';
 import type { Send } from './Play.tsx';
 import { useRepairMode } from './repair-context.ts';
 
@@ -19,15 +20,18 @@ interface Props {
   readonly counter?: boolean
   readonly send: Send | undefined
   readonly disabled?: boolean | undefined
+  /** Shown without Edit too: what is changed in the middle of play. */
+  readonly always?: boolean
 }
 
-export function CorrectValue({ character, name, field, current, min, max, counter = true, send, disabled }: Props) {
+export function CorrectValue({ character, name, field, current, min, max, counter = true, send, disabled, always = false }: Props) {
   const { t } = useI18n();
   const mode = useRepairMode();
+  const editing = useEditing();
   const [typed, setTyped] = useState('');
   const [note, setNote] = useState('');
   const [asked, setAsked] = useState(false);
-  if (!send) return null;
+  if (!send || (!editing && !always)) return null;
   const number = Number(typed);
   const valid = typed.trim() !== '' && Number.isInteger(number) && number >= min && number <= max;
   const submit = (): void => {

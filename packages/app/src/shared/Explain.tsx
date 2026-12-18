@@ -1,10 +1,11 @@
 // A number of the sheet that opens on what it is made of; for the DM it also takes a fixed value.
 import { PenLine } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Character, DerivedSheet, ExplainTarget } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn } from '../ui/kit.tsx';
+import { useAnchored } from '../ui/useAnchored.ts';
 import { useContent } from './content-context.ts';
 import type { Send } from './Play.tsx';
 import { useRepairMode } from './repair-context.ts';
@@ -55,14 +56,7 @@ export function Explain({ character, sheet, title, target, overrideKey, send, cl
     };
   }, [open]);
 
-  // The panel opens under its number; where that would leave the screen, it slides back in.
-  useLayoutEffect(() => {
-    const el = panel.current;
-    if (!open || !el) return;
-    el.style.left = '';
-    const over = el.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
-    if (over > 0) el.style.left = `${-over}px`;
-  }, [open, asked]);
+  useAnchored(root, panel, open);
 
   const parts = open && target ? explain(character, target)?.parts : undefined;
   const refText = (ref: string | null): string => (ref === null ? '' : ABILITIES.includes(ref) ? t(`ability.${ref}` as MessageKey) : nameOf(ref, locale));
@@ -93,7 +87,7 @@ export function Explain({ character, sheet, title, target, overrideKey, send, cl
           role="dialog"
           aria-label={title}
           ref={panel}
-          className="absolute top-full left-0 z-30 mt-2 flex w-72 max-w-[calc(100vw-1rem)] animate-in flex-col gap-3 rounded-lg border border-border bg-popover p-4 text-left text-base font-normal whitespace-normal text-foreground shadow-2xl shadow-black/40 fade-in zoom-in-95"
+          className="fixed z-30 flex w-72 max-w-[calc(100vw-1rem)] animate-in overflow-y-auto flex-col gap-3 rounded-lg border border-border bg-popover p-4 text-left text-base font-normal whitespace-normal text-foreground shadow-2xl shadow-black/40 fade-in zoom-in-95"
         >
           <h4 className="m-0 font-serif text-lg leading-snug font-semibold">{title}</h4>
           {forced && (

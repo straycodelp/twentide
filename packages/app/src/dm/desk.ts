@@ -14,6 +14,9 @@ declare global {
 /** Sends a command and resolves once the table answered; the error to show, or null. */
 export type Run = (type: string, args: Record<string, unknown>) => Promise<boolean>;
 
+/** What deserves a notice: what takes much away, gives much back, or changes something off the screen. */
+const NOTIFIED: ReadonlySet<string> = new Set(['applyDamage', 'heal', 'setTempHp', 'shortRest', 'longRest', 'gainLevel', 'removeLevel', 'castSpell']);
+
 /** A `deny` is recorded as the refusal of the request: that is the command doing its job. */
 const succeeded = (item: OutboxItem): boolean =>
   item.status === 'accepted' || (item.command !== '' && item.reasons?.some((r) => r.code === 'denied' || r.code === 'withdrawn') === true);
@@ -43,18 +46,19 @@ export function useDesk(bridge: DeskBridge) {
     return stop;
   }, [bridge, receive]);
 
+  /** `run` itself, for the Undo of a notice: a refusal is then said like any other. */
+  const again = useRef<Run | null>(null);
+
   /** Says what was done to a character, with a way back where the history has one. */
   const report = useCallback(
     async (key: string, type: string, args: Record<string, unknown>) => {
       const characters = latest.current?.view?.kind === 'dm' ? latest.current.view.state.characters : {};
       const ids = typeof args['character'] === 'string' ? [args['character']] : Object.keys((args['targets'] as Record<string, unknown> | undefined) ?? {});
       const names = ids.flatMap((id) => characters[id]?.name ?? []);
-      if (names.length === 0 || type === 'undo') return;
+      if (names.length === 0 || !NOTIFIED.has(type)) return;
       const entry = (await bridge.history()).find((e) => e.command === key);
-      const undo = async (): Promise<void> => {
-        await bridge.submit('undo', { command: key });
-      };
-      push({ id: key, text: commandLabel(t, type), detail: names.join(', '), undo: entry?.undoable ? () => void undo() : undefined });
+      const undo = (): void => void again.current?.('undo', { command: key });
+      push({ id: `${type}:${names.join()}`, text: commandLabel(t, type), detail: names.join(', '), undo: entry?.undoable ? undo : undefined });
     },
     [bridge, push, t],
   );
@@ -81,6 +85,10 @@ export function useDesk(bridge: DeskBridge) {
     },
     [bridge, t, push, report],
   );
+
+  useEffect(() => {
+    again.current = run;
+  }, [run]);
 
   return { snapshot, run, toasts, dismiss };
 }

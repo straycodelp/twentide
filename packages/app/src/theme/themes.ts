@@ -33,6 +33,8 @@ export interface Palette {
   readonly hole: string
   /** A full one, and whatever marks the place: the tab in use, the turn. */
   readonly peg: string
+  /** What marks the place with a line or a dot: the tab in use, a proficiency. The accent is for filled surfaces. */
+  readonly mark: string
   /** Temporary points, and what is added to them. */
   readonly extra: string
 }
@@ -72,12 +74,12 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     dark: {
       background: '#15171c', card: '#1d2027', raise: '#282c35', line: '#383d49', ink: '#f1f3f6', muted: '#a7aebb',
       accent: '#2b57a7', accentInk: '#ffffff', bad: '#ff8577', ok: '#7bcf95', pending: '#e0a526', focus: '#ffffff',
-      hole: '#383d49', peg: '#86aef5', extra: '#8fd3e8', arms: armsDark,
+      hole: '#383d49', peg: '#86aef5', mark: '#86aef5', extra: '#8fd3e8', arms: armsDark,
     },
     light: {
       background: '#e4e7ec', card: '#ffffff', raise: '#f1f3f6', line: '#c9ced8', ink: '#181b21', muted: '#565e6c',
       accent: '#2b57a7', accentInk: '#ffffff', bad: '#b3261e', ok: '#1b6b3a', pending: '#8a5f00', focus: '#181b21',
-      hole: '#d3d8e0', peg: '#2b57a7', extra: '#2d88a3', arms: armsLight,
+      hole: '#d3d8e0', peg: '#2b57a7', mark: '#2b57a7', extra: '#2d88a3', arms: armsLight,
     },
   },
   table: {
@@ -88,12 +90,12 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     dark: {
       background: '#10292b', card: '#17383a', raise: '#1f4749', line: '#2f5b5c', ink: '#edf1e6', muted: '#a3bdb5',
       accent: '#d8a441', accentInk: '#1c1606', bad: '#ee8a74', ok: '#86c28b', pending: '#e0b85a', focus: '#f2d48f',
-      hole: '#0b1e20', peg: '#d8a441', extra: '#cfe3e8', arms: armsDark,
+      hole: '#0b1e20', peg: '#d8a441', mark: '#d8a441', extra: '#cfe3e8', arms: armsDark,
     },
     light: {
       background: '#cfdcd6', card: '#e6eee9', raise: '#f6faf7', line: '#a9c0b7', ink: '#14302f', muted: '#3f5e58',
       accent: '#8a5a0c', accentInk: '#ffffff', bad: '#a83a24', ok: '#27693a', pending: '#7d5600', focus: '#14302f',
-      hole: '#b4c7bf', peg: '#7a5000', extra: '#2f6f82', arms: armsLight,
+      hole: '#b4c7bf', peg: '#7a5000', mark: '#7a5000', extra: '#2f6f82', arms: armsLight,
     },
   },
   chart: {
@@ -104,12 +106,12 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     dark: {
       background: '#0e1b2a', card: '#14253a', raise: '#1b3049', line: '#33506f', ink: '#e3ecf5', muted: '#98b0c8',
       accent: '#ff6b4a', accentInk: '#1f0700', bad: '#ff8a70', ok: '#7fd1b0', pending: '#f0b84a', focus: '#ffd9cf',
-      hole: '#0a1420', peg: '#e3ecf5', extra: '#7fd1b0', arms: armsDark,
+      hole: '#0a1420', peg: '#e3ecf5', mark: '#ff6b4a', extra: '#7fd1b0', arms: armsDark,
     },
     light: {
       background: '#dfe7ee', card: '#f3f7fa', raise: '#ffffff', line: '#9db3c6', ink: '#12283f', muted: '#4d6780',
       accent: '#c5371a', accentInk: '#ffffff', bad: '#b32d12', ok: '#1a6e52', pending: '#7d5600', focus: '#12283f',
-      hole: '#c9d6e1', peg: '#12283f', extra: '#1a8a66', arms: armsLight,
+      hole: '#c9d6e1', peg: '#12283f', mark: '#c5371a', extra: '#1a8a66', arms: armsLight,
     },
   },
   ember: {
@@ -120,12 +122,12 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     dark: {
       background: '#16141a', card: '#221f28', raise: '#2c2833', line: '#37323f', ink: '#ece8f0', muted: '#a49db0',
       accent: '#b94a33', accentInk: '#ffffff', bad: '#e0708a', ok: '#6bc487', pending: '#d9a93a', focus: '#ffffff',
-      hole: '#37323f', peg: '#4f9d69', extra: '#9db8e8', arms: armsDark,
+      hole: '#37323f', peg: '#4f9d69', mark: '#e0735c', extra: '#9db8e8', arms: armsDark,
     },
     light: {
       background: '#f4f1ee', card: '#ffffff', raise: '#ebe6e0', line: '#ddd6cf', ink: '#1f1b24', muted: '#645c6c',
       accent: '#b8412a', accentInk: '#ffffff', bad: '#b0334a', ok: '#2f7a4a', pending: '#7d5600', focus: '#1f1b24',
-      hole: '#e0d9d2', peg: '#2f7a4a', extra: '#2b5aa8', arms: armsLight,
+      hole: '#e0d9d2', peg: '#2f7a4a', mark: '#b8412a', extra: '#2b5aa8', arms: armsLight,
     },
   },
 };

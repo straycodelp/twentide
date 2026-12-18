@@ -1,10 +1,11 @@
 // The parts every screen is made of. They take their colours, type and shapes from the theme in use.
 import { AlertTriangle, Clock, Minus, Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { drawingsOf, useAppearance } from '../theme/appearance.tsx';
 import { cn } from './cn.ts';
 import { SHAPES } from './shapes.ts';
+import { useAnchored, type Align } from './useAnchored.ts';
 
 export function Panel({ className, children }: { readonly className?: string, readonly children: ReactNode }) {
   return <section className={cn('rounded-lg border border-border bg-card text-foreground', className)}>{children}</section>;
@@ -119,17 +120,18 @@ export interface TabItem<T extends string> {
 
 export function Tabs<T extends string>({ tabs, value, onChange, className }: { readonly tabs: readonly TabItem<T>[], readonly value: T, readonly onChange: (id: T) => void, readonly className?: string }) {
   return (
-    <div role="tablist" className={cn('flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none]', className)}>
+    <div role="tablist" onKeyDown={arrows(tabs.map((x) => x.id), value, onChange)} className={cn('flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] md:flex-wrap md:overflow-x-visible', className)}>
       {tabs.map((tab) => (
         <button
           key={tab.id}
           role="tab"
           type="button"
           aria-selected={value === tab.id}
+          tabIndex={value === tab.id ? 0 : -1}
           onClick={() => onChange(tab.id)}
           className={cn(
             'flex min-h-11 shrink-0 items-center gap-2 rounded-none border-0 border-b-2 bg-transparent px-3 text-base font-medium whitespace-nowrap transition-colors',
-            value === tab.id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+            value === tab.id ? 'border-mark text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
           )}
         >
           {tab.label}
@@ -259,22 +261,30 @@ export function Bar({ value, max, temp = 0, className }: { readonly value: numbe
   );
 }
 
-/** A panel anchored to its trigger; it closes on a click outside and on Escape. */
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href]';
+
+/** A panel anchored to its trigger; it closes on a click outside and on Escape, which gives the focus back. */
 export function Popover({ trigger, children, align = 'start', label }: {
   readonly trigger: (props: { readonly open: boolean, readonly toggle: () => void }) => ReactNode
   readonly children: (close: () => void) => ReactNode
-  readonly align?: 'start' | 'end' | 'center'
+  readonly align?: Align
   readonly label: string
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useAnchored(ref, panel, open, align);
   useEffect(() => {
     if (!open) return;
+    panel.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
     const onDown = (e: MouseEvent): void => {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      setOpen(false);
+      ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -287,16 +297,7 @@ export function Popover({ trigger, children, align = 'start', label }: {
     <div ref={ref} className="relative">
       {trigger({ open, toggle: () => setOpen((o) => !o) })}
       {open && (
-        <div
-          role="dialog"
-          aria-label={label}
-          className={cn(
-            'absolute top-full z-30 mt-2 w-72 max-w-[85vw] animate-in rounded-lg border border-border bg-popover p-4 text-foreground shadow-2xl shadow-black/40 fade-in zoom-in-95',
-            align === 'start' && 'left-0',
-            align === 'end' && 'right-0',
-            align === 'center' && 'left-1/2 -translate-x-1/2',
-          )}
-        >
+        <div ref={panel} role="dialog" aria-label={label} className="fixed z-30 w-72 max-w-[calc(100vw-1rem)] animate-in overflow-y-auto rounded-lg border border-border bg-popover p-4 text-left text-base font-normal whitespace-normal text-foreground shadow-2xl shadow-black/40 fade-in zoom-in-95">
           {children(() => setOpen(false))}
         </div>
       )}
@@ -304,47 +305,56 @@ export function Popover({ trigger, children, align = 'start', label }: {
   );
 }
 
-/** A dialog over the page: centred, from the right, or from the bottom on a phone. */
-export function Overlay({ open, onClose, title, children, side = 'center' }: {
-  readonly open: boolean
-  readonly onClose: () => void
-  readonly title: string
-  readonly children: ReactNode
-  readonly side?: 'center' | 'right' | 'bottom'
-}) {
+/**
+ * A dialog over the page: in the middle of a wide screen, from the bottom of a phone. The browser keeps the focus in
+ * it and gives it back. Once something was typed, a click outside no longer closes it.
+ */
+export function Overlay({ open, onClose, title, children }: { readonly open: boolean, readonly onClose: () => void, readonly title: string, readonly children: ReactNode }) {
+  return open ? (
+    <Dialog onClose={onClose} title={title}>
+      {children}
+    </Dialog>
+  ) : null;
+}
+
+function Dialog({ onClose, title, children }: { readonly onClose: () => void, readonly title: string, readonly children: ReactNode }) {
   const { t } = useI18n();
+  const ref = useRef<HTMLDialogElement>(null);
+  const typed = useRef(false);
+  const [leaving, setLeaving] = useState(false);
   useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-  if (!open) return null;
+    const dialog = ref.current;
+    if (!dialog || dialog.open) return undefined;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  const leave = (): void => setLeaving(true);
   return (
-    <div className="fixed inset-0 z-40 flex animate-in bg-background/70 backdrop-blur-sm fade-in" onMouseDown={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onMouseDown={(e) => e.stopPropagation()}
-        className={cn(
-          'flex max-h-full flex-col border border-border bg-popover text-foreground shadow-2xl',
-          side === 'center' && 'm-auto w-[min(32rem,calc(100%-2rem))] rounded-xl',
-          side === 'right' && 'ml-auto h-full w-[min(30rem,100%)] animate-in slide-in-from-right',
-          side === 'bottom' && 'mt-auto w-full animate-in rounded-t-2xl slide-in-from-bottom',
-        )}
-      >
-        <div className="flex items-center justify-between gap-2 border-b border-border py-2 pr-2 pl-4">
-          <h2 className="m-0 font-serif text-xl font-semibold">{title}</h2>
-          <IconBtn label={t('ui.close')} onClick={onClose}>
-            <X className="size-5" />
-          </IconBtn>
-        </div>
-        <div className="overflow-y-auto p-4">{children}</div>
+    <dialog
+      ref={ref}
+      aria-label={title}
+      onCancel={(e) => {
+        e.preventDefault();
+        leave();
+      }}
+      onInput={() => {
+        typed.current = true;
+      }}
+      onMouseDown={(e) => e.target === e.currentTarget && !typed.current && leave()}
+      onAnimationEnd={(e) => leaving && e.target === e.currentTarget && onClose()}
+      className={cn(
+        'm-auto max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover p-0 text-foreground shadow-2xl open:flex backdrop:bg-background/70 backdrop:backdrop-blur-sm max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none',
+        leaving ? 'animate-out fade-out zoom-out-95' : 'animate-in fade-in zoom-in-95 max-sm:slide-in-from-bottom',
+      )}
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-border py-2 pr-2 pl-4">
+        <h2 className="m-0 font-serif text-xl font-semibold">{title}</h2>
+        <IconBtn label={t('ui.close')} onClick={leave}>
+          <X className="size-5" />
+        </IconBtn>
       </div>
-    </div>
+      <div className="min-h-0 overflow-y-auto p-4">{children}</div>
+    </dialog>
   );
 }
 
@@ -353,6 +363,18 @@ export interface Option<T extends string> {
   readonly label: string
   /** The role colour of the option while it is the chosen one. */
   readonly tone?: Tone | undefined
+}
+
+/** Left and right move to the next choice and take it, as in any tab list or radio group. */
+function arrows<T extends string>(ids: readonly T[], value: T, onChange: (id: T) => void) {
+  return (e: ReactKeyboardEvent<HTMLElement>): void => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+    if (step === 0) return;
+    e.preventDefault();
+    const next = (ids.indexOf(value) + step + ids.length) % ids.length;
+    onChange(ids[next] as T);
+    e.currentTarget.querySelectorAll<HTMLElement>('button')[next]?.focus();
+  };
 }
 
 /** A few exclusive values side by side, all in sight; `label` names the group. */
@@ -364,13 +386,14 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
   readonly className?: string
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className={cn('inline-flex max-w-full flex-wrap gap-0.5 rounded-md border border-border p-0.5', className)}>
+    <div role="radiogroup" aria-label={label} onKeyDown={arrows(options.map((o) => o.id), value, onChange)} className={cn('inline-flex max-w-full flex-wrap gap-0.5 rounded-md border border-border p-0.5', className)}>
       {options.map((o) => (
         <button
           key={o.id}
           type="button"
           role="radio"
           aria-checked={o.id === value}
+          tabIndex={o.id === value ? 0 : -1}
           onClick={() => onChange(o.id)}
           className={cn(
             'min-h-10 rounded-sm border px-3 text-sm font-medium whitespace-nowrap',

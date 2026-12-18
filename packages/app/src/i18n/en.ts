@@ -168,7 +168,7 @@ export const en = {
   'play.amount': 'Amount',
   'play.damage': 'Damage',
   'play.heal': 'Heal',
-  'play.tempHp': 'Temporary',
+  'play.tempHp': 'Temp HP',
   'play.askHeal': 'Ask to heal',
   'play.conditions': 'Conditions',
   'play.removeCondition': 'Remove {name}',

@@ -28,6 +28,7 @@
   --color-hole: var(--hole);
   --color-peg: var(--peg);
   --color-extra: var(--extra);
+  --color-mark: var(--mark);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -61,7 +62,7 @@ label { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.6rem 0; f
 input, select, textarea, button { font: inherit; color: inherit; border-radius: calc(var(--radius) * 0.8); border: 1px solid var(--line); padding: 0.5rem 0.75rem; min-height: 2.75rem; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, filter 0.15s, transform 0.1s; }
 input, select, textarea { background-color: var(--bg); }
 input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--muted) 60%, var(--line)); }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--mark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--muted) 75%, transparent); }
 /* The system's arrow differs on every device: one drawn here, the same everywhere. */
 select { appearance: none; cursor: pointer; padding-right: 2.25rem; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: right 1.1rem center, right 0.8rem center; background-size: 0.3rem 0.3rem; background-repeat: no-repeat; }
@@ -96,7 +97,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .menu-item { display: flex; align-items: center; gap: 0.7rem; text-align: left; background: none; border-color: transparent; color: var(--muted); font-weight: 500; }
 .menu-item:hover:not(:disabled) { background: var(--raise); color: var(--ink); filter: none; }
 .menu-item.active { background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: transparent; color: var(--ink); font-weight: 600; }
-.menu-item.active svg { color: var(--accent); }
+.menu-item.active svg { color: var(--mark); }
 .menu-label { flex: 1; }
 .menu-item .count { margin-left: 0; }
 .page { width: 100%; max-width: 72rem; margin: 0; padding: 1rem 1.25rem 2rem; }
@@ -130,6 +131,9 @@ fieldset { border: 1px solid var(--line); border-radius: 0.5rem; margin: 0.6rem 
 legend { font-size: 0.8rem; color: var(--muted); padding: 0 0.3rem; }
 
 }
+
+/* Outside the layers: no padding of a utility may bring the text under the arrow. */
+select { padding-right: 2.25rem; }
 
 /* What arrives does not pop up: a section, a tab's content. */
 .page > *, [role='tabpanel'] > * { animation: arrive 0.18s ease-out; }

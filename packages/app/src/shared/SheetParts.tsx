@@ -81,9 +81,9 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
 /** An empty dot, a half full one, a full one, and a full one with a ring around it. */
 const DOTS: Readonly<Record<ProficiencyLevel, { readonly look: string, readonly label: MessageKey | null }>> = {
   none: { look: 'border-muted-foreground/50', label: null },
-  half: { look: 'border-primary bg-[linear-gradient(90deg,var(--primary)_50%,transparent_50%)]', label: 'sheet.halfProficiency' },
-  proficient: { look: 'border-primary bg-primary', label: 'sheet.proficient' },
-  expertise: { look: 'border-primary bg-primary ring-2 ring-primary ring-offset-2 ring-offset-card', label: 'sheet.expertise' },
+  half: { look: 'border-mark bg-[linear-gradient(90deg,var(--mark)_50%,transparent_50%)]', label: 'sheet.halfProficiency' },
+  proficient: { look: 'border-mark bg-mark', label: 'sheet.proficient' },
+  expertise: { look: 'border-mark bg-mark ring-2 ring-mark ring-offset-2 ring-offset-card', label: 'sheet.expertise' },
 };
 
 function Check({ name, bonus, level }: { readonly name: string, readonly bonus: number, readonly level: ProficiencyLevel }) {
