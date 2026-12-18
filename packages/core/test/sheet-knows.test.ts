@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { srdEngine, type RulesCharacter } from '../src/index.ts';
 
-const packs = srdEngine.loadPacks([JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.2.twentide.json', import.meta.url), 'utf8')) as unknown]);
+const packs = srdEngine.loadPacks([JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.3.twentide.json', import.meta.url), 'utf8')) as unknown]);
 
 /** A level 5 character: Dexterity +3, Charisma +3, Wisdom +2, proficiency +3. */
 const make = (species: string, cls: string, subclass: string, choices: RulesCharacter['choices'] = {}): RulesCharacter => ({

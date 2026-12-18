@@ -2,7 +2,7 @@ import type { SrdOptions } from './convert.ts';
 
 /** What the SRD pack says about itself. Changing the version changes the file name and the pack's hash. */
 export const SRD_OPTIONS: SrdOptions = {
-  version: '5.2.1-twentide.2',
+  version: '5.2.1-twentide.3',
   // The commit of the pinned rules engine whose rules sections these are (vendor/srd-rules-engine/README.md).
   engineFormat: 'ebb91e9',
   title: { en: 'System Reference Document 5.2.1', it: 'System Reference Document 5.2.1' },
