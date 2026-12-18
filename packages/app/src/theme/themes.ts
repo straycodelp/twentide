@@ -13,6 +13,8 @@ export interface Drawings {
   readonly mark: 'token' | 'hex' | 'shield'
   /** What a spell slot looks like. */
   readonly slot: 'dot' | 'hex' | 'shield'
+  /** How a character stands at the head of its sheet and of its card: its mark, or a banner hung from the top edge. */
+  readonly head: 'mark' | 'banner'
 }
 
 /** What a mode gives: every colour a screen uses, by role. */
@@ -70,7 +72,7 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     id: 'heraldic',
     fonts: { ui: `'Atkinson Hyperlegible Next'${SANS}`, name: `'Spectral'${SERIF}` },
     radius: 8,
-    drawings: { hitPoints: 'bar', mark: 'shield', slot: 'shield' },
+    drawings: { hitPoints: 'bar', mark: 'shield', slot: 'shield', head: 'banner' },
     dark: {
       background: '#15171c', card: '#1d2027', raise: '#282c35', line: '#383d49', ink: '#f1f3f6', muted: '#a7aebb',
       accent: '#2b57a7', accentInk: '#ffffff', bad: '#ff8577', ok: '#7bcf95', pending: '#e0a526', focus: '#ffffff',
@@ -86,7 +88,7 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     id: 'table',
     fonts: { ui: `'Alegreya Sans'${SANS}`, name: `'Rokkitt'${SERIF}` },
     radius: 10,
-    drawings: { hitPoints: 'pegs', mark: 'token', slot: 'dot' },
+    drawings: { hitPoints: 'pegs', mark: 'token', slot: 'dot', head: 'mark' },
     dark: {
       background: '#10292b', card: '#17383a', raise: '#1f4749', line: '#2f5b5c', ink: '#edf1e6', muted: '#a3bdb5',
       accent: '#d8a441', accentInk: '#1c1606', bad: '#ee8a74', ok: '#86c28b', pending: '#e0b85a', focus: '#f2d48f',
@@ -102,7 +104,7 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     id: 'chart',
     fonts: { ui: `'Barlow'${SANS}`, name: `'Barlow Condensed'${SANS}` },
     radius: 0,
-    drawings: { hitPoints: 'scale', mark: 'hex', slot: 'hex' },
+    drawings: { hitPoints: 'scale', mark: 'hex', slot: 'hex', head: 'mark' },
     dark: {
       background: '#0e1b2a', card: '#14253a', raise: '#1b3049', line: '#33506f', ink: '#e3ecf5', muted: '#98b0c8',
       accent: '#ff6b4a', accentInk: '#1f0700', bad: '#ff8a70', ok: '#7fd1b0', pending: '#f0b84a', focus: '#ffd9cf',
@@ -118,7 +120,7 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     id: 'ember',
     fonts: { ui: `'Source Sans 3'${SANS}`, name: `'Spectral'${SERIF}` },
     radius: 8,
-    drawings: { hitPoints: 'bar', mark: 'token', slot: 'dot' },
+    drawings: { hitPoints: 'bar', mark: 'token', slot: 'dot', head: 'mark' },
     dark: {
       background: '#16141a', card: '#221f28', raise: '#2c2833', line: '#37323f', ink: '#ece8f0', muted: '#a49db0',
       accent: '#b94a33', accentInk: '#ffffff', bad: '#e0708a', ok: '#6bc487', pending: '#d9a93a', focus: '#ffffff',

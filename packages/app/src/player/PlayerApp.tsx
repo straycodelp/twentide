@@ -12,7 +12,7 @@ import { Shell } from '../shared/Shell.tsx';
 import { classLine, Sheet } from '../shared/Sheet.tsx';
 import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
-import { Mark } from '../ui/mark.tsx';
+import { Emblem } from '../ui/mark.tsx';
 import { Toasts } from '../ui/toasts.tsx';
 import { useToasts } from '../ui/useToasts.ts';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
@@ -280,7 +280,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
             {others.map((c) => (
               <Panel className="flex flex-col gap-3 p-4" key={c.id}>
                 <div className="flex items-center gap-3">
-                  <Mark arms={c.arms} className="size-10" />
+                  <Emblem arms={c.arms} at="card" />
                   <div className="min-w-0">
                     <h3 className="m-0 font-serif text-xl font-semibold">{c.name}</h3>
                     <p className="m-0 text-sm text-muted-foreground">

@@ -17,21 +17,51 @@ const PATTERN_SHAPES: Readonly<Record<Pattern, ReactNode>> = {
   plain: null,
 };
 
-export function Mark({ arms, className }: { readonly arms: Arms, readonly className?: string | undefined }) {
+interface FieldProps {
+  readonly arms: Arms
+  readonly outline: string
+  /** The outline's width and height: the pattern is drawn on 24 by 24 and stretched to it. */
+  readonly height: number
+  readonly className: string
+}
+
+/** The arms inside an outline. */
+function Field({ arms, outline, height, className }: FieldProps) {
   const { t } = useI18n();
-  const { appearance } = useAppearance();
   const clip = useId();
-  const shape = SHAPES[drawingsOf(appearance).mark];
   return (
-    <svg viewBox="0 0 24 24" className={cn('size-7 shrink-0', className)} role="img" aria-label={t('arms.described', { colour: t(`colour.${arms.colour}`), second: t(`colour.${arms.second}`), pattern: t(`pattern.${arms.pattern}`) })}>
+    <svg viewBox={`0 0 24 ${height}`} className={className} role="img" aria-label={t('arms.described', { colour: t(`colour.${arms.colour}`), second: t(`colour.${arms.second}`), pattern: t(`pattern.${arms.pattern}`) })}>
       <clipPath id={clip}>
-        <path d={shape} />
+        <path d={outline} />
       </clipPath>
       <g clipPath={`url(#${clip})`}>
-        <rect width="24" height="24" fill={`var(--arms-${arms.colour})`} />
-        <g fill={`var(--arms-${arms.second})`}>{PATTERN_SHAPES[arms.pattern]}</g>
+        <rect width="24" height={height} fill={`var(--arms-${arms.colour})`} />
+        <g fill={`var(--arms-${arms.second})`} transform={`scale(1 ${height / 24})`}>
+          {PATTERN_SHAPES[arms.pattern]}
+        </g>
       </g>
-      <path d={shape} fill="none" stroke="var(--muted-foreground)" strokeWidth="1" />
+      <path d={outline} fill="none" stroke="var(--muted-foreground)" strokeWidth="1" />
     </svg>
   );
+}
+
+export function Mark({ arms, className }: { readonly arms: Arms, readonly className?: string | undefined }) {
+  const { appearance } = useAppearance();
+  return <Field arms={arms} outline={SHAPES[drawingsOf(appearance).mark]} height={24} className={cn('size-7 shrink-0', className)} />;
+}
+
+const BANNER = 'M0 0H24V34L12 27L0 34Z';
+
+/** Where a character is introduced: the sheet's head, a card, the preview of the choices. */
+const EMBLEMS = {
+  head: { mark: 'size-12', banner: 'h-17 w-12', hang: '-mt-5 self-start' },
+  card: { mark: 'size-10', banner: 'h-14 w-10', hang: '-mt-4 self-start' },
+  preview: { mark: 'size-14', banner: 'h-17 w-12', hang: '' },
+} as const;
+
+export function Emblem({ arms, at }: { readonly arms: Arms, readonly at: keyof typeof EMBLEMS }) {
+  const { appearance } = useAppearance();
+  const size = EMBLEMS[at];
+  if (drawingsOf(appearance).head === 'mark') return <Mark arms={arms} className={size.mark} />;
+  return <Field arms={arms} outline={BANNER} height={34} className={cn('shrink-0', size.banner, size.hang)} />;
 }

@@ -4,18 +4,18 @@ import { COLOURS, PATTERNS, SECOND_COLOURS, type Arms, type Character, type Seco
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Popover } from '../ui/kit.tsx';
-import { Mark } from '../ui/mark.tsx';
+import { Emblem, Mark } from '../ui/mark.tsx';
 import type { Send } from './Play.tsx';
 
 export function ArmsPicker({ character, send, disabled }: { readonly character: Character, readonly send: Send | undefined, readonly disabled: boolean | undefined }) {
   const { t } = useI18n();
-  if (!send) return <Mark arms={character.arms} className="size-12" />;
+  if (!send) return <Emblem arms={character.arms} at="head" />;
   return (
     <Popover
       label={t('arms.title')}
       trigger={({ toggle, open }) => (
-        <button type="button" aria-label={t('arms.title')} aria-expanded={open} disabled={disabled} onClick={toggle} className="min-h-0 shrink-0 border-0 bg-transparent p-0">
-          <Mark arms={character.arms} className="size-12" />
+        <button type="button" aria-label={t('arms.title')} aria-expanded={open} disabled={disabled} onClick={toggle} className="flex min-h-0 shrink-0 self-stretch border-0 bg-transparent p-0">
+          <Emblem arms={character.arms} at="head" />
         </button>
       )}
     >
@@ -40,7 +40,7 @@ function Choices({ current, onSave, onCancel }: { readonly current: Arms, readon
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3">
-        <Mark arms={draft} className="size-14" />
+        <Emblem arms={draft} at="preview" />
         <h4 className="m-0 font-serif text-lg font-semibold">{t('arms.title')}</h4>
       </div>
       <Swatches label={t('arms.colour')} names={COLOURS} value={draft.colour} taken={draft.second} onPick={(colour) => colour !== 'white' && setDraft({ ...draft, colour })} />
