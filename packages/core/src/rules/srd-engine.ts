@@ -29,6 +29,7 @@ import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.t
 import { srdPlay } from './srd-engine-play.ts';
 import { levelBonus, overrideKeys, resolveOverrides, withOverrides } from './overrides.ts';
 import {
+  INSPIRATION_GRANTS,
   RulesError,
   type AbilityKey,
   type AttackSheet,
@@ -138,6 +139,13 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
     const attuned = new Set(
       ours.flatMap((pack) => Object.entries(pack.entries).flatMap(([id, entry]) => (entry.kind === 'item' && entry.data['attunement'] === true ? [id] : []))),
     );
+    // Read from the engine's entries, so that data given by another pack's `extends` counts.
+    const inspiration = new Map(
+      [...index.values()].flatMap((entry) => {
+        const grant = INSPIRATION_GRANTS.find((g) => g === entry.data?.['heroicInspiration']);
+        return grant === undefined ? [] : [[entry.id, grant] as const];
+      }),
+    );
     const handle: RulesPacks = Object.freeze({
       engine: VERSION,
       // Every entry of every pack, whether or not the engine computes it: a character may use a text-only entry.
@@ -147,6 +155,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       attunement: (id: string) => attuned.has(ids.resolve(id) ?? ''),
       spellClasses: (id: string) => spellClasses.get(ids.resolve(id) ?? '') ?? [],
       spell: (id: string) => spells.get(ids.resolve(id) ?? '') ?? null,
+      heroicInspiration: (id: string) => inspiration.get(ids.resolve(id) ?? '') ?? null,
     });
     indexes.set(handle, index);
     slugIds.set(handle, slugIndex(handle.ids));

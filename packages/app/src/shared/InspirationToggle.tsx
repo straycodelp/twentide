@@ -2,9 +2,10 @@ import { Star } from 'lucide-react';
 import type { Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
+import { Btn } from '../ui/kit.tsx';
 import type { Send } from './Play.tsx';
 
-/** Heroic Inspiration in the header: pressed while the character has it. Without `send` it only shows. */
+/** Heroic Inspiration in the header, a star beside Edit: pressed while the character has it. Without `send` it only shows. */
 export function InspirationToggle({ character, send, disabled }: {
   readonly character: Character
   readonly send: Send | undefined
@@ -14,19 +15,17 @@ export function InspirationToggle({ character, send, disabled }: {
   const has = character.inspiration > 0;
   if (!send && !has) return null;
   return (
-    <button
-      type="button"
+    <Btn
+      size="sm"
+      variant={has ? 'accent' : 'outline'}
       aria-pressed={has}
-      disabled={!send || disabled}
+      aria-label={t('play.inspiration')}
       title={t('play.inspiration')}
+      disabled={!send || disabled}
       onClick={() => send?.(has ? 'useInspiration' : 'gainInspiration', { character: character.id })}
-      className={cn(
-        'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full border bg-transparent px-3 text-sm font-medium',
-        has ? 'border-primary bg-primary/15 text-foreground' : 'border-border text-muted-foreground',
-      )}
+      className={cn('w-9 px-0', has && 'bg-primary/15')}
     >
-      <Star className={cn('size-4', has && 'fill-primary text-primary')} aria-hidden />
-      <span className="max-sm:sr-only">{t('play.inspiration')}</span>
-    </button>
+      <Star className={cn('size-4', has ? 'fill-primary text-primary' : 'text-muted-foreground')} aria-hidden />
+    </Btn>
   );
 }

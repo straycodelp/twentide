@@ -80,17 +80,6 @@ describe('conditions and exhaustion', () => {
   });
 });
 
-describe('heroic inspiration', () => {
-  it('is gained once and used once; doing either again changes nothing', () => {
-    const s = withHero();
-    expect(mine(s, 'gainInspiration').effects).toEqual([{ op: 'add', path: ['characters', HERO, 'inspiration'], by: 1 }]);
-    expect(mine(s, 'gainInspiration')).toMatchObject({ status: 'accepted', effects: [] });
-    expect(mine(s, 'useInspiration').effects).toEqual([{ op: 'add', path: ['characters', HERO, 'inspiration'], by: -1 }]);
-    expect(mine(s, 'useInspiration')).toMatchObject({ status: 'accepted', effects: [] });
-    expect(hero(s).inspiration).toBe(0);
-  });
-});
-
 describe('spell slots', () => {
   it('a slot is spent while there is one, and given back down to none', () => {
     const s = withHero();

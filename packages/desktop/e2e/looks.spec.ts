@@ -21,6 +21,9 @@ const SCREENS = [
 /** The default theme keeps the plain names; the others are walked at the two ends of the widths. */
 const THEMES = ['heraldic', 'table', 'chart', 'ember'] as const;
 
+/** The pointer stays where it clicked: parked in a corner, no control is shot in its hover state. */
+const parkPointer = (page: Page) => page.mouse.move(0, 0);
+
 for (const theme of THEMES) {
   test(`looks: every main screen in the ${theme} theme, in light and dark`, async ({ program }) => {
     await campaignWithCharacter(program);
@@ -41,6 +44,7 @@ for (const theme of THEMES) {
           if (tab) await page.getByRole('tab', { name: tab }).click();
           const overflow = await page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth);
           expect(overflow, `${screen} at ${width} in ${theme} ${scheme} scrolls sideways`).toBeLessThanOrEqual(0);
+          await parkPointer(page);
           await program.shot(`look-${theme === 'heraldic' ? '' : `${theme}-`}${screen}-${width}-${scheme}`);
         }
       }
@@ -81,6 +85,7 @@ for (const theme of THEMES) {
           expect(faded, `fade at ${width}`).toBe(cut.includes(true));
         }).toPass();
       }
+      await parkPointer(page);
       await program.shot(`tabs-${theme}-${width}`);
     }
   });

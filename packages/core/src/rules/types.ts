@@ -292,7 +292,14 @@ export interface RulesPacks {
   spellClasses(id: ContentId): readonly ContentId[];
   /** What casting the spell needs to know, or null when the id is not a spell. */
   spell(id: ContentId): SpellFacts | null;
+  /** When a feature, trait or feat gives Heroic Inspiration by itself (its `data.heroicInspiration`), or null. */
+  heroicInspiration(id: ContentId): InspirationGrant | null;
 }
+
+/** A long rest gives it; or the character gives it to themselves at the start of their turn in a fight. */
+export type InspirationGrant = 'longRest' | 'turnStart';
+
+export const INSPIRATION_GRANTS: readonly InspirationGrant[] = ['longRest', 'turnStart'];
 
 export interface SpellFacts {
   /** 0 for a cantrip. */

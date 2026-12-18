@@ -7,7 +7,7 @@ import { commandKey, srdEngine, TableClient, type OutboxEntry } from '@twentide/
 import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile, type PackProblem } from '../src/index.ts';
 import { addedPacks, checkPackFile, keepPack, satisfies } from '../src/packs.ts';
 
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.3.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.4.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const builtIn: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
 const dir = mkdtempSync(join(tmpdir(), 'twentide-packs-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -142,8 +142,8 @@ describe('a pack from a file', () => {
   });
 
   it('asks for a version at least as late as the one required', () => {
-    expect(satisfies('5.2.1-twentide.3', '5.2.1')).toBe(true);
-    expect(satisfies('5.2.1-twentide.3', '5.2.1-twentide.2')).toBe(true);
+    expect(satisfies('5.2.1-twentide.4', '5.2.1')).toBe(true);
+    expect(satisfies('5.2.1-twentide.4', '5.2.1-twentide.2')).toBe(true);
     expect(satisfies('5.2.1', '5.2.1-twentide.2')).toBe(false);
     expect(satisfies('5.2.1-twentide.10', '5.2.1-twentide.9')).toBe(true);
     expect(satisfies('1.10.0', '1.9.0')).toBe(true);

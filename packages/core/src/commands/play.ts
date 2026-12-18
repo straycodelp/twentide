@@ -10,11 +10,11 @@ import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
 import { restDrops } from './active.ts';
 import { add, done, drop, own, put, refuse } from './effects.ts';
+import { MAX_INSPIRATION, gainInspiration, grantsInspiration, inspirationHandlers } from './inspiration.ts';
 
 const MAX_AMOUNT = 100_000;
 const MAX_EXHAUSTION = 6;
 const SPELL_LEVELS = 9;
-const MAX_INSPIRATION = 1;
 const HIT_DICE = ['d6', 'd8', 'd10', 'd12'] as const;
 
 const amount = v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_AMOUNT));
@@ -100,15 +100,6 @@ export function counterLimit(engine: RulesEngine, packs: RulesPacks): Limit {
     return sheet ? limitOf(sheet, path.slice(2)) : null;
   };
 }
-
-/** Inspiration is one or none: a counter, so a grant and a use made apart both count. */
-const inspiration = (by: 1 | -1): Handler['resolve'] => (state, args) => {
-  const a = parseArgs(v.strictObject({ character: characterId }), args);
-  const c = own(state.characters, a.character);
-  if (!c) return refuse('noCharacter');
-  const next = c.inspiration + by;
-  return next < 0 || next > MAX_INSPIRATION ? done() : done(add(['characters', c.id, 'inspiration'], by));
-};
 
 export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: PlayerPacks): Readonly<Record<string, Handler>> {
   const rules = engine.play;
@@ -204,11 +195,14 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
     });
   };
 
+  /** A rest, with what ends at it; a long one also gives Heroic Inspiration where a feature says so. */
   const rest = (kind: 'shortRest' | 'longRest'): Handler['resolve'] => (state, args) => {
     const a = parseArgs(v.strictObject({ character: characterId }), args);
-    const result = change(state, a.character, (p, sheet) => rules[kind](p, sheet));
-    const c = own(state.characters, a.character);
-    return 'reject' in result || !c ? result : done(...result.effects, ...restDrops(c, kind));
+    return withSheet(state, a.character, (c, sheet) => {
+      const before = countersOf(c);
+      const inspired = kind === 'longRest' && grantsInspiration(packs, sheet, 'longRest') ? gainInspiration(c) : [];
+      return done(...counterEffects(c, before, rules[kind](before, sheet)), ...restDrops(c, kind), ...inspired);
+    });
   };
 
   return {
@@ -216,8 +210,7 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
     heal: play(heal),
     setTempHp: play(setTempHp),
     setExhaustion: play(setExhaustion),
-    gainInspiration: play(inspiration(1)),
-    useInspiration: play(inspiration(-1)),
+    ...inspirationHandlers(packs, (c) => playSheet(engine, packs, c), limit),
     addCondition: play(addCondition),
     removeCondition: play(removeCondition),
     spendSlot: play(spendSlot),

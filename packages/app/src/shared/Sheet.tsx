@@ -195,12 +195,14 @@ function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
             <Parts parts={[nameOf(character.species, locale), classLine(content, character.classes, locale), ...(character.background ? [nameOf(character.background, locale)] : [])]} />
           )}
         </div>
-        <InspirationToggle character={character} send={send} disabled={disabled} />
-        {onToggle && (
-          <Btn size="sm" variant={edit ? 'primary' : 'outline'} aria-pressed={edit} onClick={onToggle}>
-            {t(edit ? 'edit.done' : 'edit.title')}
-          </Btn>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          <InspirationToggle character={character} send={send} disabled={disabled} />
+          {onToggle && (
+            <Btn size="sm" variant={edit ? 'primary' : 'outline'} aria-pressed={edit} onClick={onToggle}>
+              {t(edit ? 'edit.done' : 'edit.title')}
+            </Btn>
+          )}
+        </div>
       </div>
       <LevelControl character={character} send={send} disabled={disabled} />
       {sheet && max !== null && current !== null && (
