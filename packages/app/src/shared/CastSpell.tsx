@@ -114,14 +114,20 @@ export function CastSpell({ character, sheet, spell, caster, send, disabled, par
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
-              <input className={`${FIELD} w-32`} type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} placeholder={t('fx.roundsPlaceholder')} aria-label={t('fx.roundsLabel')} value={rounds} onChange={(e) => setRounds(e.target.value)} />
-              <select className={`${FIELD} min-w-0 flex-1`} value={lasts} aria-label={t('fx.lastsLabel')} onChange={(e) => setLasts(LASTS.find((l) => l === e.target.value) ?? 'removed')}>
-                {LASTS.map((l) => (
-                  <option key={l} value={l}>
-                    {t(`fx.lasts.${l}` as MessageKey)}
-                  </option>
-                ))}
-              </select>
+              <label className="m-0 flex w-28 flex-col gap-1 text-sm text-muted-foreground">
+                {t('fx.roundsLabel')}
+                <input className={`${FIELD} w-full`} type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} value={rounds} onChange={(e) => setRounds(e.target.value)} />
+              </label>
+              <label className="m-0 flex min-w-0 flex-1 flex-col gap-1 text-sm text-muted-foreground">
+                {t('fx.lastsLabel')}
+                <select className={`${FIELD} w-full`} value={lasts} onChange={(e) => setLasts(LASTS.find((l) => l === e.target.value) ?? 'removed')}>
+                  {LASTS.map((l) => (
+                    <option key={l} value={l}>
+                      {t(`fx.lasts.${l}` as MessageKey)}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
           </div>
         )}

@@ -168,7 +168,7 @@ function SpellPicker({ pool, onPick, disabled }: { readonly pool: readonly strin
   const shown = matches.includes(chosen) ? chosen : (matches[0] ?? '');
   return (
     <div className="mt-3 flex flex-wrap items-center gap-2">
-      <input type="search" className={`${FIELD} w-44`} value={query} placeholder={t('spells.search')} aria-label={t('spells.search')} onChange={(e) => setQuery(e.target.value)} />
+      <input type="search" className={`${FIELD} w-full`} value={query} placeholder={t('spells.search')} aria-label={t('spells.search')} onChange={(e) => setQuery(e.target.value)} />
       {matches.length === 0 ? (
         <span className={NONE}>{t('spells.noMatch')}</span>
       ) : (

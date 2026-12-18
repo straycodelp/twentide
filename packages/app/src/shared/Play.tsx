@@ -62,7 +62,7 @@ function Conditions({ character, send, disabled }: Props) {
             )}
           >
             {(close) => (
-              <div className="grid max-h-72 grid-cols-2 gap-1 overflow-y-auto">
+              <div className="grid grid-cols-2 gap-1">
                 {free.map((id) => (
                   <button
                     key={id}

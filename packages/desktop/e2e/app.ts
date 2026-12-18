@@ -16,16 +16,18 @@ export interface Program {
   readonly shot: (name: string, window?: Page) => Promise<void>
 }
 
-export const test = base.extend<{ program: Program }>({
+export const test = base.extend<{ program: Program, emulated: boolean }>({
+  // An emulated viewport stays put when the window is resized: a spec about resizing turns it off.
+  emulated: [true, { option: true }],
   // oxlint-disable-next-line no-empty-pattern -- Playwright reads the fixtures a function needs from this parameter
-  program: async ({}, use) => {
+  program: async ({ emulated }, use) => {
     const data = await mkdtemp(join(tmpdir(), 'twentide-e2e-'));
     await mkdir(SHOTS, { recursive: true });
     // A free port, so that a program already open does not stop the run.
     const env = { ...process.env, TWENTIDE_PORT: '0' } as Record<string, string>;
     const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: DESKTOP, env });
     const page = await app.firstWindow();
-    await page.setViewportSize(VIEWPORT);
+    if (emulated) await page.setViewportSize(VIEWPORT);
     const errors: string[] = [];
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(String(e)));
@@ -55,6 +57,11 @@ export async function openPlayer({ app }: Program, url: string): Promise<Page> {
   ]);
   await window.setViewportSize(PHONE);
   return window;
+}
+
+/** Resizes the program's real window, as a person does. */
+export async function resizeWindow({ app }: Program, width: number, height: number): Promise<void> {
+  await app.evaluate(({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0]?.setContentSize(w ?? 0, h ?? 0), [width, height]);
 }
 
 /** Text in either locale: the program opens in the system's language. */

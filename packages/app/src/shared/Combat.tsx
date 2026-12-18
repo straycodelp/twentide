@@ -63,18 +63,20 @@ function InitiativeInput({ fight, fighter, send, disabled }: { readonly fight: F
   const monsterBonus = Number(bonus);
   return (
     <span className="initiative flex flex-wrap items-center gap-2">
-      <input
-        type="number"
-        className={cn(FIELD, 'w-20 text-center font-serif text-xl font-semibold')}
-        min={-MAX_INITIATIVE}
-        max={MAX_INITIATIVE}
-        value={value}
-        aria-label={t('fight.initiative')}
-        disabled={disabled}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={() => valid && typed !== fighter.initiative && send('setInitiative', { ...at, value: typed })}
-        onKeyDown={(e) => e.key === 'Enter' && valid && send('setInitiative', { ...at, value: typed })}
-      />
+      <label className="m-0 flex flex-row items-center gap-2 text-sm text-muted-foreground">
+        {t('fight.initiative')}
+        <input
+          type="number"
+          className={cn(FIELD, 'w-20 text-center font-serif text-xl font-semibold')}
+          min={-MAX_INITIATIVE}
+          max={MAX_INITIATIVE}
+          value={value}
+          disabled={disabled}
+          onChange={(e) => setValue(e.target.value)}
+          onBlur={() => valid && typed !== fighter.initiative && send('setInitiative', { ...at, value: typed })}
+          onKeyDown={(e) => e.key === 'Enter' && valid && send('setInitiative', { ...at, value: typed })}
+        />
+      </label>
       {fighter.character === null && (
         <label className="m-0 flex flex-row items-center gap-2 text-sm text-muted-foreground">
           {t('fight.bonus')}

@@ -12,9 +12,9 @@ const SCREENS = [
   ['players', /Giocatori|Players/],
   ['requests', /Richieste|Requests/],
   ['history', /Cronologia|History/],
-  ['combat', /Combattimento|Combat/],
-  ['campaign', /Impostazioni campagna|Campaign settings/],
-  ['settings', /Impostazioni app|App settings/],
+  ['combat', /Scontro|Combat/],
+  ['campaign', /Campagna|Campaign/],
+  ['settings', /Impostazioni app|App/],
 ] as const;
 
 /** The default theme keeps the plain names; the others are walked at the two ends of the widths. */

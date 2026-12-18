@@ -11,10 +11,6 @@ export function useTabLine(value: string, labels: string): readonly [RefObject<H
       const tab = element.querySelector<HTMLElement>('[aria-selected="true"]');
       if (!tab) return setLine(null);
       setLine({ width: tab.offsetWidth, translate: `${tab.offsetLeft}px ${tab.offsetTop + tab.offsetHeight - 2}px` });
-      // A row that scrolls keeps the selected tab in sight, without moving the page.
-      const hidden = tab.offsetLeft + tab.offsetWidth - (element.scrollLeft + element.clientWidth);
-      if (hidden > 0) element.scrollLeft += hidden;
-      else if (tab.offsetLeft < element.scrollLeft) element.scrollLeft = tab.offsetLeft;
     };
     place();
     const observer = new ResizeObserver(place);

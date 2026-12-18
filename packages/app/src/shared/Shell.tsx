@@ -19,6 +19,10 @@ import { useBarRoom } from './useBarRoom.ts';
 export interface NavItem<T extends string> {
   readonly id: T
   readonly label: string
+  /** The name in the bottom bar, where the full one does not fit. */
+  readonly short?: string | undefined
+  /** Which entries the bar keeps when not all fit: the lowest first, then the order of the menu. */
+  readonly rank?: number | undefined
   readonly count?: number | undefined
   /** The heading of the group this item starts, on the wide menu. */
   readonly group?: string | undefined
@@ -47,12 +51,12 @@ interface Props<T extends string> {
   readonly children: ReactNode
 }
 
-function Entry<T extends string>({ item, active, onPick }: { readonly item: NavItem<T>, readonly active: boolean, readonly onPick: () => void }) {
+function Entry<T extends string>({ item, active, label = item.label, onPick }: { readonly item: NavItem<T>, readonly active: boolean, readonly label?: string | undefined, readonly onPick: () => void }) {
   const Icon = ICONS[item.id];
   return (
     <button type="button" className={active ? 'menu-item active' : 'menu-item'} aria-current={active ? 'page' : undefined} onClick={onPick}>
       {Icon && <Icon aria-hidden="true" size={18} />}
-      <span className="menu-label">{item.label}</span>
+      <span className="menu-label">{label}</span>
       {item.count ? <span className="count">{item.count}</span> : null}
     </button>
   );
@@ -62,8 +66,10 @@ export function Shell<T extends string>({ title, items, value, onChange, banner,
   const { t } = useI18n();
   const [bar, room] = useBarRoom();
   // When they do not all fit, the last place in the bar opens the rest.
-  const shown = items.length <= room ? items : items.slice(0, room - 1);
-  const rest = items.slice(shown.length);
+  const inBar = room !== Infinity;
+  const kept = new Set(items.toSorted((a, b) => (a.rank ?? items.length) - (b.rank ?? items.length)).slice(0, items.length <= room ? room : room - 1));
+  const shown = items.filter((item) => kept.has(item));
+  const rest = items.filter((item) => !kept.has(item));
   const waiting = rest.reduce((n, item) => n + (item.count ?? 0), 0);
   return (
     <div className="shell">
@@ -73,7 +79,7 @@ export function Shell<T extends string>({ title, items, value, onChange, banner,
           {shown.map((item) => (
             <Fragment key={item.id}>
               {item.group && <p className="menu-group">{item.group}</p>}
-              <Entry item={item} active={item.id === value} onPick={() => onChange(item.id)} />
+              <Entry item={item} active={item.id === value} label={inBar ? item.short : undefined} onPick={() => onChange(item.id)} />
             </Fragment>
           ))}
           {rest.length > 0 && (

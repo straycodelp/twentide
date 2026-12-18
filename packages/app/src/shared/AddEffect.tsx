@@ -258,19 +258,28 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
         </label>
       )}
 
-      <div className="row">
-        <input className="w-28" type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} placeholder={t('fx.roundsPlaceholder')} aria-label={t('fx.roundsLabel')} value={rounds} onChange={(e) => setRounds(e.target.value)} />
-        <select value={at} aria-label={t('fx.atLabel')} onChange={(e) => setAt(e.target.value === 'end' ? 'end' : 'start')}>
-          <option value="start">{t('fx.at.start')}</option>
-          <option value="end">{t('fx.at.end')}</option>
-        </select>
-        <select value={lasts} aria-label={t('fx.lastsLabel')} onChange={(e) => setLasts(LASTS.find((l) => l === e.target.value) ?? 'removed')}>
-          {LASTS.map((l) => (
-            <option key={l} value={l}>
-              {t(`fx.lasts.${l}` as MessageKey)}
-            </option>
-          ))}
-        </select>
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-2">
+        <label>
+          {t('fx.roundsLabel')}
+          <input type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} value={rounds} onChange={(e) => setRounds(e.target.value)} />
+        </label>
+        <label>
+          {t('fx.atLabel')}
+          <select value={at} onChange={(e) => setAt(e.target.value === 'end' ? 'end' : 'start')}>
+            <option value="start">{t('fx.at.start')}</option>
+            <option value="end">{t('fx.at.end')}</option>
+          </select>
+        </label>
+        <label>
+          {t('fx.lastsLabel')}
+          <select value={lasts} onChange={(e) => setLasts(LASTS.find((l) => l === e.target.value) ?? 'removed')}>
+            {LASTS.map((l) => (
+              <option key={l} value={l}>
+                {t(`fx.lasts.${l}` as MessageKey)}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       <p className="text-sm text-muted-foreground">{t('fx.durationHint')}</p>
       <Btn variant="primary" className="w-full" disabled={disabled || !valid} onClick={submit}>

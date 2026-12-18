@@ -12,7 +12,7 @@ test('sheet: a new character opens on its overview', async ({ program }) => {
 test('fight: roll initiative, then pass the turn', async ({ program }) => {
   await campaignWithCharacter(program);
   const { page } = program;
-  await page.locator('.menu-item', { hasText: /Combattimento|Combat/ }).click();
+  await page.locator('.menu-item', { hasText: /Scontro|Combat/ }).click();
   await program.shot('fight-start');
   await page.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
   await page.waitForSelector('.fight');
@@ -107,7 +107,7 @@ test('dialogs and popovers: kept on screen, hold the focus, keep what was typed;
 test('turn: the row is in the colour of who plays', async ({ program }) => {
   await campaignWithCharacter(program);
   const { page } = program;
-  await page.locator('.menu-item', { hasText: /Combattimento|Combat/ }).click();
+  await page.locator('.menu-item', { hasText: /Scontro|Combat/ }).click();
   await page.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
   await page.getByRole('button', { name: either('Tira', 'Roll') }).first().click();
   await page.getByRole('button', { name: /Inizia il round 1|Begin round 1/ }).click();
@@ -120,7 +120,7 @@ test('narrow window: every section is within reach, and the line is under the ch
   const { page } = program;
   for (const width of [360, 420, 600, 820]) {
     await page.setViewportSize({ width, height: 700 });
-    for (const label of [/Giocatori|Players/, /Richieste|Requests/, /Combattimento|Combat/, /Personaggi|Characters/, /Cronologia|History/, /Impostazioni campagna|Campaign settings/, /Impostazioni app|App settings/]) {
+    for (const label of [/Giocatori|Players/, /Richieste|Requests/, /Scontro|Combat/, /Personaggi|Characters/, /Cronologia|History/, /Campagna|Campaign/, /Impostazioni app|App/]) {
       await openSection(page, label);
       // Nothing of the bar may sit past the edge of the window.
       await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.menu .menu-item')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length), { message: `menu at ${width}` }).toBe(0);

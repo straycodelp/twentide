@@ -238,10 +238,10 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const turn = fight && myTurn(fight);
   const online = session.accepts;
   const items = [
-    { id: 'mine' as const, label: t('player.myCharacters') },
+    { id: 'mine' as const, label: t('player.myCharacters'), short: t('nav.short.mine') },
     ...(fight ? [{ id: 'fight' as const, label: t('fight.title'), count: turn ? 1 : undefined }] : []),
-    ...(others.length > 0 ? [{ id: 'party' as const, label: t('player.others') }] : []),
-    { id: 'requests' as const, label: t('player.requests'), count: waiting },
+    ...(others.length > 0 ? [{ id: 'party' as const, label: t('player.others'), short: t('nav.short.party') }] : []),
+    { id: 'requests' as const, label: t('player.requests'), short: t('nav.short.requests'), count: waiting },
     { id: 'settings' as const, label: t('common.settings') },
   ];
   return (

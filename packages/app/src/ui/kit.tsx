@@ -122,7 +122,7 @@ export interface TabItem<T extends string> {
 export function Tabs<T extends string>({ tabs, value, onChange, className }: { readonly tabs: readonly TabItem<T>[], readonly value: T, readonly onChange: (id: T) => void, readonly className?: string }) {
   const [list, line] = useTabLine(value, tabs.map((x) => `${x.label}${x.count ?? ''}`).join());
   return (
-    <div ref={list} role="tablist" onKeyDown={arrows(tabs.map((x) => x.id), value, onChange)} className={cn('relative flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] md:flex-wrap md:overflow-x-visible', className)}>
+    <div ref={list} role="tablist" onKeyDown={arrows(tabs.map((x) => x.id), value, onChange)} className={cn('relative flex flex-wrap', className)}>
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -132,7 +132,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { r
           tabIndex={value === tab.id ? 0 : -1}
           onClick={() => onChange(tab.id)}
           className={cn(
-            'flex min-h-11 shrink-0 items-center gap-2 rounded-md border-0 bg-transparent px-3 text-base font-medium whitespace-nowrap transition-colors',
+            'flex min-h-11 shrink-0 items-center gap-2 rounded-none rounded-t-md border-0 border-b-2 border-solid border-border bg-transparent px-3 text-base font-medium whitespace-nowrap transition-colors',
             value === tab.id ? 'font-semibold text-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
           )}
         >
@@ -207,9 +207,9 @@ export function Switch({ checked, onChange, label, description }: { readonly che
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={cn('relative h-7 min-h-0 w-12 shrink-0 rounded-full border-0 p-0 transition-colors', checked ? 'bg-primary' : 'bg-secondary ring-1 ring-border')}
+        className={cn('relative h-7 min-h-0 w-12 shrink-0 rounded-full border-0 p-0 transition-colors', checked ? 'bg-primary' : 'bg-transparent ring-1 ring-muted-foreground')}
       >
-        <span className={cn('absolute top-1 size-5 rounded-full transition-all', checked ? 'left-6 bg-primary-foreground' : 'left-1 bg-foreground')} />
+        <span className={cn('absolute top-1 size-5 rounded-full transition-all', checked ? 'left-6 bg-primary-foreground' : 'left-1 bg-muted-foreground')} />
         <span className="sr-only">{label}</span>
       </button>
     </label>

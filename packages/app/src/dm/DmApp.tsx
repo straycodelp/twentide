@@ -20,6 +20,10 @@ import { Players } from './JoinPanel.tsx';
 const TABS = ['join', 'requests', 'fight', 'characters', 'history', 'campaign', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
+const SHORT: Readonly<Partial<Record<Tab, MessageKey>>> = { campaign: 'nav.short.campaign', settings: 'nav.short.settings' };
+/** What a narrow window keeps in reach: the fight, the characters, then who is joining. */
+const RANK: Readonly<Partial<Record<Tab, number>>> = { fight: 0, characters: 1, join: 2 };
+
 /** The tab that starts each group of the menu. */
 const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', history: 'nav.world', campaign: 'nav.settings' };
 
@@ -130,7 +134,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
     <ContentContext.Provider value={content}>
       <Shell
         title={snapshot.campaign?.name ?? ''}
-        items={TABS.map((id) => ({ id, label: t(`dm.tab.${id}`), count: counts[id], group: GROUPS[id] && t(GROUPS[id]) }))}
+        items={TABS.map((id) => ({ id, label: t(`dm.tab.${id}`), short: SHORT[id] && t(SHORT[id]), rank: RANK[id], count: counts[id], group: GROUPS[id] && t(GROUPS[id]) }))}
         value={tab}
         onChange={setTab}
       >

@@ -420,6 +420,8 @@ class Program {
     const window = new BrowserWindow({
       width: 1280,
       height: 860,
+      minWidth: 360,
+      minHeight: 480,
       title: 'Twentide',
       webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
