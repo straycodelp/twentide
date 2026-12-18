@@ -44,3 +44,17 @@ test('sheet: damage is said in a notice that takes it back; an effect is added i
   await page.getByRole('heading', { name: either('In effect', 'In corso') }).locator('..').getByRole('button').click();
   await program.shot('sheet-effect-dialog');
 });
+
+test('arms: the DM changes a character’s colours, and the change is one command', async ({ program }) => {
+  await campaignWithCharacter(program);
+  const { page } = program;
+  const head = page.locator('.sheet-head');
+  await head.getByRole('button', { name: either('Arms', 'Stemma') }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('radiogroup', { name: either('Colour', 'Colore') }).getByRole('radio', { name: either('Red', 'Rosso') }).click();
+  await dialog.getByRole('radio', { name: either('Saltire', 'Croce di sant’Andrea') }).click();
+  await program.shot('arms-picker');
+  await dialog.getByRole('button', { name: either('Save', 'Salva') }).click();
+  await expect(head.getByRole('img', { name: /^(Red|Rosso) .*(Saltire|Croce)/ })).toBeVisible();
+  await program.shot('arms-changed');
+});

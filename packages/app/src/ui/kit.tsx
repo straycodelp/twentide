@@ -2,7 +2,9 @@
 import { AlertTriangle, Clock, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { useI18n } from '../i18n/index.ts';
+import { drawingsOf, useAppearance } from '../theme/appearance.tsx';
 import { cn } from './cn.ts';
+import { SHAPES } from './shapes.ts';
 
 export function Panel({ className, children }: { readonly className?: string, readonly children: ReactNode }) {
   return <section className={cn('rounded-lg border border-border bg-card text-foreground', className)}>{children}</section>;
@@ -138,9 +140,10 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { r
   );
 }
 
-/** Things that run out: spell slots, uses. A filled diamond is left, an empty one is spent. */
+/** Things that run out: spell slots, uses. A filled shape is left, an empty one is spent. */
 export function Pips({ max, used, onToggle, label, size = 'md' }: { readonly max: number, readonly used: number, readonly onToggle?: (index: number) => void, readonly label: string, readonly size?: 'sm' | 'md' }) {
   const { t } = useI18n();
+  const shape = SHAPES[drawingsOf(useAppearance().appearance).slot];
   return (
     <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('ui.pips', { label, left: max - used, max })}>
       {Array.from({ length: max }, (_, i) => {
@@ -154,7 +157,9 @@ export function Pips({ max, used, onToggle, label, size = 'md' }: { readonly max
             aria-label={t(spent ? 'ui.pipUsed' : 'ui.pipFree', { label, n: i + 1 })}
             className={cn('flex items-center justify-center border-0 bg-transparent p-0 disabled:pointer-events-none', size === 'md' ? 'size-11' : 'size-7')}
           >
-            <span className={cn('block rotate-45 border-2 transition-colors', size === 'md' ? 'size-4' : 'size-3', spent ? 'border-muted-foreground/60 bg-transparent' : 'border-primary bg-primary')} />
+            <svg viewBox="0 0 24 24" className={cn('transition-colors', size === 'md' ? 'size-5' : 'size-4', spent ? 'fill-hole stroke-muted-foreground' : 'fill-peg stroke-peg')} aria-hidden="true">
+              <path d={shape} strokeWidth="2" />
+            </svg>
           </button>
         );
       })}
@@ -220,14 +225,36 @@ export function EmptyState({ icon, title, text, action }: { readonly icon: React
   );
 }
 
-/** Hit points as a bar: green, then amber, then red as they fall; temporary points show as a lighter end. */
+const PEGS = 20;
+const FILL = { error: 'bg-error', pending: 'bg-pending', success: 'bg-success' } as const;
+
+/**
+ * Hit points, drawn as the theme says: a bar or a row of pegs. Green, then amber, then red as they fall;
+ * temporary points show as a lighter end.
+ */
 export function Bar({ value, max, temp = 0, className }: { readonly value: number, readonly max: number, readonly temp?: number, readonly className?: string }) {
+  const drawing = drawingsOf(useAppearance().appearance).hitPoints;
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  const tone = pct < 35 ? 'bg-error' : pct < 65 ? 'bg-pending' : 'bg-success';
+  const tone = FILL[pct < 35 ? 'error' : pct < 65 ? 'pending' : 'success'];
+  const extra = temp > 0 ? Math.min(30, (temp / Math.max(1, max)) * 100) : 0;
+  if (drawing === 'pegs') {
+    // A peg stays lit while any of its share is left.
+    const full = Math.ceil((pct / 100) * PEGS);
+    const extras = Math.ceil((extra / 100) * PEGS);
+    return (
+      <div className={cn('flex h-2.5 w-full gap-0.5', className)} aria-hidden="true">
+        {Array.from({ length: PEGS }, (_, i) => (
+          <span key={i} className={cn('h-full flex-1 rounded-full', i >= PEGS - extras ? 'bg-extra' : i < full ? tone : 'bg-hole')} />
+        ))}
+      </div>
+    );
+  }
+  const scale = drawing === 'scale';
   return (
-    <div className={cn('relative h-2.5 w-full overflow-hidden rounded-full bg-sunken ring-1 ring-border', className)} aria-hidden="true">
-      <div className={cn('h-full rounded-full transition-all', tone)} style={{ width: `${pct}%` }} />
-      {temp > 0 && <div className="absolute inset-y-0 right-0 bg-foreground/40" style={{ width: `${Math.min(30, (temp / Math.max(1, max)) * 100)}%` }} />}
+    <div className={cn('relative h-2.5 w-full overflow-hidden bg-sunken ring-1 ring-border', !scale && 'rounded-full', className)} aria-hidden="true">
+      <div className={cn('h-full transition-all', !scale && 'rounded-full', tone)} style={{ width: `${pct}%` }} />
+      {extra > 0 && <div className="absolute inset-y-0 right-0 bg-extra" style={{ width: `${extra}%` }} />}
+      {scale && <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_calc(10%-1px),var(--card)_calc(10%-1px)_10%)]" />}
     </div>
   );
 }

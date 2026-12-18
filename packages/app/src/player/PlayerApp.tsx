@@ -12,6 +12,7 @@ import { Shell } from '../shared/Shell.tsx';
 import { classLine, Sheet } from '../shared/Sheet.tsx';
 import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
+import { Mark } from '../ui/mark.tsx';
 import { Toasts } from '../ui/toasts.tsx';
 import { useToasts } from '../ui/useToasts.ts';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
@@ -211,7 +212,8 @@ function fightOf(view: PlayerView): Fight | null {
     const c = combat.combatants[id];
     if (!c) return [];
     if (c.kind === 'monster') return [{ id, name: c.name, initiative: c.initiative, character: null, mine: false }];
-    return [{ id, name: view.characters[c.character]?.name ?? '?', initiative: c.initiative, character: c.character, mine: view.me.characters.includes(c.character) }];
+    const known = view.characters[c.character];
+    return [{ id, name: known?.name ?? '?', arms: known?.arms, initiative: c.initiative, character: c.character, mine: view.me.characters.includes(c.character) }];
   });
   return { id: combat.id, round: combat.round, turn: combat.turn, fighters };
 }
@@ -277,11 +279,14 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
           <div className="grid gap-4 md:grid-cols-2">
             {others.map((c) => (
               <Panel className="flex flex-col gap-3 p-4" key={c.id}>
-                <div>
-                  <h3 className="m-0 font-serif text-xl font-semibold">{c.name}</h3>
-                  <p className="m-0 text-sm text-muted-foreground">
-                    {nameOf(c.species, locale)} · {classLine(content, c.classes, locale)}
-                  </p>
+                <div className="flex items-center gap-3">
+                  <Mark arms={c.arms} className="size-10" />
+                  <div className="min-w-0">
+                    <h3 className="m-0 font-serif text-xl font-semibold">{c.name}</h3>
+                    <p className="m-0 text-sm text-muted-foreground">
+                      {nameOf(c.species, locale)} · {classLine(content, c.classes, locale)}
+                    </p>
+                  </div>
                 </div>
                 {c.hp && (
                   <div className="flex flex-col gap-1">

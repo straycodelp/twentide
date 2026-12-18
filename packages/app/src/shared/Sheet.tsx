@@ -15,6 +15,7 @@ import type { Send } from './Play.tsx';
 import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, SpellsTab, State, Warnings, signed } from './SheetParts.tsx';
 import { ClassSpells, FeatureSpells } from './Spellbook.tsx';
 import { QuickActions } from './QuickActions.tsx';
+import { ArmsPicker } from './ArmsPicker.tsx';
 import { Bar, Btn, Panel, Tabs } from '../ui/kit.tsx';
 import { cn } from '../ui/cn.ts';
 import { useWide } from '../ui/useWide.ts';
@@ -174,6 +175,7 @@ function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
   return (
     <header className="sheet-head flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
+        <ArmsPicker character={character} send={onToggle === undefined ? undefined : send} disabled={disabled} />
         <div className="min-w-0 flex-1">
           {edit && send ? <TextEdit character={character} field="name" send={send} disabled={disabled} /> : <h3 className="m-0 font-serif text-3xl leading-tight font-semibold text-balance">{character.name}</h3>}
           {edit && send ? (

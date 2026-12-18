@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, Bar } from '../ui/kit.tsx';
+import { Mark } from '../ui/mark.tsx';
 
 const MAX_DEATH_SAVES = 3;
 
@@ -48,9 +49,12 @@ export function PartyCard({ character, sheet, player, onOpen }: Props) {
       onClick={onOpen}
       className={cn('flex flex-col items-stretch gap-3 rounded-lg border bg-card p-4 text-left text-foreground font-normal transition-colors hover:border-primary/60', down ? 'border-error' : 'border-border')}
     >
-      <div>
-        <p className="m-0 font-serif text-xl font-semibold">{character.name}</p>
-        <p className="m-0 text-sm text-muted-foreground">{line}</p>
+      <div className="flex items-center gap-3">
+        <Mark arms={character.arms} className="size-10" />
+        <div className="min-w-0">
+          <p className="m-0 font-serif text-xl font-semibold">{character.name}</p>
+          <p className="m-0 text-sm text-muted-foreground">{line}</p>
+        </div>
       </div>
       {current !== null && max !== null && (
         <div>

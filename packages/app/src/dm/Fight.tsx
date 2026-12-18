@@ -19,7 +19,7 @@ function fightOf(view: DmView, combat: Combat): Fight {
   const fighters = combat.order.flatMap((id): Fighter[] => {
     const c = combat.combatants[id];
     if (!c) return [];
-    if (c.kind === 'character') return [{ id, name: view.state.characters[c.character]?.name ?? '?', initiative: c.initiative, character: c.character, mine: true }];
+    if (c.kind === 'character') return [{ id, name: view.state.characters[c.character]?.name ?? '?', arms: view.state.characters[c.character]?.arms, initiative: c.initiative, character: c.character, mine: true }];
     return [{ id, name: c.name, initiative: c.initiative, character: null, reveal: c.reveal, mine: true }];
   });
   return { id: combat.id, round: combat.round, turn: combat.turn, fighters };

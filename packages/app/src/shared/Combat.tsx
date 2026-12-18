@@ -1,10 +1,11 @@
 // The initiative order and its turns, as the DM and the players see it.
 import { useState } from 'react';
-import type { CharacterId, CombatantId, Initiative, Reveal } from '@twentide/core';
+import type { Arms, CharacterId, CombatantId, Initiative, Reveal } from '@twentide/core';
 import { ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff } from 'lucide-react';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, Btn, IconBtn, Panel, PanelHeader } from '../ui/kit.tsx';
+import { Mark } from '../ui/mark.tsx';
 import { ConfirmButton } from './ConfirmButton.tsx';
 import type { Send } from './Play.tsx';
 
@@ -16,6 +17,7 @@ export interface Fighter {
   readonly initiative: Initiative
   /** Null for a monster. */
   readonly character: CharacterId | null
+  readonly arms?: Arms | undefined
   /** The DM's only: what players see of a monster. */
   readonly reveal?: Reveal | undefined
   /** The viewer may set its initiative and end its turn. */
@@ -152,6 +154,7 @@ export function CombatPanel({ fight, isDm, send, disabled }: Props) {
                 aria-current={active ? 'step' : undefined}
               >
                 <span className="flex min-w-40 flex-1 flex-wrap items-center gap-2 font-medium">
+                  {f.arms && <Mark arms={f.arms} />}
                   {f.name}
                   {f.reveal === 'hidden' && <Badge tone="pending">{t('fight.hidden')}</Badge>}
                 </span>
