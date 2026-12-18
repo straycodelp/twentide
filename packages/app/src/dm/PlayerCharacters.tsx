@@ -7,7 +7,7 @@ import type { Run } from './desk.ts';
 /** The characters a player has, each with a way to take it back, and the others that can be given to them. */
 export function PlayerCharacters({ person, name, state, run }: { readonly person: string, readonly name: string, readonly state: CampaignState, readonly run: Run }) {
   const { t } = useI18n();
-  const characters = Object.values(state.characters);
+  const characters = Object.values(state.characters).filter((c) => !c.archived);
   const theirs = characters.filter((c) => c.owner === person);
   const others = characters.filter((c) => c.owner !== person);
   const assign = (character: string, to: string | null): void => void run('assignCharacter', { character, person: to });

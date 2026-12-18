@@ -31,7 +31,7 @@ interface Context {
   readonly force?: Send | undefined
 }
 
-const FIGURE = 'flex min-h-20 flex-col justify-between rounded-lg border border-border bg-sunken px-3 py-2 text-left font-normal text-foreground hover:border-primary/60';
+const FIGURE = 'flex min-h-20 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-sunken px-3 py-2 text-center font-normal text-foreground hover:border-primary/60';
 const ABILITY_TILE = 'flex flex-col items-center gap-1 rounded-lg border border-border bg-sunken px-2 py-3 text-center font-normal text-foreground hover:border-primary/60';
 const CHECKS = 'm-0 grid list-none grid-cols-1 gap-x-6 p-0 sm:grid-cols-2';
 const CHECK = 'flex min-h-11 items-center gap-2 rounded-none border-0 border-b border-border/60 bg-transparent px-1 text-left font-normal text-foreground hover:bg-secondary';
@@ -169,9 +169,9 @@ export function SpellsTab({ character, sheet, force, after }: Context & { readon
         <div key={c.class} className="cast">
           <h4 className="m-0 mb-3 font-serif text-2xl font-semibold">{nameOf(c.class, locale)}</h4>
           <div className="grid grid-cols-3 gap-2">
-            <span className="flex min-h-20 flex-col justify-between rounded-lg border border-border bg-sunken px-3 py-2">
+            <span className="flex min-h-20 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-sunken px-3 py-2 text-center">
               <span className="text-sm text-muted-foreground">{t('sheet.ability')}</span>
-              <span className="font-serif text-2xl font-semibold">{t(`ability.${c.ability}` as MessageKey)}</span>
+              <span className="font-serif text-3xl leading-none font-semibold">{t(`ability.${c.ability}` as MessageKey)}</span>
             </span>
             <Explain character={character} sheet={sheet} title={t('sheet.saveDc')} target={{ kind: 'spellDc', class: c.class }} overrideKey={overrideKeys.spellDc(c.class)} send={force} block className={FIGURE}>
               <span className="text-sm text-muted-foreground">{t('sheet.saveDc')}</span>

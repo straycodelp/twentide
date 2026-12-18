@@ -51,7 +51,7 @@ type Listed<T> = Readonly<Record<keyof T, true>>;
 
 /** What a player receives of their own character, item and effect: a new field has to be listed here to compile. */
 const OWN_CHARACTER: Listed<Character> = {
-  id: true, owner: true, rev: true, name: true, species: true, background: true, abilities: true, classes: true, choices: true,
+  id: true, owner: true, rev: true, archived: true, name: true, species: true, background: true, abilities: true, classes: true, choices: true,
   spells: true, text: true, arms: true, hp: true, deathSaves: true, hitDice: true, exhaustion: true, conditions: true, slots: true,
   resources: true, concentration: true, inspiration: true, forms: true, inventory: true, coins: true, effects: true, overrides: true,
 };
@@ -175,13 +175,13 @@ function others(state: CampaignState, viewer: Viewer, ctx: ViewContext): Record<
   if (level === 'none') return {};
   return Object.fromEntries(
     Object.values(state.characters)
-      .filter((c) => inParty(c, viewer))
+      .filter((c) => !c.archived && inParty(c, viewer))
       .map((c) => [c.id, summary(c, Object.hasOwn(ctx.derived, c.id) ? ctx.derived[c.id] : undefined, level)]),
   );
 }
 
 function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext, monsterMax: (entry: string) => number | null): PlayerView {
-  const mine = Object.values(state.characters).filter((c) => c.owner === viewer.person);
+  const mine = Object.values(state.characters).filter((c) => c.owner === viewer.person && !c.archived);
   const pending = Object.keys(state.pending)
     .filter((key) => {
       const p = state.pending[key];

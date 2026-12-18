@@ -159,14 +159,14 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
 /** A figure of the header that opens on what it is made of. */
 function Figure({ label, children, className }: { readonly label: string, readonly children: ReactNode, readonly className?: string }) {
   return (
-    <span className={cn('flex min-h-20 w-full flex-col justify-between gap-1', className)}>
+    <span className={cn('flex min-h-20 w-full flex-col items-center justify-center gap-1 text-center', className)}>
       <span className="text-sm leading-tight text-muted-foreground">{label}</span>
       <span className="figure-value font-serif text-3xl leading-none font-semibold tabular-nums">{children}</span>
     </span>
   );
 }
 
-const TILE = 'rounded-lg border border-border bg-sunken px-3 py-2 text-left font-normal text-foreground hover:border-primary/60';
+const TILE = 'rounded-lg border border-border bg-sunken px-3 py-2 text-center font-normal text-foreground hover:border-primary/60';
 
 function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
   readonly character: Character

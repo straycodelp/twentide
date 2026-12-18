@@ -125,7 +125,7 @@ export interface TabItem<T extends string> {
 export function Tabs<T extends string>({ tabs, value, onChange, className }: { readonly tabs: readonly TabItem<T>[], readonly value: T, readonly onChange: (id: T) => void, readonly className?: string }) {
   const [list, line] = useTabLine(value, tabs.map((x) => `${x.label}${x.count ?? ''}`).join());
   return (
-    <div ref={list} role="tablist" onKeyDown={arrows(tabs.map((x) => x.id), value, onChange)} className={cn('relative flex flex-wrap', className)}>
+    <div ref={list} role="tablist" onKeyDown={arrows(tabs.map((x) => x.id), value, onChange)} className={cn('relative flex overflow-x-auto overscroll-x-contain [scrollbar-width:thin] pointer-coarse:[scrollbar-width:none]', className)}>
       {tabs.map((tab) => (
         <button
           key={tab.id}

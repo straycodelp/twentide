@@ -10,7 +10,7 @@ test('resize: the layout follows the window, and every tab of the sheet is on it
     await resizeWindow(program, width, height);
     await expect.poll(() => page.evaluate(() => window.innerWidth), { message: `window at ${width}` }).toBe(width);
     await expect
-      .poll(() => page.evaluate(() => [...document.querySelectorAll('[role="tab"], .menu .menu-item')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length), { message: `past the edge at ${width}` })
+      .poll(() => page.evaluate(() => [...document.querySelectorAll('[role="tablist"], .menu .menu-item')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length), { message: `past the edge at ${width}` })
       .toBe(0);
     await program.shot(`resize-${width}`);
   }

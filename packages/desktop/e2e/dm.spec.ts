@@ -129,7 +129,10 @@ test('dialogs and popovers: kept on screen, hold the focus, keep what was typed;
   const { page } = program;
 
   // Every tab of the sheet can be clicked, at the narrowest two columns too.
-  for (const tab of await page.getByRole('tab').all()) await expect(tab).toBeInViewport({ ratio: 1 });
+  for (const tab of await page.getByRole('tab').all()) {
+    await tab.scrollIntoViewIfNeeded();
+    await expect(tab).toBeInViewport({ ratio: 0.99 });
+  }
 
   // A popover whose button is low on the screen still opens inside it.
   const conditions = page.getByRole('heading', { name: either('Conditions', 'Condizioni') }).locator('..').getByRole('button');

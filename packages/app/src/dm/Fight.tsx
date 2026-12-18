@@ -27,7 +27,7 @@ function fightOf(view: DmView, combat: Combat): Fight {
 
 function StartFight({ view, run }: { readonly view: DmView, readonly run: Run }) {
   const { t } = useI18n();
-  const characters = Object.values(view.state.characters);
+  const characters = Object.values(view.state.characters).filter((c) => !c.archived);
   const [picked, setPicked] = useState<readonly string[]>(() => characters.map((c) => c.id));
   const toggle = (id: string, on: boolean): void => setPicked(on ? [...picked, id] : picked.filter((x) => x !== id));
   const start = (): void =>
@@ -60,7 +60,7 @@ function AddFighter({ view, combat, run }: { readonly view: DmView, readonly com
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   const fighting = new Set(Object.values(combat.combatants).flatMap((c) => (c.kind === 'character' ? [c.character] : [])));
-  const outside = Object.values(view.state.characters).filter((c) => !fighting.has(c.id));
+  const outside = Object.values(view.state.characters).filter((c) => !c.archived && !fighting.has(c.id));
   const [character, setCharacter] = useState('');
   const [name, setName] = useState('');
   const [fromBook, setFromBook] = useState(false);

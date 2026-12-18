@@ -65,7 +65,7 @@ function InitiativeInput({ fight, fighter, send, disabled }: { readonly fight: F
   const at = { combat: fight.id, combatant: fighter.id };
   const monsterBonus = Number(bonus);
   return (
-    <span className="initiative flex flex-wrap items-center gap-2">
+    <span className="initiative order-3 flex w-full flex-nowrap items-center justify-end gap-2 @2xl:order-none @2xl:w-72">
       <label className="m-0 flex flex-row items-center gap-2 text-sm text-muted-foreground">
         {/* The panel is headed "Initiative": on every row the word is only for a screen reader. */}
         <span className="sr-only">{t('fight.initiative')}</span>
@@ -104,7 +104,7 @@ function DmTools({ fight, fighter, send, disabled }: { readonly fight: Fight, re
   const at = { combat: fight.id, combatant: fighter.id };
   const hidden = fighter.reveal === 'hidden';
   return (
-    <span className="flex items-center gap-1">
+    <span className="flex items-center gap-1 @2xl:w-24 @2xl:justify-end">
       {fighter.reveal !== undefined && (
         <IconBtn label={t('fight.hiddenHint')} aria-pressed={hidden} disabled={disabled} onClick={() => send('revealMonster', { ...at, reveal: hidden ? 'name' : 'hidden' })}>
           {hidden ? <EyeOff className="size-5 text-pending" /> : <Eye className="size-5" />}
@@ -132,7 +132,7 @@ function Order({ fight, isDm, send, disabled, onMove }: Props) {
   });
   return (
     <>
-      <ol ref={list} className="reorder relative m-0 list-none p-0">
+      <ol ref={list} className="reorder @container relative m-0 list-none p-0">
         {order.map((id) => {
           const f = byId.get(id);
           if (!f) return null;
@@ -154,7 +154,7 @@ function Order({ fight, isDm, send, disabled, onMove }: Props) {
               {isDm || f.mine ? (
                 <InitiativeInput key={`${f.id}:${f.initiative ?? ''}`} fight={fight} fighter={f} send={send} disabled={disabled} />
               ) : (
-                <span className="w-12 text-center font-serif text-2xl font-semibold tabular-nums">{f.initiative ?? '—'}</span>
+                <span className="order-3 w-full text-right font-serif text-2xl font-semibold tabular-nums @2xl:order-none @2xl:w-72">{f.initiative ?? '—'}</span>
               )}
               {isDm && <DmTools fight={fight} fighter={f} send={send} disabled={disabled} />}
             </li>

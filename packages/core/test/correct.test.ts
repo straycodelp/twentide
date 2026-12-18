@@ -335,7 +335,7 @@ function paths(value: unknown, prefix: string, out: Set<string>): void {
 function full(): Character {
   const s = armedMage();
   correct(s, { field: 'resourceUsed', resource: RECOVERY, from: 0, to: 1 });
-  return hero(s);
+  return { ...hero(s), archived: true };
 }
 
 describe('the list of stored fields is whole', () => {

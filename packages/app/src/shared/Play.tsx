@@ -3,6 +3,7 @@ import { Plus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { overrideKeys, type Character, type DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
+import { cn } from '../ui/cn.ts';
 import { Badge, Btn, IconBtn, Pips, Popover, SectionTitle, Stepper } from '../ui/kit.tsx';
 import { ClassNumbers, resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
@@ -216,24 +217,34 @@ function HitDice({ character, sheet, send, disabled }: Props) {
                 </Explain>
                 <CorrectValue character={character.id} name={t('play.hitDiceSpent', { die })} field={{ field: 'hitDiceUsed', die }} current={used} min={0} max={total} send={send} disabled={disabled} />
               </span>
-              <Btn
-                size="sm"
-                variant="outline"
-                disabled={disabled || bad || used >= total}
-                onClick={() => {
-                  send('spendHitDie', { character: character.id, die, ...(number !== null && { roll: number }) });
-                  setRoll('');
-                }}
-              >
-                {number === null ? t('play.rollHitDie') : t('play.spendHitDie')}
-              </Btn>
+              <span className="flex items-center gap-2">
+                <input
+                  className={cn('h-9 w-24 rounded-md border bg-background px-2 text-foreground', bad ? 'border-error' : 'border-border')}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={sides}
+                  aria-label={t('play.ownRoll')}
+                  placeholder={t('play.ownRollShort')}
+                  title={t('play.ownRoll')}
+                  value={roll}
+                  onChange={(e) => setRoll(e.target.value)}
+                />
+                <Btn
+                  size="sm"
+                  variant="outline"
+                  disabled={disabled || bad || used >= total}
+                  onClick={() => {
+                    send('spendHitDie', { character: character.id, die, ...(number !== null && { roll: number }) });
+                    setRoll('');
+                  }}
+                >
+                  {number === null ? t('play.rollHitDie') : t('play.spendHitDie')}
+                </Btn>
+              </span>
             </div>
           );
         })}
-        <label className="m-0 flex flex-col gap-1 text-sm text-muted-foreground">
-          {t('play.ownRoll')}
-          <input className="h-11 w-28 rounded-md border border-border bg-background px-3 text-foreground" type="number" inputMode="numeric" min={1} value={roll} onChange={(e) => setRoll(e.target.value)} />
-        </label>
       </div>
     </div>
   );

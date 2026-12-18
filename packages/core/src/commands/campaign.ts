@@ -156,6 +156,24 @@ const assignCharacter = handler((state, args) => {
   return done(set(['characters', a.character, 'owner'], a.person, character.owner));
 });
 
+/** Absent while a character is played, `true` while it rests in the archive: no format of the state changes. */
+const archiveCharacter = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ character: characterId }), args);
+  const character = own(state.characters, a.character);
+  if (!character) return refuse('noCharacter');
+  if (character.archived) return refuse('alreadyArchived');
+  if (Object.values(state.combat?.combatants ?? {}).some((c) => c.kind === 'character' && c.character === a.character)) return refuse('inCombat');
+  return done(put(['characters', a.character, 'archived'], true, undefined));
+});
+
+const restoreCharacter = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ character: characterId }), args);
+  const character = own(state.characters, a.character);
+  if (!character) return refuse('noCharacter');
+  if (!character.archived) return refuse('notArchived');
+  return done(drop(['characters', a.character, 'archived'], true));
+});
+
 /**
  * The packs of the campaign from its next epoch on. The program's own stays, and so does one whose content the
  * campaign refers to.
@@ -184,4 +202,6 @@ export const campaignHandlers: Readonly<Record<string, Handler>> = {
   addMember,
   removeMember,
   assignCharacter,
+  archiveCharacter,
+  restoreCharacter,
 };

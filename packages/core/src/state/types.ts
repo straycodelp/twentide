@@ -161,6 +161,8 @@ export interface Character {
   readonly id: CharacterId
   readonly owner: PersonId | null
   readonly rev: Readonly<Record<string, Rev>>
+  /** Set while the character rests in the archive; absent otherwise. */
+  readonly archived?: true
 
   readonly name: string
   readonly species: ContentId
