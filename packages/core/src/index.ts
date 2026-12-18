@@ -61,6 +61,10 @@ export {
   type ProficiencyLevel,
   type ResourceSheet,
   type SpellcastingSheet,
+  type ChoiceGrant,
+  type ChoiceOption,
+  type ChoiceSheet,
+  type ImprovementsSheet,
   type SpellFacts,
   type SpellPickSheet,
 } from './rules/types.ts';

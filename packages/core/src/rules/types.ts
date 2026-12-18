@@ -174,6 +174,45 @@ export interface GrantedSpellSheet {
   readonly casting: { readonly ability: AbilityKey, readonly saveDc: number, readonly attackBonus: number } | null;
 }
 
+/** What a pick of a choice gives. */
+export type ChoiceGrant = 'proficiency' | 'language' | 'spell' | 'trait' | 'abilityBonus' | 'expertise' | 'feat' | 'mastery' | 'size' | 'spellAbility';
+
+/** One option of a choice: the value stored when it is picked, and the entry that names it, when one does. */
+export interface ChoiceOption {
+  /** What `choices[key]` holds once picked: an entry id, `skill:<slug>`, a language slug, an ability key. */
+  readonly value: string;
+  /** The entry that names the option (a skill, a language, a feat), for its text; null for an ability or a size. */
+  readonly entry: ContentId | null;
+  /** False when the character lacks what the option asks for (a level, a feature, a score). */
+  readonly met: boolean;
+}
+
+/** A choice offered by a species, a background, a class, a feature or a feat, with what is picked. */
+export interface ChoiceSheet {
+  /** `<entry id>/<choice id>`: where the picks are stored in `choices`. */
+  readonly key: string;
+  /** The entry that offers the choice. */
+  readonly source: ContentId;
+  readonly grants: ChoiceGrant;
+  /** How many options to pick. */
+  readonly choose: number;
+  /** For an ability bonus, how much each pick adds. */
+  readonly value: number | null;
+  readonly options: readonly ChoiceOption[];
+  /** The picks the engine counts, as stored values. */
+  readonly selected: readonly string[];
+  /** Picks still to make. */
+  readonly remaining: number;
+}
+
+/** The ability score improvements of the class levels: each is +2/+1+1 (`choices.asi`) or a feat (`choices.feats`). */
+export interface ImprovementsSheet {
+  readonly available: number;
+  readonly used: number;
+  /** Feats the character can take for an improvement now: prerequisites met, not taken. */
+  readonly feats: readonly ContentId[];
+}
+
 /** What the engine derives. Never stored: recomputed from the choices (architecture, "who stores what"). */
 export interface DerivedSheet {
   readonly level: number;
@@ -225,6 +264,11 @@ export interface DerivedSheet {
   readonly grantedSpells: readonly GrantedSpellSheet[];
   readonly spellcasting: readonly SpellcastingSheet[];
   readonly defenses: Readonly<Record<'resistance' | 'immunity' | 'vulnerability', readonly string[]>>;
+  /** Every choice the character's entries offer, open or made. */
+  readonly choices: readonly ChoiceSheet[];
+  readonly improvements: ImprovementsSheet;
+  /** Classes that have reached their subclass level and have none. */
+  readonly subclassDue: readonly ContentId[];
   /**
    * The values forced by the DM, by override key: the forced value, and what the derivation gives now without
    * active effects. The sheet's fields already show the forced value plus the active effects.

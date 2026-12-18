@@ -70,6 +70,9 @@ const sheet = (max: number): DerivedSheet => ({
   resources: [],
   spellcasting: [],
   defenses: { resistance: [], immunity: [], vulnerability: [] },
+  choices: [],
+  improvements: { available: 0, used: 0, feats: [] },
+  subclassDue: [],
   overridden: {},
   warnings: [],
 });

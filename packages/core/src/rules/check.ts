@@ -13,7 +13,12 @@ const RULE_IDS: Readonly<Record<string, RuleId>> = {
   tooManySpells: 'spellLimit',
   attunementTooMany: 'attunementLimit',
 };
-const HARD: ReadonlySet<string> = new Set(['levelTooHigh', 'unknownEntry']);
+/**
+ * Limits no exception can lift, because the state would make no sense: a level past 20, an id no pack has, and a pick
+ * the engine cannot count (an option the choice does not offer, more than it takes, an improvement raising one
+ * ability twice), which would sit in the state doing nothing.
+ */
+const HARD: ReadonlySet<string> = new Set(['levelTooHigh', 'unknownEntry', 'invalidChoice', 'tooManyChoices', 'asiInvalid']);
 /** Warnings that inform and break no rule: a forced value whose computation changed. */
 const INFORMATIVE: ReadonlySet<string> = new Set(['overrideStale']);
 

@@ -26,6 +26,7 @@ import { PackError } from '../packs/errors.ts';
 import { toEnginePack } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { parsePack } from '../packs/schema.ts';
+import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
 import { srdPlay } from './srd-engine-play.ts';
 import { overrideKeys, resolveOverrides, withOverrides } from './overrides.ts';
 import {
@@ -60,7 +61,7 @@ const slugIds = new WeakMap<RulesPacks, ReadonlyMap<string, string>>();
 function slugIndex(ids: Iterable<string>): Map<string, string> {
   const out = new Map<string, string>();
   for (const id of ids) {
-    const match = /^[^:]+:(proficiency|language|item)\/(.+)$/.exec(id);
+    const match = /^[^:]+:(proficiency|language|item|skill)\/(.+)$/.exec(id);
     if (match && !out.has(`${match[1]}/${match[2]}`)) out.set(`${match[1]}/${match[2]}`, id);
   }
   return out;
@@ -163,8 +164,24 @@ function resolveCharacter(character: RulesCharacter, packs: RulesPacks): RulesCh
     })),
     // A spell that no pack holds stays as it is: the engine warns that it is off the list.
     ...(character.spells && { spells: resolveSpells(character.spells, packs) }),
+    ...(character.choices && { choices: resolveChoices(character.choices, packs) }),
     ...(character.overrides && { overrides: resolveOverrides(character.overrides, (id) => packs.resolve(id)) }),
   };
+}
+
+/**
+ * Picks with their entry ids resolved through aliases, and keys with the entry that offers the choice resolved too.
+ * A value that is no id (`skill:stealth`, `cha`) stays as it is; so does what no pack holds, which the engine warns
+ * about.
+ */
+function resolveChoices(choices: Readonly<Record<string, unknown>>, packs: RulesPacks): Record<string, unknown> {
+  const live = (value: unknown): unknown => (typeof value === 'string' ? (packs.resolve(value) ?? value) : value);
+  const keyOf = (key: string): string => {
+    const cut = key.lastIndexOf('/');
+    const source = cut < 0 ? null : packs.resolve(key.slice(0, cut));
+    return source === null ? key : `${source}${key.slice(cut)}`;
+  };
+  return Object.fromEntries(Object.entries(choices).map(([key, value]) => [keyOf(key), Array.isArray(value) ? value.map(live) : value]));
 }
 
 function resolveSpells(spells: NonNullable<RulesCharacter['spells']>, packs: RulesPacks): NonNullable<RulesCharacter['spells']> {
@@ -423,6 +440,9 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
       immunity: [...sheet.defenses.immunity],
       vulnerability: [...sheet.defenses.vulnerability],
     },
+    choices: choicesOf(sheet, packs, slugs),
+    improvements: improvementsOf(sheet, index),
+    subclassDue: subclassDueOf(character, index),
     warnings: [
       ...sheet.warnings.filter((w) => w.code !== 'attunementTooMany').map((w) => ({ code: w.code, params: { ...w.params } })),
       ...attunementOver(items, sheet.attunement.max),

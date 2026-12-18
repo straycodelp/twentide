@@ -134,10 +134,25 @@ const choiceSchema = v.strictObject({
   value: v.nullable(v.union([strings, v.array(v.array(abilityKey))])),
 });
 
-const chooseFeature: Handler['resolve'] = (state, args) => {
+/**
+ * Whether a choice names only what the author may see: the entry that offers it and each pick that is an id. A
+ * value that is no id (`skill:stealth`, `cha`) is the engine's word for its option; the rules check judges it.
+ */
+function visibleChoice(a: v.InferOutput<typeof choiceSchema>, packs: RulesPacks, known: Known): boolean {
+  const named = (id: string): boolean => {
+    const live = packs.resolve(id);
+    return live === null || known(live, kindOf(live)) !== null;
+  };
+  const source = a.key.slice(0, Math.max(0, a.key.lastIndexOf('/')));
+  const picks = (a.value ?? []).flatMap((p) => (typeof p === 'string' ? [p] : []));
+  return [source, ...picks].every((id) => id === '' || named(id));
+}
+
+const chooseFeature = (packs: RulesPacks, players: PlayerPacks): Handler['resolve'] => (state, args, _dice, by) => {
   const a = parseArgs(choiceSchema, args);
   const nested = a.value?.some(Array.isArray) ?? false;
   if (a.value !== null && a.value.length > 0 && nested !== (a.key === 'asi')) return refuse('invalidArgs');
+  if (!visibleChoice(a, packs, knownTo(packs, players, by))) return refuse('unknownContent');
   return withCharacter(state, a.character, (c) => {
     const before = own(c.choices, a.key);
     const path = ['characters', c.id, 'choices', a.key];
@@ -220,7 +235,7 @@ export function characterHandlers(packs: RulesPacks, players?: PlayerPacks): Rea
     setAbilities: build(setAbilities),
     setSpecies: build(setOrigin(packs, players, 'species')),
     setBackground: build(setOrigin(packs, players, 'background')),
-    chooseFeature: build(chooseFeature),
+    chooseFeature: build(chooseFeature(packs, players)),
     gainLevel: advance(gainLevel(packs, players)),
     removeLevel: advance(removeLevel),
     setText: { category: 'text', version: 1, resolve: setText },

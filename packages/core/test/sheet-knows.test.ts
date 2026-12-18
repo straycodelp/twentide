@@ -22,7 +22,7 @@ const skill = (character: RulesCharacter, slug: string) => derive(character).ski
 describe('what the sheet knows', () => {
   it('tells expertise from proficiency and from nothing: a rogue with two skills doubled', () => {
     const rogue = make('human', 'rogue', 'thief', {
-      'srd52:class/rogue/rogue-proficiency-1': ['stealth', 'perception', 'acrobatics', 'deception'],
+      'srd52:class/rogue/rogue-proficiency-1': ['skill:stealth', 'skill:perception', 'skill:acrobatics', 'skill:deception'],
       'srd52:feature/rogue-expertise/expertise': ['stealth', 'perception'],
     });
     expect(skill(rogue, 'stealth')).toMatchObject({ level: 'expertise', bonus: 9 });

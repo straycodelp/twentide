@@ -93,6 +93,8 @@ describe('content the players may not see', () => {
     for (const [type, args] of [
       ['setSpecies', { character: HERO, species: 'srd52:species/elf' }],
       ['gainLevel', { character: HERO, class: 'srd52:class/wizard' }],
+      ['chooseFeature', { character: HERO, key: 'feats', value: ['srd52:feat/alert'] }],
+      ['chooseFeature', { character: HERO, key: 'srd52:species/human/size', value: ['medium'] }],
     ] as const) {
       expect(s.send(alice, type, args)).toMatchObject({ status: 'rejected', reasons: [{ code: 'unknownContent' }] });
     }
@@ -140,14 +142,14 @@ describe('out of the rules: it goes pending with its rule id', () => {
     expect(after.exceptions).toBeUndefined();
   });
 
-  it('a pick the engine does not offer is invalidChoice; an offered one is recorded as is', () => {
+  it('a pick the engine does not offer is refused as invalidChoice; an offered one is recorded as is', () => {
     const s = withHero();
     s.dm('setSpecies', { character: HERO, species: 'srd52:species/dragonborn' });
     const choice = { character: HERO, key: 'srd52:species/dragonborn/draconic-ancestry' };
     expect(s.send(alice, 'chooseFeature', { ...choice, value: ['srd52:trait/draconic-ancestor-red'] })).toMatchObject({ status: 'accepted' });
     expect(s.send(alice, 'chooseFeature', { ...choice, value: ['srd52:trait/darkvision-60'] })).toMatchObject({
-      status: 'pending',
-      exceptions: ['invalidChoice'],
+      status: 'rejected',
+      reasons: [{ code: 'invalidChoice' }],
     });
   });
 
