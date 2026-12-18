@@ -6,6 +6,7 @@ import { useI18n, type MessageKey, type Translate } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, SectionTitle, Warning } from '../ui/kit.tsx';
 import { staleParams } from './key-label.ts';
+import { LevelMark } from './LevelMark.tsx';
 import { resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
 import { ABILITIES, ScoresEdit } from './EditCharacter.tsx';
@@ -31,7 +32,9 @@ interface Context {
   readonly force?: Send | undefined
 }
 
-const FIGURE = 'flex min-h-20 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-sunken px-3 py-2 text-center font-normal text-foreground hover:border-primary/60';
+const CHIP = 'inline-flex min-h-11 items-center gap-1.5 rounded-md border border-border bg-sunken px-3 text-sm';
+const CHIP_BUTTON = `${CHIP} font-normal text-foreground hover:border-primary/60`;
+const CHIP_VALUE = 'font-serif text-lg leading-none font-semibold tabular-nums';
 const ABILITY_TILE = 'flex flex-col items-center gap-1 rounded-lg border border-border bg-sunken px-2 py-3 text-center font-normal text-foreground hover:border-primary/60';
 const CHECKS = 'm-0 grid list-none grid-cols-1 gap-x-6 p-0 sm:grid-cols-2';
 const CHECK = 'flex min-h-11 items-center gap-2 rounded-none border-0 border-b border-border/60 bg-transparent px-1 text-left font-normal text-foreground hover:bg-secondary';
@@ -167,19 +170,19 @@ export function SpellsTab({ character, sheet, force, after }: Context & { readon
     <div className="casts">
       {sheet.spellcasting.map((c) => (
         <div key={c.class} className="cast">
-          <h4 className="m-0 mb-3 font-serif text-2xl font-semibold">{nameOf(c.class, locale)}</h4>
-          <div className="grid grid-cols-3 gap-2">
-            <span className="flex min-h-20 flex-col items-center justify-center gap-1 rounded-lg border border-border bg-sunken px-3 py-2 text-center">
-              <span className="text-sm text-muted-foreground">{t('sheet.ability')}</span>
-              <span className="font-serif text-3xl leading-none font-semibold">{t(`ability.${c.ability}` as MessageKey)}</span>
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <h4 className="m-0 mr-auto font-serif text-xl font-semibold">{nameOf(c.class, locale)}</h4>
+            <span className={CHIP}>
+              <span className="sr-only">{t('sheet.ability')}</span>
+              <strong className={CHIP_VALUE}>{t(`ability.${c.ability}` as MessageKey)}</strong>
             </span>
-            <Explain character={character} sheet={sheet} title={t('sheet.saveDc')} target={{ kind: 'spellDc', class: c.class }} overrideKey={overrideKeys.spellDc(c.class)} send={force} block className={FIGURE}>
-              <span className="text-sm text-muted-foreground">{t('sheet.saveDc')}</span>
-              <span className="font-serif text-3xl leading-none font-semibold">{c.saveDc}</span>
+            <Explain character={character} sheet={sheet} title={t('sheet.saveDc')} target={{ kind: 'spellDc', class: c.class }} overrideKey={overrideKeys.spellDc(c.class)} send={force} className={CHIP_BUTTON}>
+              <span className="text-muted-foreground">{t('spells.dc')}</span>
+              <strong className={CHIP_VALUE}>{c.saveDc}</strong>
             </Explain>
-            <Explain character={character} sheet={sheet} title={t('sheet.spellAttack')} target={{ kind: 'spellAttack', class: c.class }} overrideKey={overrideKeys.spellAttack(c.class)} send={force} block className={FIGURE}>
-              <span className="text-sm text-muted-foreground">{t('sheet.spellAttack')}</span>
-              <span className="font-serif text-3xl leading-none font-semibold">{signed(c.attackBonus)}</span>
+            <Explain character={character} sheet={sheet} title={t('sheet.spellAttack')} target={{ kind: 'spellAttack', class: c.class }} overrideKey={overrideKeys.spellAttack(c.class)} send={force} className={CHIP_BUTTON}>
+              <span className="text-muted-foreground">{t('spells.attack')}</span>
+              <strong className={CHIP_VALUE}>{signed(c.attackBonus)}</strong>
             </Explain>
           </div>
           {after?.(c)}
@@ -199,11 +202,9 @@ export function GrantedSpells({ sheet }: { readonly sheet: DerivedSheet }) {
         {sheet.grantedSpells.map((g) => {
           const level = spell(g.spell)?.level;
           return (
-            <li key={g.spell} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
-              <span className="font-medium">
-                {nameOf(g.spell, locale)}
-                {level !== undefined && ` · ${level === 0 ? t('spells.cantrip') : t('spells.level', { level: String(level) })}`}
-              </span>
+            <li key={g.spell} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border px-3 py-2">
+              {level !== undefined && <LevelMark level={level} />}
+              <span className="flex-1 font-medium">{nameOf(g.spell, locale)}</span>
               {g.casting && (
                 <span className="text-sm text-muted-foreground tabular-nums">
                   {t('spells.grantedNumbers', { dc: g.casting.saveDc, attack: signed(g.casting.attackBonus), ability: t(`ability.${g.casting.ability}` as MessageKey) })}

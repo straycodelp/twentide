@@ -14,8 +14,9 @@ import { EditingContext } from './editing-context.ts';
 import { RepairContext } from './repair-context.ts';
 import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
-import { AbilitiesTab, AttacksTab, Entries, GrantedSpells, Part, ProficienciesTab, SpellsTab, State, Warnings, signed } from './SheetParts.tsx';
-import { ClassSpells, FeatureSpells } from './Spellbook.tsx';
+import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, State, Warnings, signed } from './SheetParts.tsx';
+import { SpellsSection } from './Spellbook.tsx';
+import { InspirationToggle } from './InspirationToggle.tsx';
 import { QuickActions } from './QuickActions.tsx';
 import { ArmsPicker } from './ArmsPicker.tsx';
 import { Choices } from './choices/Choices.tsx';
@@ -99,13 +100,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
       {shown === 'overview' && overview}
       {shown === 'abilities' && sheet && <AbilitiesTab character={character} sheet={sheet} force={force} edit={edit && editing === 'build'} send={send} disabled={disabled} />}
       {shown === 'attacks' && sheet && <AttacksTab character={character} sheet={sheet} force={force} />}
-      {shown === 'spells' && sheet && (
-        <>
-          <SpellsTab character={character} sheet={sheet} force={force} after={(caster) => <ClassSpells character={character} sheet={sheet} caster={caster} send={send} disabled={disabled} party={spellParty} combat={combat} />} />
-          <GrantedSpells sheet={sheet} />
-          <FeatureSpells character={character} sheet={sheet} send={send} disabled={disabled} party={spellParty} combat={combat} />
-        </>
-      )}
+      {shown === 'spells' && sheet && <SpellsSection character={character} sheet={sheet} force={force} send={send} disabled={disabled} party={spellParty} combat={combat} />}
       {shown === 'inventory' && <Inventory character={character} sheet={sheet} send={send} force={force} disabled={disabled} />}
       {shown === 'features' && sheet && (
         <>
@@ -200,6 +195,7 @@ function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
             <Parts parts={[nameOf(character.species, locale), classLine(content, character.classes, locale), ...(character.background ? [nameOf(character.background, locale)] : [])]} />
           )}
         </div>
+        <InspirationToggle character={character} send={send} disabled={disabled} />
         {onToggle && (
           <Btn size="sm" variant={edit ? 'primary' : 'outline'} aria-pressed={edit} onClick={onToggle}>
             {t(edit ? 'edit.done' : 'edit.title')}

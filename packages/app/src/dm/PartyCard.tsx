@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { Sparkles, Star } from 'lucide-react';
 import type { Character, DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
@@ -51,10 +51,11 @@ export function PartyCard({ character, sheet, player, onOpen }: Props) {
     >
       <div className="flex items-center gap-3">
         <Emblem arms={character.arms} at="card" />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="m-0 font-serif text-xl font-semibold">{character.name}</p>
           <p className="m-0 text-sm text-muted-foreground">{line}</p>
         </div>
+        {character.inspiration > 0 && <Star className="size-5 shrink-0 self-start fill-primary text-primary" role="img" aria-label={t('play.inspiration')} />}
       </div>
       {current !== null && max !== null && (
         <div>

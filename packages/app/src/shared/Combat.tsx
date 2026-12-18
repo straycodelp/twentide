@@ -194,11 +194,18 @@ export function CombatPanel({ fight, isDm, send, disabled, onMove }: Props) {
   const rolling = fight.turn === null;
   return (
     <div className="fight flex flex-col gap-4">
-      <div className="fight-head flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="m-0 font-serif text-3xl leading-tight font-semibold">{rolling ? t('fight.rolling') : t('fight.round', { n: fight.round })}</h2>
-          {!rolling && <p className="m-0 mt-1 text-muted-foreground">{t('fight.turnOf', { name: current?.name ?? t('fight.someone') })}</p>}
-        </div>
+      <div className="fight-head flex flex-wrap items-center justify-between gap-3">
+        {rolling ? (
+          <h2 className="m-0 font-serif text-3xl leading-tight font-semibold">{t('fight.rolling')}</h2>
+        ) : (
+          <div className="flex items-center gap-4">
+            <h2 className="m-0 flex min-h-14 min-w-20 flex-col items-center justify-center rounded-md border border-border bg-card px-4 py-1">
+              <span className="font-sans text-xs font-normal text-muted-foreground">{t('fight.roundLabel')}</span>{' '}
+              <span className="font-serif text-2xl leading-tight font-semibold tabular-nums">{fight.round}</span>
+            </h2>
+            <p className="m-0 text-muted-foreground">{t('fight.turnOf', { name: current?.name ?? t('fight.someone') })}</p>
+          </div>
+        )}
         {isDm && (
           <div className="flex flex-wrap items-center gap-2">
             <ConfirmButton variant="outline" size="md" className="min-h-14 px-6 text-lg" label={t('fight.end')} question={t('fight.endConfirm')} disabled={disabled} onConfirm={() => send('endCombat', { combat: fight.id })} />

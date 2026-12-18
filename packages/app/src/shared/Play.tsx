@@ -294,9 +294,8 @@ function StoredValues({ character, sheet, send, disabled }: Props) {
     { key: 'bonusMax', name: t('play.bonusMax'), field: { field: 'bonusMax' }, current: character.hp.bonusMax, min: -10_000, max: 10_000, counter: false },
     { key: 'successes', name: t('play.deathSuccesses'), field: { field: 'deathSaves', which: 'successes' }, current: character.deathSaves.successes, min: 0, max: 3, counter: true },
     { key: 'failures', name: t('play.deathFailures'), field: { field: 'deathSaves', which: 'failures' }, current: character.deathSaves.failures, min: 0, max: 3, counter: true },
-    { key: 'inspiration', name: t('play.inspiration'), field: { field: 'inspiration' }, current: character.inspiration, min: 0, max: 1, counter: true },
   ];
-  const shown = rows.filter((r) => editing || (down && r.field.field === 'deathSaves') || (r.current !== 0 && r.key === 'inspiration'));
+  const shown = rows.filter((r) => editing || (down && r.field.field === 'deathSaves'));
   if (shown.length === 0) return null;
   return (
     <div>

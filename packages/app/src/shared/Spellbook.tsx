@@ -3,17 +3,20 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { Character, DerivedSheet, SpellcastingSheet, SpellPickSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
+import { cn } from '../ui/cn.ts';
 import { Fold } from '../ui/Fold.tsx';
-import { Badge, Btn, Overlay } from '../ui/kit.tsx';
+import { Badge, Btn, Overlay, Segmented } from '../ui/kit.tsx';
 import { CastSpell } from './CastSpell.tsx';
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
+import { LevelMark } from './LevelMark.tsx';
 import type { Send } from './Play.tsx';
+import { GrantedSpells, SpellsTab } from './SheetParts.tsx';
 
 const SHOWN_MATCHES = 40;
 const HEADING = 'm-0 mt-6 mb-2 flex items-baseline gap-2 font-serif text-lg font-semibold';
 const LIST = 'list m-0 flex list-none flex-col gap-2 p-0';
-const ROW = 'flex items-center gap-3 rounded-md border border-border py-2 pr-2 pl-3';
+const ROW = 'flex flex-wrap items-center gap-3 rounded-md border border-border py-2 pr-2 pl-3';
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 const NONE = 'm-0 text-sm text-muted-foreground';
 
@@ -28,6 +31,33 @@ interface Props {
 }
 
 type List = 'cantrips' | 'known';
+type View = 'ready' | 'manage';
+
+/** The spells of a sheet: casting apart from learning and preparing. */
+export function SpellsSection({ force, ...props }: Omit<Props, 'caster'> & { readonly force?: Send | undefined }) {
+  const { t } = useI18n();
+  const { character, sheet } = props;
+  const casters = sheet.spellcasting.length > 0;
+  // Someone with nothing to cast yet starts where spells are chosen.
+  const [view, setView] = useState<View>(() => (casters && sheet.spellcasting.every((c) => c.ready.length === 0) ? 'manage' : 'ready'));
+  const ready = !casters || view === 'ready';
+  return (
+    <>
+      {casters && (
+        <Segmented
+          className="mb-4 flex w-full [&>button]:flex-1"
+          label={t('spells.view')}
+          value={view}
+          onChange={setView}
+          options={[{ id: 'ready', label: t('spells.viewReady') }, { id: 'manage', label: t('spells.viewManage') }]}
+        />
+      )}
+      <SpellsTab character={character} sheet={sheet} force={force} after={(caster) => <ClassSpells {...props} caster={caster} view={view} />} />
+      {ready && <GrantedSpells sheet={sheet} />}
+      {ready && <FeatureSpells {...props} />}
+    </>
+  );
+}
 
 /** Spells by level, then by name. */
 function useOrdered(): (ids: readonly string[]) => string[] {
@@ -54,14 +84,20 @@ function useMatches(pool: readonly string[], query: string): string[] {
   return ordered(pool.filter((id) => words === '' || nameOf(id, locale).toLocaleLowerCase(locale).includes(words))).slice(0, SHOWN_MATCHES);
 }
 
-export function ClassSpells({ character, sheet, caster, send, disabled, party, combat }: Props) {
+function ClassSpells({ character, sheet, caster, send, disabled, party, combat, view }: Props & { readonly view: View }) {
   const { t } = useI18n();
   const [casting, setCasting] = useState<string | null>(null);
   const { cantrips, known, prepared } = caster;
+  if (view === 'ready') {
+    return (
+      <>
+        <Ready caster={caster} casting={casting} onCast={send && ((id) => setCasting(casting === id ? null : id))} disabled={disabled} />
+        {send && casting !== null && <CastSpell character={character} sheet={sheet} spell={casting} caster={caster.class} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
+      </>
+    );
+  }
   return (
     <>
-      <Ready caster={caster} casting={casting} onCast={send && ((id) => setCasting(casting === id ? null : id))} disabled={disabled} />
-      {send && casting !== null && <CastSpell character={character} sheet={sheet} spell={casting} caster={caster.class} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
       {cantrips && (
         <Fold title={t('spells.cantrips')} aside={<Count pick={cantrips} />} startOpen={cantrips.chosen.length === 0}>
           <SpellList pick={cantrips} list="cantrips" character={character} caster={caster} send={send} disabled={disabled} />
@@ -81,7 +117,7 @@ export function ClassSpells({ character, sheet, caster, send, disabled, party, c
   );
 }
 
-/** What can be cast now, by level: the part of the tab used at the table. */
+/** What can be cast now, by level and then by name. */
 function Ready({ caster, casting, onCast, disabled }: {
   readonly caster: SpellcastingSheet
   readonly casting: string | null
@@ -91,44 +127,30 @@ function Ready({ caster, casting, onCast, disabled }: {
   const { t, locale } = useI18n();
   const { nameOf, spell } = useContent();
   const ready = useOrdered()(caster.ready);
-  const levelOf = (id: string): number => spell(id)?.level ?? 0;
-  const levels = [...new Set(ready.map(levelOf))];
+  if (ready.length === 0) return <p className={NONE}>{t('spells.none')}</p>;
   return (
-    <>
-      <h5 className={HEADING}>{t('spells.ready')}</h5>
-      {ready.length === 0 && <p className={NONE}>{t('spells.none')}</p>}
-      {levels.map((level) => {
-        const title = level === 0 ? t('spells.cantrips') : t('spells.level', { level: String(level) });
-        return (
-          <div key={level} className="mb-3">
-            <p className="m-0 mb-1 text-sm font-semibold text-muted-foreground" aria-hidden>
-              {title}
-            </p>
-            <ul className={LIST} aria-label={title}>
-              {ready.filter((id) => levelOf(id) === level).map((id) => (
-                <li key={id} className={ROW}>
-                  <span className="min-h-9 flex-1 content-center">
-                    {nameOf(id, locale)} {caster.alwaysPrepared.includes(id) && <Badge tone="accent">{t('spells.always')}</Badge>}
-                  </span>
-                  {onCast && (
-                    <Btn size="sm" variant="accent" disabled={disabled} aria-expanded={casting === id} aria-label={`${t('cast.button')} ${nameOf(id, locale)}`} onClick={() => onCast(id)}>
-                      {t('cast.button')}
-                    </Btn>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-        );
-      })}
-    </>
+    <ul className="list m-0 mb-3 flex list-none flex-col gap-2 p-0" aria-label={t('spells.ready')}>
+      {ready.map((id) => (
+        <li key={id} className={cn(ROW, 'py-1')}>
+          <LevelMark level={spell(id)?.level ?? 0} />
+          <span className="min-h-9 flex-1 content-center">
+            {nameOf(id, locale)} {caster.alwaysPrepared.includes(id) && <Badge tone="accent">{t('spells.always')}</Badge>}
+          </span>
+          {onCast && (
+            <Btn size="sm" variant="accent" disabled={disabled} aria-expanded={casting === id} aria-label={`${t('cast.button')} ${nameOf(id, locale)}`} onClick={() => onCast(id)}>
+              {t('cast.button')}
+            </Btn>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 
 /** The spells a feature casts without a slot, outside any class. */
-export function FeatureSpells({ character, sheet, send, disabled, party, combat }: Omit<Props, 'caster'>) {
+function FeatureSpells({ character, sheet, send, disabled, party, combat }: Omit<Props, 'caster'>) {
   const { t, locale } = useI18n();
-  const { nameOf } = useContent();
+  const { nameOf, spell } = useContent();
   const [casting, setCasting] = useState<string | null>(null);
   const spells = [...new Set(sheet.resources.flatMap((r) => (r.spell === undefined ? [] : [r.spell])))];
   if (spells.length === 0 || !send) return null;
@@ -138,6 +160,7 @@ export function FeatureSpells({ character, sheet, send, disabled, party, combat 
       <ul className={LIST}>
         {spells.map((id) => (
           <li key={id} className={ROW}>
+            <LevelMark level={spell(id)?.level ?? 0} />
             <span className="flex-1">{nameOf(id, locale)}</span>
             <Btn size="sm" variant="accent" disabled={disabled} onClick={() => setCasting(casting === id ? null : id)}>
               {t('cast.button')}
@@ -163,9 +186,9 @@ function SpellList({ pick, list, character, caster, send, disabled }: {
   readonly send?: Send | undefined
   readonly disabled?: boolean | undefined
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { nameOf, spell } = useContent();
   const ordered = useOrdered();
-  const label = useLabel();
   const [learning, setLearning] = useState(false);
   const chosen = ordered(pick.chosen);
   const learnable = pick.pool.filter((id) => !pick.chosen.includes(id));
@@ -177,7 +200,8 @@ function SpellList({ pick, list, character, caster, send, disabled }: {
         <ul className={LIST}>
           {chosen.map((id) => (
             <li key={id} className={ROW}>
-              <span className="flex-1">{label(id)}</span>
+              <LevelMark level={spell(id)?.level ?? 0} />
+              <span className="flex-1">{nameOf(id, locale)}</span>
               {send && (
                 <Btn size="sm" variant="outline" disabled={disabled} onClick={() => send('forgetSpell', { character: character.id, class: caster.class, spell: id, list })}>
                   {t('spells.forget')}
@@ -196,8 +220,8 @@ function SpellList({ pick, list, character, caster, send, disabled }: {
             <SpellPicker
               pool={learnable}
               disabled={disabled}
-              onPick={(spell) => {
-                send('learnSpell', { character: character.id, class: caster.class, spell, list });
+              onPick={(picked) => {
+                send('learnSpell', { character: character.id, class: caster.class, spell: picked, list });
                 setLearning(false);
               }}
             />

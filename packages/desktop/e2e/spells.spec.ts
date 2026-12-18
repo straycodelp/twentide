@@ -30,8 +30,11 @@ test('spells: a wizard learns, prepares and casts', async ({ program }) => {
   await expect(folds.nth(0).locator('summary')).toContainText(/1 (of|su) 3/);
 
   // The cantrip is ready, and so is the prepared spell: cast it with a slot.
-  const ready = page.getByRole('list', { name: /^(Level|Livello) 1$/ });
-  await ready.getByRole('button', { name: /^(Cast|Lancia) / }).click();
+  await page.getByRole('radio', { name: either('Ready', 'Pronti') }).click();
+  const ready = page.getByRole('list', { name: either('Ready to cast', 'Pronti da lanciare') });
+  await program.shot('spells-ready');
+  // Sorted by level: the cantrip first, then the prepared spell.
+  await ready.getByRole('button', { name: /^(Cast|Lancia) / }).last().click();
   await page.locator('.cast-panel').scrollIntoViewIfNeeded();
   await program.shot('spells-casting');
   await page.locator('.cast-panel').getByRole('button', { name: either('Cast', 'Lancia') }).click();
