@@ -67,6 +67,69 @@ describe('the choices on the sheet', () => {
   });
 });
 
+const sub = (cls: string, subclass: string, levels: number, choices: Record<string, unknown> = {}): RulesCharacter => {
+  const base = level(cls, levels, { choices });
+  return { ...base, classes: base.classes.map((c) => ({ ...c, subclass: `srd52:subclass/${subclass}` })) };
+};
+const values = (c: ChoiceSheet): string[] => c.options.map((o) => o.value);
+
+describe('the choices the SRD describes only in its text (vendor/srd-rules-engine/PATCHES.md)', () => {
+  it.each([
+    ['cleric', 'srd52:feature/cleric-blessed-strikes/option', ['srd52:feature/blessed-strikes-divine-strike', 'srd52:feature/blessed-strikes-potent-spellcasting']],
+    ['druid', 'srd52:feature/druid-elemental-fury/option', ['srd52:feature/elemental-fury-potent-spellcasting', 'srd52:feature/elemental-fury-primal-strike']],
+  ])('a %s of level 7 picks one of two options, held as a feature once picked', (cls, key, options) => {
+    expect(values(choice(derive(level(cls, 7)), key))).toEqual(options);
+    expect(derive(level(cls, 7, { choices: { [key]: [options[0]] } })).traits).toContain(options[0]);
+  });
+
+  it('the Hunter picks its prey at level 3 and its tactics at level 7', () => {
+    const sheet = derive(sub('ranger', 'hunter', 7));
+    expect(values(choice(sheet, 'srd52:feature/hunter-hunters-prey/option'))).toEqual(['srd52:feature/hunters-prey-colossus-slayer', 'srd52:feature/hunters-prey-horde-breaker']);
+    expect(values(choice(sheet, 'srd52:feature/hunter-defensive-tactics/option'))).toEqual(['srd52:feature/defensive-tactics-escape-the-horde', 'srd52:feature/defensive-tactics-multiattack-defense']);
+    expect(sheet.choices.some((c) => c.key === 'srd52:feature/hunter-defensive-tactics/option' && c.remaining === 1)).toBe(true);
+  });
+
+  it('a paladin may take Blessed Warrior for a Fighting Style feat and learns two Cleric cantrips cast with Charisma', () => {
+    const style = 'srd52:feature/paladin-fighting-style/fighting-style';
+    expect(values(choice(derive(level('paladin', 2)), style))).toContain('srd52:feature/paladin-blessed-warrior');
+    const cantrips = 'srd52:feature/paladin-blessed-warrior/cantrips';
+    const sheet = derive(level('paladin', 2, { choices: { [style]: ['srd52:feature/paladin-blessed-warrior'], [cantrips]: ['srd52:spell/sacred-flame', 'srd52:spell/guidance'] } }));
+    expect(sheet.feats).not.toContain('srd52:feature/paladin-blessed-warrior');
+    expect(choice(sheet, cantrips)).toMatchObject({ choose: 2, remaining: 0 });
+    const flame = sheet.grantedSpells.find((g) => g.spell === 'srd52:spell/sacred-flame');
+    expect(flame?.casting?.ability).toBe('cha');
+  });
+
+  it('a ranger may take Druidic Warrior and the Champion’s second style does not offer it', () => {
+    expect(values(choice(derive(level('ranger', 2)), 'srd52:feature/ranger-fighting-style/fighting-style'))).toContain('srd52:feature/ranger-druidic-warrior');
+    const champion = derive(sub('fighter', 'champion', 7));
+    expect(values(choice(champion, 'srd52:feature/champion-additional-fighting-style/fighting-style'))).not.toContain('srd52:feature/ranger-druidic-warrior');
+  });
+
+  it('Magical Discoveries offers spells of the Cleric, Druid and Wizard lists and none only the Bard has', () => {
+    const discoveries = choice(derive(sub('bard', 'college-of-lore', 6)), 'srd52:feature/college-of-lore-magical-discoveries/spells');
+    expect(discoveries).toMatchObject({ grants: 'spell', choose: 2 });
+    expect(values(discoveries)).toEqual(expect.arrayContaining(['srd52:spell/fireball', 'srd52:spell/cure-wounds', 'srd52:spell/sacred-flame']));
+    expect(values(discoveries)).not.toContain('srd52:spell/vicious-mockery');
+  });
+
+  it('Fiendish Resilience gives resistance to the type picked, never Force', () => {
+    const key = 'srd52:feature/fiend-patron-fiendish-resilience/damage-type';
+    const open = choice(derive(sub('warlock', 'fiend-patron', 10)), key);
+    expect(open.options).toHaveLength(12);
+    expect(values(open)).not.toContain('srd52:trait/fiendish-resilience-force');
+    expect(derive(sub('warlock', 'fiend-patron', 10, { [key]: ['srd52:trait/fiendish-resilience-fire'] })).defenses.resistance).toContain('fire');
+  });
+
+  it('a rogue knows Thieves’ Cant and picks one more language; a ranger picks two with Deft Explorer', () => {
+    const rogueSheet = derive(level('rogue', 1));
+    expect(rogueSheet.proficiencies.language).toContain('srd52:language/thieves-cant');
+    expect(choice(rogueSheet, 'srd52:feature/rogue-thieves-cant/language')).toMatchObject({ grants: 'language', choose: 1 });
+    expect(values(choice(rogueSheet, 'srd52:feature/rogue-thieves-cant/language'))).not.toContain('thieves-cant');
+    expect(choice(derive(level('ranger', 2)), 'srd52:feature/ranger-deft-explorer/languages')).toMatchObject({ grants: 'language', choose: 2 });
+  });
+});
+
 const rogue = (): Session => {
   const s = campaign();
   s.dm('createCharacter', create({ class: 'srd52:class/rogue' }));

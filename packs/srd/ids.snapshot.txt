@@ -97,6 +97,8 @@ srd52:feature/bard-spellcasting
 srd52:feature/bard-subclass
 srd52:feature/bard-superior-inspiration
 srd52:feature/bard-words-of-creation
+srd52:feature/blessed-strikes-divine-strike
+srd52:feature/blessed-strikes-potent-spellcasting
 srd52:feature/champion-additional-fighting-style
 srd52:feature/champion-heroic-warrior
 srd52:feature/champion-improved-critical
@@ -123,6 +125,8 @@ srd52:feature/college-of-lore-bonus-proficiencies
 srd52:feature/college-of-lore-cutting-words
 srd52:feature/college-of-lore-magical-discoveries
 srd52:feature/college-of-lore-peerless-skill
+srd52:feature/defensive-tactics-escape-the-horde
+srd52:feature/defensive-tactics-multiattack-defense
 srd52:feature/draconic-sorcery-draconic-resilience
 srd52:feature/draconic-sorcery-draconic-spells
 srd52:feature/draconic-sorcery-dragon-companion
@@ -141,6 +145,8 @@ srd52:feature/druid-subclass
 srd52:feature/druid-wild-companion
 srd52:feature/druid-wild-resurgence
 srd52:feature/druid-wild-shape
+srd52:feature/elemental-fury-potent-spellcasting
+srd52:feature/elemental-fury-primal-strike
 srd52:feature/evoker-empowered-evocation
 srd52:feature/evoker-evocation-savant
 srd52:feature/evoker-overchannel
@@ -171,6 +177,8 @@ srd52:feature/hunter-hunters-lore
 srd52:feature/hunter-hunters-prey
 srd52:feature/hunter-superior-hunters-defense
 srd52:feature/hunter-superior-hunters-prey
+srd52:feature/hunters-prey-colossus-slayer
+srd52:feature/hunters-prey-horde-breaker
 srd52:feature/invocation-agonizing-blast-chill-touch
 srd52:feature/invocation-agonizing-blast-eldritch-blast
 srd52:feature/invocation-agonizing-blast-poison-spray
@@ -254,6 +262,7 @@ srd52:feature/paladin-abjure-foes
 srd52:feature/paladin-aura-expansion
 srd52:feature/paladin-aura-of-courage
 srd52:feature/paladin-aura-of-protection
+srd52:feature/paladin-blessed-warrior
 srd52:feature/paladin-channel-divinity
 srd52:feature/paladin-epic-boon
 srd52:feature/paladin-extra-attack
@@ -272,6 +281,7 @@ srd52:feature/path-of-the-berserker-mindless-rage
 srd52:feature/path-of-the-berserker-retaliation
 srd52:feature/ranger-ability-score-improvement
 srd52:feature/ranger-deft-explorer
+srd52:feature/ranger-druidic-warrior
 srd52:feature/ranger-epic-boon
 srd52:feature/ranger-expertise
 srd52:feature/ranger-extra-attack
@@ -1711,6 +1721,18 @@ srd52:trait/fiendish-legacy
 srd52:trait/fiendish-legacy-abyssal
 srd52:trait/fiendish-legacy-chthonic
 srd52:trait/fiendish-legacy-infernal
+srd52:trait/fiendish-resilience-acid
+srd52:trait/fiendish-resilience-bludgeoning
+srd52:trait/fiendish-resilience-cold
+srd52:trait/fiendish-resilience-fire
+srd52:trait/fiendish-resilience-lightning
+srd52:trait/fiendish-resilience-necrotic
+srd52:trait/fiendish-resilience-piercing
+srd52:trait/fiendish-resilience-poison
+srd52:trait/fiendish-resilience-psychic
+srd52:trait/fiendish-resilience-radiant
+srd52:trait/fiendish-resilience-slashing
+srd52:trait/fiendish-resilience-thunder
 srd52:trait/giant-ancestry
 srd52:trait/giant-ancestry-clouds-jaunt
 srd52:trait/giant-ancestry-fires-burn

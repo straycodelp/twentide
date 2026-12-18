@@ -45,7 +45,7 @@ import { GENESIS_HASH, nonceOf, render, tableKey } from './support.ts';
 export { tableKey };
 
 const packs = srdEngine.loadPacks([
-  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8')) as unknown,
+  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.2.twentide.json', import.meta.url), 'utf8')) as unknown,
 ]);
 export const handlers = createHandlers(srdEngine, packs);
 export const rules = createRulesCheck(srdEngine, packs);
@@ -115,15 +115,16 @@ export class Room {
     void this.#serve();
   }
 
-  static async open(shown: Presented = presented, extra: Partial<GatewayOptions> = {}, storage = new MemoryStorage()): Promise<Room> {
+  static async open(shown: Presented = presented, extra: Partial<GatewayOptions> = {}, storage = new MemoryStorage(), pins: Readonly<Record<string, string>> = { srd52: 'hash' }, seed = 2): Promise<Room> {
     const clock = new ManualClock(Date.parse('2026-12-16T20:00:00Z'));
     const table = await Table.open({
-      ports: { storage, clock, random: new SeededRandom(2) },
+      ports: { storage, clock, random: new SeededRandom(seed) },
       campaign: CAMPAIGN,
       genesisHash: GENESIS_HASH,
       key: tableKey,
       code: 'test',
       engine: srdEngine.version,
+      packs: pins,
       processor,
       render,
     });
@@ -248,8 +249,8 @@ export const signedBy = (device: SigningKeyPair, base: LogPoint) =>
   );
 
 /** A campaign whose DM is connected and has added Alice and Bob as members. */
-export async function campaign(extra: Partial<GatewayOptions> = {}, pins: Record<string, string> = { srd52: 'hash' }): Promise<{ room: Room, dm: TableClient }> {
-  const r = await Room.open(presented, extra);
+export async function campaign(extra: Partial<GatewayOptions> = {}, pins: Record<string, string> = { srd52: 'hash' }, storage = new MemoryStorage()): Promise<{ room: Room, dm: TableClient }> {
+  const r = await Room.open(presented, extra, storage, pins);
   const dm = r.client(dmKey, { name: 'DM laptop' });
   expect(await r.join(dm)).toBe('member');
   await until(() => dm.view !== null, 'the DM view');

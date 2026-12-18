@@ -30,7 +30,7 @@ describe('the committed pack', () => {
   });
 
   it('carries the attribution CC BY 4.0 asks for, and names the engine', () => {
-    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
+    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.2', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
     expect(committed.attribution).toContain('System Reference Document 5.2.1');
     expect(committed.attribution).toContain('Creative Commons Attribution 4.0');
     expect(committed.engine).toEqual({ name: 'srd-rules-engine', format: 'ebb91e9' });
@@ -42,7 +42,7 @@ describe('nothing is lost from the source', () => {
 
   it('has every entry once', () => {
     expect(Object.keys(committed.entries).toSorted()).toEqual(sourceEntries.map((e) => e.id).toSorted());
-    expect(sourceEntries.length).toBe(1747);
+    expect(sourceEntries.length).toBe(1769);
   });
 
   it('maps back to the engine pack, entry for entry', () => {
@@ -57,7 +57,7 @@ describe('nothing is lost from the source', () => {
       const inPack = Object.values(committed.entries).reduce((n, e) => n + Object.keys(e.text[lang] ?? {}).length, 0);
       expect(inPack, lang).toBe(inSource);
       // Counted in the vendored locales at the pinned commit; Italian lacks four keys English has.
-      expect(inSource, lang).toBe(lang === 'en' ? 7991 : 7987);
+      expect(inSource, lang).toBe(lang === 'en' ? 8023 : 8019);
     }
   });
 

@@ -147,6 +147,7 @@ export class Host {
       key: keys.table,
       code: options.code,
       engine: srdEngine.version,
+      packs: packHashes,
       processor,
       render: NO_RENDER,
     });

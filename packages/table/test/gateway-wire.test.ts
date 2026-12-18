@@ -11,7 +11,7 @@ import {
   type TableClient,
 } from '@twentide/core';
 import { MAX_HALF_OPEN, type GatewayOptions } from '../src/index.ts';
-import { admit, ALICE, alice, campaign as open, key, next, rawHello, rawJoin, type Room, SECRET, stranger, until } from './room.ts';
+import { admit, ALICE, alice, campaign as open, key, next, presented, rawHello, rawJoin, Room, SECRET, stranger, until } from './room.ts';
 
 let room: Room | null = null;
 afterEach(async () => {
@@ -152,6 +152,52 @@ describe('packs on the wire', () => {
     const { phone, storage } = await withPacks(async (hash) => (hash === PLAYERS ? secret : null));
     await until(() => phone.packTransfers.length === 0 && phone.failedPacks.includes(PLAYERS), 'the failed transfer', 5000);
     expect(await storage.getPack(PLAYERS)).toBeNull();
+  });
+});
+
+describe('a campaign after an update that changes a pack', () => {
+  const older = new Uint8Array(1000).fill(1);
+  const newer = new Uint8Array(1000).fill(2);
+  const OLDER = packHashOfBytes(older);
+  const NEWER = packHashOfBytes(newer);
+  const serving = (bytes: Uint8Array): Partial<GatewayOptions> => ({
+    playerPacks: new Set(['srd52']),
+    packBytes: async (hash) => (hash === packHashOfBytes(bytes) ? bytes : null),
+  });
+
+  it('ends the open epoch, pins the new pack in the next one, and a phone that had the old pack fetches it', async () => {
+    const storage = new MemoryStorage();
+    const before = await open(serving(older), { srd52: OLDER }, storage);
+    const phoneStorage = new MemoryStorage();
+    const phone = await admit(before.room, before.dm, alice, ALICE, { packs: phoneStorage });
+    await until(() => phone.packTransfers.length === 0, 'the old pack', 5000);
+    expect(await phoneStorage.getPack(OLDER)).not.toBeNull();
+    const epoch = before.room.table.at?.epoch;
+    await before.room.close();
+
+    // Another opening of the program draws other random numbers: the new epoch has an id of its own.
+    room = await Room.open(presented, serving(newer), storage, { srd52: NEWER }, 3);
+    expect(room.table.state.campaign.packs).toEqual({ srd52: NEWER });
+    const [end, start] = (await storage.readFacts(null)).slice(-2);
+    expect(end).toMatchObject({ epoch, system: { type: 'epochEnd' } });
+    expect(start).toMatchObject({ seq: 1, system: { type: 'epochStart', packs: { srd52: NEWER } } });
+    expect(start?.effects).toEqual([{ op: 'set', path: ['campaign', 'packs'], value: { srd52: NEWER }, prev: { srd52: OLDER } }]);
+
+    const updated = room.client(alice, { packs: phoneStorage });
+    expect(await room.join(updated)).toBe('member');
+    await until(() => updated.view !== null && updated.packTransfers.length === 0, 'the new pack', 5000);
+    expect(updated.failedPacks).toEqual([]);
+    expect(await phoneStorage.getPack(NEWER)).not.toBeNull();
+  });
+
+  it('continues the open epoch when nothing changed', async () => {
+    const storage = new MemoryStorage();
+    const before = await open(serving(older), { srd52: OLDER }, storage);
+    const epoch = before.room.table.at?.epoch;
+    await before.room.close();
+    room = await Room.open(presented, serving(older), storage, { srd52: OLDER });
+    expect(room.table.at?.epoch).toBe(epoch);
+    expect((await storage.readFacts(null)).filter((f) => f.system?.type === 'epochStart')).toHaveLength(1);
   });
 });
 

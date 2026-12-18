@@ -90,7 +90,7 @@ const wizard = (cls: string, species: string): RulesCharacter => ({
 });
 
 describe('a pack of our own entries loads beside the SRD', () => {
-  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8'));
+  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.2.twentide.json', import.meta.url), 'utf8'));
   // No `engine` field: text and data of our own, in kinds and shapes the engine does not know.
   const ours = {
     ...base({ requires: [{ id: 'srd52', version: '5.2.1' }], languages: ['it'] }),
@@ -106,17 +106,17 @@ describe('a pack of our own entries loads beside the SRD', () => {
     expect(packs.ids.has('homebrew:rule/grappling-strike')).toBe(true);
     expect(packs.ids.has('homebrew:feat/moss-step')).toBe(true);
     expect(packs.ids.has('srd52:spell/jump')).toBe(true);
-    expect(packs.ids.size).toBe(1747 + 2);
+    expect(packs.ids.size).toBe(1769 + 2);
     expect(packs.resolve('homebrew:spell/old-jump')).toBe('srd52:spell/jump');
   });
 
   it('the SRD alone is unchanged by loading a pack of ours', () => {
-    expect(srdEngine.loadPacks([srdPack]).ids.size).toBe(1747);
+    expect(srdEngine.loadPacks([srdPack]).ids.size).toBe(1769);
   });
 });
 
 describe('the rules engine reads retired ids', () => {
-  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1.twentide.json', import.meta.url), 'utf8'));
+  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.2.twentide.json', import.meta.url), 'utf8'));
   const retiring = {
     ...base({ aliases: { 'homebrew:class/old-wizard': 'srd52:class/wizard', 'homebrew:species/old-human': 'srd52:species/human' } }),
     entries: {},

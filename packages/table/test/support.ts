@@ -85,6 +85,7 @@ export const options = (ports: Ports, extra: Partial<TableOptions> = {}): TableO
   key: tableKey,
   code: 'test',
   engine: 'test-engine',
+  packs: {},
   processor,
   render,
   ...extra,

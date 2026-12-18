@@ -31,6 +31,8 @@ import {
   type Clock,
   type Command,
   type CommandKey,
+  type Effect,
+  type EpochStart,
   type Connection,
   type Fact,
   type Lease,
@@ -83,6 +85,8 @@ export interface TableOptions {
   readonly code: string
   /** Rules engine version, recorded in `epochStart`. */
   readonly engine: string
+  /** Hash of each pack this program loads, by pack id: pinned by `epochStart`. */
+  readonly packs: Readonly<Record<string, string>>
   readonly protocol?: readonly [number, number]
   /** A lease for the next epoch issued elsewhere (a restore); otherwise the table signs its own. */
   readonly lease?: Lease
@@ -113,6 +117,12 @@ function resumes(fact: Fact, secretKey: Uint8Array): boolean {
   // Ed25519 signatures are deterministic: signing the same fact again gives the same one only with the same key.
   return fact.system?.type !== 'epochEnd' && signFact(fact, secretKey).sig === fact.sig;
 }
+
+const samePacks = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean =>
+  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([id, hash]) => Object.hasOwn(b, id) && b[id] === hash);
+
+/** Whether an epoch begun with `start` validates commands as this program does: the same engine and packs. */
+const sameTerms = (start: EpochStart, { engine, packs }: TableOptions): boolean => start.engine === engine && samePacks(start.packs, packs);
 
 const pointKey = (fact: Fact): string => `${fact.epoch}:${fact.seq}`;
 
@@ -145,11 +155,17 @@ export class Table {
     const table = new Table(options, await recover(options));
     const last = table.#last;
     if (last && !options.lease && resumes(last, options.key.secretKey)) {
-      const start = await options.ports.storage.epochStart(last.epoch);
-      const lease = start ? epochStartOf(start)?.lease : undefined;
-      if (!lease) throw new TableError('storage', `epoch ${last.epoch} has no epochStart`);
+      const fact = await options.ports.storage.epochStart(last.epoch);
+      const start = fact ? epochStartOf(fact) : null;
+      if (!start) throw new TableError('storage', `epoch ${last.epoch} has no epochStart`);
       table.#epoch = last.epoch;
-      table.#lease = lease;
+      table.#lease = start.lease;
+      if (sameTerms(start, options)) return table;
+      // An update changed the engine or a pack since the epoch began: it ends, and the next one pins what is loaded.
+      await table.#queue.run(async () => {
+        await table.#writeEpochEnd();
+        await table.#startEpoch();
+      });
     } else await table.#queue.run(() => table.#startEpoch());
     return table;
   }
@@ -262,9 +278,13 @@ export class Table {
   }
 
   async #end(): Promise<void> {
-    await this.#record(this.#systemFact({ type: 'epochEnd', state: stateHash(this.#state) }));
+    await this.#writeEpochEnd();
     this.#closed = true;
     for (const queue of this.#connections) void queue.finish();
+  }
+
+  async #writeEpochEnd(): Promise<void> {
+    await this.#record(this.#systemFact({ type: 'epochEnd', state: stateHash(this.#state) }));
   }
 
   #checkOpen(): void {
@@ -272,8 +292,8 @@ export class Table {
     if (this.#closed) throw new TableError('closed', 'the session is closed');
   }
 
-  #systemFact(system: SystemEvent) {
-    return { kind: 'system' as const, system, status: 'accepted' as const, effects: [] };
+  #systemFact(system: SystemEvent, effects: readonly Effect[] = []) {
+    return { kind: 'system' as const, system, status: 'accepted' as const, effects: [...effects] };
   }
 
   async #startEpoch(): Promise<void> {
@@ -288,8 +308,13 @@ export class Table {
     const lease = given ?? ownLease(campaign, newEpochId(await ports.random.bytes(ID_BYTES)), parent, key);
     this.#epoch = lease.body.epoch;
     this.#lease = lease;
-    const start = { lease, parent, table, engine, packs: this.#state.campaign.packs, protocol: protocol ?? PROTOCOL_RANGE };
-    await this.#record(this.#systemFact(epochStartEvent(start)));
+    const { packs } = this.#options;
+    const start = { lease, parent, table, engine, packs, protocol: protocol ?? PROTOCOL_RANGE };
+    // A campaign follows the packs of the program that opens it: the epoch that pins new ones records the change.
+    const pinned = this.#state.campaign.packs;
+    const moved = this.#state.campaign.name !== '' && !samePacks(pinned, packs);
+    const effects: Effect[] = moved ? [{ op: 'set', path: ['campaign', 'packs'], value: packs, prev: pinned }] : [];
+    await this.#record(this.#systemFact(epochStartEvent(start), effects));
   }
 
   /** Signs the fact, stores it, and only then applies it and sends it. */
