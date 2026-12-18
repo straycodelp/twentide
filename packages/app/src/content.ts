@@ -14,6 +14,7 @@ import {
   type Handler,
   type Predictor,
   type RulesCheck,
+  type RulesPacks,
   type SpellFacts,
 } from '@twentide/core';
 import type { Locale } from './i18n/index.ts';
@@ -48,6 +49,8 @@ export interface Content {
   /** The level, ritual tag and concentration of a spell; null for anything else. */
   readonly spell: (id: string) => SpellFacts | null
   readonly derive: (character: Character) => DerivedSheet | null
+  /** The loaded packs, for the rules a screen shares with the table. */
+  readonly rules: RulesPacks
   /** A number of the sheet taken apart into its parts; null when it has none. */
   readonly explain: (character: Character, target: ExplainTarget) => Explained | null
   /** Shows the player's own commands before the table answers. */
@@ -81,6 +84,7 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
     attunement: (id) => loaded.attunement(id),
     spell: (id) => loaded.spell(id),
     derive: (character) => sheetOf(srdEngine, loaded, character),
+    rules: loaded,
     explain: (character, target) => {
       try {
         return srdEngine.explain(toRules(character), loaded, target);

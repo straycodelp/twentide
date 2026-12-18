@@ -13,6 +13,8 @@ export interface Party {
   readonly name: string
   /** One the author may name as the cause of an effect. */
   readonly mine: boolean
+  /** What is in effect on them, when the viewer knows. */
+  readonly effects?: Character['effects']
 }
 
 interface Props {

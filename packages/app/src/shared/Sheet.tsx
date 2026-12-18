@@ -16,6 +16,7 @@ import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
 import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, State, Warnings, signed } from './SheetParts.tsx';
 import { SpellsSection } from './Spellbook.tsx';
+import { useFeatureUse } from './UseFeature.tsx';
 import { InspirationToggle } from './InspirationToggle.tsx';
 import { QuickActions } from './QuickActions.tsx';
 import { ArmsPicker } from './ArmsPicker.tsx';
@@ -82,6 +83,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
   const fallback: Tab = wide ? (tabs[0]?.id ?? 'details') : 'overview';
   const shown: Tab = tabs.some((x) => x.id === tab) ? tab : fallback;
   const spellParty = party.length > 0 ? party : [{ id: character.id, name: character.name, mine: true }];
+  const { use, dialog } = useFeatureUse({ character, sheet, send, disabled, party: spellParty, combat });
 
   const overview = (
     <div className="flex flex-col gap-6">
@@ -104,9 +106,10 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
       {shown === 'inventory' && <Inventory character={character} sheet={sheet} send={send} force={force} disabled={disabled} />}
       {shown === 'features' && sheet && (
         <>
-          <Entries title={t('sheet.features')} ids={sheet.features} sheet={sheet} />
-          <Entries title={t('sheet.traits')} ids={sheet.traits} sheet={sheet} />
-          <Entries title={t('sheet.feats')} ids={sheet.feats} sheet={sheet} />
+          <Entries title={t('sheet.features')} ids={sheet.features} sheet={sheet} action={use} />
+          <Entries title={t('sheet.traits')} ids={sheet.traits} sheet={sheet} action={use} />
+          <Entries title={t('sheet.feats')} ids={sheet.feats} sheet={sheet} action={use} />
+          {dialog}
         </>
       )}
       {shown === 'proficiencies' && sheet && <ProficienciesTab sheet={sheet} />}

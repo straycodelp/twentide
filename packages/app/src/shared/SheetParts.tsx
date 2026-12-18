@@ -281,7 +281,13 @@ export function Lines({ lines }: { readonly lines: readonly (readonly [string, s
 }
 
 /** Entries by name; each opens on its text. */
-export function Entries({ title, ids, sheet }: { readonly title: string, readonly ids: readonly string[], readonly sheet: DerivedSheet }) {
+export function Entries({ title, ids, sheet, action }: {
+  readonly title: string
+  readonly ids: readonly string[]
+  readonly sheet: DerivedSheet
+  /** A control beside an entry's name. */
+  readonly action?: ((id: string) => ReactNode) | undefined
+}) {
   const { t, locale } = useI18n();
   const { nameOf, descOf } = useContent();
   const [open, setOpen] = useState<string | null>(null);
@@ -299,20 +305,24 @@ export function Entries({ title, ids, sheet }: { readonly title: string, readonl
             ...(spend && pool ? [t(spend.own === 'first' ? 'sheet.costsAfterUses' : spend.own === 'too' ? 'sheet.costsWithUse' : 'sheet.costs', { n: spend.cost, pool: resourceName(t, (x) => nameOf(x, locale), pool) })] : []),
           ];
           const badges = numbers.map((n) => <Badge key={n}>{n}</Badge>);
+          const control = action?.(id);
           return (
             <li key={id} className="rounded-md border border-border">
-              {desc ? (
-                <button type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)} className="flex min-h-12 w-full items-center gap-2 border-0 bg-transparent px-3 text-left font-medium text-foreground">
-                  <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open === id && 'rotate-180')} aria-hidden />
-                  <span className="flex-1">{name}</span>
-                  {badges}
-                </button>
-              ) : (
-                <p className="m-0 flex min-h-12 flex-wrap items-center gap-2 px-3 font-medium">
-                  <span className="flex-1">{name}</span>
-                  {badges}
-                </p>
-              )}
+              <div className="flex items-center gap-2">
+                {desc ? (
+                  <button type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)} className="flex min-h-12 min-w-0 flex-1 flex-wrap items-center gap-2 border-0 bg-transparent px-3 text-left font-medium text-foreground">
+                    <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open === id && 'rotate-180')} aria-hidden />
+                    <span className="flex-1">{name}</span>
+                    {badges}
+                  </button>
+                ) : (
+                  <p className="m-0 flex min-h-12 min-w-0 flex-1 flex-wrap items-center gap-2 px-3 font-medium">
+                    <span className="flex-1">{name}</span>
+                    {badges}
+                  </p>
+                )}
+                {control && <span className="shrink-0 pr-2">{control}</span>}
+              </div>
               {desc && open === id && <p className="m-0 border-t border-border px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{desc}</p>}
             </li>
           );

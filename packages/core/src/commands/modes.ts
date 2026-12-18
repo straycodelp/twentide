@@ -17,7 +17,7 @@ export interface ModeOn {
 }
 
 /** What `cause` has on of `feature`, on every character. */
-export function modesOn(state: CampaignState, packs: RulesPacks, cause: CharacterId, feature: ContentId): ModeOn[] {
+export function modesOn(state: { readonly characters: Readonly<Record<CharacterId, Pick<Character, 'id' | 'effects'>>> }, packs: RulesPacks, cause: CharacterId, feature: ContentId): ModeOn[] {
   return Object.values(state.characters).flatMap((c) =>
     Object.entries(c.effects).flatMap(([id, effect]) => {
       if (effect.source.kind !== 'entry' || effect.cause === null || !('character' in effect.cause) || effect.cause.character !== cause) return [];

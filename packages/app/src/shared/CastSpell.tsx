@@ -5,18 +5,16 @@ import type { Character, DerivedSheet } from '@twentide/core';
 import { concentrationId, effectId } from '../ids.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Overlay, Switch, Warning } from '../ui/kit.tsx';
-import { useI18n, type MessageKey, type Translate } from '../i18n/index.ts';
+import { useI18n, type Translate } from '../i18n/index.ts';
 import { resourceName } from './class-numbers.tsx';
+import { EffectFields, FIELD, MAX_ROUNDS, whole, type Lasts } from './EffectFields.tsx';
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
 import type { Send } from './Play.tsx';
 
 const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'] as const;
-const LASTS = ['shortRest', 'longRest', 'removed'] as const;
 const MAX_LEVEL = 9;
-const MAX_ROUNDS = 14_400;
 const MAX_COINS = 1_000_000;
-const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 
 interface Way {
   readonly key: string
@@ -38,15 +36,6 @@ interface Props {
   readonly onDone: () => void
 }
 
-/** A whole number from `min` to `max`, or null; an empty text is `empty`. */
-function whole(text: string, min: number, max: number, empty: number | null): number | null {
-  if (text.trim() === '') return empty;
-  const n = Number(text);
-  return Number.isInteger(n) && n >= min && n <= max ? n : null;
-}
-
-const toggle = (list: readonly string[], id: string): readonly string[] => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-
 export function CastSpell({ character, sheet, spell, caster, send, disabled, party, combat, onDone }: Props) {
   const { t, locale } = useI18n();
   const { nameOf, descOf, spell: factsOf } = useContent();
@@ -57,7 +46,7 @@ export function CastSpell({ character, sheet, spell, caster, send, disabled, par
   const [withEffect, setWithEffect] = useState(false);
   const [targets, setTargets] = useState<readonly string[]>([character.id]);
   const [rounds, setRounds] = useState('');
-  const [lasts, setLasts] = useState<(typeof LASTS)[number]>('removed');
+  const [lasts, setLasts] = useState<Lasts>('removed');
   const [coins, setCoins] = useState<Record<(typeof COINS)[number], string>>({ pp: '', gp: '', ep: '', sp: '', cp: '' });
 
   if (facts === null) return null;
@@ -103,34 +92,7 @@ export function CastSpell({ character, sheet, spell, caster, send, disabled, par
         {facts.concentration && <Switch checked={concentrate} onChange={setConcentrate} label={t('cast.concentrate')} />}
         {endsConcentration && character.concentration && <Warning>{t('cast.endsConcentration', { spell: nameOf(character.concentration.spell, locale) })}</Warning>}
         <Switch checked={withEffect} onChange={setWithEffect} label={t('cast.effect')} />
-        {withEffect && (
-          <div className="flex flex-col gap-3 rounded-md border border-border p-3">
-            <div className="flex flex-wrap gap-2">
-              {party.map((p) => (
-                <label key={p.id} className="m-0 flex min-h-9 cursor-pointer flex-row items-center gap-2 text-base">
-                  <input type="checkbox" className="size-5 min-h-0 accent-primary" checked={targets.includes(p.id)} onChange={() => setTargets(toggle(targets, p.id))} />
-                  {p.name}
-                </label>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <label className="m-0 flex w-28 flex-col gap-1 text-sm text-muted-foreground">
-                {t('fx.roundsLabel')}
-                <input className={`${FIELD} w-full`} type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} value={rounds} onChange={(e) => setRounds(e.target.value)} />
-              </label>
-              <label className="m-0 flex min-w-0 flex-1 flex-col gap-1 text-sm text-muted-foreground">
-                {t('fx.lastsLabel')}
-                <select className={`${FIELD} w-full`} value={lasts} onChange={(e) => setLasts(LASTS.find((l) => l === e.target.value) ?? 'removed')}>
-                  {LASTS.map((l) => (
-                    <option key={l} value={l}>
-                      {t(`fx.lasts.${l}` as MessageKey)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-          </div>
-        )}
+        {withEffect && <EffectFields party={party} targets={targets} onTargets={setTargets} rounds={rounds} onRounds={setRounds} lasts={lasts} onLasts={setLasts} />}
         <details className="rounded-md border border-border p-3">
           <summary className="cursor-pointer text-sm font-medium">{t('cast.components')}</summary>
           <p className="mt-2 mb-3 text-sm text-muted-foreground">{t('cast.componentsHint')}</p>
