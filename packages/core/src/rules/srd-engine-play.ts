@@ -4,8 +4,10 @@ import {
   applyHealing,
   createPlayState,
   currentHp,
+  deathSaveRoll,
   gainTempHp,
   longRest,
+  setDeathSave,
   setExhaustion,
   shortRest,
   spendHitDie,
@@ -14,6 +16,9 @@ import {
 import type { DerivedSheet, PlayCounters, PlayRules } from './types.ts';
 
 const SPELL_LEVELS = 9;
+const DEATH_SAVE_DC = 10;
+/** What each level of exhaustion takes from a d20 test (2024). */
+const EXHAUSTION_PENALTY = 2;
 
 function toEngine(play: PlayCounters, max: number): PlayState {
   return {
@@ -62,7 +67,18 @@ function restoredOnShortRest(sheet: DerivedSheet): { all: string[], partial: { i
 }
 
 const rules: PlayRules = {
-  damage: (play, sheet, amount) => through(play, sheet.hitPoints.max, (p) => applyDamage(p, sheet.hitPoints.max, amount)),
+  damage: (play, sheet, amount, critical) =>
+    through(play, sheet.hitPoints.max, (p) => {
+      const next = applyDamage(p, sheet.hitPoints.max, amount);
+      const hitWhileDown = currentHp(p, sheet.hitPoints.max) === 0 && amount > p.tempHp;
+      return critical && hitWhileDown ? setDeathSave(next, 'failures', next.deathSaves.failures + 1) : next;
+    }),
+  deathSave: (play, sheet, natural, bonus) => {
+    // A 1 and a 20 count by the die alone; anything else by the total, which the engine reads as a plain success or failure.
+    const total = natural + bonus - EXHAUSTION_PENALTY * play.exhaustion;
+    const read = natural === 1 || natural === 20 ? natural : total >= DEATH_SAVE_DC ? DEATH_SAVE_DC : DEATH_SAVE_DC - 1;
+    return through(play, sheet.hitPoints.max, (p) => deathSaveRoll(p, sheet.hitPoints.max, read));
+  },
   heal: (play, sheet, amount) => through(play, sheet.hitPoints.max, (p) => applyHealing(p, sheet.hitPoints.max, amount)),
   // The maximum plays no part in temporary hit points; any positive number keeps `hp` as it is.
   tempHp: (play, amount) => through(play, Number.MAX_SAFE_INTEGER, (p) => gainTempHp(p, amount)),

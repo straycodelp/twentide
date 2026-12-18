@@ -7,6 +7,7 @@ import type { ActiveEffect, CampaignState, Character, SpellSection } from '../st
 import { anchor, concentrationDrops, concentrationId, durationSchema, effectId, integer, lastsSchema, MAX_TARGETS } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
+import { leaveUses, usesLeft } from './counters.ts';
 import { add, done, drop, own, put, refuse, set } from './effects.ts';
 import { coinAmount, coinEffects, COINS } from './inventory.ts';
 import { counterLimit, playSheet } from './play.ts';
@@ -86,10 +87,9 @@ function payFor(c: Character, sheet: DerivedSheet, spell: string, facts: SpellFa
     return { effects: [add(['characters', c.id, 'slots', 'pactUsed'], 1)], level: pact.level };
   }
   const resource = sheet.resources.find((r) => r.id === paid.use && r.spell === spell);
-  const record = own(c.resources, paid.use);
-  if (!resource || (record?.used ?? 0) >= resource.max) return 'noUse';
-  const path = ['characters', c.id, 'resources', paid.use];
-  return { effects: [record ? add([...path, 'used'], 1) : put(path, { used: 1 }, undefined)], level: facts.level };
+  const left = resource ? usesLeft(c, resource) : 0;
+  if (!resource || left < 1) return 'noUse';
+  return { effects: leaveUses(c, resource, left - 1), level: facts.level };
 }
 
 /** Whether the spell is ready: on the class's ready list, or, when no class is named, given by the sheet or cast by a use of it. */

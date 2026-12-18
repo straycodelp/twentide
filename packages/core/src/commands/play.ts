@@ -9,6 +9,8 @@ import type { CampaignState, Character } from '../state/types.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
 import { restDrops } from './active.ts';
+import { counterHandlers, emptied } from './counters.ts';
+import { dyingHandlers } from './dying.ts';
 import { add, done, drop, own, put, refuse } from './effects.ts';
 import { MAX_INSPIRATION, gainInspiration, grantsInspiration, inspirationHandlers } from './inspiration.ts';
 
@@ -88,7 +90,7 @@ function limitOf(sheet: DerivedSheet, path: Path): number | null {
   if (field === 'hitDice' && key === 'used' && sub !== undefined) return own(sheet.hitPoints.hitDice, sub) ?? 0;
   if (field === 'slots' && key === 'used' && sub !== undefined) return sheet.spellSlots[Number(sub) - 1] ?? 0;
   if (field === 'slots' && key === 'pactUsed') return sheet.pactSlots?.count ?? 0;
-  if (field === 'resources' && sub === 'used') return sheet.resources.find((r) => r.id === key)?.max ?? null;
+  if (field === 'resources' && (sub === 'used' || sub === 'held')) return sheet.resources.find((r) => r.id === key)?.max ?? null;
   return null;
 }
 
@@ -122,8 +124,8 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
     });
 
   const applyDamage: Handler['resolve'] = (state, args) => {
-    const a = parseArgs(v.strictObject({ character: characterId, amount }), args);
-    return change(state, a.character, (p, sheet) => rules.damage(p, sheet, a.amount));
+    const a = parseArgs(v.strictObject({ character: characterId, amount, critical: v.optional(v.boolean()) }), args);
+    return change(state, a.character, (p, sheet) => rules.damage(p, sheet, a.amount, a.critical ?? false));
   };
 
   const heal: Handler['resolve'] = (state, args) => {
@@ -201,11 +203,18 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
     return withSheet(state, a.character, (c, sheet) => {
       const before = countersOf(c);
       const inspired = kind === 'longRest' && grantsInspiration(packs, sheet, 'longRest') ? gainInspiration(c) : [];
-      return done(...counterEffects(c, before, rules[kind](before, sheet)), ...restDrops(c, kind), ...inspired);
+      return done(...counterEffects(c, before, rules[kind](before, sheet)), ...emptied(c, sheet, kind), ...restDrops(c, kind), ...inspired);
     });
   };
 
+  const deathSave = (c: Character, sheet: DerivedSheet, natural: number, bonus: number): HandlerResult => {
+    const before = countersOf(c);
+    return done(...counterEffects(c, before, rules.deathSave(before, sheet, natural, bonus)));
+  };
+
   return {
+    ...counterHandlers(withSheet, limit),
+    ...dyingHandlers(withSheet, deathSave, limit),
     applyDamage: play(applyDamage),
     heal: play(heal),
     setTempHp: play(setTempHp),

@@ -183,7 +183,8 @@ export interface Character {
   readonly exhaustion: number
   readonly conditions: Readonly<Record<ContentId, { readonly source?: CombatantId }>>
   readonly slots: { readonly used: Readonly<Record<string, number>>, readonly pactUsed: number }
-  readonly resources: Readonly<Record<ResourceId, { readonly used: number }>>
+  /** `held`: the points of a counter filled in play, absent for the others. */
+  readonly resources: Readonly<Record<ResourceId, { readonly used: number, readonly held?: number }>>
   /** `id` names one casting, so the effects it holds end with it. */
   readonly concentration: { readonly spell: ContentId, readonly id: string } | null
   readonly inspiration: number

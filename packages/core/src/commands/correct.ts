@@ -77,6 +77,7 @@ export const CHARACTER_FIELDS = {
   'slots.used': { by: ['spendSlot', 'restoreSlot'] },
   'slots.pactUsed': { by: ['spendSlot', 'restoreSlot'] },
   'resources.*.used': { correct: 'resourceUsed' },
+  'resources.*.held': { by: ['useResource', 'restoreResource'] },
   concentration: { by: ['startConcentration', 'endConcentration'] },
   inspiration: { correct: 'inspiration' },
   'forms.active': { not: 'no command writes it' },
@@ -139,7 +140,10 @@ function item(c: Character, at: Path, instance: string, field: 'quantity' | 'cha
 
 function resourceUsed(c: Character, sheet: DerivedSheet, at: Path, a: Extract<Correction, { field: 'resourceUsed' }>, granted: boolean): HandlerResult {
   const record = own(c.resources, a.resource);
-  const max = sheet.resources.find((r) => r.id === a.resource)?.max;
+  const resource = sheet.resources.find((r) => r.id === a.resource);
+  // One filled in play counts the points held, which `useResource` and `restoreResource` move to any value.
+  if (resource?.fills === 'play') return refuse('noResource');
+  const max = resource?.max;
   // A record for a use the sheet no longer has can only go down.
   if (max === undefined && !record) return refuse('noResource');
   const path = [...at, 'resources', a.resource];

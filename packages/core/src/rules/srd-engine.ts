@@ -17,6 +17,7 @@ import {
   type Character,
   type CustomEffect,
   type DerivedSheet as EngineSheet,
+  type Effect as EngineEffect,
   type ExplainTarget as EngineTarget,
   type InventoryItem,
   type PackIndex,
@@ -56,6 +57,17 @@ const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 const indexes = new WeakMap<RulesPacks, PackIndex>();
 /** The entry of each proficiency and language the engine names by slug (`all-armor`, `common`). */
 const slugIds = new WeakMap<RulesPacks, ReadonlyMap<string, string>>();
+
+/** The counters that start empty and are filled in play (`data.fills`), by id. */
+const filledInPlay = new WeakMap<RulesPacks, ReadonlySet<string>>();
+
+/** The ids of the counters the `uses` effects of an entry give, as the engine names them. */
+function countersOf(entry: string, effects: readonly EngineEffect[]): string[] {
+  return effects.flatMap((e) => {
+    if (e.type === 'when') return countersOf(entry, e.effects);
+    return e.type === 'uses' ? [e.reserve === undefined ? `uses:${entry}` : `reserve:${e.reserve}`] : [];
+  });
+}
 
 /** `kind/slug` to the first loaded entry of that kind and slug, for the kinds the engine names by slug. */
 function slugIndex(ids: Iterable<string>): Map<string, string> {
@@ -146,6 +158,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
         return grant === undefined ? [] : [[entry.id, grant] as const];
       }),
     );
+    const filled = new Set([...index.values()].flatMap((entry) => (entry.data?.['fills'] === 'play' ? countersOf(entry.id, entry.effects) : [])));
     const handle: RulesPacks = Object.freeze({
       engine: VERSION,
       // Every entry of every pack, whether or not the engine computes it: a character may use a text-only entry.
@@ -158,6 +171,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       heroicInspiration: (id: string) => inspiration.get(ids.resolve(id) ?? '') ?? null,
     });
     indexes.set(handle, index);
+    filledInPlay.set(handle, filled);
     slugIds.set(handle, slugIndex(handle.ids));
     return handle;
   });
@@ -445,6 +459,7 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
         id: r.id,
         max: r.max,
         recovery: r.recovery,
+        ...(filledInPlay.get(packs)?.has(r.id) && { fills: 'play' as const }),
         ...(r.shortRegain !== undefined && { shortRegain: r.shortRegain }),
         ...(r.spell !== undefined && { spell: r.spell }),
         kind: r.kind,

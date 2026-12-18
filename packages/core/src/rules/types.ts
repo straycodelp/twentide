@@ -117,6 +117,8 @@ export interface ResourceSheet {
   readonly id: string;
   readonly max: number;
   readonly recovery: 'short' | 'long';
+  /** It starts empty, is filled in play and emptied by its rest (`data.fills`); absent: it starts full. */
+  readonly fills?: 'play';
   /** With `long`, the uses a short rest gives back all the same. */
   readonly shortRegain?: number;
   /** A use that casts this spell without a slot (a feat, a trait, an item). */
@@ -324,7 +326,10 @@ export interface PlayCounters {
 
 /** The rules of play: each returns the counters after the change. Pure. */
 export interface PlayRules {
-  damage(play: PlayCounters, sheet: DerivedSheet, amount: number): PlayCounters;
+  /** `critical`: at 0 hit points it is two failed death saves, not one. */
+  damage(play: PlayCounters, sheet: DerivedSheet, amount: number, critical: boolean): PlayCounters;
+  /** A death save: `natural` is the number on the d20; exhaustion counts by itself, `bonus` is the rest. */
+  deathSave(play: PlayCounters, sheet: DerivedSheet, natural: number, bonus: number): PlayCounters;
   heal(play: PlayCounters, sheet: DerivedSheet, amount: number): PlayCounters;
   /** Temporary hit points do not add up: the higher stays. */
   tempHp(play: PlayCounters, amount: number): PlayCounters;

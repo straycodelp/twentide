@@ -62,12 +62,14 @@ export const presented: Presented = {
 /** A table without storage: every command runs through the pipeline and its fact is applied. */
 export class Session {
   readonly handlers: typeof handlers;
+  readonly rules: typeof rules;
   state: CampaignState = emptyState(CAMPAIGN);
   readonly facts: Fact[] = [];
   #counter = 0;
 
-  constructor(with_: typeof handlers = handlers) {
+  constructor(with_: typeof handlers = handlers, rules_: typeof rules = rules) {
     this.handlers = with_;
+    this.rules = rules_;
   }
 
   send(by: SigningKeyPair, type: string, args: Record<string, unknown>): Fact {
@@ -82,7 +84,7 @@ export class Session {
       presented,
       handlers: this.handlers,
       permission: matrixPermission,
-      rules,
+      rules: this.rules,
       dice: createDice(new Uint8Array(32).fill(8)),
       history: (k) => this.facts.filter((f) => (f.command && commandKey(f.command) === k) || f.resolves === k),
     });
@@ -107,8 +109,8 @@ export class Session {
 }
 
 /** A campaign with two players, each with one admitted device. */
-export function campaign(with_: typeof handlers = handlers): Session {
-  const s = new Session(with_);
+export function campaign(with_: typeof handlers = handlers, rules_: typeof rules = rules): Session {
+  const s = new Session(with_, rules_);
   const steps: [string, Record<string, unknown>][] = [
     ['createCampaign', { name: 'The Keep', dmName: 'Sam', packs: { srd52: 'hash' }, engine: srdEngine.version, roomSecret: 'secret' }],
     ['addMember', { person: ALICE, name: 'Alice' }],

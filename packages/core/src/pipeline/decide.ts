@@ -117,6 +117,20 @@ function within(now: number, by: number, limit: number | null, floor: number): n
 }
 
 /**
+ * The first use of a counter puts its record; once more uses followed, the undo moves the counters that record began
+ * with instead of dropping it. Null for anything else.
+ */
+function firstUse(effect: Extract<Effect, { op: 'drop' }>, current: unknown): { path: Path, by: number, now: number }[] | null {
+  const { path, prev } = effect;
+  if (path.length !== 4 || path[0] !== 'characters' || path[2] !== 'resources') return null;
+  if (current === null || typeof current !== 'object' || same(current, prev)) return null;
+  const now = current as Record<string, unknown>;
+  return Object.entries(prev as Record<string, number>).flatMap(([field, n]) =>
+    n === 0 ? [] : [{ path: [...path, field], by: -n, now: typeof now[field] === 'number' ? now[field] : 0 }],
+  );
+}
+
+/**
  * The inverse of `effects` against the current state: counters capped at their floor and their limit; a value changed
  * since is `superseded`.
  */
@@ -130,6 +144,15 @@ function inverseNow(state: CampaignState, effects: readonly Effect[], limit: Lim
       const by = within(now, effect.by, limit(state, effect.path), floor(state, effect.path));
       if (by !== effect.by) capped = true;
       if (by !== 0) out.push({ ...effect, by });
+      continue;
+    }
+    const uses = effect.op === 'drop' ? firstUse(effect, current) : null;
+    if (uses) {
+      for (const move of uses) {
+        const by = within(move.now, move.by, limit(state, move.path), floor(state, move.path));
+        if (by !== move.by) capped = true;
+        if (by !== 0) out.push({ op: 'add', path: move.path, by });
+      }
       continue;
     }
     const expected = effect.op === 'put' && effect.prev === null ? undefined : effect.prev;
