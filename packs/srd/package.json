@@ -8,9 +8,13 @@
   "scripts": {
     "build": "node scripts/build.ts",
     "ids:update": "node scripts/update-ids.ts",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "check:pdf": "node scripts/check-pdf.ts"
   },
   "dependencies": {
     "@twentide/core": "*"
+  },
+  "devDependencies": {
+    "pdfjs-dist": "6.5.438"
   }
 }

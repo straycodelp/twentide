@@ -30,3 +30,6 @@ desktop.ini
 packages/desktop/e2e/.out
 packages/desktop/e2e/shots
 test-results
+
+# Official SRD PDFs and the reports of the check against them
+packs/srd/.pdf/
