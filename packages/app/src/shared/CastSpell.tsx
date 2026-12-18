@@ -5,7 +5,8 @@ import type { Character, DerivedSheet } from '@twentide/core';
 import { concentrationId, effectId } from '../ids.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Overlay, Switch, Warning } from '../ui/kit.tsx';
-import { useI18n, type MessageKey } from '../i18n/index.ts';
+import { useI18n, type MessageKey, type Translate } from '../i18n/index.ts';
+import { resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
 import type { Send } from './Play.tsx';
@@ -156,7 +157,7 @@ function waysToCast(
   sheet: DerivedSheet,
   spell: string,
   facts: { readonly level: number, readonly ritual: boolean },
-  t: (key: MessageKey, values?: Record<string, string>) => string,
+  t: Translate,
   nameOf: (id: string) => string,
 ): Way[] {
   if (facts.level === 0) return [{ key: 'free', label: t('cast.free'), pay: null }];
@@ -170,7 +171,7 @@ function waysToCast(
     ways.push({ key: 'pact', label: t('cast.pact', { level: String(pact.level), left: String(pact.count - character.slots.pactUsed) }), pay: { pact: true } });
   }
   for (const resource of sheet.resources) {
-    if (resource.spell === spell) ways.push({ key: `use:${resource.id}`, label: t('cast.use', { name: nameOf(resource.id) }), pay: { use: resource.id } });
+    if (resource.spell === spell) ways.push({ key: `use:${resource.id}`, label: t('cast.use', { name: resourceName(t, nameOf, resource) }), pay: { use: resource.id } });
   }
   if (facts.ritual) ways.push({ key: 'ritual', label: t('cast.ritual'), pay: { ritual: true } });
   return ways;

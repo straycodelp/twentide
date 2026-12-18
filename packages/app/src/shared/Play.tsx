@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { overrideKeys, type Character, type DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { Badge, Btn, IconBtn, Pips, Popover, SectionTitle, Stepper } from '../ui/kit.tsx';
+import { ClassNumbers, resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
 import { Explain } from './Explain.tsx';
@@ -33,6 +34,7 @@ export function PlayControls(props: Props) {
       <Conditions {...props} />
       <Exhaustion {...props} />
       <Slots {...props} />
+      <ClassNumbers sheet={props.sheet} />
       <Resources {...props} />
       <StoredValues {...props} />
     </div>
@@ -243,7 +245,7 @@ function Resources({ character, sheet, send, disabled }: Props) {
       <div className="flex flex-col gap-2">
         {shown.map((r) => {
           const used = character.resources[r.id]?.used ?? 0;
-          const name = nameOf(r.id, locale);
+          const name = resourceName(t, (id) => nameOf(id, locale), r);
           return (
             <div key={r.id} className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
               <Explain character={character} sheet={sheet} title={name} overrideKey={overrideKeys.resource(r.id)} send={force} className={NAME}>

@@ -1,10 +1,11 @@
 // What the tabs of a sheet are made of.
 import { ChevronDown } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { overrideKeys, type AttackSheet, type Character, type DamageSheet, type DerivedSheet, type SpellcastingSheet } from '@twentide/core';
+import { overrideKeys, type AttackSheet, type Character, type DamageSheet, type DerivedSheet, type ProficiencyLevel, type SpellcastingSheet } from '@twentide/core';
 import { useI18n, type MessageKey, type Translate } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, SectionTitle, Warning } from '../ui/kit.tsx';
+import { resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
 import { ABILITIES, ScoresEdit } from './EditCharacter.tsx';
 import { Explain } from './Explain.tsx';
@@ -55,7 +56,7 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
           {ABILITIES.map((a) => (
             <li key={a}>
               <Explain character={character} sheet={sheet} title={`${t('sheet.saves')}: ${name(a)}`} target={{ kind: 'save', ability: a }} overrideKey={`save.${a}`} send={force} block className={CHECK}>
-                <Check name={name(a)} bonus={sheet.saves[a].bonus} proficient={sheet.saves[a].proficient} />
+                <Check name={name(a)} bonus={sheet.saves[a].bonus} level={sheet.saves[a].proficient ? 'proficient' : 'none'} />
               </Explain>
             </li>
           ))}
@@ -66,7 +67,7 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
           {sheet.skills.map((s) => (
             <li key={s.id}>
               <Explain character={character} sheet={sheet} title={nameOf(s.id, locale)} target={{ kind: 'skill', id: s.id }} overrideKey={`skill.${s.id}`} send={force} block className={CHECK}>
-                <Check name={`${nameOf(s.id, locale)} (${name(s.ability)})`} bonus={s.bonus} proficient={s.proficient} />
+                <Check name={`${nameOf(s.id, locale)} (${name(s.ability)})`} bonus={s.bonus} level={s.level} />
               </Explain>
             </li>
           ))}
@@ -77,11 +78,20 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
   );
 }
 
-function Check({ name, bonus, proficient }: { readonly name: string, readonly bonus: number, readonly proficient: boolean }) {
+/** An empty dot, a half full one, a full one, and a full one with a ring around it. */
+const DOTS: Readonly<Record<ProficiencyLevel, { readonly look: string, readonly label: MessageKey | null }>> = {
+  none: { look: 'border-muted-foreground/50', label: null },
+  half: { look: 'border-primary bg-[linear-gradient(90deg,var(--primary)_50%,transparent_50%)]', label: 'sheet.halfProficiency' },
+  proficient: { look: 'border-primary bg-primary', label: 'sheet.proficient' },
+  expertise: { look: 'border-primary bg-primary ring-2 ring-primary ring-offset-2 ring-offset-card', label: 'sheet.expertise' },
+};
+
+function Check({ name, bonus, level }: { readonly name: string, readonly bonus: number, readonly level: ProficiencyLevel }) {
   const { t } = useI18n();
+  const { look, label } = DOTS[level];
   return (
     <>
-      <span className={cn('size-2.5 shrink-0 rounded-full border', proficient ? 'border-primary bg-primary' : 'border-muted-foreground/50')} role="img" aria-label={proficient ? t('sheet.proficient') : undefined} />
+      <span className={cn('size-2.5 shrink-0 rounded-full border', look)} role="img" aria-label={label === null ? undefined : t(label)} title={label === null ? undefined : t(label)} />
       <span className="flex-1">{name}</span>
       <span className="figure-value font-serif text-xl font-semibold tabular-nums">{signed(bonus)}</span>
     </>
@@ -95,6 +105,11 @@ export function AttacksTab({ character, sheet, force }: Context) {
   return (
     <>
       {sheet.attacksPerAction > 1 && <p className="m-0 mb-3 text-sm text-muted-foreground">{t('sheet.attacksPerAction', { n: sheet.attacksPerAction })}</p>}
+      {sheet.critRange < 20 && (
+        <p className="m-0 mb-3 text-sm text-muted-foreground">
+          {t('fact.critRange')} {sheet.critRange}–20
+        </p>
+      )}
       <ul className="m-0 grid list-none gap-3 p-0 xl:grid-cols-2">
         {sheet.attacks.map((a, i) => (
           <Attack key={`${a.source ?? 'unarmed'}-${i}`} attack={a} character={character} sheet={sheet} force={force} />
@@ -173,6 +188,34 @@ export function SpellsTab({ character, sheet, force, after }: Context & { readon
   );
 }
 
+export function GrantedSpells({ sheet }: { readonly sheet: DerivedSheet }) {
+  const { t, locale } = useI18n();
+  const { nameOf, spell } = useContent();
+  if (sheet.grantedSpells.length === 0) return null;
+  return (
+    <Part title={t('spells.granted')}>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {sheet.grantedSpells.map((g) => {
+          const level = spell(g.spell)?.level;
+          return (
+            <li key={g.spell} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border px-3 py-2">
+              <span className="font-medium">
+                {nameOf(g.spell, locale)}
+                {level !== undefined && ` · ${level === 0 ? t('spells.cantrip') : t('spells.level', { level: String(level) })}`}
+              </span>
+              {g.casting && (
+                <span className="text-sm text-muted-foreground tabular-nums">
+                  {t('spells.grantedNumbers', { dc: g.casting.saveDc, attack: signed(g.casting.attackBonus), ability: t(`ability.${g.casting.ability}` as MessageKey) })}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Part>
+  );
+}
+
 function Defenses({ sheet }: { readonly sheet: DerivedSheet }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
@@ -236,8 +279,8 @@ export function Lines({ lines }: { readonly lines: readonly (readonly [string, s
 }
 
 /** Entries by name; each opens on its text. */
-export function Entries({ title, ids }: { readonly title: string, readonly ids: readonly string[] }) {
-  const { locale } = useI18n();
+export function Entries({ title, ids, sheet }: { readonly title: string, readonly ids: readonly string[], readonly sheet: DerivedSheet }) {
+  const { t, locale } = useI18n();
   const { nameOf, descOf } = useContent();
   const [open, setOpen] = useState<string | null>(null);
   if (ids.length === 0) return null;
@@ -247,15 +290,26 @@ export function Entries({ title, ids }: { readonly title: string, readonly ids: 
         {ids.map((id) => {
           const desc = descOf(id, locale);
           const name = nameOf(id, locale);
+          const spend = sheet.spends[id];
+          const pool = spend && sheet.resources.find((r) => r.id === spend.resource);
+          const numbers = [
+            ...(sheet.featureValues[id] ?? []).map((v) => `${slugText(t, 'value', v.name)} ${v.value}`),
+            ...(spend && pool ? [t('sheet.costs', { n: spend.cost, pool: resourceName(t, (x) => nameOf(x, locale), pool) })] : []),
+          ];
+          const badges = numbers.map((n) => <Badge key={n}>{n}</Badge>);
           return (
             <li key={id} className="rounded-md border border-border">
               {desc ? (
                 <button type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)} className="flex min-h-12 w-full items-center gap-2 border-0 bg-transparent px-3 text-left font-medium text-foreground">
                   <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open === id && 'rotate-180')} aria-hidden />
-                  {name}
+                  <span className="flex-1">{name}</span>
+                  {badges}
                 </button>
               ) : (
-                <p className="m-0 flex min-h-12 items-center px-3 font-medium">{name}</p>
+                <p className="m-0 flex min-h-12 flex-wrap items-center gap-2 px-3 font-medium">
+                  <span className="flex-1">{name}</span>
+                  {badges}
+                </p>
               )}
               {desc && open === id && <p className="m-0 border-t border-border px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{desc}</p>}
             </li>

@@ -12,7 +12,7 @@ import { Explain } from './Explain.tsx';
 import { RepairContext } from './repair-context.ts';
 import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
-import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, SpellsTab, State, Warnings, signed } from './SheetParts.tsx';
+import { AbilitiesTab, AttacksTab, Entries, GrantedSpells, Part, ProficienciesTab, SpellsTab, State, Warnings, signed } from './SheetParts.tsx';
 import { ClassSpells, FeatureSpells } from './Spellbook.tsx';
 import { QuickActions } from './QuickActions.tsx';
 import { ArmsPicker } from './ArmsPicker.tsx';
@@ -61,7 +61,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
   const edit = editing !== false && editOn && send !== undefined;
   // The DM corrects; a player asks, and the request waits for the DM.
   const force = !disabled ? send : undefined;
-  const hasSpells = (sheet?.spellcasting.length ?? 0) > 0;
+  const hasSpells = (sheet?.spellcasting.length ?? 0) + (sheet?.grantedSpells.length ?? 0) > 0;
   const all = TABS.filter((id) => (id === 'spells' ? hasSpells : sheet !== null || id === 'inventory' || id === 'details' || id === 'overview')).map((id) => ({
     id,
     label: t(`tab.${id}`),
@@ -91,15 +91,16 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
       {shown === 'spells' && sheet && (
         <>
           <SpellsTab character={character} sheet={sheet} force={force} after={(caster) => <ClassSpells character={character} sheet={sheet} caster={caster} send={send} disabled={disabled} party={spellParty} combat={combat} />} />
+          <GrantedSpells sheet={sheet} />
           <FeatureSpells character={character} sheet={sheet} send={send} disabled={disabled} party={spellParty} combat={combat} />
         </>
       )}
       {shown === 'inventory' && <Inventory character={character} sheet={sheet} send={send} force={force} disabled={disabled} />}
       {shown === 'features' && sheet && (
         <>
-          <Entries title={t('sheet.features')} ids={sheet.features} />
-          <Entries title={t('sheet.traits')} ids={sheet.traits} />
-          <Entries title={t('sheet.feats')} ids={sheet.feats} />
+          <Entries title={t('sheet.features')} ids={sheet.features} sheet={sheet} />
+          <Entries title={t('sheet.traits')} ids={sheet.traits} sheet={sheet} />
+          <Entries title={t('sheet.feats')} ids={sheet.feats} sheet={sheet} />
         </>
       )}
       {shown === 'proficiencies' && sheet && <ProficienciesTab sheet={sheet} />}

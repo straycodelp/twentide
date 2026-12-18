@@ -121,6 +121,10 @@ export interface ResourceSheet {
   readonly shortRegain?: number;
   /** A use that casts this spell without a slot (a feat, a trait, an item). */
   readonly spell?: ContentId;
+  /** What is counted (`rage`, `focus`); `feature` for the uses of one entry. */
+  readonly kind: string;
+  /** The entry the uses belong to, when they are one entry's. */
+  readonly entry?: ContentId;
 }
 
 export interface CheckSheet {
@@ -128,7 +132,11 @@ export interface CheckSheet {
   readonly proficient: boolean;
 }
 
+/** How much of the proficiency bonus a skill gets: none, half, all of it or twice. */
+export type ProficiencyLevel = 'none' | 'half' | 'proficient' | 'expertise';
+
 export interface SkillSheet extends CheckSheet {
+  readonly level: ProficiencyLevel;
   readonly id: ContentId;
   readonly ability: AbilityKey;
 }
@@ -159,6 +167,11 @@ export interface AttackSheet {
   readonly mastery: ContentId | null;
   readonly offHand: boolean;
   readonly magical: boolean;
+}
+
+export interface GrantedSpellSheet {
+  readonly spell: ContentId;
+  readonly casting: { readonly ability: AbilityKey, readonly saveDc: number, readonly attackBonus: number } | null;
 }
 
 /** What the engine derives. Never stored: recomputed from the choices (architecture, "who stores what"). */
@@ -200,6 +213,16 @@ export interface DerivedSheet {
   /** The slots a short rest gives back: all of them (a warlock alone), the pact ones, or none. */
   readonly shortRestSlots: 'all' | 'pact' | 'none';
   readonly resources: readonly ResourceSheet[];
+  /** The numbers of a class worth seeing during play: sneak attack dice, a save DC (`sneakAttack`, `focusSaveDc`). */
+  readonly facts: readonly { readonly kind: string, readonly params: Readonly<Record<string, string | number>> }[];
+  /** The lowest roll of the d20 that is a critical hit with weapons. */
+  readonly critRange: number;
+  /** The numbers an entry shows (`dc`, `dice`), by entry. */
+  readonly featureValues: Readonly<Record<ContentId, readonly { readonly name: string, readonly value: string }[]>>;
+  /** What using an entry takes from a counter of `resources`, by entry. */
+  readonly spends: Readonly<Record<ContentId, { readonly cost: number, readonly resource: string }>>;
+  /** Spells given by a species, a feat or a feature, with their numbers when the entry names their ability. */
+  readonly grantedSpells: readonly GrantedSpellSheet[];
   readonly spellcasting: readonly SpellcastingSheet[];
   readonly defenses: Readonly<Record<'resistance' | 'immunity' | 'vulnerability', readonly string[]>>;
   /**

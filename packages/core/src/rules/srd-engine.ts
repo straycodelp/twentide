@@ -36,6 +36,8 @@ import {
   type DerivedSheet,
   type Explained,
   type ExplainTarget,
+  type GrantedSpellSheet,
+  type ProficiencyLevel,
   type RulesActive,
   type RulesChange,
   type RulesCharacter,
@@ -365,7 +367,7 @@ function engineCharacter(character: RulesCharacter, packs: RulesPacks, index: Pa
 }
 
 /** Our sheet from the engine's. */
-function toSheet(sheet: EngineSheet, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
+function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
   const pact = sheet.spellcasters.some((c) => c.pact);
   const slugs = slugIds.get(packs) ?? new Map<string, string>();
   // Languages are language entries; tools are items, or proficiencies when the pack has no item for them.
@@ -379,7 +381,7 @@ function toSheet(sheet: EngineSheet, packs: RulesPacks, items: readonly RulesIte
     abilities: byAbility((k) => ({ score: sheet.abilities[k].score, modifier: sheet.abilities[k].modifier })),
     abilityModifiers: byAbility((k) => sheet.abilities[k].modifier),
     saves: byAbility((k) => ({ bonus: sheet.saves[k].bonus, proficient: sheet.saves[k].proficient })),
-    skills: sheet.skills.map((s) => ({ id: s.id, ability: s.ability, bonus: s.bonus, proficient: s.proficient })),
+    skills: sheet.skills.map((s) => ({ id: s.id, ability: s.ability, bonus: s.bonus, proficient: s.proficient, level: levelOf(sheet, character, index, s) })),
     passivePerception: sheet.passivePerception,
     initiative: sheet.initiative,
     speed: sheet.speed ?? null,
@@ -407,7 +409,14 @@ function toSheet(sheet: EngineSheet, packs: RulesPacks, items: readonly RulesIte
         recovery: r.recovery,
         ...(r.shortRegain !== undefined && { shortRegain: r.shortRegain }),
         ...(r.spell !== undefined && { spell: r.spell }),
+        kind: r.kind,
+        ...(r.entry !== undefined && { entry: r.entry }),
       })),
+    facts: sheet.facts.map((f) => ({ kind: f.kind, params: { ...f.params } })),
+    critRange: sheet.critRange,
+    featureValues: Object.fromEntries(Object.entries(sheet.featureValues).map(([id, values]) => [id, values.map((v) => ({ name: v.name, value: v.value }))])),
+    spends: Object.fromEntries(Object.entries(sheet.spends).map(([id, s]) => [id, { cost: s.cost, resource: s.resource }])),
+    grantedSpells: grantedOf(sheet),
     spellcasting: sheet.spellcasters.map(casterOf),
     defenses: {
       resistance: [...sheet.defenses.resistance],
@@ -419,6 +428,21 @@ function toSheet(sheet: EngineSheet, packs: RulesPacks, items: readonly RulesIte
       ...attunementOver(items, sheet.attunement.max),
     ],
   };
+}
+
+/** The engine says how a bonus is made only when asked to explain it. */
+function levelOf(sheet: EngineSheet, character: Character, index: PackIndex, skill: EngineSheet['skills'][number]): ProficiencyLevel {
+  const parts = explainEngine({ kind: 'skill', id: skill.id }, sheet, character, index)?.lines.map((l) => l.part) ?? [];
+  if (parts.includes('expertise')) return 'expertise';
+  if (skill.proficient) return 'proficient';
+  return parts.includes('halfProficiency') ? 'half' : 'none';
+}
+
+function grantedOf(sheet: EngineSheet): GrantedSpellSheet[] {
+  return [...new Set(sheet.grantedSpells)].map((spell) => {
+    const casting = sheet.grantedCasting.find((c) => c.spell === spell);
+    return { spell, casting: casting ? { ability: casting.ability, saveDc: casting.saveDc, attackBonus: casting.attackBonus } : null };
+  });
 }
 
 type SpellcastingResult = EngineSheet['spellcasters'][number];
@@ -457,8 +481,10 @@ function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
   const { resolved, index } = prepared(character, packs);
   return inEngine(() => {
     const items = character.inventory ?? [];
-    const sheetOf = (withActive: boolean, forceFlowing: boolean): Omit<DerivedSheet, 'overridden'> =>
-      toSheet(deriveSheet(engineCharacter(resolved, packs, index, withActive, forceFlowing), index), packs, items);
+    const sheetOf = (withActive: boolean, forceFlowing: boolean): Omit<DerivedSheet, 'overridden'> => {
+      const engineChar = engineCharacter(resolved, packs, index, withActive, forceFlowing);
+      return toSheet(deriveSheet(engineChar, index), engineChar, index, packs, items);
+    };
     const full = sheetOf(true, true);
     const overrides = Object.entries(resolved.overrides ?? {});
     if (overrides.length === 0) return { ...full, overridden: {} };

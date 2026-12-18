@@ -58,3 +58,18 @@ test('arms: the DM changes a character’s colours, and the change is one comman
   await expect(head.getByRole('img', { name: /^(Red|Rosso) .*(Saltire|Croce)/ })).toBeVisible();
   await program.shot('arms-changed');
 });
+
+for (const [name, className, number] of [
+  ['monk', /^(Monk|Monaco)$/, /Martial Arts die|Dado di Arti marziali/],
+  ['bard', /^(Bard|Bardo)$/, /Bardic die|Dado bardico/],
+] as const) {
+  test(`class numbers: a ${name}’s die and counter are on the sheet by name`, async ({ program }) => {
+    await campaignWithCharacter(program, 'Vex', className);
+    const { page } = program;
+    await expect(page.locator('.sheet')).toContainText(number);
+    await page.getByText(number).scrollIntoViewIfNeeded();
+    await program.shot(`numbers-${name}`);
+    await page.getByRole('tab', { name: /Privilegi|Features/ }).click();
+    await program.shot(`numbers-${name}-features`);
+  });
+}
