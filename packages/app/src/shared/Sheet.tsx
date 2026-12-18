@@ -121,11 +121,11 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
       <div className={cn('grid items-start gap-4', wide ? 'grid-cols-[minmax(22rem,28rem)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]')}>
         {wide ? (
           <>
-            <Panel className="sticky top-4 flex max-h-[calc(100dvh-2rem)] flex-col gap-6 overflow-y-auto p-5 [&>*]:shrink-0">
+            <Panel className="flex flex-col gap-6 p-5">
               {header}
               <div className="border-t border-border pt-5">{overview}</div>
             </Panel>
-            <Panel className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <Panel>
               <Tabs tabs={tabs} value={shown} onChange={setTab} className="px-3" />
               {body}
             </Panel>

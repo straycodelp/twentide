@@ -108,7 +108,7 @@ export function HistoryList({ bridge, state, at, run }: {
               const of = typeof e.summary['of'] === 'string' ? commandLabel(t, e.summary['of']) : null;
               return (
                 <li key={`${e.at.epoch}:${e.at.seq}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2 last:border-b-0">
-                  <span className="w-20 shrink-0 text-sm text-muted-foreground tabular-nums">{new Date(e.time).toLocaleTimeString(locale)}</span>
+                  <span className="w-24 shrink-0 text-sm whitespace-nowrap text-muted-foreground tabular-nums">{new Date(e.time).toLocaleTimeString(locale)}</span>
                   <span className="min-w-40 flex-1">
                     <span className="font-medium">{commandLabel(t, e.type)}</span>
                     <span className="text-sm text-muted-foreground"> {[of, about(t, content, state, e.summary, locale)].filter(Boolean).join(' · ')}</span>

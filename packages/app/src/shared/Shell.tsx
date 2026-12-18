@@ -2,6 +2,7 @@
 import {
   Backpack,
   Clock,
+  Ellipsis,
   Settings as SettingsIcon,
   SlidersHorizontal,
   Swords,
@@ -11,6 +12,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
+import { useI18n } from '../i18n/index.ts';
+import { Popover } from '../ui/kit.tsx';
+import { useBarRoom } from './useBarRoom.ts';
 
 export interface NavItem<T extends string> {
   readonly id: T
@@ -43,25 +47,63 @@ interface Props<T extends string> {
   readonly children: ReactNode
 }
 
+function Entry<T extends string>({ item, active, onPick }: { readonly item: NavItem<T>, readonly active: boolean, readonly onPick: () => void }) {
+  const Icon = ICONS[item.id];
+  return (
+    <button type="button" className={active ? 'menu-item active' : 'menu-item'} aria-current={active ? 'page' : undefined} onClick={onPick}>
+      {Icon && <Icon aria-hidden="true" size={18} />}
+      <span className="menu-label">{item.label}</span>
+      {item.count ? <span className="count">{item.count}</span> : null}
+    </button>
+  );
+}
+
 export function Shell<T extends string>({ title, items, value, onChange, banner, children }: Props<T>): ReactNode {
+  const { t } = useI18n();
+  const [bar, room] = useBarRoom();
+  // When they do not all fit, the last place in the bar opens the rest.
+  const shown = items.length <= room ? items : items.slice(0, room - 1);
+  const rest = items.slice(shown.length);
+  const waiting = rest.reduce((n, item) => n + (item.count ?? 0), 0);
   return (
     <div className="shell">
       <aside className="side">
         <h1 className="side-title">{title}</h1>
-        <nav className="menu" aria-label={title}>
-          {items.map((item) => {
-            const Icon = ICONS[item.id];
-            return (
-              <Fragment key={item.id}>
-                {item.group && <p className="menu-group">{item.group}</p>}
-                <button className={item.id === value ? 'menu-item active' : 'menu-item'} aria-current={item.id === value ? 'page' : undefined} onClick={() => onChange(item.id)}>
-                  {Icon && <Icon aria-hidden="true" size={18} />}
-                  <span className="menu-label">{item.label}</span>
-                  {item.count ? <span className="count">{item.count}</span> : null}
+        <nav ref={bar} className="menu" aria-label={title}>
+          {shown.map((item) => (
+            <Fragment key={item.id}>
+              {item.group && <p className="menu-group">{item.group}</p>}
+              <Entry item={item} active={item.id === value} onPick={() => onChange(item.id)} />
+            </Fragment>
+          ))}
+          {rest.length > 0 && (
+            <Popover
+              label={t('nav.more')}
+              trigger={({ toggle, open }) => (
+                <button type="button" className={rest.some((item) => item.id === value) ? 'menu-item active' : 'menu-item'} aria-expanded={open} onClick={toggle}>
+                  <Ellipsis aria-hidden="true" size={18} />
+                  <span className="menu-label">{t('nav.more')}</span>
+                  {waiting ? <span className="count">{waiting}</span> : null}
                 </button>
-              </Fragment>
-            );
-          })}
+              )}
+            >
+              {(close) => (
+                <div className="menu-more">
+                  {rest.map((item) => (
+                    <Entry
+                      key={item.id}
+                      item={item}
+                      active={item.id === value}
+                      onPick={() => {
+                        onChange(item.id);
+                        close();
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+            </Popover>
+          )}
         </nav>
       </aside>
       <main className="page">

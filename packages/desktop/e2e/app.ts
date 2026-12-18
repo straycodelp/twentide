@@ -60,6 +60,16 @@ export async function openPlayer({ app }: Program, url: string): Promise<Page> {
 /** Text in either locale: the program opens in the system's language. */
 export const either = (en: string, it: string): RegExp => new RegExp(`^(${en}|${it})$`);
 
+/** A section by its name in the menu: on a narrow window some are behind "More". */
+export async function openSection(window: Page, label: RegExp): Promise<void> {
+  const item = window.locator('.menu-item', { hasText: label });
+  // Tried again: right after a resize the menu may still be moving its entries behind "More".
+  await expect(async () => {
+    if ((await item.count()) === 0 && (await window.locator('.menu-more').count()) === 0) await window.locator('.menu-item', { hasText: either('More', 'Altro') }).click({ timeout: 1000 });
+    await item.click({ timeout: 1000 });
+  }).toPass();
+}
+
 /** A new campaign with one character, on the DM's screen. */
 export async function campaignWithCharacter({ page }: Program, character = 'Vex', className?: RegExp): Promise<void> {
   await page.waitForSelector('form');

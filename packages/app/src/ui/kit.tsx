@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/index.ts';
 import { drawingsOf, useAppearance } from '../theme/appearance.tsx';
 import { cn } from './cn.ts';
 import { SHAPES } from './shapes.ts';
+import { useTabLine } from './useTabLine.ts';
 import { useAnchored, type Align } from './useAnchored.ts';
 
 export function Panel({ className, children }: { readonly className?: string, readonly children: ReactNode }) {
@@ -119,8 +120,9 @@ export interface TabItem<T extends string> {
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange, className }: { readonly tabs: readonly TabItem<T>[], readonly value: T, readonly onChange: (id: T) => void, readonly className?: string }) {
+  const [list, line] = useTabLine(value, tabs.map((x) => `${x.label}${x.count ?? ''}`).join());
   return (
-    <div role="tablist" onKeyDown={arrows(tabs.map((x) => x.id), value, onChange)} className={cn('flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] md:flex-wrap md:overflow-x-visible', className)}>
+    <div ref={list} role="tablist" onKeyDown={arrows(tabs.map((x) => x.id), value, onChange)} className={cn('relative flex gap-1 overflow-x-auto border-b border-border [scrollbar-width:none] md:flex-wrap md:overflow-x-visible', className)}>
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -130,14 +132,21 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { r
           tabIndex={value === tab.id ? 0 : -1}
           onClick={() => onChange(tab.id)}
           className={cn(
-            'flex min-h-11 shrink-0 items-center gap-2 rounded-none border-0 border-b-2 bg-transparent px-3 text-base font-medium whitespace-nowrap transition-colors',
-            value === tab.id ? 'border-mark text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+            'flex min-h-11 shrink-0 items-center gap-2 rounded-md border-0 bg-transparent px-3 text-base font-medium whitespace-nowrap transition-colors',
+            value === tab.id ? 'font-semibold text-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
           )}
         >
-          {tab.label}
+          {/* The bold width is kept when not selected, so that choosing a tab moves no label. */}
+          <span className="grid *:[grid-area:1/1]">
+            <span>{tab.label}</span>
+            <span aria-hidden="true" className="invisible font-semibold">
+              {tab.label}
+            </span>
+          </span>
           {tab.count ? <span className="rounded-full bg-primary px-1.5 text-xs leading-5 text-primary-foreground">{tab.count}</span> : null}
         </button>
       ))}
+      {line && <span aria-hidden="true" className="pointer-events-none absolute top-0 left-0 h-0.5 bg-mark transition-[translate,width] duration-250 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none" style={line} />}
     </div>
   );
 }

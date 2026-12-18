@@ -1,5 +1,5 @@
 // How the screens look: each main screen in light and dark at three widths, never scrolling sideways.
-import { campaignWithCharacter, expect, test } from './app.ts';
+import { campaignWithCharacter, expect, openSection, test } from './app.ts';
 
 const WIDTHS = { phone: { width: 390, height: 800 }, tablet: { width: 820, height: 1000 }, desktop: { width: 1280, height: 860 } } as const;
 const SCHEMES = ['light', 'dark'] as const;
@@ -34,8 +34,8 @@ for (const theme of THEMES) {
         await page.setViewportSize(size);
         for (const [screen, label, card, tab] of SCREENS) {
           // Through another section first, so that a screen opens as it does for a person arriving.
-          await page.locator('.menu-item').last().click();
-          await page.locator('.menu-item', { hasText: label }).click();
+          await openSection(page, /Cronologia|History/);
+          await openSection(page, label);
           if (card) await page.locator('button', { hasText: card }).first().click();
           if (tab) await page.getByRole('tab', { name: tab }).click();
           const overflow = await page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth);

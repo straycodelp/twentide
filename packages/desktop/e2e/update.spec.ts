@@ -1,5 +1,5 @@
 // The table serves a new build: a page left open loads it by itself and is back where it was.
-import { campaignWithCharacter, expect, openPlayer, test } from './app.ts';
+import { campaignWithCharacter, expect, openPlayer, test, openSection } from './app.ts';
 
 const NEW_BUILD = 'feedfeedfeedfeed';
 
@@ -25,7 +25,7 @@ test('update: a player’s page reloads as the new build and picks up where it w
   await player.getByRole('button', { name: /Chiedi di entrare|Ask to join/ }).click();
   await dm.getByRole('button', { name: /Ammetti|Admit/ }).click();
   await expect(player.locator('.shell')).toBeVisible();
-  await player.locator('.menu-item', { hasText: /Impostazioni|Settings/ }).click();
+  await openSection(player, /Impostazioni|Settings/);
 
   const build = player.locator('meta[name="build"]');
   await expect(build).toHaveAttribute('content', /^[0-9a-f]{16}$/);

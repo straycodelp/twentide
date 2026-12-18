@@ -10,7 +10,7 @@ export function Settings() {
   const { appearance, set } = useAppearance();
   const { attribution } = useContent();
   return (
-    <section className="flex max-w-3xl flex-col gap-6">
+    <section className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <PageHeader title={t('dm.tab.settings')} />
       <Panel className="flex flex-col gap-5 p-5">
         <Choice label={t('common.language')} value={locale} options={Object.keys(LOCALES) as Locale[]} name={(l) => l.toUpperCase()} onChange={setLocale} />
@@ -29,7 +29,7 @@ export function Settings() {
         <PanelHeader title={t('credits.title')} />
         <div className="flex flex-col gap-3 p-5 text-sm leading-relaxed text-muted-foreground">
           {attribution.map((line) => (
-            <p key={line} className="m-0 whitespace-pre-line">{line}</p>
+            <p key={line} className="m-0 whitespace-pre-line wrap-anywhere">{line}</p>
           ))}
         </div>
       </Panel>

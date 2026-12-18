@@ -1,5 +1,5 @@
 // The DM's screens, walked on the built program.
-import { campaignWithCharacter, either, expect, test } from './app.ts';
+import { campaignWithCharacter, either, expect, test, openSection } from './app.ts';
 
 test('sheet: a new character opens on its overview', async ({ program }) => {
   await campaignWithCharacter(program);
@@ -114,3 +114,30 @@ test('turn: the row is in the colour of who plays', async ({ program }) => {
   await expect(page.locator('.fighter.active')).toHaveAttribute('style', /arms-/);
   await program.shot('fight-turn-colour');
 });
+
+test('narrow window: every section is within reach, and the line is under the chosen tab', async ({ program }) => {
+  await campaignWithCharacter(program);
+  const { page } = program;
+  for (const width of [360, 420, 600, 820]) {
+    await page.setViewportSize({ width, height: 700 });
+    for (const label of [/Giocatori|Players/, /Richieste|Requests/, /Combattimento|Combat/, /Personaggi|Characters/, /Cronologia|History/, /Impostazioni campagna|Campaign settings/, /Impostazioni app|App settings/]) {
+      await openSection(page, label);
+      // Nothing of the bar may sit past the edge of the window.
+      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.menu .menu-item')].filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1).length), { message: `menu at ${width}` }).toBe(0);
+      expect(await page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - (document.scrollingElement?.clientWidth ?? 0)), `${label} at ${width} scrolls sideways`).toBeLessThanOrEqual(0);
+    }
+    await program.shot(`menu-${width}`);
+  }
+  await openSection(page, /Personaggi|Characters/);
+  await page.locator('button', { hasText: 'Vex' }).first().click();
+  const tab = page.getByRole('tab', { name: /Inventario|Inventory/ });
+  await tab.click();
+  const line = page.locator('[role="tablist"] > span[aria-hidden]');
+  await expect(async () => {
+    const [a, b] = [await tab.boundingBox(), await line.boundingBox()];
+    expect(Math.abs((a?.x ?? 0) - (b?.x ?? 1))).toBeLessThan(1);
+    expect(Math.abs((a?.width ?? 0) - (b?.width ?? 1))).toBeLessThan(1);
+  }).toPass();
+  await program.shot('tabs-line');
+});
+
