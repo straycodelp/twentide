@@ -1,0 +1,49 @@
+// A button that asks in a dialog before acting: for what takes something away that is long to build again.
+import { useState, type ReactNode } from 'react';
+import { useI18n } from '../i18n/index.ts';
+import { Btn, Overlay, type ButtonVariant } from './kit.tsx';
+
+export function ConfirmButton({ label, question, onConfirm, disabled, className, variant = 'ghost', size = 'sm', children }: {
+  /** Names the action, on the button and on the one that does it. */
+  readonly label: string
+  readonly question: string
+  readonly onConfirm: () => void
+  readonly disabled?: boolean | undefined
+  readonly className?: string | undefined
+  readonly variant?: ButtonVariant
+  readonly size?: 'sm' | 'md'
+  readonly children?: ReactNode
+}) {
+  const { t } = useI18n();
+  const [asking, setAsking] = useState(false);
+  const close = (): void => setAsking(false);
+  return (
+    <>
+      <Btn size={size} variant={variant} className={className} disabled={disabled} onClick={() => setAsking(true)}>
+        {children ?? label}
+      </Btn>
+      <Overlay open={asking} onClose={close} title={label}>
+        <div className="mx-auto flex max-w-md flex-col gap-4">
+          <p className="m-0">{question}</p>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Btn variant="outline" onClick={close}>
+              {t('common.cancel')}
+            </Btn>
+            <Btn
+              // The dialog gives its focus to this one, so that Enter confirms.
+              ref={(button) => button?.setAttribute('autofocus', '')}
+              variant="danger"
+              disabled={disabled}
+              onClick={() => {
+                close();
+                onConfirm();
+              }}
+            >
+              {label}
+            </Btn>
+          </div>
+        </div>
+      </Overlay>
+    </>
+  );
+}

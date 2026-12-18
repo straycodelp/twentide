@@ -4,7 +4,7 @@ import { keyId, type CampaignState, type HistoryEntry, type LogPoint, type Pendi
 import type { DeskBridge } from '@twentide/desktop/bridge';
 import type { Content } from '../content.ts';
 import { useI18n, type Translate } from '../i18n/index.ts';
-import { HoldButton } from '../ui/HoldButton.tsx';
+import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { useContent } from '../shared/content-context.ts';
 import { commandLabel } from '../shared/outcome.ts';
 import { Badge, Btn, EmptyState, PageHeader, Panel } from '../ui/kit.tsx';
@@ -118,7 +118,7 @@ export function HistoryList({ bridge, state, at, run }: {
                   {e.status !== 'accepted' && <Badge tone={e.status === 'rejected' ? 'error' : 'pending'}>{t(`status.${e.status}`)}</Badge>}
                   {/* Offered on what changed a character; the campaign's own commands have their screens. */}
                   {command !== undefined && typeof e.summary['character'] === 'string' && (
-                    <HoldButton label={t('history.undo')} confirm={t('history.confirmUndo')} onConfirm={() => void run('undo', { command })} />
+                    <ConfirmButton label={t('history.undo')} question={t('history.confirmUndo', { what: [commandLabel(t, e.type), about(t, content, state, e.summary, locale)].filter(Boolean).join(' · ') })} onConfirm={() => void run('undo', { command })} />
                   )}
                 </li>
               );

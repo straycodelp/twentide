@@ -1,8 +1,10 @@
 // What one class holds: cantrips, known spells or a spellbook, the prepared ones, and what is ready to cast.
 import { useState } from 'react';
+import { Plus } from 'lucide-react';
 import type { Character, DerivedSheet, SpellcastingSheet, SpellPickSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
-import { Badge, Btn } from '../ui/kit.tsx';
+import { Fold } from '../ui/Fold.tsx';
+import { Badge, Btn, Overlay } from '../ui/kit.tsx';
 import { CastSpell } from './CastSpell.tsx';
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
@@ -53,37 +55,72 @@ function useMatches(pool: readonly string[], query: string): string[] {
 }
 
 export function ClassSpells({ character, sheet, caster, send, disabled, party, combat }: Props) {
-  const { t, locale } = useI18n();
-  const { nameOf } = useContent();
-  const ordered = useOrdered();
-  const label = useLabel();
+  const { t } = useI18n();
   const [casting, setCasting] = useState<string | null>(null);
-  const ready = ordered(caster.ready);
+  const { cantrips, known, prepared } = caster;
   return (
     <>
-      {caster.cantrips && <SpellList title={t('spells.cantrips')} pick={caster.cantrips} list="cantrips" character={character} caster={caster} send={send} disabled={disabled} />}
-      {caster.known && (
-        <SpellList title={t(caster.preparation === 'spellbook' ? 'spells.book' : 'spells.known')} pick={caster.known} list="known" character={character} caster={caster} send={send} disabled={disabled} />
+      <Ready caster={caster} casting={casting} onCast={send && ((id) => setCasting(casting === id ? null : id))} disabled={disabled} />
+      {send && casting !== null && <CastSpell character={character} sheet={sheet} spell={casting} caster={caster.class} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
+      {cantrips && (
+        <Fold title={t('spells.cantrips')} aside={<Count pick={cantrips} />} startOpen={cantrips.chosen.length === 0}>
+          <SpellList pick={cantrips} list="cantrips" character={character} caster={caster} send={send} disabled={disabled} />
+        </Fold>
       )}
-      {caster.prepared && <Prepared key={caster.prepared.chosen.join('|')} character={character} caster={caster} pick={caster.prepared} send={send} disabled={disabled} />}
+      {known && (
+        <Fold title={t(caster.preparation === 'spellbook' ? 'spells.book' : 'spells.known')} aside={<Count pick={known} />} startOpen={known.chosen.length === 0}>
+          <SpellList pick={known} list="known" character={character} caster={caster} send={send} disabled={disabled} />
+        </Fold>
+      )}
+      {prepared && send && (
+        <Fold title={t('spells.preparation')} aside={<Count pick={prepared} />}>
+          <Prepared key={prepared.chosen.join('|')} character={character} caster={caster} pick={prepared} send={send} disabled={disabled} />
+        </Fold>
+      )}
+    </>
+  );
+}
+
+/** What can be cast now, by level: the part of the tab used at the table. */
+function Ready({ caster, casting, onCast, disabled }: {
+  readonly caster: SpellcastingSheet
+  readonly casting: string | null
+  readonly onCast?: ((id: string) => void) | undefined
+  readonly disabled?: boolean | undefined
+}) {
+  const { t, locale } = useI18n();
+  const { nameOf, spell } = useContent();
+  const ready = useOrdered()(caster.ready);
+  const levelOf = (id: string): number => spell(id)?.level ?? 0;
+  const levels = [...new Set(ready.map(levelOf))];
+  return (
+    <>
       <h5 className={HEADING}>{t('spells.ready')}</h5>
-      {ready.length === 0 ? (
-        <p className={NONE}>{t('spells.none')}</p>
-      ) : (
-        <ul className={LIST}>
-          {ready.map((id) => (
-            <li key={id} className={ROW}>
-              <span className="flex-1">{label(id)}</span>
-              {send && (
-                <Btn size="sm" variant="primary" disabled={disabled} aria-label={`${t('cast.button')} ${nameOf(id, locale)}`} onClick={() => setCasting(casting === id ? null : id)}>
-                  {t('cast.button')}
-                </Btn>
-              )}
-              {send && casting === id && <CastSpell character={character} sheet={sheet} spell={id} caster={caster.class} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
-            </li>
-          ))}
-        </ul>
-      )}
+      {ready.length === 0 && <p className={NONE}>{t('spells.none')}</p>}
+      {levels.map((level) => {
+        const title = level === 0 ? t('spells.cantrips') : t('spells.level', { level: String(level) });
+        return (
+          <div key={level} className="mb-3">
+            <p className="m-0 mb-1 text-sm font-semibold text-muted-foreground" aria-hidden>
+              {title}
+            </p>
+            <ul className={LIST} aria-label={title}>
+              {ready.filter((id) => levelOf(id) === level).map((id) => (
+                <li key={id} className={ROW}>
+                  <span className="min-h-9 flex-1 content-center">
+                    {nameOf(id, locale)} {caster.alwaysPrepared.includes(id) && <Badge tone="accent">{t('spells.always')}</Badge>}
+                  </span>
+                  {onCast && (
+                    <Btn size="sm" variant="primary" disabled={disabled} aria-expanded={casting === id} aria-label={`${t('cast.button')} ${nameOf(id, locale)}`} onClick={() => onCast(id)}>
+                      {t('cast.button')}
+                    </Btn>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        );
+      })}
     </>
   );
 }
@@ -118,8 +155,7 @@ function Count({ pick }: { readonly pick: SpellPickSheet }) {
   return <Badge tone={pick.chosen.length > pick.allowed ? 'error' : 'neutral'}>{t('spells.count', { chosen: String(pick.chosen.length), allowed: String(pick.allowed) })}</Badge>;
 }
 
-function SpellList({ title, pick, list, character, caster, send, disabled }: {
-  readonly title: string
+function SpellList({ pick, list, character, caster, send, disabled }: {
   readonly pick: SpellPickSheet
   readonly list: List
   readonly character: Character
@@ -130,13 +166,11 @@ function SpellList({ title, pick, list, character, caster, send, disabled }: {
   const { t } = useI18n();
   const ordered = useOrdered();
   const label = useLabel();
+  const [learning, setLearning] = useState(false);
   const chosen = ordered(pick.chosen);
   const learnable = pick.pool.filter((id) => !pick.chosen.includes(id));
   return (
     <>
-      <h5 className={HEADING}>
-        {title} <Count pick={pick} />
-      </h5>
       {chosen.length === 0 ? (
         <p className={NONE}>{t('spells.none')}</p>
       ) : (
@@ -153,7 +187,23 @@ function SpellList({ title, pick, list, character, caster, send, disabled }: {
           ))}
         </ul>
       )}
-      {send && <SpellPicker pool={learnable} disabled={disabled} onPick={(spell) => send('learnSpell', { character: character.id, class: caster.class, spell, list })} />}
+      {send && (
+        <>
+          <Btn size="sm" variant="outline" className="mt-3" disabled={disabled} onClick={() => setLearning(true)}>
+            <Plus className="size-4" aria-hidden /> {t('spells.learnTitle')}
+          </Btn>
+          <Overlay open={learning} onClose={() => setLearning(false)} title={t('spells.learnTitle')}>
+            <SpellPicker
+              pool={learnable}
+              disabled={disabled}
+              onPick={(spell) => {
+                send('learnSpell', { character: character.id, class: caster.class, spell, list });
+                setLearning(false);
+              }}
+            />
+          </Overlay>
+        </>
+      )}
     </>
   );
 }
@@ -167,7 +217,7 @@ function SpellPicker({ pool, onPick, disabled }: { readonly pool: readonly strin
   const matches = useMatches(pool, query);
   const shown = matches.includes(chosen) ? chosen : (matches[0] ?? '');
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <input type="search" className={`${FIELD} w-full`} value={query} placeholder={t('spells.search')} aria-label={t('spells.search')} onChange={(e) => setQuery(e.target.value)} />
       {matches.length === 0 ? (
         <span className={NONE}>{t('spells.noMatch')}</span>
@@ -187,62 +237,39 @@ function SpellPicker({ pool, onPick, disabled }: { readonly pool: readonly strin
   );
 }
 
-/** The prepared spells, and, with `send`, one day's preparation as a single command. */
+/** One day's preparation, sent as a single command. */
 function Prepared({ character, caster, pick, send, disabled }: {
   readonly character: Character
   readonly caster: SpellcastingSheet
   readonly pick: SpellPickSheet
-  readonly send?: Send | undefined
+  readonly send: Send
   readonly disabled?: boolean | undefined
 }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   const ordered = useOrdered();
-  const label = useLabel();
   const [draft, setDraft] = useState<readonly string[]>(pick.chosen);
   const [query, setQuery] = useState('');
   const matches = useMatches(pick.pool, query);
   const shownIds = ordered([...new Set([...draft, ...matches])]);
   const add = draft.filter((id) => !pick.chosen.includes(id));
   const remove = pick.chosen.filter((id) => !draft.includes(id));
-  const apply = (): void => send?.('prepareSpells', { character: character.id, class: caster.class, add, remove });
+  const apply = (): void => send('prepareSpells', { character: character.id, class: caster.class, add, remove });
   return (
     <>
-      <h5 className={HEADING}>
-        {t('spells.prepared')} <Count pick={pick} />
-      </h5>
-      {pick.chosen.length === 0 && caster.alwaysPrepared.length === 0 ? (
-        <p className={NONE}>{t('spells.none')}</p>
-      ) : (
-        <ul className={LIST}>
-          {ordered(pick.chosen).map((id) => (
-            <li key={id} className={ROW}>{label(id)}</li>
-          ))}
-          {ordered(caster.alwaysPrepared).map((id) => (
-            <li key={id} className={ROW}>
-              {label(id)} <Badge tone="accent">{t('spells.always')}</Badge>
-            </li>
-          ))}
-        </ul>
-      )}
-      {send && (
-        <details className="mt-3 rounded-md border border-border p-3">
-          <summary className="cursor-pointer text-sm font-medium">{t('spells.prepare')}</summary>
-          <input type="search" className={`${FIELD} mt-3 w-full`} value={query} placeholder={t('spells.search')} aria-label={t('spells.search')} onChange={(e) => setQuery(e.target.value)} />
-          <div className="my-3 flex max-h-72 flex-col gap-1 overflow-y-auto">
-            {shownIds.map((id) => (
-              <label key={id} className="m-0 flex min-h-9 flex-row items-center gap-2 text-base">
-                <input type="checkbox" className="size-5 min-h-0 accent-primary" checked={draft.includes(id)} onChange={() => setDraft(draft.includes(id) ? draft.filter((x) => x !== id) : [...draft, id])} />
-                {nameOf(id, locale)}
-              </label>
-            ))}
-          </div>
-          <p className={draft.length > pick.allowed ? 'm-0 mb-3 text-sm text-pending' : 'm-0 mb-3 text-sm text-muted-foreground'}>{draft.length > pick.allowed ? t('spells.overLimit') : t('spells.count', { chosen: String(draft.length), allowed: String(pick.allowed) })}</p>
-          <Btn variant="primary" disabled={disabled || add.length + remove.length === 0} onClick={apply}>
-            {t('common.save')}
-          </Btn>
-        </details>
-      )}
+      <input type="search" className={`${FIELD} w-full`} value={query} placeholder={t('spells.search')} aria-label={t('spells.search')} onChange={(e) => setQuery(e.target.value)} />
+      <div className="my-3 flex max-h-72 flex-col gap-1 overflow-y-auto">
+        {shownIds.map((id) => (
+          <label key={id} className="m-0 flex min-h-9 flex-row items-center gap-2 text-base">
+            <input type="checkbox" className="size-5 min-h-0 accent-primary" checked={draft.includes(id)} onChange={() => setDraft(draft.includes(id) ? draft.filter((x) => x !== id) : [...draft, id])} />
+            {nameOf(id, locale)}
+          </label>
+        ))}
+      </div>
+      <p className={draft.length > pick.allowed ? 'm-0 mb-3 text-sm text-pending' : 'm-0 mb-3 text-sm text-muted-foreground'}>{draft.length > pick.allowed ? t('spells.overLimit') : t('spells.count', { chosen: String(draft.length), allowed: String(pick.allowed) })}</p>
+      <Btn variant="primary" disabled={disabled || add.length + remove.length === 0} onClick={apply}>
+        {t('common.save')}
+      </Btn>
     </>
   );
 }

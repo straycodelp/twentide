@@ -7,7 +7,7 @@ import { cn } from '../ui/cn.ts';
 import { Badge, Btn, IconBtn, Panel, PanelHeader } from '../ui/kit.tsx';
 import { Mark } from '../ui/mark.tsx';
 import { useReorder, type Step } from '../ui/useReorder.ts';
-import { HoldButton } from '../ui/HoldButton.tsx';
+import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import type { Send } from './Play.tsx';
 
 const MAX_INITIATIVE = 99;
@@ -110,7 +110,9 @@ function DmTools({ fight, fighter, send, disabled }: { readonly fight: Fight, re
           {hidden ? <EyeOff className="size-5 text-pending" /> : <Eye className="size-5" />}
         </IconBtn>
       )}
-      <HoldButton label={t('fight.remove')} icon={<Trash2 className="size-5" aria-hidden />} confirm={t('fight.removeConfirm')} disabled={disabled} onConfirm={() => send('removeCombatant', at)} />
+      <IconBtn label={t('fight.remove')} disabled={disabled} onClick={() => send('removeCombatant', at)}>
+        <Trash2 className="size-5" aria-hidden />
+      </IconBtn>
     </span>
   );
 }
@@ -199,7 +201,7 @@ export function CombatPanel({ fight, isDm, send, disabled, onMove }: Props) {
         </div>
         {isDm && (
           <div className="flex flex-wrap items-center gap-2">
-            <HoldButton variant="outline" label={t('fight.end')} confirm={t('fight.endConfirm')} disabled={disabled} onConfirm={() => send('endCombat', { combat: fight.id })} />
+            <ConfirmButton variant="outline" size="md" label={t('fight.end')} question={t('fight.endConfirm')} disabled={disabled} onConfirm={() => send('endCombat', { combat: fight.id })} />
             <Btn variant="primary" className="min-h-14 px-6 text-lg" disabled={disabled || fight.fighters.length === 0} onClick={() => send('nextTurn', { combat: fight.id, from: fight.turn })}>
               {rolling ? t('fight.begin') : t('fight.next')} <ChevronRight className="size-5" aria-hidden />
             </Btn>

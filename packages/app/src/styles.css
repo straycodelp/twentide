@@ -152,10 +152,21 @@ select { padding-right: 2.25rem; }
 }
 :root[data-motion='off'] *, :root[data-motion='off'] *::before, :root[data-motion='off'] *::after { animation-duration: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
 
-/* Hold to confirm (HoldButton). The fill measures time, so it keeps its pace with animations off. */
-.hold-fill { clip-path: inset(0 100% 0 0); transition: clip-path 180ms cubic-bezier(0.23, 1, 0.32, 1); }
-.hold-fill[data-holding] { clip-path: inset(0); transition: clip-path 1200ms linear; }
-:root:root .hold-fill.hold-fill[data-holding] { transition-duration: 1200ms !important; }
+/* The time a toast has left. It waits while the pointer or the focus is on the toast, and runs with animations off. */
+.toast-countdown { animation: toast-countdown 6s linear forwards; }
+.toast:hover .toast-countdown, .toast:focus-within .toast-countdown { animation-play-state: paused; }
+:root:root .toast-countdown.toast-countdown { animation-duration: 6s !important; }
+@keyframes toast-countdown { to { scale: 0 1; } }
+
+/* Sections that open and close (Fold). A browser that cannot animate to the height of the content opens them at once. */
+.fold { interpolate-size: allow-keywords; }
+.fold::details-content { block-size: 0; overflow: clip; transition: block-size 300ms cubic-bezier(0.34, 1.3, 0.64, 1), content-visibility 300ms allow-discrete; }
+.fold[open]::details-content { block-size: auto; }
+.fold-arrow { transition: rotate 300ms cubic-bezier(0.34, 1.3, 0.64, 1); }
+.fold[open] .fold-arrow { rotate: 180deg; }
+.fold summary::-webkit-details-marker { display: none; }
+:root[data-motion='off'] .fold::details-content { transition: none; }
+@media (prefers-reduced-motion: reduce) { .fold::details-content, .fold-arrow { transition: none; } }
 
 /* Drag to reorder (useReorder). Rows move only while one is dragged, so a new order never glides into place. */
 .reorder[data-dragging] > * { transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1); }

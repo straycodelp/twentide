@@ -43,19 +43,22 @@ test('fight: roll initiative, then pass the turn', async ({ program }) => {
   await expect(rows.first()).toContainText(first);
   await expect(rows.first().locator('.grip')).toBeFocused();
 
-  // Taking a fighter out asks for the button to be held: a click does nothing.
-  const remove = rows.filter({ hasText: 'Goblin' }).getByRole('button', { name: either('Remove', 'Togli') });
-  await remove.click();
-  await expect(rows).toHaveCount(2);
-  await remove.hover();
-  await page.mouse.down();
-  await page.waitForTimeout(600);
-  await program.shot('fight-holding');
+  // Taking a fighter out is done at once, and offered back.
+  await rows.filter({ hasText: 'Goblin' }).getByRole('button', { name: either('Remove', 'Togli') }).click();
   await expect(rows).toHaveCount(1);
-  await page.mouse.up();
+  await program.shot('fight-removed');
+  await page.getByRole('button', { name: either('Undo', 'Annulla') }).click();
+  await expect(rows).toHaveCount(2);
+  // Ending the fight asks first; Enter confirms, and the notice takes it back.
+  await page.getByRole('button', { name: either('End the fight', 'Termina la battaglia') }).click();
+  await program.shot('fight-confirm');
+  await page.keyboard.press('Enter');
+  await expect(rows).toHaveCount(0);
+  await page.getByRole('button', { name: either('Undo', 'Annulla') }).click();
+  await expect(rows).toHaveCount(2);
   await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
   await page.getByRole('button', { name: /Aggiungi il mostro|Add the monster/ }).click();
-  await expect(rows).toHaveCount(2);
+  await expect(rows).toHaveCount(3);
 
   await page.getByRole('button', { name: /Inizia il round 1|Begin round 1/ }).click();
   await expect(page.locator('.fighter.active')).toContainText('Vex');
@@ -74,6 +77,19 @@ test('sheet: damage is said in a notice that takes it back; an effect is added i
   await program.shot('sheet-toast');
   await page.getByRole('button', { name: either('Undo', 'Annulla') }).click();
   await expect(head).toContainText('13/ 13');
+
+  // The notice counts down, waits while the pointer is on it, then goes.
+  await head.getByRole('button', { name: either('Damage', 'Danno') }).click();
+  await page.getByRole('dialog').getByRole('spinbutton').fill('2');
+  await page.getByRole('dialog').getByRole('button', { name: either('Apply', 'Applica') }).click();
+  const toast = page.locator('.toast');
+  await toast.hover();
+  await page.waitForTimeout(7000);
+  await expect(toast).toHaveCount(1);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: 'packages/desktop/e2e/shots/sheet-toast-countdown.png' });
+  await expect(toast).toHaveCount(0, { timeout: 8000 });
 
   await page.getByRole('heading', { name: either('In effect', 'In corso') }).locator('..').getByRole('button').click();
   await program.shot('sheet-effect-dialog');

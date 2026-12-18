@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DeskBridge, DeskSnapshot, OutboxItem } from '@twentide/desktop/bridge';
 import { useI18n } from '../i18n/index.ts';
-import { commandLabel, NOTIFIED, reasonText } from '../shared/outcome.ts';
+import { commandLabel, NOTIFIED, reasonText, REMOVALS } from '../shared/outcome.ts';
 import { useToasts } from '../ui/useToasts.ts';
 
 declare global {
@@ -52,10 +52,12 @@ export function useDesk(bridge: DeskBridge) {
       const characters = latest.current?.view?.kind === 'dm' ? latest.current.view.state.characters : {};
       const ids = typeof args['character'] === 'string' ? [args['character']] : Object.keys((args['targets'] as Record<string, unknown> | undefined) ?? {});
       const names = ids.flatMap((id) => characters[id]?.name ?? []);
-      if (names.length === 0 || !NOTIFIED.has(type)) return;
+      if (!NOTIFIED.has(type)) return;
       const entry = (await bridge.history()).find((e) => e.command === key);
       const undo = (): void => void again.current?.('undo', { command: key });
-      push({ id: `${type}:${names.join()}`, text: commandLabel(t, type), detail: names.join(', '), undo: entry?.undoable ? undo : undefined });
+      // Each thing taken away keeps its own notice; repeated damage replaces the one before.
+      const id = REMOVALS.includes(type) ? key : `${type}:${names.join()}`;
+      push({ id, text: commandLabel(t, type), detail: names.join(', ') || undefined, undo: entry?.undoable ? undo : undefined });
     },
     [bridge, push, t],
   );

@@ -35,7 +35,7 @@ interface Props {
 export function QuickActions({ character, max, send, disabled }: Props) {
   const { t } = useI18n();
   const [mode, setMode] = useState<Mode | null>(null);
-  const label = (id: Mode): string => t(id === 'temp' ? 'play.tempHp' : id === 'damage' ? 'play.damage' : id === 'heal' ? 'play.heal' : id === 'short' ? 'play.shortRest' : 'play.longRest');
+  const label = (id: Mode): string => t(id === 'temp' ? 'qa.temp' : id === 'damage' ? 'play.damage' : id === 'heal' ? 'play.heal' : id === 'short' ? 'play.shortRest' : 'play.longRest');
   const close = (): void => setMode(null);
   return (
     <>

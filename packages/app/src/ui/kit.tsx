@@ -1,6 +1,6 @@
 // The parts every screen is made of. They take their colours, type and shapes from the theme in use.
 import { AlertTriangle, Clock, Minus, Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { drawingsOf, useAppearance } from '../theme/appearance.tsx';
 import { cn } from './cn.ts';
@@ -52,8 +52,11 @@ const TONES: Readonly<Record<Tone, string>> = {
   error: 'border-error/50 bg-error/15 text-foreground',
 };
 
+/** The look of a badge, for what has to be a badge and a button at once. */
+export const badgeClass = (tone: Tone = 'neutral'): string => cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm leading-6 font-medium', TONES[tone]);
+
 export function Badge({ tone = 'neutral', children, className }: { readonly tone?: Tone, readonly children: ReactNode, readonly className?: string }) {
-  return <span className={cn('inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm leading-6 font-medium', TONES[tone], className)}>{children}</span>;
+  return <span className={cn(badgeClass(tone), className)}>{children}</span>;
 }
 
 export function PendingBadge() {
@@ -77,7 +80,7 @@ const VARIANTS: Readonly<Record<ButtonVariant, string>> = {
   outline: 'border-border bg-transparent text-foreground hover:bg-secondary',
 };
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { readonly variant?: ButtonVariant, readonly size?: 'sm' | 'md' };
+type ButtonProps = ComponentProps<'button'> & { readonly variant?: ButtonVariant, readonly size?: 'sm' | 'md' };
 
 export function Btn({ variant = 'secondary', size = 'md', className, children, type = 'button', ...props }: ButtonProps) {
   return (
@@ -132,7 +135,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { r
           tabIndex={value === tab.id ? 0 : -1}
           onClick={() => onChange(tab.id)}
           className={cn(
-            'flex min-h-11 shrink-0 items-center gap-2 rounded-none rounded-t-md border-0 border-b-2 border-solid border-border bg-transparent px-3 text-base font-medium whitespace-nowrap transition-colors',
+            'flex min-h-11 shrink-0 grow items-center justify-center gap-2 rounded-none rounded-t-md border-0 border-b-2 border-solid border-border bg-transparent px-3 text-base font-medium whitespace-nowrap transition-colors',
             value === tab.id ? 'font-semibold text-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
           )}
         >

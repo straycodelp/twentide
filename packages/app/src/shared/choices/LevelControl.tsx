@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import type { Character } from '@twentide/core';
 import { useI18n } from '../../i18n/index.ts';
+import { ConfirmButton } from '../../ui/ConfirmButton.tsx';
 import { Btn, Overlay } from '../../ui/kit.tsx';
 import { useContent } from '../content-context.ts';
 import type { Send } from '../Play.tsx';
@@ -44,9 +45,7 @@ export function LevelControl({ character, send, disabled }: { readonly character
           </label>
           <div className="flex flex-wrap justify-end gap-2">
             {mode === 'correct' && (
-              <Btn variant="outline" disabled={disabled || !has || total <= 1} onClick={() => change('removeLevel')}>
-                {t('dm.chars.removeLevel')}
-              </Btn>
+              <ConfirmButton variant="outline" size="md" disabled={disabled || !has || total <= 1} label={t('dm.chars.removeLevel')} question={t('dm.chars.confirmRemoveLevel', { name: nameOf(cls, locale) })} onConfirm={() => change('removeLevel')} />
             )}
             <Btn variant="primary" disabled={disabled || total >= MAX_LEVEL} onClick={() => change('gainLevel')}>
               {add}

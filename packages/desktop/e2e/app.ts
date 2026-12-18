@@ -8,6 +8,8 @@ import electronPath from 'electron';
 const DESKTOP = join(import.meta.dirname, '..');
 const SHOTS = join(import.meta.dirname, 'shots');
 const VIEWPORT = { width: 1280, height: 860 };
+// A shot finishes every animation: a toast's countdown, ended, would close the toast.
+const STILL_TOASTS = '.toast-countdown { animation: none !important }';
 
 export interface Program {
   readonly app: ElectronApplication
@@ -32,7 +34,7 @@ export const test = base.extend<{ program: Program, emulated: boolean }>({
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(String(e)));
     try {
-      await use({ app, page, shot: async (name, window = page) => void (await window.screenshot({ path: join(SHOTS, `${name}.png`), animations: 'disabled' })) });
+      await use({ app, page, shot: async (name, window = page) => void (await window.screenshot({ path: join(SHOTS, `${name}.png`), animations: 'disabled', style: STILL_TOASTS })) });
       // A screen that logs an error is broken even when it looks right. Closing the window logs some, so look first.
       expect(errors).toEqual([]);
     } finally {

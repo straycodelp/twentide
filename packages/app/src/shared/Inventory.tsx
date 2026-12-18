@@ -4,8 +4,9 @@ import type { Character, DerivedSheet, ItemInstance } from '@twentide/core';
 import { itemId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Plus, Search } from 'lucide-react';
-import { Badge, Btn, Overlay, SectionTitle } from '../ui/kit.tsx';
-import { HoldButton } from '../ui/HoldButton.tsx';
+import { cn } from '../ui/cn.ts';
+import { Badge, badgeClass, Btn, Overlay, SectionTitle } from '../ui/kit.tsx';
+import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
 import { Explain } from './Explain.tsx';
@@ -46,7 +47,7 @@ export function Inventory({ character, sheet, force, send, disabled }: Props) {
           {COINS.map((coin) => (
             <div key={coin} className={`flex flex-col items-center rounded-lg border bg-sunken py-2 ${coin === 'gp' ? 'border-primary/50' : 'border-border'}`}>
               <span className="font-serif text-2xl font-semibold tabular-nums">{character.coins[coin]}</span>
-              <span className="text-sm text-muted-foreground uppercase">{coin}</span>
+              <span className="text-sm text-muted-foreground uppercase">{t(`coin.${coin}`)}</span>
             </div>
           ))}
         </div>
@@ -57,11 +58,9 @@ export function Inventory({ character, sheet, force, send, disabled }: Props) {
           action={
             <div className="flex items-center gap-2">
               {sheet && attunement && (attunement.used > 0 || force) && (
-                <Badge tone={attunement.used >= attunement.max ? 'pending' : 'neutral'}>
-                  <Explain character={character} sheet={sheet} title={t('sheet.attunementTitle')} overrideKey="attunement" send={force} className="border-0 bg-transparent p-0 font-normal text-foreground">
-                    {t('sheet.attunement', { used: attunement.used, max: attunement.max })}
-                  </Explain>
-                </Badge>
+                <Explain character={character} sheet={sheet} title={t('sheet.attunementTitle')} overrideKey="attunement" send={force} className={cn(badgeClass(attunement.used >= attunement.max ? 'pending' : 'neutral'), 'min-h-9')}>
+                  {t('sheet.attunement', { used: attunement.used, max: attunement.max })}
+                </Explain>
               )}
               {send && <AddItem character={character.id} send={send} disabled={disabled} />}
             </div>
@@ -128,7 +127,7 @@ function Item({ character, id, item, send, correcting = false, disabled }: {
               {t('inv.removeOne')}
             </Btn>
           )}
-          <HoldButton className="text-error" disabled={disabled} label={t('inv.removeAll')} confirm={t('inv.confirmRemove')} onConfirm={() => act('removeItem', { quantity: item.quantity })} />
+          <ConfirmButton className="text-error" disabled={disabled} label={t('inv.removeAll')} question={t('inv.confirmRemove', { name: item.quantity > 1 ? `${name} ×${item.quantity}` : name })} onConfirm={() => act('removeItem', { quantity: item.quantity })} />
         </div>
       )}
     </li>

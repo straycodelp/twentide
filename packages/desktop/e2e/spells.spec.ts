@@ -7,23 +7,31 @@ test('spells: a wizard learns, prepares and casts', async ({ program }) => {
   await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
   await program.shot('spells-empty');
 
-  // The first picker holds the cantrips, the second the spellbook.
-  const learn = page.getByRole('button', { name: either('Learn', 'Impara') });
-  await learn.nth(0).click();
-  await expect(page.locator('.cast h5').first()).toContainText(/1 (of|su) 3/);
-  await learn.nth(1).click();
-  await expect(page.locator('.cast h5').nth(1)).toContainText(/1 (of|su) 6/);
+  // Nothing is held yet, so cantrips and spellbook start open. Each learns from a dialog.
+  const folds = page.locator('.cast .fold');
+  const dialog = page.getByRole('dialog');
+  for (const [index, count] of [[0, /1 (of|su) 3/], [1, /1 (of|su) 6/]] as const) {
+    await folds.nth(index).getByRole('button', { name: either('Learn a spell', 'Impara un incantesimo') }).click();
+    await dialog.getByRole('button', { name: either('Learn', 'Impara') }).click();
+    await expect(folds.nth(index).locator('summary')).toContainText(count);
+  }
 
   // One day's preparation is one command.
-  await page.getByText(/Cambia la preparazione|Change preparation/).click();
-  await page.locator('.cast details input[type=checkbox]').first().check();
+  await folds.nth(2).locator('summary').click();
+  await folds.nth(2).locator('input[type=checkbox]').first().check();
   await program.shot('spells-preparing');
-  await page.locator('.cast details').getByRole('button', { name: either('Save', 'Salva') }).click();
-  await expect(page.locator('.cast h5').nth(2)).toContainText(/1 (of|su) 4/);
+  await folds.nth(2).getByRole('button', { name: either('Save', 'Salva') }).click();
+  await expect(folds.nth(2).locator('summary')).toContainText(/1 (of|su) 4/);
+
+  // Forgetting is done at once, and offered back.
+  await folds.nth(0).getByRole('button', { name: either('Forget', 'Dimentica') }).click();
+  await expect(folds.nth(0).locator('summary')).toContainText(/0 (of|su) 3/);
+  await page.getByRole('button', { name: either('Undo', 'Annulla') }).click();
+  await expect(folds.nth(0).locator('summary')).toContainText(/1 (of|su) 3/);
 
   // The cantrip is ready, and so is the prepared spell: cast it with a slot.
-  const ready = page.locator('.cast ul.list').last();
-  await ready.locator('li', { hasText: /Level 1|Livello 1/ }).getByRole('button', { name: /^(Cast|Lancia) / }).click();
+  const ready = page.getByRole('list', { name: /^(Level|Livello) 1$/ });
+  await ready.getByRole('button', { name: /^(Cast|Lancia) / }).click();
   await page.locator('.cast-panel').scrollIntoViewIfNeeded();
   await program.shot('spells-casting');
   await page.locator('.cast-panel').getByRole('button', { name: either('Cast', 'Lancia') }).click();
@@ -50,8 +58,9 @@ test('spells: a player on a phone sees the spellbook without sideways scrolling'
   await expect(player.locator('.sheet-head')).toContainText('Vex');
 
   await player.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
-  await player.getByRole('button', { name: either('Learn', 'Impara') }).nth(1).click();
-  await expect(player.locator('.cast h5').nth(1)).toContainText(/1 (of|su) 6/);
+  await player.locator('.cast .fold').nth(1).getByRole('button', { name: either('Learn a spell', 'Impara un incantesimo') }).click();
+  await player.getByRole('dialog').getByRole('button', { name: either('Learn', 'Impara') }).click();
+  await expect(player.locator('.cast .fold').nth(1).locator('summary')).toContainText(/1 (of|su) 6/);
   await program.shot('spells-phone', player);
   const sideways = await player.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(sideways, 'the phone scrolls sideways').toBe(false);
