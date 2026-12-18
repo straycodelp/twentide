@@ -70,6 +70,10 @@ test('choices: the DM makes them after each level, a player picks the subclass t
   await dialog(player).getByRole('radio').first().check();
   await dialog(player).getByRole('button', { name: either('Save', 'Salva') }).click();
   await expect(row(player, SUBCLASS)).toHaveCount(0);
+  // Chosen, it is named beside its class, on the phone and on the DM's screen.
+  await expect(player.locator('.sheet-head')).toContainText(/(Ladro|Rogue) 4 \(/);
+  await expect(dm.locator('.sheet-head')).toContainText(/(Ladro|Rogue) 4 \(/);
+  await program.shot('choices-subclass', player);
 
   const sideways = await player.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
   expect(sideways, 'the phone scrolls sideways').toBe(false);
