@@ -92,12 +92,12 @@ export function Explain({ character, sheet, title, target, overrideKey, level, s
       <button type="button" className={cn('explain-button', className, (forced || forcedLevel) && 'forced', block && 'w-full')} aria-expanded={open} onClick={() => { setOpen(!open); setAsked(false); }}>
         {children}
         {(forced || forcedLevel) && (
-          <span className="forced-mark absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-pending text-background" role="img" aria-label={t('explain.forced')}>
+          <span className="forced-mark absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full bg-pending text-background" role="img" aria-label={t('explain.forced')}>
             <PenLine className="size-3" aria-hidden />
           </span>
         )}
         {waiting && (
-          <span className="asked-mark absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full border border-pending bg-popover" role="img" aria-label={t('ui.waiting')}>
+          <span className="asked-mark absolute -right-2 -bottom-2 flex size-5 items-center justify-center rounded-full border border-pending bg-popover" role="img" aria-label={t('ui.waiting')}>
             <Clock className="size-3 text-pending" aria-hidden />
           </span>
         )}

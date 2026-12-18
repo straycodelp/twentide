@@ -201,7 +201,7 @@ export function CombatPanel({ fight, isDm, send, disabled, onMove }: Props) {
         </div>
         {isDm && (
           <div className="flex flex-wrap items-center gap-2">
-            <ConfirmButton variant="outline" size="md" label={t('fight.end')} question={t('fight.endConfirm')} disabled={disabled} onConfirm={() => send('endCombat', { combat: fight.id })} />
+            <ConfirmButton variant="outline" size="md" className="min-h-14 px-6 text-lg" label={t('fight.end')} question={t('fight.endConfirm')} disabled={disabled} onConfirm={() => send('endCombat', { combat: fight.id })} />
             <Btn variant="primary" className="min-h-14 px-6 text-lg" disabled={disabled || fight.fighters.length === 0} onClick={() => send('nextTurn', { combat: fight.id, from: fight.turn })}>
               {rolling ? t('fight.begin') : t('fight.next')} <ChevronRight className="size-5" aria-hidden />
             </Btn>
