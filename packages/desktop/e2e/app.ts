@@ -62,8 +62,8 @@ export const either = (en: string, it: string): RegExp => new RegExp(`^(${en}|${
 
 /** A new campaign with one character, on the DM's screen. */
 export async function campaignWithCharacter({ page }: Program, character = 'Vex', className?: RegExp): Promise<void> {
-  await page.waitForSelector('form.center-card');
-  const inputs = page.locator('form.center-card input');
+  await page.waitForSelector('form');
+  const inputs = page.locator('form input');
   await inputs.nth(0).fill('La Rocca');
   await inputs.nth(1).fill('Sam');
   await page.locator('button[type=submit]').click();
@@ -72,13 +72,13 @@ export async function campaignWithCharacter({ page }: Program, character = 'Vex'
   await page.waitForSelector('.shell');
   await page.locator('.menu-item', { hasText: /Personaggi|Characters/ }).click();
   await page.getByRole('button', { name: /Nuovo|New/ }).first().click();
-  await page.locator('form.card input').first().fill(character);
+  await page.getByRole('dialog').locator('input').first().fill(character);
   if (className) {
     // A class by its name in either language: the options carry the ids.
-    const select = page.locator('form.card label', { hasText: /^(Classe|Class)/ }).locator('select');
+    const select = page.getByRole('dialog').locator('label', { hasText: /^(Classe|Class)/ }).locator('select');
     const value = await select.locator('option', { hasText: className }).getAttribute('value');
     await select.selectOption(value);
   }
-  await page.locator('form.card button[type=submit]').click();
+  await page.getByRole('dialog').locator('button[type=submit]').click();
   await page.waitForSelector('.sheet');
 }

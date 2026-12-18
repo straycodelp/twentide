@@ -13,25 +13,6 @@ import type { Send } from './Play.tsx';
 
 export const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 
-export function Stat({ label, value, detail }: { readonly label: string, readonly value: string | number, readonly detail?: string }) {
-  return (
-    <>
-      <span className="stat-label">{label}</span>
-      <span className="stat-value">{value}</span>
-      {detail && <span className="stat-detail">{detail}</span>}
-    </>
-  );
-}
-
-/** A tile that is not a button. */
-export function Tile(props: { readonly label: string, readonly value: string | number, readonly detail?: string }) {
-  return (
-    <div className="stat">
-      <Stat {...props} />
-    </div>
-  );
-}
-
 export function Part({ title, children }: { readonly title: string, readonly children: ReactNode }) {
   return (
     <section className="mt-6 first:mt-0">

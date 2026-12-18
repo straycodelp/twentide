@@ -132,7 +132,7 @@ export function CombatPanel({ fight, isDm, send, disabled }: Props) {
         )}
       </div>
       {mine && (
-        <div className="banner your-turn flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary bg-primary/10 p-4">
+        <div className="your-turn flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary bg-primary/10 p-4">
           <strong className="font-serif text-lg">{t('fight.yourTurn', { name: mine.name })}</strong>
           <Btn variant="primary" disabled={disabled} onClick={() => send('endMyTurn', { combat: fight.id, from: mine.id })}>
             {t('fight.endMyTurn')}

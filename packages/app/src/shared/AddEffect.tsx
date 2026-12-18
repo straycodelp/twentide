@@ -1,9 +1,10 @@
 // The form that puts an effect on one or several characters.
+import { X } from 'lucide-react';
 import { useState } from 'react';
 import type { Character } from '@twentide/core';
 import { concentrationId, effectId } from '../ids.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
-import { Btn } from '../ui/kit.tsx';
+import { Btn, IconBtn } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
 import { EntryPicker } from './EntryPicker.tsx';
@@ -169,7 +170,7 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
 
       {kind === 'custom' && (
         <>
-          {!isDm && <p className="muted small">{t('fx.customAsks')}</p>}
+          {!isDm && <p className="text-sm text-muted-foreground">{t('fx.customAsks')}</p>}
           <label>
             {t('fx.name')}
             <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
@@ -189,7 +190,7 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
                       </option>
                     ))}
                   </select>
-                  <input className="amount" type="number" inputMode="numeric" aria-label={t('fx.value')} value={r.value} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...r, value: e.target.value } : x)))} />
+                  <input className="w-28" type="number" inputMode="numeric" aria-label={t('fx.value')} value={r.value} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...r, value: e.target.value } : x)))} />
                 </>
               ) : (
                 <>
@@ -209,18 +210,18 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
                   </select>
                 </>
               )}
-              <button className="secondary" aria-label={t('fx.removeRow')} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
-                ×
-              </button>
+              <IconBtn label={t('fx.removeRow')} onClick={() => setRows(rows.filter((_, j) => j !== i))}>
+                <X className="size-4" />
+              </IconBtn>
             </div>
           ))}
           <div className="row">
-            <button className="secondary" onClick={() => setRows([...rows, { kind: 'modifier', target: 'ac', value: '1' }])}>
+            <Btn size="sm" variant="outline" onClick={() => setRows([...rows, { kind: 'modifier', target: 'ac', value: '1' }])}>
               {t('fx.addBonus')}
-            </button>
-            <button className="secondary" onClick={() => setRows([...rows, { kind: 'defense', defense: 'resistance', damage: 'fire' }])}>
+            </Btn>
+            <Btn size="sm" variant="outline" onClick={() => setRows([...rows, { kind: 'defense', defense: 'resistance', damage: 'fire' }])}>
               {t('fx.addDefense')}
-            </button>
+            </Btn>
           </div>
         </>
       )}
@@ -258,7 +259,7 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
       )}
 
       <div className="row">
-        <input className="amount" type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} placeholder={t('fx.roundsPlaceholder')} aria-label={t('fx.roundsLabel')} value={rounds} onChange={(e) => setRounds(e.target.value)} />
+        <input className="w-28" type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} placeholder={t('fx.roundsPlaceholder')} aria-label={t('fx.roundsLabel')} value={rounds} onChange={(e) => setRounds(e.target.value)} />
         <select value={at} aria-label={t('fx.atLabel')} onChange={(e) => setAt(e.target.value === 'end' ? 'end' : 'start')}>
           <option value="start">{t('fx.at.start')}</option>
           <option value="end">{t('fx.at.end')}</option>
@@ -271,7 +272,7 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
           ))}
         </select>
       </div>
-      <p className="muted small">{t('fx.durationHint')}</p>
+      <p className="text-sm text-muted-foreground">{t('fx.durationHint')}</p>
       <Btn variant="primary" className="w-full" disabled={disabled || !valid} onClick={submit}>
         {t('common.add')}
       </Btn>

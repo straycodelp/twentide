@@ -24,30 +24,30 @@ export function Restore({ bridge }: { readonly bridge: DeskBridge }) {
   };
 
   return (
-    <div>
-      {error && <p className="banner warning">{error}</p>}
+    <div className="flex flex-col items-center gap-3">
+      {error && <Warning>{error}</Warning>}
       {picked ? (
-        <div className="banner warning">
-          <p>
+        <div role="alertdialog" aria-label={t('dm.backup.restore')} className="flex animate-in flex-col gap-3 rounded-md border border-pending/50 bg-pending/10 p-4 text-left fade-in">
+          <p className="m-0 font-medium">
             {t('dm.backup.confirm', {
               name: picked.name,
               date: picked.lastChange ? new Date(picked.lastChange).toLocaleString(locale) : t('common.unknown'),
             })}
           </p>
-          <p>{t('dm.backup.undoes')}</p>
-          <div className="row">
-            <button disabled={busy} onClick={() => void attempt(async () => bridge.restoreBackup().then(() => setPicked(null)))}>
+          <p className="m-0 text-sm text-muted-foreground">{t('dm.backup.undoes')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Btn variant="danger" disabled={busy} onClick={() => void attempt(async () => bridge.restoreBackup().then(() => setPicked(null)))}>
               {t('dm.backup.restore')}
-            </button>
-            <button className="secondary" disabled={busy} onClick={() => setPicked(null)}>
+            </Btn>
+            <Btn variant="outline" disabled={busy} onClick={() => setPicked(null)}>
               {t('common.cancel')}
-            </button>
+            </Btn>
           </div>
         </div>
       ) : (
-        <button className="secondary" disabled={busy} onClick={() => void attempt(async () => setPicked(await bridge.pickBackup()))}>
+        <Btn variant="outline" disabled={busy} onClick={() => void attempt(async () => setPicked(await bridge.pickBackup()))}>
           {t('dm.backup.pick')}
-        </button>
+        </Btn>
       )}
     </div>
   );

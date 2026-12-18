@@ -1,5 +1,5 @@
 // A player joins from a phone and plays a fight beside the DM.
-import { campaignWithCharacter, expect, openPlayer, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openPlayer, test } from './app.ts';
 
 test('player: joins, is given a character, and plays their turn', async ({ program }) => {
   const { page: dm } = program;
@@ -41,4 +41,25 @@ test('player: joins, is given a character, and plays their turn', async ({ progr
   // Ending the turn wraps into round 2, since Vex is alone.
   await player.getByRole('button', { name: /Fine del mio turno|End my turn/ }).first().click();
   await expect(dm.locator('.fight-head')).toContainText(/Round 2/);
+});
+
+test('looks: the first screens, a new character and a sheet being edited', async ({ program }) => {
+  const { page: dm } = program;
+  await dm.waitForSelector('form');
+  await program.shot('gate-new-campaign');
+  await campaignWithCharacter(program);
+
+  // The sheet just made is open: back to the cards.
+  await dm.locator('.page').getByRole('button', { name: either('Characters', 'Personaggi') }).click();
+  await dm.getByRole('button', { name: /Nuovo|New/ }).first().click();
+  await dm.getByRole('dialog').locator('input').first().fill('Brin');
+  await program.shot('new-character');
+  await dm.getByRole('dialog').locator('button[type=submit]').click();
+  await dm.getByRole('button', { name: either('Edit', 'Modifica') }).click();
+  await program.shot('sheet-edit');
+
+  await dm.locator('.menu-item', { hasText: /Giocatori|Players/ }).click();
+  const player = await openPlayer(program, (await dm.locator('img.qr').getAttribute('data-url')) ?? '');
+  await player.getByLabel(/Il tuo nome|Your name/).fill('Alice');
+  await program.shot('gate-join', player);
 });

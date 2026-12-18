@@ -12,14 +12,12 @@ import { Explain } from './Explain.tsx';
 import { RepairContext } from './repair-context.ts';
 import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
-import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, SpellsTab, State, Stat, Tile, Warnings, signed } from './SheetParts.tsx';
+import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, SpellsTab, State, Warnings, signed } from './SheetParts.tsx';
 import { ClassSpells, FeatureSpells } from './Spellbook.tsx';
 import { QuickActions } from './QuickActions.tsx';
 import { Bar, Btn, Panel, Tabs } from '../ui/kit.tsx';
 import { cn } from '../ui/cn.ts';
 import { useWide } from '../ui/useWide.ts';
-
-export { Stat, Tile };
 
 export function classLine(content: Content, classes: readonly { readonly class: string, readonly levels: number }[], locale: 'en' | 'it'): string {
   return classes.map((c) => `${content.nameOf(c.class, locale)} ${c.levels}`).join(' / ');
@@ -78,7 +76,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
       {sheet && <Warnings sheet={sheet} />}
       {play}
       {sheet && <EffectsPanel character={character} party={spellParty} isDm={canForce} send={send} disabled={disabled} combat={combat} />}
-      {!sheet && <p className="muted">{t('sheet.noSheet')}</p>}
+      {!sheet && <p className="m-0 text-sm text-muted-foreground">{t('sheet.noSheet')}</p>}
     </div>
   );
   const header = (

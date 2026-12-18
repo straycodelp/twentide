@@ -6,6 +6,8 @@ import { ContentContext } from '../shared/content-context.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import { Shell } from '../shared/Shell.tsx';
+import { Gate, Status } from '../ui/gate.tsx';
+import { Btn, Warning } from '../ui/kit.tsx';
 import { Toasts } from '../ui/toasts.tsx';
 import { HistoryList, Requests } from './Activity.tsx';
 import { Restore } from './Backups.tsx';
@@ -38,15 +40,10 @@ function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, reado
     }
   };
   return (
-    <form
-      className="card center-card"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void create();
-      }}
-    >
-      <LanguagePicker />
-      <h2>{t('dm.new.title')}</h2>
+    <Gate title={t('dm.new.title')} onSubmit={() => void create()}>
+      <div className="flex justify-center">
+        <LanguagePicker />
+      </div>
       <label>
         {t('dm.new.campaignName')}
         <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoFocus />
@@ -55,13 +52,14 @@ function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, reado
         {t('dm.new.dmName')}
         <input value={dmName} maxLength={80} onChange={(e) => setDmName(e.target.value)} />
       </label>
-      {error && <p className="banner warning">{error}</p>}
-      <button type="submit" disabled={busy || !name.trim() || !dmName.trim()}>
+      {error && <Warning className="text-left">{error}</Warning>}
+      <Btn type="submit" variant="primary" disabled={busy || !name.trim() || !dmName.trim()}>
         {t('dm.new.create')}
-      </button>
-      <hr />
-      <Restore bridge={bridge} />
-    </form>
+      </Btn>
+      <div className="border-t border-border pt-4">
+        <Restore bridge={bridge} />
+      </div>
+    </Gate>
   );
 }
 
@@ -92,39 +90,38 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
 
   if (code) {
     return (
-      <div className="card center-card">
-        <h2>{t('dm.code.title')}</h2>
-        <p className="recovery">{code}</p>
-        <p>{t('dm.code.body')}</p>
-        <button onClick={() => setCode(null)}>{t('dm.code.done')}</button>
-      </div>
+      <Gate title={t('dm.code.title')}>
+        <p className="recovery rounded-md bg-sunken px-3 py-3 font-mono text-lg font-bold break-words">{code}</p>
+        <p className="text-muted-foreground">{t('dm.code.body')}</p>
+        <Btn variant="primary" onClick={() => setCode(null)}>
+          {t('dm.code.done')}
+        </Btn>
+      </Gate>
     );
   }
-  if (!snapshot) return <p className="center">{t('common.loading')}</p>;
+  if (!snapshot) return <Status>{t('common.loading')}</Status>;
   if (snapshot.phase === 'new') return <NewCampaign bridge={bridge} onCreated={setCode} />;
   if (snapshot.phase === 'newer') {
     return (
-      <div className="card center-card">
+      <Gate title={t('dm.newer.title')}>
         <LanguagePicker />
-        <h2>{t('dm.newer.title')}</h2>
         <p>{t('dm.newer.body')}</p>
-      </div>
+      </Gate>
     );
   }
   if (snapshot.phase === 'damaged') {
     return (
-      <div className="card center-card">
+      <Gate title={t('dm.damaged.title')}>
         <LanguagePicker />
-        <h2>{t('dm.damaged.title')}</h2>
         <p>{t('dm.damaged.body')}</p>
         <Restore bridge={bridge} />
-      </div>
+      </Gate>
     );
   }
 
   const view = snapshot.view?.kind === 'dm' ? snapshot.view : null;
-  if (failed) return <p className="center">{t('content.failed')}</p>;
-  if (!view || !content) return <p className="center">{t('common.loading')}</p>;
+  if (failed) return <Status>{t('content.failed')}</Status>;
+  if (!view || !content) return <Status>{t('common.loading')}</Status>;
   const requests = Object.keys(view.state.pending).length;
   const waiting = snapshot.waiting.length;
   const counts: Partial<Record<Tab, number>> = { join: waiting, requests };

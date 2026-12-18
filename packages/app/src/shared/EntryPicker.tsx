@@ -26,7 +26,7 @@ export function EntryPicker({ kinds, value, onChange }: Props) {
   return (
     <>
       <input type="search" value={query} placeholder={t('fx.search')} aria-label={t('fx.search')} onChange={(e) => setQuery(e.target.value)} />
-      {words.length >= MIN_QUERY && matches.length === 0 && <p className="muted small">{t('inv.noMatch')}</p>}
+      {words.length >= MIN_QUERY && matches.length === 0 && <p className="m-0 text-sm text-muted-foreground">{t('inv.noMatch')}</p>}
       {matches.length > 0 && (
         <select value={shown} onChange={(e) => onChange(e.target.value)}>
           {matches.map((id) => (

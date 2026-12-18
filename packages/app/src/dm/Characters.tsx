@@ -7,7 +7,7 @@ import { useContent } from '../shared/content-context.ts';
 import { ContentSelect } from '../shared/ContentSelect.tsx';
 import { PlayControls } from '../shared/Play.tsx';
 import { Sheet } from '../shared/Sheet.tsx';
-import { Btn, EmptyState, PageHeader, Panel } from '../ui/kit.tsx';
+import { Btn, EmptyState, Overlay, PageHeader, Panel } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 import { PartyCard } from './PartyCard.tsx';
 
@@ -55,7 +55,7 @@ function NewCharacter({ state, run, onCreated, onClose }: { readonly state: Camp
 
   return (
     <form
-      className="card"
+      className="flex flex-col gap-3 [&_label]:m-0"
       onSubmit={(e) => {
         e.preventDefault();
         void create();
@@ -65,37 +65,39 @@ function NewCharacter({ state, run, onCreated, onClose }: { readonly state: Camp
         {t('dm.chars.name')}
         <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} autoFocus />
       </label>
-      <label>
-        {t('dm.chars.species')}
-        <ContentSelect kind="species" value={species} onChange={setSpecies} />
-      </label>
-      <label>
-        {t('dm.chars.background')}
-        <ContentSelect kind="background" value={background} onChange={setBackground} allowNone />
-      </label>
-      <label>
-        {t('dm.chars.class')}
-        <ContentSelect kind="class" value={cls} onChange={setCls} />
-      </label>
-      <div className="row abilities-form">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label>
+          {t('dm.chars.species')}
+          <ContentSelect kind="species" value={species} onChange={setSpecies} />
+        </label>
+        <label>
+          {t('dm.chars.background')}
+          <ContentSelect kind="background" value={background} onChange={setBackground} allowNone />
+        </label>
+        <label>
+          {t('dm.chars.class')}
+          <ContentSelect kind="class" value={cls} onChange={setCls} />
+        </label>
+        <label>
+          {t('dm.chars.owner')}
+          <OwnerSelect state={state} value={owner} onChange={setOwner} />
+        </label>
+      </div>
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
         {ABILITIES.map((a) => (
           <label key={a}>
             {t(`ability.${a}` as MessageKey)}
-            <input type="number" min={1} max={30} value={abilities[a]} onChange={(e) => setAbilities({ ...abilities, [a]: Number(e.target.value) })} />
+            <input className="w-full text-center tabular-nums" type="number" min={1} max={30} value={abilities[a]} onChange={(e) => setAbilities({ ...abilities, [a]: Number(e.target.value) })} />
           </label>
         ))}
       </div>
-      <label>
-        {t('dm.chars.owner')}
-        <OwnerSelect state={state} value={owner} onChange={setOwner} />
-      </label>
-      <div className="row">
-        <button type="submit" disabled={busy || !name.trim()}>
-          {t('dm.chars.create')}
-        </button>
-        <button type="button" className="secondary" onClick={onClose}>
+      <div className="mt-2 flex justify-end gap-2">
+        <Btn variant="outline" onClick={onClose}>
           {t('common.cancel')}
-        </button>
+        </Btn>
+        <Btn type="submit" variant="primary" disabled={busy || !name.trim()}>
+          {t('dm.chars.create')}
+        </Btn>
       </div>
     </form>
   );
@@ -184,8 +186,10 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
           </Btn>
         }
       />
-      {creating && <NewCharacter state={view.state} run={run} onCreated={setPicked} onClose={() => setCreating(false)} />}
-      {characters.length === 0 && !creating ? (
+      <Overlay open={creating} onClose={() => setCreating(false)} title={t('dm.chars.new')}>
+        <NewCharacter state={view.state} run={run} onCreated={setPicked} onClose={() => setCreating(false)} />
+      </Overlay>
+      {characters.length === 0 ? (
         <EmptyState icon={<Users className="size-8" />} title={t('dm.chars.empty')} text={t('dm.chars.emptyHint')} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

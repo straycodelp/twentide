@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { AbilityKey, Character } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
+import { Btn } from '../ui/kit.tsx';
 import { ContentSelect } from './ContentSelect.tsx';
 import type { Send } from './Play.tsx';
 
@@ -34,12 +35,12 @@ export function TextEdit({ character, field, send, disabled }: Edit & { readonly
       <textarea rows={4} value={value} maxLength={MAX_TEXT} aria-label={t(`edit.${field}` as MessageKey)} onChange={(e) => setValue(e.target.value)} />
     );
   return (
-    <div className="inline-edit">
+    <div className="flex flex-col items-start gap-2 [&_input]:w-full [&_textarea]:w-full">
       {input}
       {changed && (
-        <button disabled={disabled || !valid} onClick={save}>
+        <Btn size="sm" variant="primary" disabled={disabled || !valid} onClick={save}>
           {t('common.save')}
-        </button>
+        </Btn>
       )}
     </div>
   );
@@ -48,7 +49,7 @@ export function TextEdit({ character, field, send, disabled }: Edit & { readonly
 export function OriginsEdit({ character, send, disabled }: Edit) {
   const { t } = useI18n();
   return (
-    <div className="row">
+    <div className="mt-2 flex flex-wrap gap-2 [&_label]:m-0 [&_label]:min-w-40 [&_label]:flex-1">
       <label>
         {t('dm.chars.species')}
         <ContentSelect kind="species" value={character.species} onChange={(id) => !disabled && send('setSpecies', { character: character.id, species: id })} />
@@ -68,20 +69,20 @@ export function ScoresEdit({ character, send, disabled }: Edit) {
   const valid = parsed.every((n) => Number.isInteger(n) && n >= MIN_SCORE && n <= MAX_SCORE);
   const changed = ABILITIES.some((a) => scores[a] !== String(character.abilities[a]));
   return (
-    <div className="inline-edit">
-      <p className="muted small">{t('edit.scores')}</p>
-      <div className="row abilities-form">
+    <div className="mt-4 flex flex-col items-start gap-2">
+      <p className="m-0 text-sm text-muted-foreground">{t('edit.scores')}</p>
+      <div className="grid w-full grid-cols-3 gap-2 sm:grid-cols-6 [&_label]:m-0">
         {ABILITIES.map((a) => (
           <label key={a}>
             {t(`ability.${a}` as MessageKey)}
-            <input type="number" inputMode="numeric" min={MIN_SCORE} max={MAX_SCORE} value={scores[a]} onChange={(e) => setScores({ ...scores, [a]: e.target.value })} />
+            <input className="w-full text-center tabular-nums" type="number" inputMode="numeric" min={MIN_SCORE} max={MAX_SCORE} value={scores[a]} onChange={(e) => setScores({ ...scores, [a]: e.target.value })} />
           </label>
         ))}
       </div>
       {changed && (
-        <button disabled={disabled || !valid} onClick={() => send('setAbilities', { character: character.id, abilities: Object.fromEntries(ABILITIES.map((a, i) => [a, parsed[i]])) })}>
+        <Btn size="sm" variant="primary" disabled={disabled || !valid} onClick={() => send('setAbilities', { character: character.id, abilities: Object.fromEntries(ABILITIES.map((a, i) => [a, parsed[i]])) })}>
           {t('common.save')}
-        </button>
+        </Btn>
       )}
     </div>
   );

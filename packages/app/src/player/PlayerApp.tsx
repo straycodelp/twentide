@@ -11,6 +11,7 @@ import type { Party } from '../shared/EffectsPanel.tsx';
 import { Shell } from '../shared/Shell.tsx';
 import { classLine, Sheet } from '../shared/Sheet.tsx';
 import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
+import { Gate, Status } from '../ui/gate.tsx';
 import { Toasts } from '../ui/toasts.tsx';
 import { useToasts } from '../ui/useToasts.ts';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
@@ -60,11 +61,11 @@ export function PlayerApp() {
 
   switch (start.step) {
     case 'loading':
-      return <p className="center">{t('common.loading')}</p>;
+      return <Status>{t('common.loading')}</Status>;
     case 'noLink':
-      return <p className="center">{t('join.noLink')}</p>;
+      return <Status>{t('join.noLink')}</Status>;
     case 'badLink':
-      return <p className="center">{t('join.badLink')}</p>;
+      return <Status>{t('join.badLink')}</Status>;
     case 'name':
       return <NameForm invitation={start.invitation} onJoin={(name) => store && void enter(store, start.invitation, name)} />;
     case 'session':
@@ -76,24 +77,22 @@ function NameForm({ invitation, onJoin }: { readonly invitation: Invitation, rea
   const { t } = useI18n();
   const [name, setName] = useState('');
   return (
-    <form
-      className="card center-card"
-      onSubmit={(e) => {
-        e.preventDefault();
+    <Gate
+      title={t('join.title')}
+      onSubmit={() => {
         if (name.trim()) onJoin(name.trim().slice(0, 80));
       }}
     >
-      <h2>{t('join.title')}</h2>
       <p>{t('join.campaign', { name: invitation.campaign.name })}</p>
       <label>
         {t('join.yourName')}
         <input value={name} maxLength={80} onChange={(e) => setName(e.target.value)} autoFocus />
-        <span className="muted small">{t('join.yourNameHint')}</span>
+        <span className="text-sm text-muted-foreground">{t('join.yourNameHint')}</span>
       </label>
-      <button type="submit" disabled={!name.trim()}>
+      <Btn type="submit" variant="primary" disabled={!name.trim()}>
         {t('join.button')}
-      </button>
-    </form>
+      </Btn>
+    </Gate>
   );
 }
 
@@ -126,35 +125,42 @@ function Table({ session }: { readonly session: PlayerSession }) {
 
   if (status === 'elsewhere') {
     return (
-      <div className="card center-card">
+      <Gate>
         <p>{t('join.elsewhere')}</p>
-        <button onClick={() => session.takeTab()}>{t('join.continueHere')}</button>
-      </div>
+        <Btn variant="primary" onClick={() => session.takeTab()}>
+          {t('join.continueHere')}
+        </Btn>
+      </Gate>
     );
   }
   if (status === 'refused' || status === 'expired' || status === 'wrongTable') {
     return (
-      <div className="card center-card">
+      <Gate>
         <p>{t(`join.${status}`)}</p>
-        <button onClick={retry}>{t('common.retry')}</button>
-      </div>
+        <Btn variant="primary" onClick={retry}>
+          {t('common.retry')}
+        </Btn>
+      </Gate>
     );
   }
   if (client.admission === 'waiting') {
     return (
-      <div className="card center-card">
-        <h2>{t('wait.title')}</h2>
-        <p className="code">{client.code}</p>
-        <p>{t('wait.code')}</p>
-      </div>
+      <Gate title={t('wait.title')}>
+        <p className="font-mono text-4xl font-bold tracking-[0.3em]">{client.code}</p>
+        <p className="text-muted-foreground">{t('wait.code')}</p>
+      </Gate>
     );
   }
   const shown = client.shown.view;
   const view = shown?.kind === 'player' ? shown : null;
   return (
     <>
-      {status !== 'online' && <p className="banner">{t(bannerOf(session))}</p>}
-      {!view && <p className="center">{t('join.connecting')}</p>}
+      {status !== 'online' && (
+        <p className="m-0 border-b border-pending/50 bg-pending/15 px-4 py-2 text-center text-sm" role="status">
+          {t(bannerOf(session))}
+        </p>
+      )}
+      {!view && <Status>{t('join.connecting')}</Status>}
       {view && session.content && (
         <ContentContext.Provider value={session.content}>
           <Home view={view} session={session} />
@@ -174,12 +180,12 @@ function bannerOf({ status, paused }: PlayerSession): MessageKey {
 /** Shown while the campaign's packs are still arriving. */
 function Downloading({ session }: { readonly session: PlayerSession }) {
   const { t } = useI18n();
-  if (session.contentFailed) return <p className="center">{t('content.failed')}</p>;
+  if (session.contentFailed) return <Status>{t('content.failed')}</Status>;
   const transfers = session.client.packTransfers;
   const parts = transfers.reduce((sum, p) => sum + (p.parts ?? 0), 0);
   const received = transfers.reduce((sum, p) => sum + p.received, 0);
   const percent = parts > 0 ? Math.floor((received / parts) * 100) : 0;
-  return <p className="center">{t('content.downloading', { percent: String(percent) })}</p>;
+  return <Status>{t('content.downloading', { percent: String(percent) })}</Status>;
 }
 
 const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
@@ -257,10 +263,10 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
       }
     >
       {section === 'fight' && fight && <CombatPanel fight={fight} isDm={false} send={send} disabled={!online} />}
-      {section === 'fight' && !fight && <p className="muted">{t('fight.over')}</p>}
+      {section === 'fight' && !fight && <Status>{t('fight.over')}</Status>}
       {section === 'mine' && (
         <section>
-          {mine.length === 0 && <p className="muted">{t('player.noCharacter')}</p>}
+          {mine.length === 0 && <Status>{t('player.noCharacter')}</Status>}
           {mine.length > 1 && current && <Segmented className="mb-3" label={t('player.myCharacters')} value={current.id} options={mine.map((c) => ({ id: c.id, label: c.name }))} onChange={setPicked} />}
           {current && <OwnCharacter key={current.id} character={current} session={session} combat={fight?.id ?? null} party={[...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))]} />}
         </section>
@@ -337,7 +343,7 @@ function OwnCharacter({ character, session, party, combat }: { readonly characte
         combat={combat}
         play={sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={send} />}
         manage={
-          <div className="row">
+          <div className="mt-6 flex flex-wrap items-center gap-2">
             <select value={cls} onChange={(e) => setCls(e.target.value)}>
               {idsOfKind('class').map((id) => (
                 <option key={id} value={id}>
@@ -345,9 +351,9 @@ function OwnCharacter({ character, session, party, combat }: { readonly characte
                 </option>
               ))}
             </select>
-            <button onClick={() => send('gainLevel', { character: character.id, class: cls })} disabled={!online}>
+            <Btn variant="primary" onClick={() => send('gainLevel', { character: character.id, class: cls })} disabled={!online}>
               {t('player.askLevel')}
-            </button>
+            </Btn>
           </div>
         }
       />
