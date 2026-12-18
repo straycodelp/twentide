@@ -1,16 +1,61 @@
-// The campaign's content: the packs loaded, and adding one from a file.
+// The campaign's content: the packs loaded, adding one from a file and removing it.
 import { useState } from 'react';
+import { packUses, type CampaignState, type PackUse } from '@twentide/core';
 import type { DeskBridge, LoadedPack, PickedPack } from '@twentide/desktop/bridge';
 import { useI18n } from '../i18n/index.ts';
+import { useContent } from '../shared/content-context.ts';
+import { commandLabel } from '../shared/outcome.ts';
 import { Btn, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 
 interface Props {
   readonly bridge: DeskBridge
+  readonly state: CampaignState
   readonly packs: readonly LoadedPack[]
   readonly unreadable: readonly string[]
 }
 
-export function Packs({ bridge, packs, unreadable }: Props) {
+/** Asks before a pack goes, or says what still uses it. */
+function Removal({ pack, uses, busy, onConfirm, onCancel }: {
+  readonly pack: string
+  readonly uses: readonly PackUse[]
+  readonly busy: boolean
+  readonly onConfirm: () => void
+  readonly onCancel: () => void
+}) {
+  const { t, locale } = useI18n();
+  const { nameOf } = useContent();
+  const holder = (use: PackUse): string =>
+    use.kind === 'request' ? t('dm.packs.request', { command: commandLabel(t, use.name) }) : use.name;
+  return (
+    <div role="alertdialog" aria-label={t('dm.packs.remove')} className="flex animate-in flex-col gap-3 rounded-md border border-pending/50 bg-pending/10 p-4 fade-in">
+      <p className="m-0 font-medium">{t(uses.length > 0 ? 'dm.packs.inUse' : 'dm.packs.confirmRemove', { name: pack })}</p>
+      {uses.length > 0 ? (
+        <ul className="m-0 pl-5 text-sm">
+          {uses.map((use, i) => (
+            <li key={`${use.kind}:${use.name}:${i}`}>
+              <strong>{holder(use)}</strong>: {use.ids.map((id) => nameOf(id, locale)).join(', ')}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="m-0 text-sm text-muted-foreground">{t('dm.packs.removeReopens')}</p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {uses.length === 0 && (
+          <Btn variant="danger" disabled={busy} onClick={onConfirm}>
+            {t('dm.packs.remove')}
+          </Btn>
+        )}
+        <Btn variant="outline" disabled={busy} onClick={onCancel}>
+          {t(uses.length > 0 ? 'common.close' : 'common.cancel')}
+        </Btn>
+      </div>
+    </div>
+  );
+}
+
+export function Packs({ bridge, state, packs, unreadable }: Props) {
+  const [removing, setRemoving] = useState<LoadedPack | null>(null);
   const { t, locale } = useI18n();
   const [picked, setPicked] = useState<PickedPack | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,6 +73,12 @@ export function Packs({ bridge, packs, unreadable }: Props) {
     setBusy(false);
   };
 
+  const remove = async (id: string): Promise<void> => {
+    const needing = await bridge.removePack(id);
+    if (needing !== null) throw new Error(t('dm.packs.needed', { ids: needing }));
+    setRemoving(null);
+  };
+
   return (
     <section className="flex flex-col gap-4">
       {unreadable.length > 0 && <Warning>{t('dm.packs.unreadable', { ids: unreadable.join(', ') })}</Warning>}
@@ -38,13 +89,27 @@ export function Packs({ bridge, packs, unreadable }: Props) {
           {packs.map((pack) => (
             <li key={pack.id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3">
               <strong>{titleOf(pack.title)}</strong>
-              <span className="text-sm text-muted-foreground">
+              <span className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                 {pack.version} · {t(pack.added ? 'dm.packs.added' : 'dm.packs.builtIn')}
+                {pack.added && (
+                  <Btn variant="outline" disabled={busy} onClick={() => setRemoving(pack)}>
+                    {t('dm.packs.remove')}
+                  </Btn>
+                )}
               </span>
             </li>
           ))}
         </ul>
         <div className="flex flex-col items-start gap-3 border-t border-border p-4">
+          {removing && (
+            <Removal
+              pack={titleOf(removing.title)}
+              uses={packUses(state, removing.id)}
+              busy={busy}
+              onConfirm={() => void attempt(() => remove(removing.id))}
+              onCancel={() => setRemoving(null)}
+            />
+          )}
           <p className="m-0 text-sm text-muted-foreground">{t('dm.packs.hint')}</p>
           {picked && picked.problem !== null && (
             <Warning>

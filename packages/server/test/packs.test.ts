@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { commandKey, srdEngine, TableClient, type OutboxEntry } from '@twentide/core';
 import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile, type PackProblem } from '../src/index.ts';
-import { addedPacks } from '../src/packs.ts';
+import { addedPacks, satisfies } from '../src/packs.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.3.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const builtIn: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
@@ -74,6 +74,7 @@ describe('a pack from a file', () => {
     await refused({ ...homebrew(), extra: true }, 'notPack');
     await refused(homebrew({ id: 'srd52', entries: {} }), 'builtIn');
     await refused(homebrew({ requires: [{ id: 'other', version: '1.0.0' }] }), 'requires');
+    await refused(homebrew({ requires: [{ id: 'srd52', version: '5.2.2' }] }), 'requires');
     await refused(homebrew({ extends: { 'srd52:species/elf': { data: { speed: 90 } } } }), 'unsupported');
     await expect(host.checkPack(join(dir, 'missing.json'))).rejects.toMatchObject({ problem: 'file' });
     await expect(host.checkPack(dir)).rejects.toMatchObject({ problem: 'file' });
@@ -109,12 +110,40 @@ describe('a pack from a file', () => {
     first.storage.close();
   });
 
-  it('cannot be taken away by setPacks', async () => {
-    const { storage, host, dm } = await started('Kept');
-    expect((await outcome(dm, 'setPacks', { packs: {} })).result?.status).toBe('rejected');
+  it('is removed while nothing uses it, and not while something does', async () => {
+    const first = await started('Removing');
+    await outcome(first.dm, 'setPacks', await first.host.keepPack(await first.host.checkPack(write(homebrew()))));
+    await first.dm.close();
+    await first.host.stop();
+
+    const host = await open(first.storage);
+    const dm = await openDm(host, { storage: first.storage, clock: systemClock, random: systemRandom });
+    await until(() => campaignPacks(dm)['table'] !== undefined, 'the added pack');
+    expect(() => host.withoutPack('srd52')).toThrow('builtIn');
+    const character = 'chr_AAAAAAAAAAAAAAAAAAAAAA';
+    const abilities = { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 };
+    const made = await outcome(dm, 'createCharacter', { id: character, name: 'Moth', species: 'table:species/mothfolk', background: null, abilities, class: 'srd52:class/fighter', hp: 'average' });
+    expect(made.result?.status).toBe('accepted');
+    expect((await outcome(dm, 'setPacks', host.withoutPack('table'))).result?.reasons?.[0]?.code).toBe('packInUse');
+    await outcome(dm, 'setSpecies', { character, species: 'srd52:species/elf' });
+    expect((await outcome(dm, 'setPacks', host.withoutPack('table'))).result?.status).toBe('accepted');
+    await host.dropPack('table');
     await dm.close();
     await host.stop();
-    storage.close();
+
+    const again = await open(first.storage);
+    expect(Object.keys(again.packs)).toEqual(['srd52']);
+    await again.stop();
+    first.storage.close();
+  });
+
+  it('asks for a version at least as late as the one required', () => {
+    expect(satisfies('5.2.1-twentide.3', '5.2.1')).toBe(true);
+    expect(satisfies('5.2.1-twentide.3', '5.2.1-twentide.2')).toBe(true);
+    expect(satisfies('5.2.1', '5.2.1-twentide.2')).toBe(false);
+    expect(satisfies('5.2.1-twentide.10', '5.2.1-twentide.9')).toBe(true);
+    expect(satisfies('1.10.0', '1.9.0')).toBe(true);
+    expect(satisfies('1.0.0', '1.0.1')).toBe(false);
   });
 
   it('reports a stored pack it can no longer read, and opens without it', async () => {

@@ -271,16 +271,40 @@ class Program {
     }
   }
 
-  /** Records the new packs, then reopens the table on the same address: the next epoch validates with them. */
   async #addPack(): Promise<void> {
     const checked = this.#pickedPack;
     const host = this.#host;
     const dm = this.#dm;
     if (!checked || !host || !dm) throw new Error('no pack was picked');
     this.#pickedPack = null;
-    const args = await host.keepPack(checked);
-    const key = commandKey(await dm.submit('setPacks', args));
-    if (!(await whenAnswered(dm, key))) throw new Error('the table refused the pack');
+    await this.#setPacks(dm, await host.keepPack(checked));
+    await this.#reopen(host);
+  }
+
+  async #removePack(id: unknown): Promise<string | null> {
+    const host = this.#host;
+    const dm = this.#dm;
+    if (!host || !dm || typeof id !== 'string' || !(id in host.packs)) throw new Error('no such pack');
+    let args;
+    try {
+      args = host.withoutPack(id);
+    } catch (error) {
+      if (error instanceof AddPackError && error.problem === 'required') return error.detail;
+      throw error;
+    }
+    await this.#setPacks(dm, args);
+    await host.dropPack(id);
+    await this.#reopen(host);
+    return null;
+  }
+
+  async #setPacks(dm: TableClient, args: Readonly<Record<string, unknown>>): Promise<void> {
+    const key = commandKey(await dm.submit('setPacks', { ...args }));
+    if (!(await whenAnswered(dm, key))) throw new Error('the table refused the change of packs');
+  }
+
+  /** Reopens the table on the same address: the next epoch validates with the packs now recorded. */
+  async #reopen(host: Host): Promise<void> {
     const at = { listen: host.address, port: host.port };
     this.#reopening = true;
     try {
@@ -452,7 +476,7 @@ class Program {
       if (!this.#dm) throw new Error('no campaign is open');
       if (typeof type !== 'string' || typeof args !== 'object' || args === null || Array.isArray(args)) throw new Error('a command is a type and its arguments');
       // Only adding a pack sets the packs: the table must hold the bytes it pins.
-      if (type === 'setPacks') throw new Error('packs are added from a file');
+      if (type === 'setPacks') throw new Error('packs are changed in the campaign settings');
       return commandKey(await this.#dm.submit(type, args as Record<string, unknown>));
     });
     ipcMain.handle(CHANNELS.history, (event) => {
@@ -495,6 +519,10 @@ class Program {
     ipcMain.handle(CHANNELS.addPack, (event) => {
       this.#fromApp(event);
       return this.#addPack();
+    });
+    ipcMain.handle(CHANNELS.removePack, (event, id: unknown) => {
+      this.#fromApp(event);
+      return this.#removePack(id);
     });
     ipcMain.handle(CHANNELS.listenOn, async (event, address: unknown) => {
       this.#fromApp(event);

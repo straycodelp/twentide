@@ -29,7 +29,7 @@ export function CampaignSettings({ name, state, run, bridge, backup, packs, unre
       <PageHeader title={t('dm.tab.campaign')} sub={name} />
       <Tabs<Part> value={part} onChange={setPart} tabs={[{ id: 'permissions', label: t('dm.tab.permissions') }, { id: 'content', label: t('dm.tab.content') }, { id: 'backup', label: t('dm.tab.backup') }]} />
       {part === 'permissions' && <Permissions state={state} run={run} />}
-      {part === 'content' && <Packs bridge={bridge} packs={packs} unreadable={unreadable} />}
+      {part === 'content' && <Packs bridge={bridge} state={state} packs={packs} unreadable={unreadable} />}
       {part === 'backup' && <Backups bridge={bridge} status={backup} />}
     </section>
   );

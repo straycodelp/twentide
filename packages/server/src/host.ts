@@ -25,7 +25,7 @@ import { Gateway, Table, type Processor, type Renderer } from '@twentide/table';
 import { genesisHashOf, openKeys, readCampaign, type CampaignKeys, type CampaignRecord } from './campaign.ts';
 import { createHttpServer } from './http.ts';
 import { lanAddresses } from './addresses.ts';
-import { addedPacks, checkPackFile, keepPack, type CheckedPack, type PackFile } from './packs.ts';
+import { addedPacks, AddPackError, checkPackFile, checkRemoval, dropPack, keepPack, type CheckedPack, type PackFile } from './packs.ts';
 import { keepSecret, openingSecret } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
 
@@ -215,6 +215,19 @@ export class Host {
   async keepPack(checked: CheckedPack): Promise<{ readonly packs: Readonly<Record<string, string>> }> {
     await keepPack(this.#storage, checked);
     return { packs: { ...this.packs, [checked.file.id]: checked.hash } };
+  }
+
+  /** The arguments of `setPacks` without an added pack. Throws AddPackError when it cannot go. */
+  withoutPack(id: string): { readonly packs: Readonly<Record<string, string>> } {
+    if (this.#builtIn.has(id)) throw new AddPackError('builtIn', id);
+    checkRemoval(id, this.files);
+    const { [id]: _removed, ...packs } = this.packs;
+    return { packs };
+  }
+
+  /** Stops loading it, once `setPacks` recorded that. */
+  dropPack(id: string): Promise<void> {
+    return dropPack(this.#storage, id);
   }
 
   get port(): number {

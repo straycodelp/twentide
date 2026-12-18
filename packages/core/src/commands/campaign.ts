@@ -2,6 +2,8 @@
 import * as v from 'valibot';
 import { keyId } from '../trust/keys.ts';
 import type { Handler } from '../pipeline/types.ts';
+import type { RulesPacks } from '../rules/types.ts';
+import { packUses } from '../state/pack-uses.ts';
 import type { CampaignState, Category, PermissionCells, PermissionRow } from '../state/types.ts';
 import { characterId, key, name, parseArgs } from './args.ts';
 import { done, drop, own, put, refuse, set } from './effects.ts';
@@ -42,14 +44,6 @@ const closeTable = handler((_state, args) => {
 const renameCampaign = handler((state, args) => {
   const a = parseArgs(v.strictObject({ name }), args);
   return done(set(['campaign', 'name'], a.name, state.campaign.name));
-});
-
-/** The packs of the campaign from its next epoch on: none is taken away, since its ids are in use. */
-const setPacks = handler((state, args) => {
-  const a = parseArgs(v.strictObject({ packs: packHashes }), args);
-  const { packs } = state.campaign;
-  if (Object.keys(packs).some((id) => own(a.packs, id) === undefined)) return refuse('invalidArgs');
-  return done(set(['campaign', 'packs'], a.packs, packs));
 });
 
 const settingSchema = v.variant('key', [
@@ -162,12 +156,27 @@ const assignCharacter = handler((state, args) => {
   return done(set(['characters', a.character, 'owner'], a.person, character.owner));
 });
 
+/**
+ * The packs of the campaign from its next epoch on. The program's own stays, and so does one whose content the
+ * campaign refers to.
+ */
+const setPacks = (packs: RulesPacks): Handler => handler((state, args) => {
+  const a = parseArgs(v.strictObject({ packs: packHashes }), args);
+  const before = state.campaign.packs;
+  const removed = Object.keys(before).filter((id) => own(a.packs, id) === undefined);
+  if (removed.includes('srd52')) return refuse('invalidArgs');
+  if (removed.some((id) => packUses(state, id, (content) => packs.resolve(content)).length > 0)) return refuse('packInUse');
+  return done(set(['campaign', 'packs'], a.packs, before));
+});
+
+/** The campaign commands that need the campaign's packs. */
+export const packHandlers = (packs: RulesPacks): Readonly<Record<string, Handler>> => ({ setPacks: setPacks(packs) });
+
 export const campaignHandlers: Readonly<Record<string, Handler>> = {
   createCampaign,
   closeTable,
   renameCampaign,
   setSetting,
-  setPacks,
   setPermissions,
   setHouseRule,
   admitDevice,

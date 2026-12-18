@@ -14,7 +14,7 @@ export interface PackFile {
   readonly json: unknown
 }
 
-export type PackProblem = 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'dropsIds' | 'unsupported';
+export type PackProblem = 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'unsupported';
 
 export class AddPackError extends Error {
   override readonly name = 'AddPackError';
@@ -77,6 +77,49 @@ function parseFile(bytes: Uint8Array): TwentidePack {
   }
 }
 
+const TWENTIDE_BUILD = /^twentide\.(\d+)$/;
+
+/** `x.y.z-suffix` as its numbers and its suffix, empty when it has none. */
+function parts(version: string): [number[], string] {
+  const cut = version.indexOf('-');
+  return [(cut < 0 ? version : version.slice(0, cut)).split('.').map(Number), cut < 0 ? '' : version.slice(cut + 1)];
+}
+
+/**
+ * Whether version `have` is `want` or later. `x.y.z-twentide.N` is build N of our pack of `x.y.z`,
+ * after the plain `x.y.z`, unlike a semver pre-release.
+ */
+export function satisfies(have: string, want: string): boolean {
+  const [a, x] = parts(have);
+  const [b, y] = parts(want);
+  const at = a.findIndex((n, i) => n !== b[i]);
+  if (at >= 0) return (a[at] ?? 0) > (b[at] ?? 0);
+  if (y === '' || x === y) return true;
+  const build = TWENTIDE_BUILD.exec(y);
+  if (build) return Number(TWENTIDE_BUILD.exec(x)?.[1] ?? 0) >= Number(build[1]);
+  return x === '';
+}
+
+/** What the packs ask of each other that `files` do not give, as `pack version`. */
+function unmet(files: readonly PackFile[]): string[] {
+  const packs = files.map((f) => parsePack(f.json));
+  return packs.flatMap((pack) =>
+    (pack.requires ?? []).flatMap((r) => (packs.some((p) => p.id === r.id && satisfies(p.version, r.version)) ? [] : [`${r.id} ${r.version}`])),
+  );
+}
+
+/** Refuses to take `id` out of `files` while another pack needs it. */
+export function checkRemoval(id: string, files: readonly PackFile[]): void {
+  const needing = files.filter((f) => f.id !== id && (parsePack(f.json).requires ?? []).some((r) => r.id === id));
+  if (needing.length > 0) throw new AddPackError('required', needing.map((f) => f.id).join(', '));
+}
+
+/** Stops loading an added pack. Its bytes stay: a backup or a later addition may want them. */
+export async function dropPack(storage: Storage, id: string): Promise<void> {
+  const list = (await readList(storage)).filter((a) => a.id !== id);
+  await storage.put(ADDED_KEY, list as unknown as Json);
+}
+
 const idsOf = (pack: TwentidePack): string[] => [...Object.keys(pack.entries), ...Object.keys(pack.aliases ?? {})];
 
 /**
@@ -98,9 +141,9 @@ export async function checkPackFile(path: string, loaded: readonly PackFile[], b
     if (lost.length > 0) throw new AddPackError('dropsIds', `${lost.length}: ${lost.slice(0, 3).join(', ')}`);
   }
   const others = loaded.filter((f) => f.id !== pack.id);
-  const missing = (pack.requires ?? []).filter((r) => !others.some((f) => f.id === r.id));
-  if (missing.length > 0) throw new AddPackError('requires', missing.map((r) => `${r.id} ${r.version}`).join(', '));
   const file: PackFile = { id: pack.id, visibility: pack.visibility, json: pack };
+  const missing = unmet([...others, file]);
+  if (missing.length > 0) throw new AddPackError('requires', missing.join(', '));
   try {
     srdEngine.loadPacks([...others, file].map((f) => f.json));
   } catch (error) {

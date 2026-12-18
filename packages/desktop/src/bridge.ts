@@ -48,7 +48,7 @@ export type PickedPack =
       /** The version of the pack it replaces, or null for a new one. */
       readonly replaces: string | null
     }
-  | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'dropsIds' | 'unsupported', readonly detail: string }
+  | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'unsupported', readonly detail: string }
 
 export interface DeskSnapshot {
   /** `damaged`: the campaign database cannot be read, and only a restore helps. */
@@ -97,6 +97,8 @@ export interface DeskBridge {
   pickPack(): Promise<PickedPack | null>
   /** Adds the pack picked last; the table reopens with it. */
   addPack(): Promise<void>
+  /** Takes an added pack out and reopens the table; the ids of the packs that need it when it cannot go. */
+  removePack(id: string): Promise<string | null>
   onUpdate(listener: (snapshot: DeskSnapshot) => void): () => void
   /** A notification was clicked: the tab it is about. */
   onOpen(listener: (tab: 'requests' | 'join') => void): () => void
@@ -114,6 +116,7 @@ export const CHANNELS = {
   packs: 'twentide:packs',
   pickPack: 'twentide:pickPack',
   addPack: 'twentide:addPack',
+  removePack: 'twentide:removePack',
   chooseBackupFolder: 'twentide:chooseBackupFolder',
   backupNow: 'twentide:backupNow',
   pickBackup: 'twentide:pickBackup',
