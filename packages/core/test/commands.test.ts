@@ -204,6 +204,15 @@ describe('campaign commands', () => {
     expect(s.state.permissions.players[ALICE]).toEqual({ text: { mine: 'approval' } });
     s.dm('setPermissions', { player: ALICE, category: 'text', scope: 'mine', value: null });
     expect(s.state.permissions.players[ALICE]).toBeUndefined();
+    s.dm('setPermissions', { category: 'advance', requests: 'off' });
+    s.dm('setPermissions', { player: ALICE, category: 'advance', requests: 'on' });
+    expect(s.state.permissions.table).toEqual({ advance: { requests: 'off' } });
+    expect(s.state.permissions.players[ALICE]).toEqual({ advance: { requests: 'on' } });
+    expect(s.dm('setPermissions', { category: 'advance', requests: 'maybe' }).reasons).toEqual([{ code: 'invalidArgs' }]);
+    expect(s.dm('setPermissions', { category: 'advance', scope: 'mine', value: 'no', requests: 'off' }).reasons).toEqual([{ code: 'invalidArgs' }]);
+    s.dm('setPermissions', { category: 'advance', requests: null });
+    s.dm('setPermissions', { player: ALICE, category: 'advance', requests: null });
+    expect(s.state.permissions).toEqual({ table: {}, players: {} });
     s.dm('setHouseRule', { rule: 'abilityTooHigh', allow: true });
     s.dm('setHouseRule', { rule: 'abilityTooHigh', allow: false });
     expect(s.state.campaign.houseRules).toEqual({});
@@ -251,5 +260,17 @@ describe('prediction on the client matches the table', () => {
     const fact = s.send(alice, type, args);
     if (predicted.kind === 'applied') expect(fact).toMatchObject({ status: 'accepted', effects: predicted.effects });
     if (predicted.kind === 'waiting') expect(fact.status).toBe('pending');
+  });
+
+  it.each<['on' | 'off', 'waiting' | 'sent', string]>([
+    ['on', 'waiting', 'pending'],
+    ['off', 'sent', 'rejected'],
+  ])('a note the matrix denies, with requests %s', (requests, expected, status) => {
+    const s = withHero();
+    s.dm('setPermissions', { category: 'text', scope: 'mine', value: 'no' });
+    s.dm('setPermissions', { player: ALICE, category: 'text', requests });
+    const args = { character: HERO, field: 'notes', value: 'x' };
+    expect(predict(aliceView(s), { type: 'setText', v: 1, args }, handlers, rules).kind).toBe(expected);
+    expect(s.send(alice, 'setText', args).status).toBe(status);
   });
 });

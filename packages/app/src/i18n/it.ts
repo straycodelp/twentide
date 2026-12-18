@@ -509,6 +509,9 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'dm.perm.inventory': 'Usare, equipaggiare e spendere ciò che hanno',
   'dm.perm.acquire': 'Darsi nuovi oggetti e monete',
   'dm.perm.override': 'Forzare valori e scrivere effetti a mano',
+  'dm.perm.requests': 'Chiederlo a te',
+  'dm.perm.requests.on': 'Possono comunque chiederlo',
+  'dm.perm.requests.off': 'Nemmeno chiedendolo',
   'command.setPermissions': 'Permessi cambiati',
 
   'program.open': 'Apri Twentide',

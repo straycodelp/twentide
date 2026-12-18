@@ -36,7 +36,7 @@ export interface ViewContext {
 }
 
 export interface PlayerVisibleSettings {
-  /** The viewer's own row of the matrix, every cell filled. */
+  /** The viewer's own row of the matrix, every cell filled; `requests` only where it is off. */
   readonly permissions: PermissionRow
   readonly houseRules: readonly RuleId[]
   readonly visibility: Visibility

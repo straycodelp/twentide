@@ -2,10 +2,12 @@
 // override per player, and the DM above the matrix.
 import { describe, expect, it } from 'vitest';
 import {
+  asRequest,
   cellFor,
   DEFAULT_PERMISSIONS,
   emptyState,
   matrixPermission,
+  requestsOf,
   scopesOf,
   type CampaignState,
   type Category,
@@ -73,6 +75,42 @@ describe('the campaign setting and the override per player', () => {
   it('a person named like an object property gets no override from the prototype', () => {
     expect(matrixPermission(state, 'constructor', 'play', 'others')).toBe('approval');
     expect(matrixPermission(state, '__proto__', 'play', 'others')).toBe('approval');
+  });
+});
+
+describe('a no on one\'s own character as a request', () => {
+  it('turns a no in the mine scope into approval', () => {
+    expect(asRequest('on', 'advance', 'mine', 'no')).toBe('approval');
+    expect(asRequest('on', 'combat', 'mine', 'no')).toBe('approval');
+  });
+
+  it('keeps the no when requests are off', () => {
+    expect(asRequest('off', 'advance', 'mine', 'no')).toBe('no');
+  });
+
+  it('keeps others, table, and the categories with no mine column', () => {
+    expect(asRequest('on', 'play', 'others', 'no')).toBe('no');
+    expect(asRequest('on', 'play', 'table', 'no')).toBe('no');
+    expect(asRequest('on', 'world', 'mine', 'no')).toBe('no');
+    expect(asRequest('on', 'homebrew', 'mine', 'no')).toBe('no');
+  });
+
+  it('leaves yes and approval as they are', () => {
+    expect(asRequest('off', 'play', 'mine', 'yes')).toBe('yes');
+    expect(asRequest('off', 'play', 'mine', 'approval')).toBe('approval');
+  });
+
+  it("requests are on by default, set for everyone, and overridden per player", () => {
+    const state: CampaignState = {
+      ...base,
+      permissions: { table: { advance: { requests: 'off' } }, players: { p2: { advance: { requests: 'on' } }, p3: { build: { requests: 'off' } } } },
+    };
+    expect(requestsOf(base, 'p1', 'advance')).toBe('on');
+    expect(requestsOf(state, 'p1', 'advance')).toBe('off');
+    expect(requestsOf(state, 'p2', 'advance')).toBe('on');
+    expect(requestsOf(state, 'p3', 'advance')).toBe('off');
+    expect(requestsOf(state, 'p3', 'build')).toBe('off');
+    expect(requestsOf(state, 'constructor', 'build')).toBe('on');
   });
 });
 

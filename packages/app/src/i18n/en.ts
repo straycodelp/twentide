@@ -520,6 +520,9 @@ export const en = {
   'dm.perm.inventory': 'Using, equipping and spending what they have',
   'dm.perm.acquire': 'Giving themselves new items and coins',
   'dm.perm.override': 'Forcing values and writing effects by hand',
+  'dm.perm.requests': 'Asking you',
+  'dm.perm.requests.on': 'They may still ask',
+  'dm.perm.requests.off': 'Not even asking',
   'command.setPermissions': 'Permissions changed',
 
   'program.open': 'Open Twentide',

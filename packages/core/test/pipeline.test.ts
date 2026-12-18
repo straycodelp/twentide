@@ -26,6 +26,7 @@ import {
   type Outcome,
   matrixPermission,
   type PipelineInput,
+  type RequestsValue,
   type RevocationBody,
   type Presented,
   type RulesCheck,
@@ -259,6 +260,13 @@ describe('the handler', () => {
   });
 });
 
+/** A campaign where players may not touch any character's hit points, with the matrix's `requests` and overrides as given. */
+const deniedPlay = (requests?: RequestsValue, players: CampaignState['permissions']['players'] = {}): CampaignState => ({
+  ...base,
+  permissions: { table: { play: { mine: 'no', others: 'no', ...(requests && { requests }) } }, players },
+});
+const own = (): Command => sign(alice, 'damage', { character: 'chr_a', amount: 1 }, { v: 2 });
+
 describe('permission, on the entities the effects touch', () => {
   it('mine yes, others approval, table no for a player', () => {
     expect(recorded(run(sign(alice, 'damage', { character: 'chr_a', amount: 1 }, { v: 2 }))).status).toBe('accepted');
@@ -268,6 +276,37 @@ describe('permission, on the entities the effects touch', () => {
       effects: [],
     });
     expect(recorded(run(sign(alice, 'note', { id: 'n1', text: 'x' })))).toMatchObject({ status: 'rejected', reasons: [{ code: 'permission' }] });
+  });
+
+  describe('a no on one\'s own character is a request', () => {
+    it('is pending with the reason permission, and the DM can approve it', () => {
+      const history: Fact[] = [];
+      const asked = own();
+      const { state, fact } = step(deniedPlay(), history, asked);
+      expect(fact).toMatchObject({ status: 'pending', reasons: [{ code: 'permission' }], effects: [] });
+      const approved = step(state, history, sign(dmDevice, 'approve', { command: commandKey(asked) })).fact;
+      expect(approved).toMatchObject({ status: 'accepted', effects: [{ op: 'add', path: ['characters', 'chr_a', 'hp', 'damage'], by: 1 }] });
+    });
+
+    it('is rejected when the DM set requests off for the category', () => {
+      expect(recorded(run(own(), deniedPlay('off')))).toMatchObject({ status: 'rejected', reasons: [{ code: 'permission' }] });
+      const textOff: CampaignState = { ...base, permissions: { table: { play: { mine: 'no' }, text: { requests: 'off' } }, players: {} } };
+      expect(recorded(run(own(), textOff)).status).toBe('pending');
+    });
+
+    it("follows the player's override of requests, either way", () => {
+      expect(recorded(run(own(), deniedPlay('off', { p1: { play: { requests: 'on' } } }))).status).toBe('pending');
+      expect(recorded(run(own(), deniedPlay(undefined, { p1: { play: { requests: 'off' } } }))).status).toBe('rejected');
+      expect(recorded(run(own(), deniedPlay(undefined, { p2: { play: { requests: 'off' } } }))).status).toBe('pending');
+    });
+
+    it("stays a rejection on another player's character and on the table", () => {
+      expect(recorded(run(sign(alice, 'damage', { character: 'chr_b', amount: 1 }, { v: 2 }), deniedPlay()))).toMatchObject({
+        status: 'rejected',
+        reasons: [{ code: 'permission' }],
+      });
+      expect(recorded(run(sign(alice, 'note', { id: 'n1', text: 'x' }), deniedPlay())).status).toBe('rejected');
+    });
   });
 
   it('the DM is not restricted by the matrix', () => {

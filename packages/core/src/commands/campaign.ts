@@ -2,7 +2,7 @@
 import * as v from 'valibot';
 import { keyId } from '../trust/keys.ts';
 import type { Handler } from '../pipeline/types.ts';
-import type { CampaignState, Category, PermissionRow } from '../state/types.ts';
+import type { CampaignState, Category, PermissionCells, PermissionRow } from '../state/types.ts';
 import { characterId, key, name, parseArgs } from './args.ts';
 import { done, drop, own, put, refuse, set } from './effects.ts';
 
@@ -56,28 +56,39 @@ const setSetting = handler((state, args) => {
   return done(set(['campaign', 'settings', 'visibility', part], a.value, settings.visibility[part]));
 });
 
-const permissionSchema = v.strictObject({
-  player: v.optional(key),
-  category: v.picklist(CATEGORIES),
-  scope: v.picklist(['mine', 'others', 'table']),
-  value: v.nullable(v.picklist(['yes', 'no', 'approval'])),
-});
+/** A cell of the matrix, or whether a `no` on one's own character is a request; null follows everyone, else the default. */
+const permissionSchema = v.union([
+  v.strictObject({
+    player: v.optional(key),
+    category: v.picklist(CATEGORIES),
+    scope: v.picklist(['mine', 'others', 'table']),
+    value: v.nullable(v.picklist(['yes', 'no', 'approval'])),
+  }),
+  v.strictObject({
+    player: v.optional(key),
+    category: v.picklist(CATEGORIES),
+    requests: v.nullable(v.picklist(['on', 'off'])),
+  }),
+]);
 
-/** `row` with one cell set, or removed when `value` is null; a category with no cell left is removed too. */
-function withCell(row: PermissionRow, category: Category, scope: 'mine' | 'others' | 'table', value: string | null): PermissionRow {
-  const { [scope]: _old, ...cells } = row[category] ?? {};
-  const next = value === null ? cells : { ...cells, [scope]: value };
+type Entry = keyof PermissionCells;
+
+/** `row` with one entry set, or removed when `value` is null; a category with no entry left is removed too. */
+function withEntry(row: PermissionRow, category: Category, entry: Entry, value: string | null): PermissionRow {
+  const { [entry]: _old, ...cells } = row[category] ?? {};
+  const next = value === null ? cells : { ...cells, [entry]: value };
   const { [category]: _row, ...others } = row;
   return Object.keys(next).length === 0 ? others : { ...others, [category]: next };
 }
 
 const setPermissions = handler((state, args) => {
   const a = parseArgs(permissionSchema, args);
+  const [entry, value]: [Entry, string | null] = 'requests' in a ? ['requests', a.requests] : [a.scope, a.value];
   const { table, players } = state.permissions;
-  if (a.player === undefined) return done(set(['permissions', 'table'], withCell(table, a.category, a.scope, a.value), table));
+  if (a.player === undefined) return done(set(['permissions', 'table'], withEntry(table, a.category, entry, value), table));
   if (!own(state.members, a.player)) return refuse('notAMember');
   const before = own(players, a.player);
-  const after = withCell(before ?? {}, a.category, a.scope, a.value);
+  const after = withEntry(before ?? {}, a.category, entry, value);
   if (Object.keys(after).length === 0) return before ? done(drop(['permissions', 'players', a.player], before)) : done();
   return done(put(['permissions', 'players', a.player], after, before));
 });

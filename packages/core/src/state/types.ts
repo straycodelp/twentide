@@ -19,7 +19,10 @@ export type PermissionValue = 'yes' | 'no' | 'approval';
 export type Scope = 'mine' | 'others' | 'table';
 /** The categories a matrix covers; `campaign` and `decide` are never in it. */
 export type Category = 'play' | 'inventory' | 'acquire' | 'override' | 'spells' | 'build' | 'advance' | 'text' | 'combat' | 'world' | 'homebrew';
-export type PermissionRow = { readonly [C in Category]?: { readonly [S in Scope]?: PermissionValue } };
+/** Whether a `no` on one's own character is a request to the DM; unset means `on`. */
+export type RequestsValue = 'on' | 'off';
+export type PermissionCells = { readonly [S in Scope]?: PermissionValue } & { readonly requests?: RequestsValue };
+export type PermissionRow = { readonly [C in Category]?: PermissionCells };
 
 export interface PermissionMatrix {
   readonly table: PermissionRow

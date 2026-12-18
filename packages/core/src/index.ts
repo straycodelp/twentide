@@ -102,7 +102,7 @@ export { ArgsError, type Args, type Author, type DropCode, type Handler, type Ha
 export { decidedKey, DECISION_TYPES } from './log/decision.ts';
 export { MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, undoTarget, resolveCommand, scopesOf, type ResolveInput } from './pipeline/pipeline.ts';
 export { DECIDE_TYPES, isUndoOf } from './pipeline/decide.ts';
-export { cellFor, DEFAULT_PERMISSIONS, matrixPermission } from './permissions/matrix.ts';
+export { asRequest, cellFor, DEFAULT_PERMISSIONS, matrixPermission, requestsFor, requestsOf } from './permissions/matrix.ts';
 export { createHandlers } from './commands/index.ts';
 export { CHARACTER_FIELDS, type CorrectField, type FieldRepair } from './commands/correct.ts';
 export { createRulesCheck, createSheetDeriver, sheetOf, toRules } from './rules/check.ts';

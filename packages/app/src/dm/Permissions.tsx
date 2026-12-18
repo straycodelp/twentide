@@ -1,7 +1,8 @@
 // The permission matrix, for everyone or one player. A request the DM need not approve
-// can still be undone from the history.
-import { useState } from 'react';
-import { cellFor, type Category, type CampaignState, type PermissionValue, type Scope } from '@twentide/core';
+// can still be undone from the history; a `no` on a player's own character is still a request, unless the DM turns
+// requests off for the category, for everyone or one player.
+import { Fragment, useState } from 'react';
+import { cellFor, requestsFor, type Category, type CampaignState, type PermissionValue, type RequestsValue, type Scope } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import type { Run } from './desk.ts';
 
@@ -16,6 +17,35 @@ const CELLS: readonly { readonly category: Category, readonly scope: Scope, read
   { category: 'text', scope: 'mine', label: 'dm.perm.text' },
 ];
 const VALUES: readonly PermissionValue[] = ['yes', 'approval', 'no'];
+const REQUESTS: readonly RequestsValue[] = ['on', 'off'];
+
+interface RequestsProps {
+  readonly state: CampaignState
+  readonly run: Run
+  /** The player whose override is shown; empty for everyone. */
+  readonly player: string
+  readonly category: Category
+}
+
+/** Under a `no` on their own character: whether players may still ask the DM. */
+function Requests({ state, run, player, category }: RequestsProps) {
+  const { t } = useI18n();
+  const general = requestsFor(undefined, state.permissions.table, category);
+  const value = player ? (state.permissions.players[player]?.[category]?.requests ?? '') : general;
+  return (
+    <label className="small">
+      {t('dm.perm.requests')}
+      <select value={value} onChange={(e) => void run('setPermissions', { ...(player && { player }), category, requests: e.target.value || null })}>
+        {player && <option value="">{t('dm.perm.same', { value: t(`dm.perm.requests.${general}`) })}</option>}
+        {REQUESTS.map((r) => (
+          <option key={r} value={r}>
+            {t(`dm.perm.requests.${r}`)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
 
 export function Permissions({ state, run }: { readonly state: CampaignState, readonly run: Run }) {
   const { t } = useI18n();
@@ -43,21 +73,25 @@ export function Permissions({ state, run }: { readonly state: CampaignState, rea
           const general = cellFor(undefined, state.permissions.table, category, scope);
           // A player with no setting of their own follows everyone's.
           const value = chosen ? (override?.[category]?.[scope] ?? '') : general;
+          const asks = scope === 'mine' && (value || general) === 'no';
           return (
-            <label key={label}>
-              {t(label)}
-              <select
-                value={value}
-                onChange={(e) => void run('setPermissions', { ...(chosen && { player: chosen }), category, scope, value: e.target.value || null })}
-              >
-                {chosen && <option value="">{t('dm.perm.same', { value: t(`dm.perm.${general}`) })}</option>}
-                {VALUES.map((v) => (
-                  <option key={v} value={v}>
-                    {t(`dm.perm.${v}`)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Fragment key={label}>
+              <label>
+                {t(label)}
+                <select
+                  value={value}
+                  onChange={(e) => void run('setPermissions', { ...(chosen && { player: chosen }), category, scope, value: e.target.value || null })}
+                >
+                  {chosen && <option value="">{t('dm.perm.same', { value: t(`dm.perm.${general}`) })}</option>}
+                  {VALUES.map((v) => (
+                    <option key={v} value={v}>
+                      {t(`dm.perm.${v}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {asks && <Requests state={state} run={run} player={chosen} category={category} />}
+            </Fragment>
           );
         })}
       </div>

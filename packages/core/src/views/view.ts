@@ -1,7 +1,7 @@
 // View function. Player views are built from allowlists only.
 import { commandKey } from '../log/command.ts';
 import type { Command } from '../log/types.ts';
-import { cellFor } from '../permissions/matrix.ts';
+import { cellFor, requestsFor } from '../permissions/matrix.ts';
 import type { DerivedSheet } from '../rules/types.ts';
 import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, ItemInstance, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
@@ -25,7 +25,14 @@ function ownRow(state: CampaignState, person: PersonId): PermissionRow {
   const { table, players } = state.permissions;
   const override = Object.hasOwn(players, person) ? players[person] : undefined;
   return Object.fromEntries(
-    CATEGORIES.map((c) => [c, Object.fromEntries(SCOPES.map((s) => [s, cellFor(override, table, c, s)]))]),
+    CATEGORIES.map((c) => [
+      c,
+      {
+        ...Object.fromEntries(SCOPES.map((s) => [s, cellFor(override, table, c, s)])),
+        // Unset means on, so the row says only where a player may not ask.
+        ...(requestsFor(override, table, c) === 'off' && { requests: 'off' }),
+      },
+    ]),
   ) as PermissionRow;
 }
 
