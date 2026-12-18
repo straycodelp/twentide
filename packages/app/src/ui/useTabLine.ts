@@ -19,8 +19,12 @@ export function useTabLine(value: string, labels: string): readonly [RefObject<H
     if (!element) return undefined;
     const selected = () => element.querySelector<HTMLElement>('[aria-selected="true"]');
     const edges = () => {
-      const start = element.scrollLeft > 1;
-      const end = element.scrollLeft + element.clientWidth < element.scrollWidth - 1;
+      // By the tabs, not the scroll position: the row has padding, and scrolling within it cuts nothing.
+      const tabs = element.querySelectorAll<HTMLElement>('[role="tab"]');
+      const first = tabs[0];
+      const last = tabs[tabs.length - 1];
+      const start = first !== undefined && first.offsetLeft < element.scrollLeft - 1;
+      const end = last !== undefined && last.offsetLeft + last.offsetWidth > element.scrollLeft + element.clientWidth + 1;
       setMore((was) => (was.start === start && was.end === end ? was : { start, end }));
     };
     const place = () => {

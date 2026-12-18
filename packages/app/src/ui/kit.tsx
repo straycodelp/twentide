@@ -6,7 +6,6 @@ import { drawingsOf, useAppearance } from '../theme/appearance.tsx';
 import { cn } from './cn.ts';
 import { SHAPES } from './shapes.ts';
 import { useTabLine } from './useTabLine.ts';
-import { useAnchored, type Align } from './useAnchored.ts';
 
 export function Panel({ className, children }: { readonly className?: string, readonly children: ReactNode }) {
   return <section className={cn('rounded-lg border border-border bg-card text-foreground', className)}>{children}</section>;
@@ -310,50 +309,6 @@ export function Bar({ value, max, temp = 0, className }: { readonly value: numbe
   );
 }
 
-const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [href]';
-
-/** A panel anchored to its trigger; it closes on a click outside and on Escape, which gives the focus back. */
-export function Popover({ trigger, children, align = 'start', label }: {
-  readonly trigger: (props: { readonly open: boolean, readonly toggle: () => void }) => ReactNode
-  readonly children: (close: () => void) => ReactNode
-  readonly align?: Align
-  readonly label: string
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  useAnchored(ref, panel, open, align);
-  useEffect(() => {
-    if (!open) return;
-    panel.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: true });
-    const onDown = (e: MouseEvent): void => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return;
-      e.preventDefault();
-      setOpen(false);
-      ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus();
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
-  return (
-    <div ref={ref} className="relative">
-      {trigger({ open, toggle: () => setOpen((o) => !o) })}
-      {open && (
-        <div ref={panel} role="dialog" aria-label={label} className="fixed z-30 w-72 max-w-[calc(100vw-1rem)] animate-in overflow-y-auto rounded-lg border border-border bg-popover p-4 text-left text-base font-normal whitespace-normal text-foreground shadow-2xl shadow-black/40 fade-in zoom-in-95">
-          {children(() => setOpen(false))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 /**
  * A dialog over the page: in the middle of a wide screen, from the bottom of a phone. The browser keeps the focus in
  * it and gives it back. Once something was typed, a click outside no longer closes it.
@@ -392,7 +347,7 @@ function Dialog({ onClose, title, children }: { readonly onClose: () => void, re
       onMouseDown={(e) => e.target === e.currentTarget && !typed.current && leave()}
       onAnimationEnd={(e) => leaving && e.target === e.currentTarget && onClose()}
       className={cn(
-        'm-auto max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover p-0 text-foreground shadow-2xl open:flex backdrop:bg-background/70 backdrop:backdrop-blur-sm max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none',
+        'm-auto text-left text-base font-normal whitespace-normal max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover p-0 text-foreground shadow-2xl open:flex backdrop:bg-background/70 backdrop:backdrop-blur-sm max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none',
         leaving ? 'animate-out fade-out zoom-out-95' : 'animate-in fade-in zoom-in-95 max-sm:slide-in-from-bottom',
       )}
     >

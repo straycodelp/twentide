@@ -3,7 +3,8 @@ import { Clock, Pencil } from 'lucide-react';
 import { useState } from 'react';
 import { useAsked } from './asked-context.ts';
 import { useI18n } from '../i18n/index.ts';
-import { Btn, IconBtn, Popover } from '../ui/kit.tsx';
+import { Btn, IconBtn } from '../ui/kit.tsx';
+import { Popover } from '../ui/Popover.tsx';
 import { useEditing } from './editing-context.ts';
 import type { Send } from './Play.tsx';
 import { useRepairMode } from './repair-context.ts';
@@ -46,7 +47,7 @@ export function CorrectValue({ character, name, field, current, min, max, counte
   const label = t(mode === 'ask' ? 'explain.ask' : 'explain.force', { name });
   return (
     <Popover
-      label={label}
+      title={name}
       align="end"
       trigger={({ toggle }) => (
         <IconBtn label={label} className="size-9" disabled={disabled} onClick={() => { setAsked(false); toggle(); }}>
@@ -56,7 +57,6 @@ export function CorrectValue({ character, name, field, current, min, max, counte
     >
       {(close) => (
         <div className="flex flex-col gap-3">
-          <h4 className="m-0 font-serif text-lg font-semibold">{name}</h4>
           <p className="m-0 text-sm text-muted-foreground">{t('correct.now', { value: current })}</p>
           <input type="number" inputMode="numeric" min={min} max={max} className="h-11 rounded-md border border-border bg-background px-3 text-foreground" aria-label={t('explain.value')} placeholder={String(current)} value={typed} onChange={(e) => setTyped(e.target.value)} />
           <input type="text" maxLength={500} className="h-11 rounded-md border border-border bg-background px-3 text-foreground" aria-label={t('explain.note')} placeholder={t('explain.note')} value={note} onChange={(e) => setNote(e.target.value)} />

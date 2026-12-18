@@ -3,8 +3,9 @@ import { useState } from 'react';
 import { COLOURS, PATTERNS, SECOND_COLOURS, type Arms, type Character, type SecondColour } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
-import { Btn, Popover } from '../ui/kit.tsx';
+import { Btn } from '../ui/kit.tsx';
 import { Emblem, Mark } from '../ui/mark.tsx';
+import { Popover } from '../ui/Popover.tsx';
 import type { Send } from './Play.tsx';
 
 export function ArmsPicker({ character, send, disabled }: { readonly character: Character, readonly send: Send | undefined, readonly disabled: boolean | undefined }) {
@@ -12,7 +13,7 @@ export function ArmsPicker({ character, send, disabled }: { readonly character: 
   if (!send) return <Emblem arms={character.arms} at="head" />;
   return (
     <Popover
-      label={t('arms.title')}
+      title={t('arms.title')}
       trigger={({ toggle, open }) => (
         <button type="button" aria-label={t('arms.title')} aria-expanded={open} disabled={disabled} onClick={toggle} className="flex min-h-0 shrink-0 self-stretch border-0 bg-transparent p-0">
           <Emblem arms={character.arms} at="head" />
@@ -39,10 +40,7 @@ function Choices({ current, onSave, onCancel }: { readonly current: Arms, readon
   const [draft, setDraft] = useState(current);
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-3">
-        <Emblem arms={draft} at="preview" />
-        <h4 className="m-0 font-serif text-lg font-semibold">{t('arms.title')}</h4>
-      </div>
+      <Emblem arms={draft} at="preview" />
       <Swatches label={t('arms.colour')} names={COLOURS} value={draft.colour} taken={draft.second} onPick={(colour) => colour !== 'white' && setDraft({ ...draft, colour })} />
       <Swatches label={t('arms.second')} names={SECOND_COLOURS} value={draft.second} taken={draft.colour} onPick={(second) => setDraft({ ...draft, second })} />
       <div role="radiogroup" aria-label={t('arms.pattern')} className="flex flex-col gap-1">

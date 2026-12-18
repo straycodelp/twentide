@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { useI18n } from '../i18n/index.ts';
-import { Popover } from '../ui/kit.tsx';
+import { Popover } from '../ui/Popover.tsx';
 import { useBarRoom } from './useBarRoom.ts';
 
 export interface NavItem<T extends string> {
