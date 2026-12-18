@@ -57,10 +57,12 @@ export function toRules(c: Character): RulesCharacter {
   };
 }
 
-/** Whether `cause` has the entry an effect names: a spell it knows or could cast, a feature, an item it carries. */
+/** Whether `cause` has the entry an effect names: a spell it knows or could cast, a feature or one of its modes, an item it carries. */
 function holds(engine: RulesEngine, packs: RulesPacks, cause: Character, entry: string): boolean {
   const id = packs.resolve(entry);
   if (id === null) return false;
+  const feature = packs.optionOf(id);
+  if (feature !== null) return holds(engine, packs, cause, feature);
   if (Object.values(cause.spells).some((s) => Object.hasOwn(s.cantrips, id) || Object.hasOwn(s.known, id) || Object.hasOwn(s.prepared, id))) return true;
   if (Object.values(cause.inventory).some((i) => i.entry === id)) return true;
   const classes = new Set(cause.classes.map((cl) => cl.class));

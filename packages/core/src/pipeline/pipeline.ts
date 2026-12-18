@@ -147,10 +147,10 @@ export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type
     throw error;
   }
   if ('reject' in result) return rejected(result.reject);
-  const { effects } = result;
+  const effects = [...result.effects, ...(result.follows ?? [])];
   const rolls = result.rolls && result.rolls.length > 0 ? { rolls: result.rolls } : {};
 
-  const permission = permissionFor(input, author, handler, effects, args);
+  const permission = permissionFor(input, author, handler, result.effects, args);
   if (permission === 'no') return rejected([reason('permission')]);
   const checked = input.rules(input.state, { type: command.type, args }, effects);
   if (checked.hard.length > 0) return rejected(checked.hard);

@@ -206,8 +206,8 @@ function levelWith(sheet: Sheet, skill: string, value: number): Sheet {
   return { ...sheet, ...perception, skills: sheet.skills.map((s) => (s.id === skill ? { ...s, level, proficient, bonus: s.bonus + by } : s)) };
 }
 
-/** `sheet` with the number of `key` shown as `value` plus what the active effects add to it. */
-function shownWith(sheet: Sheet, key: string, value: number, plain: Sheet, full: Sheet): Sheet {
+/** `sheet` with the number of `key` shown as `value` plus what the active effects add to it (`armor`, for the armor class). */
+function shownWith(sheet: Sheet, key: string, value: number, plain: Sheet, full: Sheet, armor: number): Sheet {
   const [kind, rest] = partsOf(key);
   if (kind === 'spellDc' || kind === 'spellAttack') return castingWith(sheet, key, value, plain, full);
   if (kind === 'skillLevel') return rest === null ? sheet : levelWith(sheet, rest, value);
@@ -216,7 +216,7 @@ function shownWith(sheet: Sheet, key: string, value: number, plain: Sheet, full:
   const by = value - (valueOf(plain, key) ?? value);
   switch (kind) {
     case 'ac':
-      return { ...sheet, armorClass: shown };
+      return { ...sheet, armorClass: value + armor };
     case 'hpMax':
       return { ...sheet, hitPoints: { ...sheet.hitPoints, max: shown } };
     case 'speed':
@@ -272,12 +272,14 @@ const MIDDLE = (key: string): boolean => !EARLY(key) && !LATE(key);
 /**
  * The sheet with the overrides applied. `full` is derived with everything, the abilities and the proficiency bonus
  * already forced in the engine; `plain` without active effects; `unforced` also without the forced values that flow.
+ * `armor` is what the active effects add to the armor class: a base they bring loses to a forced one.
  */
 export function withOverrides(
   full: Sheet,
   plain: Sheet,
   unforced: Sheet,
   overrides: readonly (readonly [string, { readonly value: number, readonly computed: number }])[],
+  armor: number,
 ): DerivedSheet {
   let sheet = full;
   const overridden: Record<string, { value: number, computed: number }> = {};
@@ -286,7 +288,7 @@ export function withOverrides(
   for (const [key, o] of ordered) {
     const computed = valueOf(FLOWS(key) ? unforced : plain, key);
     if (computed === null) continue;
-    if (!FLOWS(key)) sheet = shownWith(sheet, key, o.value, plain, full);
+    if (!FLOWS(key)) sheet = shownWith(sheet, key, o.value, plain, full, armor);
     overridden[key] = { value: o.value, computed };
     if (computed !== o.computed) stale.push({ code: 'overrideStale', params: { key, was: o.computed, now: computed } });
   }

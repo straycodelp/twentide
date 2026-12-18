@@ -4,7 +4,7 @@ import type { Effect, Path, RuleId } from '../log/types.ts';
 import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
 import type { DerivedSheet, RulesEngine, RulesPacks, SpellcastingSheet, SpellFacts } from '../rules/types.ts';
 import type { ActiveEffect, CampaignState, Character, SpellSection } from '../state/types.ts';
-import { anchor, concentrationDrops, concentrationId, durationSchema, effectId, integer, lastsSchema, MAX_TARGETS } from './active.ts';
+import { concentrationDrops, concentrationId, durationSchema, effectId, integer, lastsSchema, placed } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
 import { leaveUses, usesLeft } from './counters.ts';
@@ -100,33 +100,6 @@ function isReady(sheet: DerivedSheet, caster: SpellcastingSheet | null, spell: s
   return fromBook || caster.ready.includes(spell);
 }
 
-/** The effect put on each target, or a reason. */
-function effectsOf(state: CampaignState, c: Character, a: Cast, by: Author, source: ActiveEffect['source']): Effect[] | string {
-  if (a.effect === null) return [];
-  const targets = Object.entries(a.effect.targets).toSorted(([x], [y]) => (x < y ? -1 : 1));
-  if (targets.length === 0 || targets.length > MAX_TARGETS || new Set(targets.map(([, id]) => id)).size !== targets.length) return 'invalidArgs';
-  const cause = { character: c.id };
-  const ends = state.combat?.turn && a.effect.duration ? anchor(state.combat, cause, a.effect.duration) : null;
-  const value: ActiveEffect = {
-    source,
-    cause,
-    addedBy: by.person,
-    group: targets[0]?.[1] ?? '',
-    concentration: a.concentration,
-    duration: a.effect.duration,
-    ends,
-    lasts: a.effect.lasts,
-  };
-  const effects: Effect[] = [];
-  for (const [character, id] of targets) {
-    const target = own(state.characters, character);
-    if (!target) return 'noCharacter';
-    if (own(target.effects, id)) return 'exists';
-    effects.push(put(['characters', character, 'effects', id], value, undefined));
-  }
-  return effects;
-}
-
 const spells = (resolve: Handler['resolve']): Handler => ({ category: 'spells', version: 1, resolve });
 
 export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: PlayerPacks): Readonly<Record<string, Handler>> {
@@ -200,7 +173,7 @@ export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: 
     if (a.coins && COINS.some((coin) => (a.coins?.[coin] ?? 0) > c.coins[coin])) return refuse('notEnoughCoins');
 
     const source: ActiveEffect['source'] = { kind: 'entry', entry: spell.id, ...(payment.level > 0 && { level: payment.level }) };
-    const targets = effectsOf(state, c, a, by, source);
+    const targets = a.effect === null ? [] : placed(state, c, by, source, a.effect, a.concentration);
     if (typeof targets === 'string') return refuse(targets);
 
     const concentration =

@@ -28,6 +28,7 @@ import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { parsePack } from '../packs/schema.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
 import { srdPlay } from './srd-engine-play.ts';
+import { indexModes, type ModeIndex } from './modes.ts';
 import { levelBonus, overrideKeys, resolveOverrides, withOverrides } from './overrides.ts';
 import {
   INSPIRATION_GRANTS,
@@ -159,6 +160,8 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       }),
     );
     const filled = new Set([...index.values()].flatMap((entry) => (entry.data?.['fills'] === 'play' ? countersOf(entry.id, entry.effects) : [])));
+    const resolve = (id: string): string | null => ids.resolve(id);
+    const modes: ModeIndex = indexModes([...index.values()], resolve, (entry) => countersOf(entry.id, index.get(entry.id)?.effects ?? []));
     const handle: RulesPacks = Object.freeze({
       engine: VERSION,
       // Every entry of every pack, whether or not the engine computes it: a character may use a text-only entry.
@@ -169,6 +172,9 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       spellClasses: (id: string) => spellClasses.get(ids.resolve(id) ?? '') ?? [],
       spell: (id: string) => spells.get(ids.resolve(id) ?? '') ?? null,
       heroicInspiration: (id: string) => inspiration.get(ids.resolve(id) ?? '') ?? null,
+      modes: (id: string) => modes.modes.get(ids.resolve(id) ?? '') ?? null,
+      optionOf: (id: string) => modes.parents.get(ids.resolve(id) ?? '') ?? null,
+      livesWith: (resource: string) => modes.counters.get(resource) ?? null,
     });
     indexes.set(handle, index);
     filledInPlay.set(handle, filled);
@@ -464,6 +470,8 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
         ...(r.spell !== undefined && { spell: r.spell }),
         kind: r.kind,
         ...(r.entry !== undefined && { entry: r.entry }),
+        ...countsOf(sheet, r.covers),
+        ...(r.pool && { pool: true as const }),
       })),
     facts: sheet.facts.map((f) => ({ kind: f.kind, params: { ...f.params } })),
     critRange: sheet.critRange,
@@ -484,6 +492,35 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
       ...attunementOver(items, sheet.attunement.max),
     ],
   };
+}
+
+/** The features of the sheet a class counter stands for; the engine names them by a pattern on their slug. */
+function countsOf(sheet: EngineSheet, covers: string | undefined): { counts?: string[] } {
+  if (covers === undefined) return {};
+  const pattern = new RegExp(covers);
+  const counts = sheet.features.filter((id) => pattern.test(id.slice(id.indexOf('/') + 1)));
+  return counts.length > 0 ? { counts } : {};
+}
+
+/**
+ * What active effects add to an armor class, apart from the base they may change (Mage Armor, a mode's own formula):
+ * the engine lists the base, the formula's abilities, the shield and the floor first, then the bonuses.
+ */
+function armorBonus(sheet: EngineSheet, index: PackIndex): number {
+  const { parts } = sheet.armorClass;
+  const flat = (effects: readonly EngineEffect[]): EngineEffect[] => effects.flatMap((e) => (e.type === 'when' ? flat(e.effects) : [e]));
+  const effectsOf = (feature: string | undefined): EngineEffect[] => (feature === undefined ? [] : flat(index.get(feature)?.effects ?? []));
+  const sum = (list: typeof parts): number => list.reduce((total, p) => total + p.value, 0);
+  const features = parts.filter((p) => p.source === 'feature');
+  const plain = sum(parts.filter((p) => p.source !== 'feature'));
+  const [first] = features;
+  const formula = effectsOf(first?.feature).some(
+    (e) => e.type === 'unarmoredDefense' && parts[0]?.source === 'base' && e.base === parts[0].value && e.add.reduce((total, a) => total + sheet.abilities[a].modifier, 0) === first?.value,
+  );
+  const based = formula ? plain + (first?.value ?? 0) : plain;
+  const rest = formula ? features.slice(1) : features;
+  const floor = effectsOf(rest[0]?.feature).some((e) => e.type === 'armorClassFloor' && e.value === based + (rest[0]?.value ?? 0));
+  return sum(floor ? rest.slice(1) : rest);
 }
 
 /** The engine says how a bonus is made only when asked to explain it. */
@@ -537,17 +574,18 @@ function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
   const { resolved, index } = prepared(character, packs);
   return inEngine(() => {
     const items = character.inventory ?? [];
-    const sheetOf = (withActive: boolean, forceFlowing: boolean): Omit<DerivedSheet, 'overridden'> => {
+    const sheetOf = (withActive: boolean, forceFlowing: boolean): { sheet: Omit<DerivedSheet, 'overridden'>, armor: () => number } => {
       const engineChar = engineCharacter(resolved, packs, index, withActive, forceFlowing);
-      return toSheet(deriveSheet(engineChar, index), engineChar, index, packs, items);
+      const engineSheet = deriveSheet(engineChar, index);
+      return { sheet: toSheet(engineSheet, engineChar, index, packs, items), armor: () => armorBonus(engineSheet, index) };
     };
     const full = sheetOf(true, true);
     const overrides = Object.entries(resolved.overrides ?? {});
-    if (overrides.length === 0) return { ...full, overridden: {} };
+    if (overrides.length === 0) return { ...full.sheet, overridden: {} };
     const plain = sheetOf(false, true);
     // What a forced ability or proficiency bonus would be is read from a derivation that does not force it.
     const unforced = overrides.some(([key]) => Object.hasOwn(FLOWING, key)) ? sheetOf(false, false) : plain;
-    return withOverrides(full, plain, unforced, overrides);
+    return withOverrides(full.sheet, plain.sheet, unforced.sheet, overrides, full.armor() - plain.armor());
   });
 }
 

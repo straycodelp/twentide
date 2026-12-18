@@ -1,6 +1,7 @@
 // Active effects, concentration and the DM's overrides.
 import * as v from 'valibot';
 import type { Effect } from '../log/types.ts';
+import { kindOf } from '../packs/schema.ts';
 import type { Author, Handler } from '../pipeline/types.ts';
 import { sheetOf } from '../rules/check.ts';
 import { isOverrideKey, isWholeCastingKey, overrideRange, resolveKey } from '../rules/overrides.ts';
@@ -18,6 +19,7 @@ import {
 import { characterId, contentId, parseArgs } from './args.ts';
 import type { PlayerPacks } from './character.ts';
 import { done, drop, own, put, refuse, set } from './effects.ts';
+import { optionRules } from './modes.ts';
 import { itemInstanceId } from './inventory.ts';
 
 export const MAX_TARGETS = 20;
@@ -78,9 +80,9 @@ const overrideSchema = v.strictObject({
   note: correctionNote,
 });
 
-const endSchema =v.union([v.strictObject({ character: characterId, effect: effectId }), v.strictObject({ group: effectId })]);
+const endSchema = v.union([v.strictObject({ character: characterId, effect: effectId }), v.strictObject({ group: effectId })]);
 
-const isEffectPath = (e: Effect): boolean => e.path[0] === 'characters' && e.path[2] === 'effects' && e.path.length === 4;
+export const isEffectPath = (e: Effect): boolean => e.path[0] === 'characters' && e.path[2] === 'effects' && e.path.length === 4;
 
 const effectIn = (e: Effect): ActiveEffect | null => {
   if (!isEffectPath(e)) return null;
@@ -88,12 +90,13 @@ const effectIn = (e: Effect): ActiveEffect | null => {
   return value as unknown as ActiveEffect | null;
 };
 
-/** Effects written by hand, and ending one the DM added, are overrides; the rest is play. */
+/** Effects written by hand, and ending one the DM added, are overrides; the rest is play, ending a mode included. */
 function effectCategory(state: CampaignState, effects: readonly Effect[]): Category {
   const forced = effects.some((e) => {
     const effect = effectIn(e);
     if (!effect) return false;
     if (effect.source.kind === 'custom') return true;
+    if (effect.source.kind === 'entry' && kindOf(effect.source.entry) === 'option') return false;
     return e.op === 'drop' && state.members[effect.addedBy]?.role === 'dm';
   });
   return forced ? 'override' : 'play';
@@ -137,6 +140,49 @@ function visible(packs: RulesPacks, players: PlayerPacks, by: Author, id: string
   const live = packs.resolve(id);
   if (live === null) return null;
   return by.isDm || !players || players.has(live.slice(0, live.indexOf(':'))) ? live : null;
+}
+
+export interface Placed {
+  readonly targets: Readonly<Record<string, string>>
+  readonly duration: ActiveEffect['duration']
+  readonly lasts: ActiveEffect['lasts']
+}
+
+/**
+ * The effect of `from` put by `causer` on each target, or the reason it cannot be. `given`: the causer's numbers, kept on
+ * the others. `ends`: an end it already has.
+ */
+export function placed(
+  state: CampaignState,
+  causer: Character,
+  by: Author,
+  from: ActiveEffect['source'],
+  effect: Placed,
+  concentration: string | null,
+  ends?: ActiveEffect['ends'],
+): Effect[] | string {
+  const targets = Object.entries(effect.targets).toSorted(([x], [y]) => (x < y ? -1 : 1));
+  if (targets.length === 0 || targets.length > MAX_TARGETS || new Set(targets.map(([, id]) => id)).size !== targets.length) return 'invalidArgs';
+  const ref = { character: causer.id };
+  const anchored = state.combat?.turn && effect.duration ? anchor(state.combat, ref, effect.duration) : null;
+  const value: ActiveEffect = {
+    source: from,
+    cause: ref,
+    addedBy: by.person,
+    group: targets[0]?.[1] ?? '',
+    concentration,
+    duration: effect.duration,
+    ends: ends === undefined ? anchored : ends,
+    lasts: effect.lasts,
+  };
+  const effects: Effect[] = [];
+  for (const [character, id] of targets) {
+    const target = own(state.characters, character);
+    if (!target) return 'noCharacter';
+    if (own(target.effects, id)) return 'exists';
+    effects.push(put(['characters', character, 'effects', id], value, undefined));
+  }
+  return effects;
 }
 
 const consequential = (e: Effect): boolean => isEffectPath(e) && e.op === 'drop';
@@ -212,6 +258,10 @@ export function activeHandlers(engine: RulesEngine, packs: RulesPacks, players?:
     const group = targets[0]?.[1] ?? '';
     const value: ActiveEffect = { source: src, cause: causedBy, addedBy: by.person, group, concentration, duration: effect.duration, ends, lasts: effect.lasts };
 
+    const causer = causedBy && 'character' in causedBy ? own(state.characters, causedBy.character) : undefined;
+    const sheet = causer && src.kind === 'entry' && packs.optionOf(src.entry) !== null ? sheetOf(engine, packs, causer) : null;
+    const broken = causer && sheet && src.kind === 'entry' ? optionRules(state, packs, causer, sheet, src.entry) : [];
+
     const effects: Effect[] = [];
     for (const [character, id] of targets) {
       const c = own(state.characters, character);
@@ -219,7 +269,7 @@ export function activeHandlers(engine: RulesEngine, packs: RulesPacks, players?:
       if (own(c.effects, id)) return refuse('exists');
       effects.push(put(['characters', character, 'effects', id], value, undefined));
     }
-    return done(...effects);
+    return { effects, broken };
   };
 
   const setOverride: Handler['resolve'] = (state, args) => {

@@ -127,6 +127,10 @@ export interface ResourceSheet {
   readonly kind: string;
   /** The entry the uses belong to, when they are one entry's. */
   readonly entry?: ContentId;
+  /** Features of the sheet whose use takes one of these (Rage); absent when there are none. */
+  readonly counts?: readonly ContentId[];
+  /** Points spent some at a time, so using the entry alone does not say how many. */
+  readonly pool?: true;
 }
 
 export interface CheckSheet {
@@ -296,6 +300,26 @@ export interface RulesPacks {
   spell(id: ContentId): SpellFacts | null;
   /** When a feature, trait or feat gives Heroic Inspiration by itself (its `data.heroicInspiration`), or null. */
   heroicInspiration(id: ContentId): InspirationGrant | null;
+  /** How the modes of a feature work (its `data.modes`), or null when it has none. */
+  modes(id: ContentId): ModesFacts | null;
+  /** The feature an `option` entry belongs to, or null for anything else. */
+  optionOf(id: ContentId): ContentId | null;
+  /** The feature whose modes a counter lives with: it is emptied when the last of them ends. */
+  livesWith(resource: string): ContentId | null;
+}
+
+/** The modes of a feature: its `option` entries, put on as active effects. */
+export interface ModesFacts {
+  /** How many can be on at once. */
+  readonly max: number;
+  /** What a screen proposes; the command carries what was chosen. */
+  readonly duration: { readonly rounds: number, readonly at: 'start' | 'end' } | null;
+  readonly lasts: 'shortRest' | 'longRest' | 'removed';
+  /** When the feature's cost is taken: every time, only with no mode to replace, or only to replace one. */
+  readonly pays: 'always' | 'start' | 'change';
+  /** An entry that makes replacing a mode free for who holds it. */
+  readonly freeChangeWith: ContentId | null;
+  readonly options: readonly ContentId[];
 }
 
 /** A long rest gives it; or the character gives it to themselves at the start of their turn in a fight. */
