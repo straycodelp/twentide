@@ -139,7 +139,7 @@ describe('toEnginePack', () => {
     expect(engine.manifest.ruleset).toBe('srd52');
   });
 
-  it('refuses an extends that adds data or rules, which the engine mapping does not apply yet', () => {
+  it("refuses an extends of the pack's own entry with data or rules: the entry says it itself", () => {
     expect(() => toEnginePack(withExtends({ data: { hitDie: 8 } }))).toThrow(PackError);
     expect(() => toEnginePack(withExtends({ rules: { effects: [] } }))).toThrow(PackError);
     expect(() => toEnginePack(withExtends({ text: { it: { name: 'Mago' } } }))).not.toThrow(); // text is not the engine's

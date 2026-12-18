@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { commandKey, srdEngine, TableClient, type OutboxEntry } from '@twentide/core';
 import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile, type PackProblem } from '../src/index.ts';
-import { addedPacks, satisfies } from '../src/packs.ts';
+import { addedPacks, checkPackFile, keepPack, satisfies } from '../src/packs.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.3.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const builtIn: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
@@ -25,6 +25,8 @@ const homebrew = (over: Record<string, unknown> = {}): Record<string, unknown> =
   entries: { 'table:species/mothfolk': species('Falene') },
   ...over,
 });
+
+const ENGINE = { name: 'srd-rules-engine', format: '1' };
 
 let files = 0;
 function write(content: unknown): string {
@@ -75,7 +77,9 @@ describe('a pack from a file', () => {
     await refused(homebrew({ id: 'srd52', entries: {} }), 'builtIn');
     await refused(homebrew({ requires: [{ id: 'other', version: '1.0.0' }] }), 'requires');
     await refused(homebrew({ requires: [{ id: 'srd52', version: '5.2.2' }] }), 'requires');
+    // Rules need a pack that declares the engine, and add to an entry without changing what it has.
     await refused(homebrew({ extends: { 'srd52:species/elf': { data: { speed: 90 } } } }), 'unsupported');
+    await refused(homebrew({ engine: ENGINE, extends: { 'srd52:species/elf': { data: { speed: 90 } } } }), 'unsupported');
     await expect(host.checkPack(join(dir, 'missing.json'))).rejects.toMatchObject({ problem: 'file' });
     await expect(host.checkPack(dir)).rejects.toMatchObject({ problem: 'file' });
     expect(await addedPacks(storage, builtIn)).toEqual({ files: [], unreadable: [] });
@@ -157,6 +161,45 @@ describe('a pack from a file', () => {
     expect(again.unreadable).toEqual(['table']);
     expect(Object.keys(again.packs)).toEqual(['srd52']);
     await again.stop();
+    storage.close();
+  });
+
+  it('gives rules to an entry of a text-only pack it requires', async () => {
+    const text: PackFile = { id: 'table', visibility: 'players', json: homebrew() };
+    const rules = homebrew({
+      id: 'rules',
+      engine: ENGINE,
+      requires: [{ id: 'table', version: '1.0.0' }],
+      entries: {},
+      extends: { 'table:species/mothfolk': { data: { size: 'small', speed: 25 }, rules: { effects: [{ type: 'trait', id: 'srd52:trait/darkvision-60' }] } } },
+    });
+    const checked = await checkPackFile(write(rules), [...builtIn, text], new Set(['srd52']));
+    const packs = srdEngine.loadPacks([srd, homebrew(), checked.file.json]);
+    const moth = srdEngine.derive(
+      { id: 'c', species: 'table:species/mothfolk', background: null, abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 }, classes: [{ class: 'srd52:class/fighter', subclass: null, levels: 1, hpRolls: [10] }] },
+      packs,
+    );
+    expect(moth).toMatchObject({ speed: 25, size: 'small', senses: { darkvision: 60 } });
+    // Without the pack it extends, the rules have nothing to apply to.
+    await expect(checkPackFile(write(rules), builtIn, new Set(['srd52']))).rejects.toMatchObject({ problem: 'requires' });
+  });
+
+  it('loads stored packs after the packs they require, whatever their ids', async () => {
+    const storage = new SqliteStorage(join(dir, 'order.db'));
+    const text = await checkPackFile(write(homebrew()), builtIn, new Set(['srd52']));
+    const rules = homebrew({
+      id: 'rules',
+      engine: ENGINE,
+      requires: [{ id: 'table', version: '1.0.0' }],
+      entries: {},
+      extends: { 'table:species/mothfolk': { data: { speed: 25 } } },
+    });
+    const first = await checkPackFile(write(rules), [...builtIn, text.file], new Set(['srd52']));
+    await keepPack(storage, text);
+    await keepPack(storage, first);
+    const { files, unreadable } = await addedPacks(storage, builtIn);
+    expect(unreadable).toEqual([]);
+    expect(files.map((f) => f.id)).toEqual(['table', 'rules']);
     storage.close();
   });
 

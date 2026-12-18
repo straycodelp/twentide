@@ -22,8 +22,7 @@ import {
   type PackIndex,
   type PlayState,
 } from 'srd-rules-engine';
-import { PackError } from '../packs/errors.ts';
-import { toEnginePack } from '../packs/engine.ts';
+import { toEnginePacks, type EnginePack } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { parsePack } from '../packs/schema.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
@@ -77,6 +76,8 @@ function inEngine<T>(run: () => T): T {
   }
 }
 
+const why = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 function loadPacks(packs: readonly unknown[]): RulesPacks {
   return inEngine(() => {
     const ours = packs.map((pack, i) => {
@@ -88,12 +89,17 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
     });
     // The SRD first, then by id, whatever order the files came in: the table and a phone must name the same entry.
     ours.sort((a, b) => Number(b.id === 'srd52') - Number(a.id === 'srd52') || a.id.localeCompare(b.id));
-    const parsed = ours.map((pack) => {
+    let enginePacks: EnginePack[];
+    try {
+      enginePacks = toEnginePacks(ours);
+    } catch (error) {
+      throw new RulesError('bad-pack', why(error));
+    }
+    const parsed = enginePacks.map((pack) => {
       try {
-        return withOriginRules(parseEnginePack(toEnginePack(pack)));
+        return withOriginRules(parseEnginePack(pack));
       } catch (error) {
-        const why = error instanceof PackError ? error.message : error instanceof Error ? error.message : String(error);
-        throw new RulesError('bad-pack', `pack ${pack.id}: ${why}`);
+        throw new RulesError('bad-pack', `pack ${pack.manifest.id}: ${why(error)}`);
       }
     });
     let ids: IdIndex;

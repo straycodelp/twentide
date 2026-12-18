@@ -192,7 +192,7 @@ export class PlayerSession {
       try {
         const files = await Promise.all(hashes.map((hash) => this.#store.getPack(hash)));
         if (files.some((file) => file === null)) continue;
-        this.#content = loadContent(files.map((file) => JSON.parse(utf8Decode(file as Uint8Array)) as unknown));
+        this.#content = loadContent(files.map((file) => JSON.parse(utf8Decode(file as Uint8Array)) as unknown), { player: true });
         this.#contentError = false;
       } catch {
         this.#content = null;

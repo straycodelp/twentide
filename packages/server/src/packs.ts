@@ -172,18 +172,31 @@ export async function keepPack(storage: Storage, checked: CheckedPack): Promise<
 export async function addedPacks(storage: Storage, builtIn: readonly PackFile[]): Promise<{ readonly files: PackFile[], readonly unreadable: string[] }> {
   const files: PackFile[] = [];
   const unreadable: string[] = [];
+  let waiting: PackFile[] = [];
   for (const { id, hash } of await readList(storage)) {
     if (builtIn.some((f) => f.id === id)) continue;
     try {
       const bytes = await storage.getPack(hash);
       if (!bytes || packHashOfBytes(bytes) !== hash) throw new Error('the bytes are not those pinned');
       const pack = parseFile(bytes);
-      const file: PackFile = { id: pack.id, visibility: pack.visibility, json: pack };
-      srdEngine.loadPacks([...builtIn, ...files, file].map((f) => f.json));
-      files.push(file);
+      waiting.push({ id: pack.id, visibility: pack.visibility, json: pack });
     } catch {
       unreadable.push(id);
     }
   }
-  return { files, unreadable };
+  // A pack may extend one listed after it: each pass loads what it can on top of the others, until none is left.
+  for (let loaded = true; loaded && waiting.length > 0; ) {
+    const left: PackFile[] = [];
+    for (const file of waiting) {
+      try {
+        srdEngine.loadPacks([...builtIn, ...files, file].map((f) => f.json));
+        files.push(file);
+      } catch {
+        left.push(file);
+      }
+    }
+    loaded = left.length < waiting.length;
+    waiting = left;
+  }
+  return { files, unreadable: [...unreadable, ...waiting.map((f) => f.id)] };
 }

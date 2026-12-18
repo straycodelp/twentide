@@ -69,7 +69,7 @@ export {
   type SpellPickSheet,
 } from './rules/types.ts';
 export { srdEngine } from './rules/srd-engine.ts';
-export { indexIds, LANGS, PackError, packBytes, packHash, packHashOfBytes, parsePack, toEnginePack } from './packs/index.ts';
+export { indexIds, LANGS, PackError, packBytes, packHash, packHashOfBytes, parsePack, toEnginePack, toEnginePacks } from './packs/index.ts';
 export type { EnginePack, IdIndex, Lang, PackErrorCode, TwentideEntry, TwentidePack } from './packs/index.ts';
 export * from './state/types.ts';
 export { COLOURS, PATTERNS, SECOND_COLOURS, type Arms, type Colour, type Pattern, type SecondColour } from './state/arms.ts';

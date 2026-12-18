@@ -87,6 +87,13 @@ const packSchema = v.pipe(
       const parent = entry.parent;
       if (parent?.startsWith(`${pack.id}:`) && !(parent in pack.entries)) issue(`${id}: parent ${parent} is not in the pack`);
     }
+    const required = new Set((pack.requires ?? []).map((r) => r.id));
+    for (const [id, extension] of Object.entries(pack.extends ?? {})) {
+      // Rules for another pack's entry depend on that pack: it is required, so it cannot be removed under them.
+      const owner = id.slice(0, id.indexOf(':'));
+      const computed = extension.data !== undefined || extension.rules !== undefined;
+      if (computed && owner !== pack.id && !required.has(owner)) issue(`extends ${id}: data or rules for an entry of ${owner}, which the pack does not require`);
+    }
     for (const [from, to] of Object.entries(pack.aliases ?? {})) {
       // A pack retires only its own ids: otherwise it could take over another pack's entries.
       if (!from.startsWith(`${pack.id}:`)) issue(`alias ${from}: a pack can retire only its own ids`);

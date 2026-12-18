@@ -27,6 +27,7 @@ interface PackEntry {
   readonly kind: string
   /** The class of a subclass, the species of a lineage. */
   readonly parent?: string
+  readonly visibility?: 'dm'
   readonly text: { readonly en?: EntryText, readonly it?: EntryText }
 }
 
@@ -39,6 +40,7 @@ export interface Content {
   readonly nameOf: (id: string, locale: Locale) => string
   /** The entry's description in `locale`, else in another language; empty when it has none. */
   readonly descOf: (id: string, locale: Locale) => string
+  /** The entries offered in pickers; a player is never offered a DM-only one. */
   readonly idsOfKind: (kind: string) => string[]
   readonly parentOf: (id: string) => string | null
   /** Whether an item asks for attunement. */
@@ -54,8 +56,11 @@ export interface Content {
   readonly attribution: readonly string[]
 }
 
-/** `packs` are the parsed pack files; the engine refuses a set it cannot load. */
-export function loadContent(packs: readonly unknown[]): Content {
+/**
+ * `packs` are the parsed pack files; the engine refuses a set it cannot load. On a player's device a player-visible pack
+ * arrives whole, DM-only entries included: `player` keeps them out of the pickers.
+ */
+export function loadContent(packs: readonly unknown[], options: { readonly player?: boolean } = {}): Content {
   const loaded = srdEngine.loadPacks(packs);
   const files = packs as readonly PackFile[];
   const entries: Readonly<Record<string, PackEntry>> = Object.assign({}, ...files.map((f) => f.entries));
@@ -70,7 +75,8 @@ export function loadContent(packs: readonly unknown[]): Content {
       const entry = Object.hasOwn(entries, id) ? entries[id] : undefined;
       return entry?.text[locale]?.desc ?? entry?.text.en?.desc ?? entry?.text.it?.desc ?? '';
     },
-    idsOfKind: (kind) => Object.keys(entries).filter((id) => entries[id]?.kind === kind),
+    idsOfKind: (kind) =>
+      Object.keys(entries).filter((id) => entries[id]?.kind === kind && !(options.player === true && entries[id]?.visibility === 'dm')),
     parentOf: (id) => (Object.hasOwn(entries, id) ? entries[id]?.parent ?? null : null),
     attunement: (id) => loaded.attunement(id),
     spell: (id) => loaded.spell(id),
