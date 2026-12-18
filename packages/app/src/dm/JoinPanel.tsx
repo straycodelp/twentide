@@ -7,6 +7,7 @@ import { personId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Badge, Btn, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { PlayerCharacters } from './PlayerCharacters.tsx';
 
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
@@ -157,6 +158,7 @@ export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork }
                   <span className="flex-1 font-medium">{m.name}</span>
                   <Badge tone={m.role === 'dm' ? 'accent' : 'neutral'}>{t(m.role === 'dm' ? 'dm.members.dm' : 'dm.members.player')}</Badge>
                   {m.role === 'player' && <span className="text-sm text-muted-foreground">{t('dm.members.devices', { count: devices.filter((d) => d.person === id).length })}</span>}
+                  {m.role === 'player' && <PlayerCharacters person={id} name={m.name} state={state} run={run} />}
                 </li>
               ))}
             </ul>

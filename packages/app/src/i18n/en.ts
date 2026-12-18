@@ -535,6 +535,10 @@ export const en = {
   'dm.members.dm': 'DM',
   'dm.members.player': 'Player',
   'dm.members.devices': 'Devices: {count}',
+  'dm.members.assign': 'Add a character…',
+  'dm.members.assignTo': 'Add a character to {player}',
+  'dm.members.unassign': 'Remove {character} from {player}',
+  'dm.members.takenBy': '{character} (now {player})',
 
   'dm.chars.title': 'Characters',
   'dm.chars.empty': 'No characters yet.',

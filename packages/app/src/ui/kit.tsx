@@ -103,7 +103,7 @@ export function IconBtn({ label, className, children, ...props }: ButtonHTMLAttr
       aria-label={label}
       title={label}
       className={cn(
-        'inline-flex size-11 shrink-0 items-center justify-center rounded-md border border-transparent bg-transparent text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40',
+        'inline-flex size-11 min-h-0 shrink-0 items-center justify-center rounded-md p-0 border border-transparent bg-transparent text-foreground transition-colors hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-40',
         className,
       )}
       {...props}
