@@ -444,7 +444,7 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
     facts: sheet.facts.map((f) => ({ kind: f.kind, params: { ...f.params } })),
     critRange: sheet.critRange,
     featureValues: Object.fromEntries(Object.entries(sheet.featureValues).map(([id, values]) => [id, values.map((v) => ({ name: v.name, value: v.value }))])),
-    spends: Object.fromEntries(Object.entries(sheet.spends).map(([id, s]) => [id, { cost: s.cost, resource: s.resource }])),
+    spends: Object.fromEntries(Object.entries(sheet.spends).map(([id, s]) => [id, { cost: s.cost, resource: s.resource, ...(s.own !== undefined && { own: s.own.mode }) }])),
     grantedSpells: grantedOf(sheet),
     spellcasting: sheet.spellcasters.map(casterOf),
     defenses: {

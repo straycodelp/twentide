@@ -1,7 +1,7 @@
 // The program on the DM's PC: the table and its LAN listener in the main process, the DM's device inside it,
 // and the program's window, which reaches them only through bridge.ts.
-import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
 import { commandKey, type CommandKey, type TwentidePack, type TableClient } from '@twentide/core';
@@ -266,7 +266,7 @@ class Program {
       const { title, version, entries, visibility } = checked.pack;
       return { problem: null, title, version, entries: Object.keys(entries).length, visibility, replaces: checked.replaces };
     } catch (error) {
-      if (error instanceof AddPackError) return { problem: error.problem, detail: error.detail };
+      if (error instanceof AddPackError) return { problem: error.problem, detail: error.problem === 'notPack' ? `${basename(path)}, ${fileSize(path)} bytes. ${error.detail}` : error.detail };
       throw error;
     }
   }
@@ -602,4 +602,13 @@ else {
       app.quit();
     }
   });
+}
+
+/** The size of a file the DM picked, for the message about it; 0 when it cannot be read. */
+function fileSize(path: string): number {
+  try {
+    return statSync(path).size;
+  } catch {
+    return 0;
+  }
 }

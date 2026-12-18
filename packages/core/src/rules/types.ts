@@ -258,8 +258,8 @@ export interface DerivedSheet {
   readonly critRange: number;
   /** The numbers an entry shows (`dc`, `dice`), by entry. */
   readonly featureValues: Readonly<Record<ContentId, readonly { readonly name: string, readonly value: string }[]>>;
-  /** What using an entry takes from a counter of `resources`, by entry. */
-  readonly spends: Readonly<Record<ContentId, { readonly cost: number, readonly resource: string }>>;
+  /** What using an entry takes from a counter of `resources`, by entry; `own`: its own uses count too (`first`: the cost only once they are gone). */
+  readonly spends: Readonly<Record<ContentId, { readonly cost: number, readonly resource: string, readonly own?: 'first' | 'too' }>>;
   /** Spells given by a species, a feat or a feature, with their numbers when the entry names their ability. */
   readonly grantedSpells: readonly GrantedSpellSheet[];
   readonly spellcasting: readonly SpellcastingSheet[];

@@ -295,7 +295,7 @@ export function Entries({ title, ids, sheet }: { readonly title: string, readonl
           const pool = spend && sheet.resources.find((r) => r.id === spend.resource);
           const numbers = [
             ...(sheet.featureValues[id] ?? []).map((v) => `${slugText(t, 'value', v.name)} ${v.value}`),
-            ...(spend && pool ? [t('sheet.costs', { n: spend.cost, pool: resourceName(t, (x) => nameOf(x, locale), pool) })] : []),
+            ...(spend && pool ? [t(spend.own === 'first' ? 'sheet.costsAfterUses' : spend.own === 'too' ? 'sheet.costsWithUse' : 'sheet.costs', { n: spend.cost, pool: resourceName(t, (x) => nameOf(x, locale), pool) })] : []),
           ];
           const badges = numbers.map((n) => <Badge key={n}>{n}</Badge>);
           return (
