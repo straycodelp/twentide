@@ -25,6 +25,8 @@ interface EntryText {
 
 interface PackEntry {
   readonly kind: string
+  /** The class of a subclass, the species of a lineage. */
+  readonly parent?: string
   readonly text: { readonly en?: EntryText, readonly it?: EntryText }
 }
 
@@ -38,6 +40,7 @@ export interface Content {
   /** The entry's description in `locale`, else in English; empty when it has none. */
   readonly descOf: (id: string, locale: Locale) => string
   readonly idsOfKind: (kind: string) => string[]
+  readonly parentOf: (id: string) => string | null
   /** Whether an item asks for attunement. */
   readonly attunement: (id: string) => boolean
   /** The level, ritual tag and concentration of a spell; null for anything else. */
@@ -68,6 +71,7 @@ export function loadContent(packs: readonly unknown[]): Content {
       return entry?.text[locale]?.desc ?? entry?.text.en?.desc ?? '';
     },
     idsOfKind: (kind) => Object.keys(entries).filter((id) => entries[id]?.kind === kind),
+    parentOf: (id) => (Object.hasOwn(entries, id) ? entries[id]?.parent ?? null : null),
     attunement: (id) => loaded.attunement(id),
     spell: (id) => loaded.spell(id),
     derive: (character) => sheetOf(srdEngine, loaded, character),

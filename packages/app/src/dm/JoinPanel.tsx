@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react';
+import { Smartphone } from 'lucide-react';
 import QRCode from 'qrcode';
 import type { DeskSnapshot } from '@twentide/desktop/bridge';
 import type { CampaignState } from '@twentide/core';
 import { personId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
+import { Badge, Btn, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+
+const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
+const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
 
 /** The QR of the address the table listens on; choosing another moves the table there. */
 export function JoinPanel({ joinUrls, listenOn }: { readonly joinUrls: readonly string[], readonly listenOn: (address: string) => void }) {
@@ -14,16 +19,16 @@ export function JoinPanel({ joinUrls, listenOn }: { readonly joinUrls: readonly 
   useEffect(() => {
     if (url) void QRCode.toDataURL(url, { margin: 1, width: 320 }).then(setImage);
   }, [url]);
-  if (!url) return <p className="banner">{t('dm.join.noNetwork')}</p>;
+  if (!url) return <Warning>{t('dm.join.noNetwork')}</Warning>;
   return (
-    <section className="card">
-      <h2>{t('dm.join.title')}</h2>
-      <p>{t('dm.join.hint')}</p>
-      {image && <img className="qr" src={image} alt={url} data-url={url} />}
+    <Panel className="flex flex-col items-center gap-3 p-5">
+      <h3 className="m-0 font-serif text-lg font-semibold">{t('dm.join.title')}</h3>
+      <p className="m-0 max-w-xs text-center text-sm text-muted-foreground">{t('dm.join.hint')}</p>
+      {image && <img className="qr block max-w-full rounded-md" src={image} alt={url} data-url={url} />}
       {joinUrls.length > 1 && (
-        <label>
+        <label className={`${LABEL} w-full`}>
           {t('dm.join.address')}
-          <select value={new URL(url).hostname} onChange={(e) => listenOn(e.target.value)}>
+          <select className={FIELD} value={new URL(url).hostname} onChange={(e) => listenOn(e.target.value)}>
             {joinUrls.map((u) => (
               <option key={u} value={new URL(u).hostname}>
                 {new URL(u).host}
@@ -32,15 +37,15 @@ export function JoinPanel({ joinUrls, listenOn }: { readonly joinUrls: readonly 
           </select>
         </label>
       )}
-      <details className="help">
-        <summary>{t('dm.join.help.title')}</summary>
-        <ul>
+      <details className="help w-full text-sm">
+        <summary className="cursor-pointer font-medium">{t('dm.join.help.title')}</summary>
+        <ul className="mt-2 mb-0 flex flex-col gap-1 pl-5 text-muted-foreground">
           <li>{t('dm.join.help.network')}</li>
           <li>{t('dm.join.help.vpn')}</li>
           <li>{t('dm.join.help.firewall')}</li>
         </ul>
       </details>
-    </section>
+    </Panel>
   );
 }
 
@@ -67,35 +72,38 @@ function Request({ request, state, run, refuse }: {
     if (!(await run('admitDevice', { device: request.key, person: id }))) setBusy(false);
   };
   return (
-    <div className="card">
-      <h3>{request.name || t('common.unknown')}</h3>
-      <p className="code">{request.code}</p>
-      <label>
-        {t('dm.members.player')}
-        <select value={person} onChange={(e) => setPerson(e.target.value)}>
-          <option value={NEW}>{t('dm.waiting.newPlayer')}</option>
-          {players.map(([id, m]) => (
-            <option key={id} value={id}>
-              {m.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      {person === NEW && (
-        <label>
-          {t('dm.waiting.playerName')}
-          <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-        </label>
-      )}
-      <div className="row">
-        <button disabled={busy || (person === NEW && !name.trim())} onClick={() => void admit()}>
-          {t('dm.waiting.admit')}
-        </button>
-        <button className="secondary" onClick={() => refuse(request.key)}>
-          {t('dm.waiting.refuse')}
-        </button>
+    <li className="flex flex-col gap-3 border-b border-border px-4 py-3 last:border-b-0">
+      <div className="flex flex-wrap items-center gap-3">
+        <Smartphone className="size-5 text-pending" aria-hidden />
+        <h4 className="m-0 min-w-0 flex-1 text-base font-medium">{request.name || t('common.unknown')}</h4>
+        <span className="code font-mono text-2xl font-bold tracking-widest">{request.code}</span>
       </div>
-    </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className={LABEL}>
+          {t('dm.members.player')}
+          <select className={FIELD} value={person} onChange={(e) => setPerson(e.target.value)}>
+            <option value={NEW}>{t('dm.waiting.newPlayer')}</option>
+            {players.map(([id, m]) => (
+              <option key={id} value={id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {person === NEW && (
+          <label className={LABEL}>
+            {t('dm.waiting.playerName')}
+            <input className={FIELD} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+          </label>
+        )}
+        <Btn variant="success" disabled={busy || (person === NEW && !name.trim())} onClick={() => void admit()}>
+          {t('dm.waiting.admit')}
+        </Btn>
+        <Btn variant="outline" onClick={() => refuse(request.key)}>
+          {t('dm.waiting.refuse')}
+        </Btn>
+      </div>
+    </li>
   );
 }
 
@@ -110,34 +118,51 @@ export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork }
   const { t } = useI18n();
   const devices = Object.values(state.devices).filter((d) => !d.revoked);
   return (
-    <>
+    <div className="flex flex-col gap-6">
+      <PageHeader title={t('dm.tab.join')} />
       {snapshot.publicNetwork && (
-        <div className="banner warning">
-          <p>{t('dm.publicNetwork')}</p>
-          <button className="secondary" onClick={trustNetwork}>{t('dm.trustNetwork')}</button>
-        </div>
+        <Warning className="items-center">
+          <span className="flex flex-wrap items-center justify-between gap-2">
+            {t('dm.publicNetwork')}
+            <Btn size="sm" variant="outline" onClick={trustNetwork}>
+              {t('dm.trustNetwork')}
+            </Btn>
+          </span>
+        </Warning>
       )}
-      {snapshot.alerts.suspicious && <p className="banner warning">{t('dm.suspicious')}</p>}
-      <section>
-        <h2>{t('dm.waiting.title')}</h2>
-        {snapshot.waiting.length === 0 ? <p className="muted">{t('dm.waiting.empty')}</p> : <p className="muted small">{t('dm.waiting.compare')}</p>}
-        {snapshot.waiting.map((w) => (
-          <Request key={w.key} request={w} state={state} run={run} refuse={refuse} />
-        ))}
-      </section>
-      <JoinPanel joinUrls={snapshot.joinUrls} listenOn={listenOn} />
-      <section>
-        <h2>{t('dm.members.title')}</h2>
-        <ul className="list">
-          {Object.entries(state.members).map(([id, m]) => (
-            <li key={id}>
-              <span>{m.name}</span>
-              <span className="badge">{t(m.role === 'dm' ? 'dm.members.dm' : 'dm.members.player')}</span>
-              {m.role === 'player' && <span className="muted small">{t('dm.members.devices', { count: devices.filter((d) => d.person === id).length })}</span>}
-            </li>
-          ))}
-        </ul>
-      </section>
-    </>
+      {snapshot.alerts.suspicious && <Warning>{t('dm.suspicious')}</Warning>}
+      <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <JoinPanel joinUrls={snapshot.joinUrls} listenOn={listenOn} />
+        <div className="flex flex-col gap-4">
+          <Panel>
+            <PanelHeader title={t('dm.waiting.title')} action={snapshot.waiting.length > 0 ? <Badge tone="pending">{snapshot.waiting.length}</Badge> : undefined} />
+            {snapshot.waiting.length === 0 ? (
+              <p className="m-0 p-4 text-muted-foreground">{t('dm.waiting.empty')}</p>
+            ) : (
+              <>
+                <p className="m-0 px-4 pt-3 text-sm text-muted-foreground">{t('dm.waiting.compare')}</p>
+                <ul className="m-0 list-none p-0">
+                  {snapshot.waiting.map((w) => (
+                    <Request key={w.key} request={w} state={state} run={run} refuse={refuse} />
+                  ))}
+                </ul>
+              </>
+            )}
+          </Panel>
+          <Panel>
+            <PanelHeader title={t('dm.members.title')} />
+            <ul className="m-0 list-none p-0">
+              {Object.entries(state.members).map(([id, m]) => (
+                <li key={id} className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
+                  <span className="flex-1 font-medium">{m.name}</span>
+                  <Badge tone={m.role === 'dm' ? 'accent' : 'neutral'}>{t(m.role === 'dm' ? 'dm.members.dm' : 'dm.members.player')}</Badge>
+                  {m.role === 'player' && <span className="text-sm text-muted-foreground">{t('dm.members.devices', { count: devices.filter((d) => d.person === id).length })}</span>}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        </div>
+      </div>
+    </div>
   );
 }

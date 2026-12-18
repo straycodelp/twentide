@@ -1,9 +1,10 @@
 // A number of the sheet that opens on what it is made of; for the DM it also takes a fixed value.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Character, DerivedSheet, ExplainTarget } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
 import type { Send } from './Play.tsx';
+import { useRepairMode } from './repair-context.ts';
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 
@@ -32,6 +33,11 @@ export function Explain({ character, sheet, title, target, overrideKey, send, cl
   const root = useRef<HTMLSpanElement>(null);
   const forced = overrideKey === undefined ? undefined : (Object.hasOwn(sheet.overridden, overrideKey) ? sheet.overridden[overrideKey] : undefined);
   const [typed, setTyped] = useState('');
+  const panel = useRef<HTMLDivElement>(null);
+  const [note, setNote] = useState('');
+  const [asked, setAsked] = useState(false);
+  const mode = useRepairMode();
+  const why = overrideKey === undefined ? undefined : character.overrides[overrideKey]?.note;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -46,25 +52,37 @@ export function Explain({ character, sheet, title, target, overrideKey, send, cl
     };
   }, [open]);
 
+  // The panel opens under its number; where that would leave the screen, it slides back in.
+  useLayoutEffect(() => {
+    const el = panel.current;
+    if (!open || !el) return;
+    el.style.left = '';
+    const over = el.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+    if (over > 0) el.style.left = `${-over}px`;
+  }, [open, asked]);
+
   const parts = open && target ? explain(character, target)?.parts : undefined;
   const refText = (ref: string | null): string => (ref === null ? '' : ABILITIES.includes(ref) ? t(`ability.${ref}` as MessageKey) : nameOf(ref, locale));
   const number = Number(typed);
   const valid = typed.trim() !== '' && Number.isInteger(number);
   const force = (value: number | null): void => {
     if (!send || overrideKey === undefined) return;
-    send('setOverride', { character: character.id, key: overrideKey, value });
+    const text = note.trim();
+    send('setOverride', { character: character.id, key: overrideKey, value, ...(text !== '' && value !== null && { note: text }) });
     setTyped('');
-    setOpen(false);
+    setNote('');
+    if (mode === 'ask') setAsked(true);
+    else setOpen(false);
   };
 
   return (
     <span className={block ? 'explain block' : 'explain'} ref={root}>
-      <button type="button" className={`${className} explain-button${forced ? ' forced' : ''}${block ? ' w-full' : ''}`} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className={`${className} explain-button${forced ? ' forced' : ''}${block ? ' w-full' : ''}`} aria-expanded={open} onClick={() => { setOpen(!open); setAsked(false); }}>
         {children}
         {forced && <span className="forced-mark" role="img" aria-label={t('explain.forced')} />}
       </button>
       {open && (
-        <div className="popover" role="dialog" aria-label={title}>
+        <div className="popover" role="dialog" aria-label={title} ref={panel}>
           <h4>{title}</h4>
           {parts && (
             <ul className="parts">
@@ -80,18 +98,25 @@ export function Explain({ character, sheet, title, target, overrideKey, send, cl
             </ul>
           )}
           {forced && <p className="muted small">{t('explain.forcedBy', { value: forced.value, computed: forced.computed })}</p>}
+          {forced && why && <p className="muted small">{t('explain.why', { note: why })}</p>}
           {send && overrideKey !== undefined && (
-            <div className="row">
-              <input type="number" inputMode="numeric" className="amount" aria-label={t('explain.value')} value={typed} placeholder={forced ? String(forced.value) : ''} onChange={(e) => setTyped(e.target.value)} />
-              <button disabled={!valid} onClick={() => force(number)}>
-                {t('explain.force')}
-              </button>
-              {forced && (
-                <button className="secondary" onClick={() => force(null)}>
-                  {t('explain.remove')}
+            <>
+              <div className="row">
+                <input type="number" inputMode="numeric" className="amount" aria-label={t('explain.value')} value={typed} placeholder={forced ? String(forced.value) : ''} onChange={(e) => setTyped(e.target.value)} />
+                <input type="text" maxLength={500} aria-label={t('explain.note')} placeholder={t('explain.note')} value={note} onChange={(e) => setNote(e.target.value)} />
+              </div>
+              <div className="row">
+                <button disabled={!valid} onClick={() => force(number)}>
+                  {t(mode === 'ask' ? 'explain.ask' : 'explain.force', { name: title })}
                 </button>
-              )}
-            </div>
+                {forced && (
+                  <button className="secondary" onClick={() => force(null)}>
+                    {t(mode === 'ask' ? 'explain.askRemove' : 'explain.remove', { name: title })}
+                  </button>
+                )}
+              </div>
+              {asked && <p className="muted small" role="status">{t('explain.asked')}</p>}
+            </>
           )}
         </div>
       )}

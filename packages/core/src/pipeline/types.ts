@@ -9,8 +9,11 @@ import type { Trust } from '../trust/trust.ts';
 export type Args = Readonly<Record<string, unknown>>;
 
 export type HandlerResult =
-  /** `broken`: rules the handler itself finds broken, beside those the rules check finds. */
-  | { readonly effects: readonly Effect[], readonly rolls?: readonly Roll[], readonly broken?: readonly RuleId[] }
+  /**
+   * `broken`: rules the handler itself finds broken, beside those the rules check finds. `capped`: the effects were cut
+   * at a bound, said in the fact with the reason `capped`.
+   */
+  | { readonly effects: readonly Effect[], readonly rolls?: readonly Roll[], readonly broken?: readonly RuleId[], readonly capped?: boolean }
   | { readonly reject: readonly Reason[] };
 
 /**
@@ -22,9 +25,12 @@ export interface Handler {
   /** The schema version this table speaks; an older command is upgraded, a newer one waits. */
   readonly version: number
   readonly upgrade?: (fromVersion: number, args: Args) => Args
-  readonly resolve: (state: CampaignState, args: Args, dice: Dice, by: Author) => HandlerResult
+  /** `granted`: run again by the DM's approval of a pending command, against the state at that time. */
+  readonly resolve: (state: CampaignState, args: Args, dice: Dice, by: Author, granted: boolean) => HandlerResult
   /** The highest a counter its effects touch may reach, null when it has none: an undo is capped there. */
   readonly limit?: (state: CampaignState, path: Path) => number | null
+  /** The lowest a counter its effects touch may reach; zero when absent. An undo is capped there too. */
+  readonly floor?: (state: CampaignState, path: Path) => number
   /** The category of these effects, when it depends on them (an effect written by hand is an override). */
   readonly categoryOf?: (state: CampaignState, effects: readonly Effect[]) => Category
   /** Whether an effect follows from another change and so does not count for the scope. */

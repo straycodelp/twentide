@@ -7,7 +7,9 @@ import { useI18n } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
 import { OriginsEdit, TextEdit, type TextField } from './EditCharacter.tsx';
 import { EffectsPanel, type Party } from './EffectsPanel.tsx';
+import { ClassCorrections } from './ClassCorrections.tsx';
 import { Explain } from './Explain.tsx';
+import { RepairContext } from './repair-context.ts';
 import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
 import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, SpellsTab, State, Stat, Tile, Warnings, signed } from './SheetParts.tsx';
@@ -58,7 +60,8 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
   const [editOn, setEditOn] = useState(false);
   const [root, wide] = useWide<HTMLDivElement>(WIDE);
   const edit = editing !== false && editOn && send !== undefined;
-  const force = canForce && !disabled ? send : undefined;
+  // The DM corrects; a player asks, and the request waits for the DM.
+  const force = !disabled ? send : undefined;
   const hasSpells = (sheet?.spellcasting.length ?? 0) > 0;
   const all = TABS.filter((id) => (id === 'spells' ? hasSpells : sheet !== null || id === 'inventory' || id === 'details' || id === 'overview')).map((id) => ({
     id,
@@ -85,14 +88,14 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
     <div role="tabpanel" className="p-5">
       {shown === 'overview' && overview}
       {shown === 'abilities' && sheet && <AbilitiesTab character={character} sheet={sheet} force={force} edit={edit && editing === 'build'} send={send} disabled={disabled} />}
-      {shown === 'attacks' && sheet && <AttacksTab character={character} sheet={sheet} />}
+      {shown === 'attacks' && sheet && <AttacksTab character={character} sheet={sheet} force={force} />}
       {shown === 'spells' && sheet && (
         <>
           <SpellsTab character={character} sheet={sheet} force={force} after={(caster) => <ClassSpells character={character} sheet={sheet} caster={caster} send={send} disabled={disabled} party={spellParty} combat={combat} />} />
           <FeatureSpells character={character} sheet={sheet} send={send} disabled={disabled} party={spellParty} combat={combat} />
         </>
       )}
-      {shown === 'inventory' && <Inventory character={character} attunement={sheet?.attunement ?? null} send={send} disabled={disabled} />}
+      {shown === 'inventory' && <Inventory character={character} sheet={sheet} send={send} force={force} disabled={disabled} />}
       {shown === 'features' && sheet && (
         <>
           <Entries title={t('sheet.features')} ids={sheet.features} />
@@ -101,11 +104,17 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
         </>
       )}
       {shown === 'proficiencies' && sheet && <ProficienciesTab sheet={sheet} />}
-      {shown === 'details' && <Details character={character} send={send} disabled={disabled} edit={edit} manage={manage} />}
+      {shown === 'details' && (
+        <>
+          <Details character={character} send={send} disabled={disabled} edit={edit} manage={manage} />
+          {force && <ClassCorrections character={character} send={force} disabled={disabled} />}
+        </>
+      )}
     </div>
   );
 
   return (
+    <RepairContext value={canForce ? 'correct' : 'ask'}>
     <div ref={root} className="sheet">
       <div className={cn('grid items-start gap-4', wide ? 'grid-cols-[minmax(22rem,28rem)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]')}>
         {wide ? (
@@ -128,6 +137,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
         )}
       </div>
     </div>
+    </RepairContext>
   );
 }
 
@@ -205,7 +215,7 @@ function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
           {sheet.speed !== null && tile(t('sheet.speed'), 'speed', { kind: 'speed' }, distance(sheet.speed))}
           <div className="col-span-3 grid grid-cols-2 gap-2">
             {tile(t('sheet.proficiency'), 'proficiency', undefined, signed(sheet.proficiencyBonus))}
-            {tile(t('sheet.passivePerception'), '', { kind: 'passivePerception' }, sheet.passivePerception, false)}
+            {tile(t('sheet.passivePerception'), 'passivePerception', { kind: 'passivePerception' }, sheet.passivePerception)}
           </div>
         </div>
       )}
@@ -229,7 +239,7 @@ function Details({ character, send, disabled, edit, manage }: {
     <>
       {TEXT_FIELDS.map((field) => (
         <Part key={field} title={t(`edit.${field}`)}>
-          {edit && send ? <TextEdit character={character} field={field} send={send} disabled={disabled} /> : <p className="entry-text">{character.text[field] || t('common.none')}</p>}
+          {edit && send ? <TextEdit character={character} field={field} send={send} disabled={disabled} /> : <p className="m-0 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{character.text[field] || t('common.none')}</p>}
         </Part>
       ))}
       {manage}

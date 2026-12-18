@@ -233,7 +233,7 @@ describe('overrides', () => {
     const s = withHero();
     expect(s.dm('setOverride', { character: HERO, key: 'attack.itm_x', value: 5 }).reasons).toEqual([{ code: 'invalidArgs' }]);
     expect(s.dm('setOverride', { character: HERO, key: 'ability.str', value: 40 }).reasons).toEqual([{ code: 'invalidArgs' }]);
-    expect(s.dm('setOverride', { character: HERO, key: 'spellDc', value: 15 }).status).toBe('accepted');
+    expect(s.dm('setOverride', { character: HERO, key: 'spellDc.srd52:class/warlock', value: 15 }).status).toBe('accepted');
   });
 });
 

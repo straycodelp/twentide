@@ -5,6 +5,7 @@ import { activeHandlers } from './active.ts';
 import { campaignHandlers } from './campaign.ts';
 import { characterHandlers } from './character.ts';
 import { combatHandlers } from './combat.ts';
+import { correctHandlers } from './correct.ts';
 import { inventoryHandlers } from './inventory.ts';
 import { playHandlers } from './play.ts';
 import { spellHandlers } from './spells.ts';
@@ -14,5 +15,6 @@ export function createHandlers(engine: RulesEngine, packs: RulesPacks, playerPac
   return {
     ...campaignHandlers, ...characterHandlers(packs, playerPacks), ...playHandlers(engine, packs, playerPacks), ...inventoryHandlers(packs, playerPacks),
     ...activeHandlers(engine, packs, playerPacks), ...combatHandlers(engine, packs), ...spellHandlers(engine, packs, playerPacks),
+    ...correctHandlers(engine, packs, playerPacks),
   };
 }

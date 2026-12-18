@@ -1,7 +1,10 @@
 // The initiative order and its turns, as the DM and the players see it.
 import { useState } from 'react';
 import type { CharacterId, CombatantId, Initiative, Reveal } from '@twentide/core';
+import { ChevronDown, ChevronRight, ChevronUp, Eye, EyeOff } from 'lucide-react';
 import { useI18n } from '../i18n/index.ts';
+import { cn } from '../ui/cn.ts';
+import { Badge, Btn, IconBtn, Panel, PanelHeader } from '../ui/kit.tsx';
 import { ConfirmButton } from './ConfirmButton.tsx';
 import type { Send } from './Play.tsx';
 
@@ -40,6 +43,8 @@ export function myTurn(fight: Fight): Fighter | null {
   return fight.fighters.find((f) => f.id === fight.turn && f.mine && f.character !== null) ?? null;
 }
 
+const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground tabular-nums';
+
 function InitiativeInput({ fight, fighter, send, disabled }: { readonly fight: Fight, readonly fighter: Fighter, readonly send: Send, readonly disabled: boolean | undefined }) {
   const { t } = useI18n();
   const [value, setValue] = useState(fighter.initiative === null ? '' : String(fighter.initiative));
@@ -49,9 +54,10 @@ function InitiativeInput({ fight, fighter, send, disabled }: { readonly fight: F
   const at = { combat: fight.id, combatant: fighter.id };
   const monsterBonus = Number(bonus);
   return (
-    <span className="row initiative">
+    <span className="initiative flex flex-wrap items-center gap-2">
       <input
         type="number"
+        className={cn(FIELD, 'w-20 text-center font-serif text-xl font-semibold')}
         min={-MAX_INITIATIVE}
         max={MAX_INITIATIVE}
         value={value}
@@ -62,19 +68,19 @@ function InitiativeInput({ fight, fighter, send, disabled }: { readonly fight: F
         onKeyDown={(e) => e.key === 'Enter' && valid && send('setInitiative', { ...at, value: typed })}
       />
       {fighter.character === null && (
-        <label className="check-label small muted">
+        <label className="m-0 flex flex-row items-center gap-2 text-sm text-muted-foreground">
           {t('fight.bonus')}
-          <input type="number" min={-50} max={50} value={bonus} onChange={(e) => setBonus(e.target.value)} />
+          <input type="number" className={cn(FIELD, 'w-16')} min={-50} max={50} value={bonus} onChange={(e) => setBonus(e.target.value)} />
         </label>
       )}
-      <button
-        type="button"
-        className="secondary"
+      <Btn
+        size="sm"
+        variant="outline"
         disabled={disabled}
         onClick={() => send('setInitiative', { ...at, roll: fighter.character === null && Number.isInteger(monsterBonus) ? { bonus: monsterBonus } : {} })}
       >
         {t('fight.roll')}
-      </button>
+      </Btn>
     </span>
   );
 }
@@ -85,19 +91,19 @@ function DmTools({ fight, fighter, index, send, disabled }: { readonly fight: Fi
   const above = fight.fighters[index - 1];
   const twoBelow = fight.fighters[index + 2];
   const last = index === fight.fighters.length - 1;
+  const hidden = fighter.reveal === 'hidden';
   return (
-    <span className="row item-actions">
-      <button type="button" className="secondary" aria-label={t('fight.up')} title={t('fight.up')} disabled={disabled || !above} onClick={() => above && send('moveCombatant', { ...at, before: above.id })}>
-        ↑
-      </button>
-      <button type="button" className="secondary" aria-label={t('fight.down')} title={t('fight.down')} disabled={disabled || last} onClick={() => send('moveCombatant', { ...at, before: twoBelow?.id ?? null })}>
-        ↓
-      </button>
+    <span className="flex items-center gap-1">
+      <IconBtn label={t('fight.up')} disabled={disabled || !above} onClick={() => above && send('moveCombatant', { ...at, before: above.id })}>
+        <ChevronUp className="size-5" />
+      </IconBtn>
+      <IconBtn label={t('fight.down')} disabled={disabled || last} onClick={() => send('moveCombatant', { ...at, before: twoBelow?.id ?? null })}>
+        <ChevronDown className="size-5" />
+      </IconBtn>
       {fighter.reveal !== undefined && (
-        <label className="check-label">
-          <input type="checkbox" checked={fighter.reveal === 'hidden'} disabled={disabled} onChange={(e) => send('revealMonster', { ...at, reveal: e.target.checked ? 'hidden' : 'name' })} />
-          {t('fight.hidden')}
-        </label>
+        <IconBtn label={t('fight.hiddenHint')} aria-pressed={hidden} disabled={disabled} onClick={() => send('revealMonster', { ...at, reveal: hidden ? 'name' : 'hidden' })}>
+          {hidden ? <EyeOff className="size-5 text-pending" /> : <Eye className="size-5" />}
+        </IconBtn>
       )}
       <ConfirmButton label={t('fight.remove')} confirm={t('fight.removeConfirm')} disabled={disabled} onConfirm={() => send('removeCombatant', at)} />
     </span>
@@ -110,44 +116,56 @@ export function CombatPanel({ fight, isDm, send, disabled }: Props) {
   const mine = isDm ? null : myTurn(fight);
   const rolling = fight.turn === null;
   return (
-    <div className="card fight">
-      <div className="row fight-head">
-        <h2>{rolling ? t('fight.rolling') : t('fight.round', { n: fight.round })}</h2>
-        {!rolling && <span className="muted">{t('fight.turnOf', { name: current?.name ?? t('fight.someone') })}</span>}
+    <div className="fight flex flex-col gap-4">
+      <div className="fight-head flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="m-0 font-serif text-3xl leading-tight font-semibold">{rolling ? t('fight.rolling') : t('fight.round', { n: fight.round })}</h2>
+          {!rolling && <p className="m-0 mt-1 text-muted-foreground">{t('fight.turnOf', { name: current?.name ?? t('fight.someone') })}</p>}
+        </div>
+        {isDm && (
+          <div className="flex flex-wrap items-center gap-2">
+            <ConfirmButton variant="outline" label={t('fight.end')} confirm={t('fight.endConfirm')} disabled={disabled} onConfirm={() => send('endCombat', { combat: fight.id })} />
+            <Btn variant="primary" className="min-h-14 px-6 text-lg" disabled={disabled || fight.fighters.length === 0} onClick={() => send('nextTurn', { combat: fight.id, from: fight.turn })}>
+              {rolling ? t('fight.begin') : t('fight.next')} <ChevronRight className="size-5" aria-hidden />
+            </Btn>
+          </div>
+        )}
       </div>
       {mine && (
-        <div className="banner your-turn">
-          <strong>{t('fight.yourTurn', { name: mine.name })}</strong>
-          <button type="button" disabled={disabled} onClick={() => send('endMyTurn', { combat: fight.id, from: mine.id })}>
+        <div className="banner your-turn flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary bg-primary/10 p-4">
+          <strong className="font-serif text-lg">{t('fight.yourTurn', { name: mine.name })}</strong>
+          <Btn variant="primary" disabled={disabled} onClick={() => send('endMyTurn', { combat: fight.id, from: mine.id })}>
             {t('fight.endMyTurn')}
-          </button>
+          </Btn>
         </div>
       )}
-      {fight.fighters.length === 0 && <p className="muted">{t('fight.empty')}</p>}
-      <ol className="list order">
-        {fight.fighters.map((f, i) => (
-          <li key={f.id} className={f.id === fight.turn ? 'fighter active' : 'fighter'} aria-current={f.id === fight.turn ? 'step' : undefined}>
-            <span className="fighter-name">
-              <strong>{f.name}</strong>
-              {f.reveal === 'hidden' && <span className="badge pending">{t('fight.hidden')}</span>}
-            </span>
-            {isDm || f.mine ? (
-              <InitiativeInput key={`${f.id}:${f.initiative ?? ''}`} fight={fight} fighter={f} send={send} disabled={disabled} />
-            ) : (
-              <span className="initiative-value">{f.initiative ?? '—'}</span>
-            )}
-            {isDm && <DmTools fight={fight} fighter={f} index={i} send={send} disabled={disabled} />}
-          </li>
-        ))}
-      </ol>
-      {isDm && (
-        <div className="row">
-          <button type="button" disabled={disabled || fight.fighters.length === 0} onClick={() => send('nextTurn', { combat: fight.id, from: fight.turn })}>
-            {rolling ? t('fight.begin') : t('fight.next')}
-          </button>
-          <ConfirmButton label={t('fight.end')} confirm={t('fight.endConfirm')} disabled={disabled} onConfirm={() => send('endCombat', { combat: fight.id })} />
-        </div>
-      )}
+      <Panel>
+        <PanelHeader title={t('fight.initiative')} />
+        {fight.fighters.length === 0 && <p className="m-0 p-4 text-muted-foreground">{t('fight.empty')}</p>}
+        <ol className="m-0 list-none p-0">
+          {fight.fighters.map((f, i) => {
+            const active = f.id === fight.turn;
+            return (
+              <li
+                key={f.id}
+                className={cn('fighter flex flex-wrap items-center gap-3 border-b border-l-4 border-b-border px-3 py-2 last:border-b-0', active ? 'active border-l-primary bg-primary/10' : 'border-l-transparent', f.reveal === 'hidden' && !active && 'bg-sunken')}
+                aria-current={active ? 'step' : undefined}
+              >
+                <span className="flex min-w-40 flex-1 flex-wrap items-center gap-2 font-medium">
+                  {f.name}
+                  {f.reveal === 'hidden' && <Badge tone="pending">{t('fight.hidden')}</Badge>}
+                </span>
+                {isDm || f.mine ? (
+                  <InitiativeInput key={`${f.id}:${f.initiative ?? ''}`} fight={fight} fighter={f} send={send} disabled={disabled} />
+                ) : (
+                  <span className="w-12 text-center font-serif text-2xl font-semibold tabular-nums">{f.initiative ?? '—'}</span>
+                )}
+                {isDm && <DmTools fight={fight} fighter={f} index={i} send={send} disabled={disabled} />}
+              </li>
+            );
+          })}
+        </ol>
+      </Panel>
     </div>
   );
 }

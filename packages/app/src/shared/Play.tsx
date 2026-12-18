@@ -1,10 +1,12 @@
 // The controls of play on one character below the header: conditions, exhaustion, spell slots and hit dice.
 import { Plus, X } from 'lucide-react';
-import { useState } from 'react';
-import type { Character, DerivedSheet } from '@twentide/core';
+import { useState, type ReactNode } from 'react';
+import { overrideKeys, type Character, type DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { Badge, Btn, IconBtn, Pips, Popover, SectionTitle, Stepper } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
+import { CorrectValue } from './CorrectValue.tsx';
+import { Explain } from './Explain.tsx';
 
 export type Send = (type: string, args: Record<string, unknown>) => void;
 
@@ -31,6 +33,8 @@ export function PlayControls(props: Props) {
       <Conditions {...props} />
       <Exhaustion {...props} />
       <Slots {...props} />
+      <Resources {...props} />
+      <StoredValues {...props} />
     </div>
   );
 }
@@ -106,8 +110,10 @@ function Exhaustion({ character, send, disabled }: Props) {
   );
 }
 
-function SlotRow({ label, used, total, disabled, onSpend, onRestore }: {
+function SlotRow({ label, used, total, disabled, onSpend, onRestore, name }: {
   readonly label: string
+  /** Names the total: it opens on what it is made of and can be corrected. */
+  readonly name: ReactNode
   readonly used: number
   readonly total: number
   readonly disabled: boolean | undefined
@@ -116,14 +122,17 @@ function SlotRow({ label, used, total, disabled, onSpend, onRestore }: {
 }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="w-28 text-muted-foreground">{label}</span>
+      <span className="w-28 text-muted-foreground">{name}</span>
       <Pips label={label} max={total} used={used} {...(!disabled && { onToggle: (i: number) => (i < used ? onRestore() : onSpend()) })} />
     </div>
   );
 }
 
+const NAME = 'border-0 bg-transparent p-0 text-left font-normal text-muted-foreground underline decoration-dotted underline-offset-4';
+
 function Slots({ character, sheet, send, disabled }: Props) {
   const { t } = useI18n();
+  const force = disabled ? undefined : send;
   const pact = sheet.pactSlots;
   if (!pact && !sheet.spellSlots.some((n) => n > 0)) return null;
   const slot = (type: string, which: Record<string, unknown>): void => send(type, { character: character.id, ...which });
@@ -138,6 +147,11 @@ function Slots({ character, sheet, send, disabled }: Props) {
             <SlotRow
               key={level}
               label={t('sheet.slotLevel', { level: String(level) })}
+              name={
+                <Explain character={character} sheet={sheet} title={t('sheet.slotLevel', { level: String(level) })} overrideKey={overrideKeys.slots(level)} send={force} className={NAME}>
+                  {t('sheet.slotLevel', { level: String(level) })}
+                </Explain>
+              }
               used={character.slots.used[String(level)] ?? 0}
               total={total}
               disabled={disabled}
@@ -149,6 +163,11 @@ function Slots({ character, sheet, send, disabled }: Props) {
         {pact && (
           <SlotRow
             label={t('play.pactSlots', { level: String(pact.level) })}
+            name={
+              <Explain character={character} sheet={sheet} title={t('play.pactSlots', { level: String(pact.level) })} overrideKey="pactSlots" send={force} className={NAME}>
+                {t('play.pactSlots', { level: String(pact.level) })}
+              </Explain>
+            }
             used={character.slots.pactUsed}
             total={pact.count}
             disabled={disabled}
@@ -163,6 +182,7 @@ function Slots({ character, sheet, send, disabled }: Props) {
 
 function HitDice({ character, sheet, send, disabled }: Props) {
   const { t } = useI18n();
+  const force = disabled ? undefined : send;
   const [roll, setRoll] = useState('');
   const dice = Object.entries(sheet.hitPoints.hitDice);
   if (dice.length === 0) return null;
@@ -180,6 +200,12 @@ function HitDice({ character, sheet, send, disabled }: Props) {
               <span className="text-base">
                 <strong className="font-serif text-xl">{Math.max(0, total - used)}</strong>
                 <span className="text-muted-foreground">{` / ${total} ${die}`}</span>
+              </span>
+              <span className="flex items-center gap-1">
+                <Explain character={character} sheet={sheet} title={`${t('play.hitDice')} ${die}`} overrideKey={overrideKeys.hitDice(die)} send={force} className={NAME}>
+                  {t('play.hitDiceTotal', { die })}
+                </Explain>
+                <CorrectValue character={character.id} name={t('play.hitDiceSpent', { die })} field={{ field: 'hitDiceUsed', die }} current={used} min={0} max={total} send={send} disabled={disabled} />
               </span>
               <Btn
                 size="sm"
@@ -199,6 +225,66 @@ function HitDice({ character, sheet, send, disabled }: Props) {
           {t('play.ownRoll')}
           <input className="h-11 w-28 rounded-md border border-border bg-background px-3 text-foreground" type="number" inputMode="numeric" min={1} value={roll} onChange={(e) => setRoll(e.target.value)} />
         </label>
+      </div>
+    </div>
+  );
+}
+
+function Resources({ character, sheet, send, disabled }: Props) {
+  const { t, locale } = useI18n();
+  const { nameOf } = useContent();
+  const force = disabled ? undefined : send;
+  // A use that casts a spell is shown with the spell.
+  const shown = sheet.resources.filter((r) => r.spell === undefined);
+  if (shown.length === 0) return null;
+  return (
+    <div>
+      <SectionTitle>{t('play.resources')}</SectionTitle>
+      <div className="flex flex-col gap-2">
+        {shown.map((r) => {
+          const used = character.resources[r.id]?.used ?? 0;
+          const name = nameOf(r.id, locale);
+          return (
+            <div key={r.id} className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
+              <Explain character={character} sheet={sheet} title={name} overrideKey={overrideKeys.resource(r.id)} send={force} className={NAME}>
+                {name}
+              </Explain>
+              <span className="flex items-center gap-1">
+                <span className="font-serif text-xl font-semibold tabular-nums">{Math.max(0, r.max - used)}</span>
+                <span className="text-muted-foreground">/ {r.max}</span>
+                <CorrectValue character={character.id} name={t('play.usesSpent', { name })} field={{ field: 'resourceUsed', resource: r.id }} current={used} min={0} max={r.max} send={send} disabled={disabled} />
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Values kept on the character that no other control sets to every valid number. */
+function StoredValues({ character, send, disabled }: Props) {
+  const { t } = useI18n();
+  const rows = [
+    { key: 'tempHp', name: t('play.tempHp'), field: { field: 'tempHp' }, current: character.hp.temp, max: 100_000, min: 0, counter: true },
+    { key: 'bonusMax', name: t('play.bonusMax'), field: { field: 'bonusMax' }, current: character.hp.bonusMax, min: -10_000, max: 10_000, counter: false },
+    { key: 'successes', name: t('play.deathSuccesses'), field: { field: 'deathSaves', which: 'successes' }, current: character.deathSaves.successes, min: 0, max: 3, counter: true },
+    { key: 'failures', name: t('play.deathFailures'), field: { field: 'deathSaves', which: 'failures' }, current: character.deathSaves.failures, min: 0, max: 3, counter: true },
+    { key: 'inspiration', name: t('play.inspiration'), field: { field: 'inspiration' }, current: character.inspiration, min: 0, max: 1, counter: true },
+  ];
+  return (
+    <div>
+      <SectionTitle>{t('play.stored')}</SectionTitle>
+      <div className="flex flex-col">
+        {rows.map((r) => (
+          <div key={r.key} className="flex items-center justify-between gap-3">
+            <span className="text-muted-foreground">{r.name}</span>
+            <span className="flex items-center gap-1">
+              <strong className="font-serif text-xl tabular-nums">{r.current}</strong>
+              <CorrectValue character={character.id} name={r.name} field={r.field} current={r.current} min={r.min} max={r.max} counter={r.counter} send={send} disabled={disabled} />
+            </span>
+          </div>
+        ))}
       </div>
     </div>
   );

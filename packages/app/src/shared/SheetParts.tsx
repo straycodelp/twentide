@@ -1,6 +1,7 @@
 // What the tabs of a sheet are made of.
-import type { ReactNode } from 'react';
-import type { AttackSheet, Character, DamageSheet, DerivedSheet, SpellcastingSheet } from '@twentide/core';
+import { ChevronDown } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { overrideKeys, type AttackSheet, type Character, type DamageSheet, type DerivedSheet, type SpellcastingSheet } from '@twentide/core';
 import { useI18n, type MessageKey, type Translate } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, SectionTitle, Warning } from '../ui/kit.tsx';
@@ -108,21 +109,21 @@ function Check({ name, bonus, proficient }: { readonly name: string, readonly bo
 
 const damageText = (t: Translate, d: DamageSheet): string => `${d.dice}${d.bonus === 0 ? '' : d.bonus > 0 ? `+${d.bonus}` : d.bonus} ${slugText(t, 'damage', d.type)}`;
 
-export function AttacksTab({ character, sheet }: Context) {
+export function AttacksTab({ character, sheet, force }: Context) {
   const { t } = useI18n();
   return (
     <>
       {sheet.attacksPerAction > 1 && <p className="m-0 mb-3 text-sm text-muted-foreground">{t('sheet.attacksPerAction', { n: sheet.attacksPerAction })}</p>}
       <ul className="m-0 grid list-none gap-3 p-0 xl:grid-cols-2">
         {sheet.attacks.map((a, i) => (
-          <Attack key={`${a.source ?? 'unarmed'}-${i}`} attack={a} character={character} sheet={sheet} />
+          <Attack key={`${a.source ?? 'unarmed'}-${i}`} attack={a} character={character} sheet={sheet} force={force} />
         ))}
       </ul>
     </>
   );
 }
 
-function Attack({ attack: a, character, sheet }: Context & { readonly attack: AttackSheet }) {
+function Attack({ attack: a, character, sheet, force }: Context & { readonly attack: AttackSheet }) {
   const { t, locale, distance } = useI18n();
   const { nameOf } = useContent();
   const name = a.source === null ? t('sheet.unarmed') : nameOf(a.source, locale);
@@ -140,15 +141,23 @@ function Attack({ attack: a, character, sheet }: Context & { readonly attack: At
     <li className="flex flex-col gap-2 rounded-lg border border-border bg-sunken p-4">
       <div className="flex items-start justify-between gap-3">
         <strong className="font-serif text-xl font-semibold">{name}</strong>
-        {a.source === null ? (
-          toHit
-        ) : (
-          <Explain character={character} sheet={sheet} title={name} target={{ kind: 'attack', source: a.source }} className="rounded-md border-0 bg-transparent p-0 font-normal text-foreground">
-            {toHit}
-          </Explain>
-        )}
+        <Explain
+          character={character}
+          sheet={sheet}
+          title={name}
+          {...(a.source !== null && { target: { kind: 'attack' as const, source: a.source } })}
+          overrideKey={overrideKeys.attackBonus(a.source)}
+          send={force}
+          className="rounded-md border-0 bg-transparent p-0 font-normal text-foreground"
+        >
+          {toHit}
+        </Explain>
       </div>
-      {a.damage && <span className="text-lg font-semibold tabular-nums">{damageText(t, a.damage)}</span>}
+      {a.damage && (
+        <Explain character={character} sheet={sheet} title={t('sheet.damageOf', { name })} overrideKey={overrideKeys.attackDamage(a.source)} send={force} className="rounded-md border-0 bg-transparent p-0 text-left text-lg font-semibold text-foreground tabular-nums">
+          {damageText(t, a.damage)}
+        </Explain>
+      )}
       <span className="text-sm text-muted-foreground">{details.join(' · ')}</span>
     </li>
   );
@@ -167,11 +176,11 @@ export function SpellsTab({ character, sheet, force, after }: Context & { readon
               <span className="text-sm text-muted-foreground">{t('sheet.ability')}</span>
               <span className="font-serif text-2xl font-semibold">{t(`ability.${c.ability}` as MessageKey)}</span>
             </span>
-            <Explain character={character} sheet={sheet} title={t('sheet.saveDc')} target={{ kind: 'spellDc' }} overrideKey="spellDc" send={force} block className={FIGURE}>
+            <Explain character={character} sheet={sheet} title={t('sheet.saveDc')} target={{ kind: 'spellDc', class: c.class }} overrideKey={overrideKeys.spellDc(c.class)} send={force} block className={FIGURE}>
               <span className="text-sm text-muted-foreground">{t('sheet.saveDc')}</span>
               <span className="font-serif text-3xl leading-none font-semibold">{c.saveDc}</span>
             </Explain>
-            <Explain character={character} sheet={sheet} title={t('sheet.spellAttack')} target={{ kind: 'spellAttack' }} overrideKey="spellAttack" send={force} block className={FIGURE}>
+            <Explain character={character} sheet={sheet} title={t('sheet.spellAttack')} target={{ kind: 'spellAttack', class: c.class }} overrideKey={overrideKeys.spellAttack(c.class)} send={force} block className={FIGURE}>
               <span className="text-sm text-muted-foreground">{t('sheet.spellAttack')}</span>
               <span className="font-serif text-3xl leading-none font-semibold">{signed(c.attackBonus)}</span>
             </Explain>
@@ -209,7 +218,7 @@ export function ProficienciesTab({ sheet }: { readonly sheet: DerivedSheet }) {
   ] as const;
   const known = kinds
     .filter(([kind]) => sheet.proficiencies[kind].length > 0)
-    .map(([kind, label]) => [t(label), sheet.proficiencies[kind].map((id) => nameOf(id, locale)).join(', ')] as const);
+    .map(([kind, label]) => [t(label), sheet.proficiencies[kind].map((id) => nameOf(id, locale))] as const);
   const moves: (readonly [string, string])[] = [
     ...Object.entries(sheet.movement).map(([mode, n]) => [slugText(t, 'move', mode), distance(n)] as const),
     ...Object.entries(sheet.senses).map(([sense, n]) => [slugText(t, 'sense', sense), distance(n)] as const),
@@ -229,13 +238,16 @@ export function ProficienciesTab({ sheet }: { readonly sheet: DerivedSheet }) {
   );
 }
 
-export function Lines({ lines }: { readonly lines: readonly (readonly [string, string])[] }) {
+/** Labelled facts as cards; a list of values shows one badge each. */
+export function Lines({ lines }: { readonly lines: readonly (readonly [string, string | readonly string[]])[] }) {
   return (
-    <dl className="lines">
+    <dl className="m-0 grid gap-2 sm:grid-cols-2">
       {lines.map(([label, value]) => (
-        <div key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
+        <div key={label} className="rounded-md border border-border px-3 py-2">
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd className="m-0 mt-1 flex flex-wrap gap-1">
+            {typeof value === 'string' ? value : value.map((v) => <Badge key={v}>{v}</Badge>)}
+          </dd>
         </div>
       ))}
     </dl>
@@ -246,22 +258,29 @@ export function Lines({ lines }: { readonly lines: readonly (readonly [string, s
 export function Entries({ title, ids }: { readonly title: string, readonly ids: readonly string[] }) {
   const { locale } = useI18n();
   const { nameOf, descOf } = useContent();
+  const [open, setOpen] = useState<string | null>(null);
   if (ids.length === 0) return null;
   return (
     <Part title={title}>
-      {ids.map((id) => {
-        const desc = descOf(id, locale);
-        return desc ? (
-          <details key={id} className="entry">
-            <summary>{nameOf(id, locale)}</summary>
-            <p className="entry-text">{desc}</p>
-          </details>
-        ) : (
-          <p key={id} className="entry">
-            {nameOf(id, locale)}
-          </p>
-        );
-      })}
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {ids.map((id) => {
+          const desc = descOf(id, locale);
+          const name = nameOf(id, locale);
+          return (
+            <li key={id} className="rounded-md border border-border">
+              {desc ? (
+                <button type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)} className="flex min-h-12 w-full items-center gap-2 border-0 bg-transparent px-3 text-left font-medium text-foreground">
+                  <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open === id && 'rotate-180')} aria-hidden />
+                  {name}
+                </button>
+              ) : (
+                <p className="m-0 flex min-h-12 items-center px-3 font-medium">{name}</p>
+              )}
+              {desc && open === id && <p className="m-0 border-t border-border px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{desc}</p>}
+            </li>
+          );
+        })}
+      </ul>
     </Part>
   );
 }

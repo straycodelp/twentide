@@ -54,7 +54,8 @@ export type RulesChange =
 
 /** A number of the sheet that can be taken apart. */
 export type ExplainTarget =
-  | { readonly kind: 'ac' | 'initiative' | 'speed' | 'passivePerception' | 'spellDc' | 'spellAttack' }
+  | { readonly kind: 'ac' | 'initiative' | 'speed' | 'passivePerception' }
+  | { readonly kind: 'spellDc' | 'spellAttack', readonly class: ContentId }
   | { readonly kind: 'save', readonly ability: AbilityKey }
   | { readonly kind: 'skill', readonly id: ContentId }
   | { readonly kind: 'attack', readonly source: ContentId };

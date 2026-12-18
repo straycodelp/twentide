@@ -9,7 +9,7 @@ import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
 import { add, done, drop, own, put, refuse, set } from './effects.ts';
 
-const MAX_QUANTITY = 10_000;
+export const MAX_QUANTITY = 10_000;
 const MAX_COINS = 1_000_000;
 export const COINS = ['cp', 'sp', 'ep', 'gp', 'pp'] as const;
 

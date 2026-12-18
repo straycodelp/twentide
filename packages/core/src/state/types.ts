@@ -142,6 +142,8 @@ export interface ActiveEffect {
 export interface Override {
   readonly value: number
   readonly computed: number
+  /** Why, as the DM wrote it; absent when none was given. */
+  readonly note?: string
 }
 
 /** The spells of one class, as set members. */

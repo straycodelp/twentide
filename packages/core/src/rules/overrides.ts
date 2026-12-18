@@ -1,33 +1,110 @@
 // The DM's overrides on a derived sheet: a fixed value replaces what the derivation gives without active
-// effects, and the active effects still add on top.
-import type { AbilityKey, DerivedSheet, RulesWarning } from './types.ts';
+// effects, and the active effects still add on top. Every number the sheet shows has a key.
+import type { AbilityKey, AttackSheet, ContentId, DamageSheet, DerivedSheet, RulesWarning, SpellcastingSheet } from './types.ts';
 
-const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
-const PLAIN_KEYS = ['ac', 'hpMax', 'speed', 'initiative', 'proficiency', 'spellDc', 'spellAttack'] as const;
+const ABILITIES: readonly string[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
+const HIT_DICE: readonly string[] = ['d6', 'd8', 'd10', 'd12'];
+const PLAIN_KEYS: readonly string[] = [
+  'ac', 'hpMax', 'speed', 'initiative', 'proficiency', 'passivePerception', 'attunement', 'pactSlots',
+  // Every casting class at once: the keys of the first builds. A class's own key comes after and wins.
+  'spellDc', 'spellAttack',
+];
+/** The keys of every casting class at once: read as before, but only ever taken away now. */
+export const isWholeCastingKey = (key: string): boolean => key === 'spellDc' || key === 'spellAttack';
 
-/** `ac`, `save.dex`, `ability.str`, `skill.<content id>`... */
-export function isOverrideKey(key: string): boolean {
-  if ((PLAIN_KEYS as readonly string[]).includes(key)) return true;
-  const [kind, rest] = [key.slice(0, key.indexOf('.')), key.slice(key.indexOf('.') + 1)];
-  if (kind === 'ability' || kind === 'save') return (ABILITIES as readonly string[]).includes(rest);
-  return kind === 'skill' && rest.length > 0 && rest.length <= 200;
+/** Kinds whose key ends in a content id. */
+const ID_KINDS: readonly string[] = ['skill', 'spellDc', 'spellAttack', 'attackBonus', 'attackDamage', 'resource'];
+const MAX_ID = 200;
+/** The unarmed strike has no entry: its attack keys use this word, which no content id can be. */
+const UNARMED = 'unarmed';
+
+/** The keys of the numbers that take an id, as the screens build them. */
+export const overrideKeys = {
+  spellDc: (cls: ContentId): string => `spellDc.${cls}`,
+  spellAttack: (cls: ContentId): string => `spellAttack.${cls}`,
+  attackBonus: (source: ContentId | null): string => `attackBonus.${source ?? UNARMED}`,
+  attackDamage: (source: ContentId | null): string => `attackDamage.${source ?? UNARMED}`,
+  slots: (level: number): string => `slots.${level}`,
+  resource: (id: string): string => `resource.${id}`,
+  hitDice: (die: string): string => `hitDice.${die}`,
+};
+
+/** The kind of a key and what follows its first dot, or null for a key without one. */
+function partsOf(key: string): readonly [string, string | null] {
+  const dot = key.indexOf('.');
+  return dot < 0 ? [key, null] : [key.slice(0, dot), key.slice(dot + 1)];
 }
 
+/** `ac`, `save.dex`, `skill.<content id>`, `attackBonus.<content id>`, `slots.3`... */
+export function isOverrideKey(key: string): boolean {
+  const [kind, rest] = partsOf(key);
+  if (rest === null) return PLAIN_KEYS.includes(kind);
+  if (kind === 'ability' || kind === 'save') return ABILITIES.includes(rest);
+  if (kind === 'slots') return /^[1-9]$/.test(rest);
+  if (kind === 'hitDice') return HIT_DICE.includes(rest);
+  return ID_KINDS.includes(kind) && rest.length > 0 && rest.length <= MAX_ID;
+}
+
+/** Kinds whose id is a content id; a resource's is the engine's own. */
+const CONTENT_KINDS: readonly string[] = ['skill', 'spellDc', 'spellAttack', 'attackBonus', 'attackDamage'];
+
+/** The key with its content id resolved through the packs' aliases; unchanged when nothing resolves it. */
+export function resolveKey(key: string, resolve: (id: ContentId) => ContentId | null): string {
+  const [kind, rest] = partsOf(key);
+  if (rest === null || rest === UNARMED || !CONTENT_KINDS.includes(kind)) return key;
+  const live = resolve(rest);
+  return live === null ? key : `${kind}.${live}`;
+}
+
+/** The overrides by resolved key; where an old key and a live one meet, the live one wins. */
+export function resolveOverrides<T>(overrides: Readonly<Record<string, T>>, resolve: (id: ContentId) => ContentId | null): Record<string, T> {
+  const entries = Object.entries(overrides);
+  const moved = entries.flatMap(([key, o]): [string, T][] => (resolveKey(key, resolve) === key ? [] : [[resolveKey(key, resolve), o]]));
+  const kept = entries.filter(([key]) => resolveKey(key, resolve) === key);
+  return Object.fromEntries([...moved, ...kept]);
+}
+
+interface Range {
+  readonly min: number
+  readonly max: number
+}
+
+const RANGES: Readonly<Record<string, Range>> = {
+  ability: { min: 1, max: 30 },
+  hpMax: { min: 1, max: 10_000 },
+  speed: { min: 0, max: 1_000 },
+  proficiency: { min: 0, max: 20 },
+  ac: { min: 0, max: 100 },
+  spellDc: { min: 0, max: 100 },
+  passivePerception: { min: 0, max: 100 },
+  attunement: { min: 0, max: 20 },
+  pactSlots: { min: 0, max: 20 },
+  slots: { min: 0, max: 20 },
+  resource: { min: 0, max: 1_000 },
+  hitDice: { min: 0, max: 40 },
+};
+const BONUS: Range = { min: -100, max: 100 };
+
 /** The lowest and highest a forced value may be. */
-export function overrideRange(key: string): { readonly min: number, readonly max: number } {
-  if (key.startsWith('ability.')) return { min: 1, max: 30 };
-  if (key === 'hpMax') return { min: 1, max: 10_000 };
-  if (key === 'speed') return { min: 0, max: 1_000 };
-  if (key === 'proficiency') return { min: 0, max: 20 };
-  if (key === 'ac' || key === 'spellDc') return { min: 0, max: 100 };
-  return { min: -100, max: 100 };
+export function overrideRange(key: string): Range {
+  const [kind] = partsOf(key);
+  return Object.hasOwn(RANGES, kind) ? (RANGES[kind] as Range) : BONUS;
 }
 
 type Sheet = Omit<DerivedSheet, 'overridden'>;
 
+/** The class's casting, or the first one for the keys of every class. */
+const casterOf = (sheet: Sheet, cls: string | null): SpellcastingSheet | undefined =>
+  cls === null ? sheet.spellcasting[0] : sheet.spellcasting.find((c) => c.class === cls);
+
+const attacksOf = (sheet: Sheet, source: string): AttackSheet[] => sheet.attacks.filter((a) => (a.source ?? UNARMED) === source);
+
+const damageOf = (a: AttackSheet): DamageSheet | null => a.damage ?? a.twoHandedDamage;
+
 /** The number of `sheet` that `key` forces, or null when the sheet has none (a skill it lacks, no spellcasting). */
 export function valueOf(sheet: Sheet, key: string): number | null {
-  switch (key) {
+  const [kind, rest] = partsOf(key);
+  switch (kind) {
     case 'ac':
       return sheet.armorClass;
     case 'hpMax':
@@ -38,23 +115,70 @@ export function valueOf(sheet: Sheet, key: string): number | null {
       return sheet.initiative;
     case 'proficiency':
       return sheet.proficiencyBonus;
+    case 'passivePerception':
+      return sheet.passivePerception;
+    case 'attunement':
+      return sheet.attunement.max;
+    case 'pactSlots':
+      return sheet.pactSlots?.count ?? null;
     case 'spellDc':
-      return sheet.spellcasting[0]?.saveDc ?? null;
+      return casterOf(sheet, rest)?.saveDc ?? null;
     case 'spellAttack':
-      return sheet.spellcasting[0]?.attackBonus ?? null;
+      return casterOf(sheet, rest)?.attackBonus ?? null;
   }
-  const dot = key.indexOf('.');
-  const [kind, rest] = [key.slice(0, dot), key.slice(dot + 1)];
-  if (kind === 'ability') return sheet.abilities[rest as AbilityKey].score;
-  if (kind === 'save') return sheet.saves[rest as AbilityKey].bonus;
-  if (kind === 'skill') return sheet.skills.find((s) => s.id === rest)?.bonus ?? null;
+  if (rest === null) return null;
+  switch (kind) {
+    case 'ability':
+      return sheet.abilities[rest as AbilityKey].score;
+    case 'save':
+      return sheet.saves[rest as AbilityKey].bonus;
+    case 'skill':
+      return sheet.skills.find((s) => s.id === rest)?.bonus ?? null;
+    case 'attackBonus':
+      return attacksOf(sheet, rest)[0]?.attackBonus ?? null;
+    case 'attackDamage': {
+      const damage = attacksOf(sheet, rest).map(damageOf).find((d) => d !== null);
+      return damage?.bonus ?? null;
+    }
+    case 'slots':
+      return sheet.spellSlots[Number(rest) - 1] ?? 0;
+    case 'resource':
+      return sheet.resources.find((r) => r.id === rest)?.max ?? null;
+    case 'hitDice':
+      return Object.hasOwn(sheet.hitPoints.hitDice, rest) ? (sheet.hitPoints.hitDice[rest] as number) : null;
+  }
   return null;
 }
 
-/** `sheet` with the number of `key` shown as `shown`; `plain` and `full` give each caster its own effects. */
+/** The attunement warning counted against the maximum the sheet shows. */
+function attunementWarnings(sheet: Sheet, max: number): RulesWarning[] {
+  const others = sheet.warnings.filter((w) => w.code !== 'attunementTooMany');
+  const count = sheet.attunement.used;
+  return count > max ? [...others, { code: 'attunementTooMany', params: { count, max } }] : others;
+}
+
+const shifted = (d: DamageSheet | null, by: number): DamageSheet | null => (d ? { ...d, bonus: d.bonus + by } : null);
+
+/** `sheet` with a casting class's number, or every class's, shown as `value` plus that class's active effects. */
+function castingWith(sheet: Sheet, key: string, value: number, plain: Sheet, full: Sheet): Sheet {
+  const [kind, cls] = partsOf(key);
+  const field = kind === 'spellDc' ? 'saveDc' : 'attackBonus';
+  const effectsOn = (c: SpellcastingSheet): number =>
+    (full.spellcasting.find((x) => x.class === c.class)?.[field] ?? c[field]) - (plain.spellcasting.find((x) => x.class === c.class)?.[field] ?? c[field]);
+  return {
+    ...sheet,
+    spellcasting: sheet.spellcasting.map((c) => (cls === null || c.class === cls ? { ...c, [field]: value + effectsOn(c) } : c)),
+  };
+}
+
+/** `sheet` with the number of `key` shown as `value` plus what the active effects add to it. */
 function shownWith(sheet: Sheet, key: string, value: number, plain: Sheet, full: Sheet): Sheet {
+  const [kind, rest] = partsOf(key);
+  if (kind === 'spellDc' || kind === 'spellAttack') return castingWith(sheet, key, value, plain, full);
   const shown = value + ((valueOf(full, key) ?? 0) - (valueOf(plain, key) ?? 0));
-  switch (key) {
+  // What the forced value moves the number by, for the numbers several lines share (an attack and its off-hand).
+  const by = value - (valueOf(plain, key) ?? value);
+  switch (kind) {
     case 'ac':
       return { ...sheet, armorClass: shown };
     case 'hpMax':
@@ -63,30 +187,48 @@ function shownWith(sheet: Sheet, key: string, value: number, plain: Sheet, full:
       return { ...sheet, speed: shown };
     case 'initiative':
       return { ...sheet, initiative: shown };
-    case 'spellDc':
-    case 'spellAttack': {
-      const field = key === 'spellDc' ? 'saveDc' : 'attackBonus';
+    case 'passivePerception':
+      return { ...sheet, passivePerception: shown };
+    case 'attunement':
+      return { ...sheet, attunement: { ...sheet.attunement, max: shown }, warnings: attunementWarnings(sheet, shown) };
+    case 'pactSlots':
+      return sheet.pactSlots ? { ...sheet, pactSlots: { ...sheet.pactSlots, count: shown } } : sheet;
+  }
+  if (rest === null) return sheet;
+  switch (kind) {
+    case 'save': {
+      const ability = rest as AbilityKey;
+      return { ...sheet, saves: { ...sheet.saves, [ability]: { ...sheet.saves[ability], bonus: shown } } };
+    }
+    case 'skill': {
+      const before = sheet.skills.find((s) => s.id === rest)?.bonus ?? shown;
+      const perception = rest.endsWith('/perception') ? { passivePerception: sheet.passivePerception + shown - before } : {};
+      return { ...sheet, ...perception, skills: sheet.skills.map((s) => (s.id === rest ? { ...s, bonus: shown } : s)) };
+    }
+    case 'attackBonus':
+      return { ...sheet, attacks: sheet.attacks.map((a) => ((a.source ?? UNARMED) === rest ? { ...a, attackBonus: a.attackBonus + by } : a)) };
+    case 'attackDamage':
       return {
         ...sheet,
-        spellcasting: sheet.spellcasting.map((c, i) => ({ ...c, [field]: value + c[field] - (plain.spellcasting[i]?.[field] ?? c[field]) })),
+        attacks: sheet.attacks.map((a) => ((a.source ?? UNARMED) === rest ? { ...a, damage: shifted(a.damage, by), twoHandedDamage: shifted(a.twoHandedDamage, by) } : a)),
       };
+    case 'slots': {
+      const level = Number(rest);
+      const slots = Array.from({ length: Math.max(sheet.spellSlots.length, level) }, (_, i) => sheet.spellSlots[i] ?? 0);
+      return { ...sheet, spellSlots: slots.map((n, i) => (i === level - 1 ? shown : n)) };
     }
-  }
-  const dot = key.indexOf('.');
-  const [kind, rest] = [key.slice(0, dot), key.slice(dot + 1)];
-  if (kind === 'save') {
-    const ability = rest as AbilityKey;
-    return { ...sheet, saves: { ...sheet.saves, [ability]: { ...sheet.saves[ability], bonus: shown } } };
-  }
-  if (kind === 'skill') {
-    const before = sheet.skills.find((s) => s.id === rest)?.bonus ?? shown;
-    const perception = rest.endsWith('/perception') ? { passivePerception: sheet.passivePerception + shown - before } : {};
-    return { ...sheet, ...perception, skills: sheet.skills.map((s) => (s.id === rest ? { ...s, bonus: shown } : s)) };
+    case 'resource':
+      return { ...sheet, resources: sheet.resources.map((r) => (r.id === rest ? { ...r, max: shown } : r)) };
+    case 'hitDice':
+      return { ...sheet, hitPoints: { ...sheet.hitPoints, hitDice: { ...sheet.hitPoints.hitDice, [rest]: shown } } };
   }
   return sheet;
 }
 
 const FLOWS = (key: string): boolean => key.startsWith('ability.') || key === 'proficiency';
+
+/** Keys applied after others they overlap: passive Perception after the skill, a class's casting after every class's. */
+const LATE = (key: string): boolean => key === 'passivePerception' || key.startsWith('spellDc.') || key.startsWith('spellAttack.');
 
 /**
  * The sheet with the overrides applied. `full` is derived with everything, the abilities and the proficiency bonus
@@ -101,7 +243,8 @@ export function withOverrides(
   let sheet = full;
   const overridden: Record<string, { value: number, computed: number }> = {};
   const stale: RulesWarning[] = [];
-  for (const [key, o] of overrides) {
+  const ordered = [...overrides.filter(([key]) => !LATE(key)), ...overrides.filter(([key]) => LATE(key))];
+  for (const [key, o] of ordered) {
     const computed = valueOf(FLOWS(key) ? unforced : plain, key);
     if (computed === null) continue;
     if (!FLOWS(key)) sheet = shownWith(sheet, key, o.value, plain, full);

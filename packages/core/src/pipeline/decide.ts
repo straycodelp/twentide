@@ -105,27 +105,29 @@ function valueAt(state: CampaignState, path: Path): unknown {
 const same = (a: unknown, b: unknown): boolean => a !== undefined && canonicalJson(a as Json) === canonicalJson(b as Json);
 
 type Limit = NonNullable<Handler['limit']>;
+type Floor = NonNullable<Handler['floor']>;
 const noLimit: Limit = () => null;
+const zero: Floor = () => 0;
 
-/** `by` kept within zero and the counter's limit; a counter already past its limit is left where it is. */
-function within(now: number, by: number, limit: number | null): number {
-  if (now + by < 0) return -now;
+/** `by` kept within the counter's floor and limit; a counter already past either is not moved further past it. */
+function within(now: number, by: number, limit: number | null, floor: number): number {
+  if (by < 0 && now + by < floor) return Math.min(0, floor - now);
   if (limit !== null && by > 0 && now + by > limit) return Math.max(0, limit - now);
   return by;
 }
 
 /**
- * The inverse of `effects` against the current state: counters capped at zero and at their limit; a value changed
+ * The inverse of `effects` against the current state: counters capped at their floor and their limit; a value changed
  * since is `superseded`.
  */
-function inverseNow(state: CampaignState, effects: readonly Effect[], limit: Limit): { effects: Effect[], capped: boolean } | 'superseded' {
+function inverseNow(state: CampaignState, effects: readonly Effect[], limit: Limit, floor: Floor): { effects: Effect[], capped: boolean } | 'superseded' {
   let capped = false;
   const out: Effect[] = [];
   for (const effect of invertEffects(effects)) {
     const current = valueAt(state, effect.path);
     if (effect.op === 'add') {
       const now = typeof current === 'number' ? current : 0;
-      const by = within(now, effect.by, limit(state, effect.path));
+      const by = within(now, effect.by, limit(state, effect.path), floor(state, effect.path));
       if (by !== effect.by) capped = true;
       if (by !== 0) out.push({ ...effect, by });
       continue;
@@ -166,7 +168,7 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   if (applied.sv !== STATE_SCHEMA_VERSION) throw new Error(`the fact that applied ${target} was not converted`);
 
   const handler = Object.hasOwn(input.handlers, original.type) ? input.handlers[original.type] : undefined;
-  const inverse = inverseNow(input.state, applied.effects, handler?.limit ?? noLimit);
+  const inverse = inverseNow(input.state, applied.effects, handler?.limit ?? noLimit, handler?.floor ?? zero);
   if (inverse === 'superseded') return no('superseded');
   const held = heldOnly(input.state, inverse.effects);
   const capped = inverse.capped || held.capped ? { reasons: [{ code: 'capped' }] } : {};

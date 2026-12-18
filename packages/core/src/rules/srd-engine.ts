@@ -27,7 +27,7 @@ import { toEnginePack } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { parsePack } from '../packs/schema.ts';
 import { srdPlay } from './srd-engine-play.ts';
-import { withOverrides } from './overrides.ts';
+import { overrideKeys, resolveOverrides, withOverrides } from './overrides.ts';
 import {
   RulesError,
   type AbilityKey,
@@ -161,6 +161,7 @@ function resolveCharacter(character: RulesCharacter, packs: RulesPacks): RulesCh
     })),
     // A spell that no pack holds stays as it is: the engine warns that it is off the list.
     ...(character.spells && { spells: resolveSpells(character.spells, packs) }),
+    ...(character.overrides && { overrides: resolveOverrides(character.overrides, (id) => packs.resolve(id)) }),
   };
 }
 
@@ -468,22 +469,69 @@ function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
   });
 }
 
-function toEngineTarget(target: ExplainTarget, packs: RulesPacks): EngineTarget | null {
-  if (target.kind === 'skill') return { kind: 'skill', id: packs.resolve(target.id) ?? target.id };
+type CastingTarget = Extract<ExplainTarget, { readonly class: string }>;
+type Parts = Explained['parts'];
+
+/** The target with its content ids resolved through the packs' aliases, or null when one is in no pack. */
+function resolveTarget(target: ExplainTarget, packs: RulesPacks): ExplainTarget | null {
+  if (target.kind === 'skill') return { ...target, id: packs.resolve(target.id) ?? target.id };
   if (target.kind === 'attack') {
-    const id = packs.resolve(target.source);
-    return id === null ? null : { kind: 'attack', itemId: id };
+    const source = packs.resolve(target.source);
+    return source === null ? null : { ...target, source };
   }
-  if (target.kind === 'save') return { kind: 'save', ability: target.ability };
+  if (target.kind === 'spellDc' || target.kind === 'spellAttack') {
+    const cls = packs.resolve(target.class);
+    return cls === null ? null : { ...target, class: cls };
+  }
+  return target;
+}
+
+/** The engine's target; null for a casting class's numbers, which the engine explains for its first class only. */
+function toEngineTarget(target: ExplainTarget): EngineTarget | null {
+  switch (target.kind) {
+    case 'skill':
+      return { kind: 'skill', id: target.id };
+    case 'attack':
+      return { kind: 'attack', itemId: target.source };
+    case 'save':
+      return { kind: 'save', ability: target.ability };
+    case 'spellDc':
+    case 'spellAttack':
+      return null;
+  }
   return { kind: target.kind };
 }
 
-/** The override key of a number of the sheet, when it has one. */
-function keyOf(target: ExplainTarget): string | null {
-  if (target.kind === 'save') return `save.${target.ability}`;
-  if (target.kind === 'skill') return `skill.${target.id}`;
-  if (target.kind === 'attack' || target.kind === 'passivePerception') return null;
-  return target.kind;
+/** A casting class's save DC or spell attack taken apart, as the engine takes apart its first class's. */
+function castingParts(sheet: EngineSheet, target: CastingTarget): Parts | null {
+  const caster = sheet.spellcasters.find((c) => c.classId === target.class);
+  if (!caster) return null;
+  const total = target.kind === 'spellDc' ? caster.saveDc : caster.attackBonus;
+  const lines: Parts = [
+    ...(target.kind === 'spellDc' ? [{ part: 'base' as const, value: 8, ref: null }] : []),
+    { part: 'ability', value: sheet.abilities[caster.ability].modifier, ref: caster.ability },
+    { part: 'proficiency', value: sheet.proficiencyBonus, ref: null },
+  ];
+  const known = lines.reduce((sum, l) => sum + l.value, 0);
+  return known === total ? lines : [...lines, { part: 'other', value: total - known, ref: null }];
+}
+
+/** The override keys that force a number of the sheet. */
+function keysOf(target: ExplainTarget, sheet: DerivedSheet): string[] {
+  switch (target.kind) {
+    case 'save':
+      return [`save.${target.ability}`];
+    case 'skill':
+      return [`skill.${target.id}`];
+    case 'attack':
+      return [overrideKeys.attackBonus(target.source)];
+    case 'passivePerception':
+      return ['passivePerception', ...sheet.skills.filter((s) => s.id.endsWith('/perception')).map((s) => `skill.${s.id}`)];
+    case 'spellDc':
+    case 'spellAttack':
+      return [`${target.kind}.${target.class}`, target.kind];
+  }
+  return [target.kind];
 }
 
 /** The number as our sheet shows it, overrides and effects included. */
@@ -498,9 +546,9 @@ function shown(sheet: DerivedSheet, target: ExplainTarget): number | null {
     case 'passivePerception':
       return sheet.passivePerception;
     case 'spellDc':
-      return sheet.spellcasting[0]?.saveDc ?? null;
+      return sheet.spellcasting.find((c) => c.class === target.class)?.saveDc ?? null;
     case 'spellAttack':
-      return sheet.spellcasting[0]?.attackBonus ?? null;
+      return sheet.spellcasting.find((c) => c.class === target.class)?.attackBonus ?? null;
     case 'save':
       return sheet.saves[target.ability].bonus;
     case 'skill':
@@ -512,20 +560,20 @@ function shown(sheet: DerivedSheet, target: ExplainTarget): number | null {
 
 function explain(character: RulesCharacter, packs: RulesPacks, target: ExplainTarget): Explained | null {
   const { resolved, index } = prepared(character, packs);
-  const engineTarget = toEngineTarget(target, packs);
-  if (engineTarget === null) return null;
+  const live = resolveTarget(target, packs);
+  if (live === null) return null;
   const ours = derive(character, packs);
   return inEngine(() => {
     const engineChar = engineCharacter(resolved, packs, index, true, true);
-    const result = explainEngine(engineTarget, deriveSheet(engineChar, index), engineChar, index);
-    const total = shown(ours, target);
-    if (!result || total === null) return null;
-    const key = keyOf(target);
-    return {
-      total,
-      forced: key !== null && Object.hasOwn(ours.overridden, key),
-      parts: result.lines.map((l) => ({ part: l.part, value: l.value, ref: l.ref ?? null })),
-    };
+    const engineSheet = deriveSheet(engineChar, index);
+    const engineTarget = toEngineTarget(live);
+    const parts =
+      live.kind === 'spellDc' || live.kind === 'spellAttack'
+        ? castingParts(engineSheet, live)
+        : engineTarget && explainEngine(engineTarget, engineSheet, engineChar, index)?.lines.map((l) => ({ part: l.part, value: l.value, ref: l.ref ?? null }));
+    const total = shown(ours, live);
+    if (!parts || total === null) return null;
+    return { total, forced: keysOf(live, ours).some((key) => Object.hasOwn(ours.overridden, key)), parts };
   });
 }
 

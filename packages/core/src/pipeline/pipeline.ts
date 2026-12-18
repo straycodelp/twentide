@@ -139,7 +139,7 @@ export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type
 
   let result;
   try {
-    result = handler.resolve(input.state, args, input.dice, author);
+    result = handler.resolve(input.state, args, input.dice, author, granted);
   } catch (error) {
     if (error instanceof ArgsError) return rejected([reason('invalidArgs')]);
     throw error;
@@ -160,7 +160,8 @@ export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type
   if (broken.length > 0 && !author.isDm && !granted) why.push(reason('rules'));
   const exceptions = broken.length > 0 ? { exceptions: broken } : {};
   if (why.length > 0) return { status: 'pending', reasons: why, effects: [], ...exceptions };
-  return { status: 'accepted', effects, ...rolls, ...exceptions };
+  const capped = result.capped ? { reasons: [reason('capped')] } : {};
+  return { status: 'accepted', effects, ...rolls, ...exceptions, ...capped };
 }
 
 /** The whole pipeline for a command that arrived at the table. */

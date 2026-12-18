@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import type { Effect } from '../log/types.ts';
 import type { Author, Handler } from '../pipeline/types.ts';
 import { sheetOf } from '../rules/check.ts';
-import { isOverrideKey, overrideRange } from '../rules/overrides.ts';
+import { isOverrideKey, isWholeCastingKey, overrideRange, resolveKey } from '../rules/overrides.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
 import {
   DAMAGE_TYPES,
@@ -68,7 +68,17 @@ const addSchema = v.strictObject({
   combat: v.nullable(v.pipe(v.string(), v.maxLength(100))),
 });
 
-const endSchema = v.union([v.strictObject({ character: characterId, effect: effectId }), v.strictObject({ group: effectId })]);
+/** Why a value was corrected or forced, shown in the history and beside the value. */
+export const correctionNote = v.optional(v.pipe(v.string(), v.maxLength(500)));
+
+const overrideSchema = v.strictObject({
+  character: characterId,
+  key: v.pipe(v.string(), v.maxLength(220)),
+  value: v.nullable(v.pipe(v.number(), v.integer())),
+  note: correctionNote,
+});
+
+const endSchema =v.union([v.strictObject({ character: characterId, effect: effectId }), v.strictObject({ group: effectId })]);
 
 const isEffectPath = (e: Effect): boolean => e.path[0] === 'characters' && e.path[2] === 'effects' && e.path.length === 4;
 
@@ -213,20 +223,25 @@ export function activeHandlers(engine: RulesEngine, packs: RulesPacks, players?:
   };
 
   const setOverride: Handler['resolve'] = (state, args) => {
-    const a = parseArgs(v.strictObject({ character: characterId, key: v.pipe(v.string(), v.maxLength(220)), value: v.nullable(v.pipe(v.number(), v.integer())) }), args);
+    const a = parseArgs(overrideSchema, args);
     if (!isOverrideKey(a.key)) return refuse('invalidArgs');
     const c = own(state.characters, a.character);
     if (!c) return refuse('noCharacter');
-    const path = ['characters', c.id, 'overrides', a.key];
-    const before = own(c.overrides, a.key);
-    if (a.value === null) return before ? done(drop(path, before)) : done();
-    const range = overrideRange(a.key);
+    const resolve = (id: string): string | null => packs.resolve(id);
+    const key = resolveKey(a.key, resolve);
+    const path = ['characters', c.id, 'overrides', key];
+    const before = own(c.overrides, key);
+    // Keys stored under an id since retired by an alias force the same number: they go with this change.
+    const aliased = Object.entries(c.overrides).flatMap(([k, o]) => (k !== key && resolveKey(k, resolve) === key ? [drop(['characters', c.id, 'overrides', k], o)] : []));
+    if (a.value === null) return done(...aliased, ...(before ? [drop(path, before)] : []));
+    if (isWholeCastingKey(key)) return refuse('invalidArgs');
+    const range = overrideRange(key);
     if (a.value < range.min || a.value > range.max) return refuse('invalidArgs');
     // What the derivation gives without active effects, read through the override itself.
-    const probe = sheetOf(engine, packs, { ...c, overrides: { ...c.overrides, [a.key]: { value: a.value, computed: 0 } } });
-    const computed = probe?.overridden[a.key]?.computed;
+    const probe = sheetOf(engine, packs, { ...c, overrides: { ...c.overrides, [key]: { value: a.value, computed: 0 } } });
+    const computed = probe?.overridden[key]?.computed;
     if (computed === undefined) return refuse('noSuchValue');
-    return done(put(path, { value: a.value, computed }, before));
+    return done(...aliased, put(path, { value: a.value, computed, ...(a.note ? { note: a.note } : {}) }, before));
   };
 
   const startConcentration: Handler['resolve'] = (state, args, _dice, by) => {
