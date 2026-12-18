@@ -12,7 +12,7 @@ const SCREENS = [
   ['players', /Giocatori|Players/],
   ['requests', /Richieste|Requests/],
   ['history', /Cronologia|History/],
-  ['combat', /Scontro|Combat/],
+  ['combat', /Battaglia|Combat/],
   ['campaign', /Campagna|Campaign/],
   ['settings', /Impostazioni app|App/],
 ] as const;

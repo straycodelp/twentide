@@ -27,9 +27,9 @@ test('player: joins, is given a character, and plays their turn', async ({ progr
   await program.shot('player-sheet', player);
 
   // A fight: Alice rolls her own initiative, the DM begins round 1.
-  await dm.locator('.menu-item', { hasText: /Scontro|Combat/ }).click();
+  await dm.locator('.menu-item', { hasText: /Battaglia|Combat/ }).click();
   await dm.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
-  await player.locator('.menu-item', { hasText: /Scontro|Combat/ }).click();
+  await player.locator('.menu-item', { hasText: /Battaglia|Combat/ }).click();
   await player.getByLabel(/Iniziativa|Initiative/).fill('18');
   await player.getByLabel(/Iniziativa|Initiative/).press('Enter');
   await expect(dm.locator('.initiative input').first()).toHaveValue('18');
