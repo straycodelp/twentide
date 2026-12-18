@@ -1,6 +1,7 @@
 // The words for what a correction or a forced value changes, in the history and in the requests.
 import type { Content } from '../content.ts';
 import type { MessageKey, Translate } from '../i18n/index.ts';
+import { isLevelKey, levelValueName } from '../shared/proficiency-level.ts';
 
 type Args = Readonly<Record<string, unknown>>;
 
@@ -38,6 +39,8 @@ function keyLabel(t: Translate, nameOf: Content['nameOf'], key: string, locale: 
       return t('sheet.toHitOf', { name: named });
     case 'attackDamage':
       return t('sheet.damageOf', { name: named });
+    case 'skillLevel':
+      return `${named}: ${t('explain.proficiency')}`;
     default:
       return named;
   }
@@ -55,7 +58,10 @@ function fieldLabel(t: Translate, nameOf: Content['nameOf'], field: string, args
 /** The new value, after the old one where the command carries it. */
 function changeText(t: Translate, nameOf: Content['nameOf'], args: Args, locale: 'en' | 'it'): string | undefined {
   if (typeof args['from'] === 'number' && typeof args['to'] === 'number') return t('history.fromTo', { from: args['from'], to: args['to'] });
-  if (typeof args['value'] === 'number') return t('history.setTo', { value: args['value'] });
+  if (typeof args['value'] === 'number') {
+    const level = typeof args['key'] === 'string' && isLevelKey(args['key']);
+    return t('history.setTo', { value: level ? levelValueName(t, args['value']) : args['value'] });
+  }
   if (args['value'] === null && typeof args['key'] === 'string') return t('history.computedAgain');
   if (args['field'] !== 'subclass') return undefined;
   return typeof args['subclass'] === 'string' ? nameOf(args['subclass'], locale) : t('common.none');

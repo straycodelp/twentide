@@ -6,7 +6,6 @@ import { useI18n, type MessageKey } from '../../i18n/index.ts';
 import { Btn, Overlay, Panel, PanelHeader } from '../../ui/kit.tsx';
 import { useContent } from '../content-context.ts';
 import type { Send } from '../Play.tsx';
-import { useRepairMode } from '../repair-context.ts';
 import { ChoiceDialog } from './ChoiceDialog.tsx';
 import { ImprovementDialog, storedImprovements } from './ImprovementDialog.tsx';
 import { withoutAt } from './picks.ts';
@@ -75,7 +74,7 @@ export function Choices({ character, sheet, send, disabled, edit }: Props) {
             cls={open.cls}
             disabled={disabled}
             onPick={(subclass) => {
-              send('correct', { character: character.id, field: 'subclass', class: open.cls, subclass });
+              send('chooseSubclass', { character: character.id, class: open.cls, subclass });
               close();
             }}
           />
@@ -115,13 +114,12 @@ function useRows({ character, sheet, send, edit }: Props, setOpen: (open: Open) 
   const { nameOf } = useContent();
   const titleOf = useChoiceTitle();
   const text = useOptionText();
-  const mode = useRepairMode();
 
   const subclasses: Row[] = sheet.subclassDue.map((cls) => ({
     id: `subclass:${cls}`,
     title: `${nameOf(cls, locale)}: ${t('choose.subclass')}`,
     detail: t('choose.left', { count: 1 }),
-    action: t(mode === 'ask' ? 'choose.ask' : 'choose.pick'),
+    action: t('choose.pick'),
     act: () => setOpen({ kind: 'subclass', cls }),
   }));
 

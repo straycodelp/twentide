@@ -1,6 +1,6 @@
 // The DM's overrides on a derived sheet: a fixed value replaces what the derivation gives without active
 // effects, and the active effects still add on top. Every number the sheet shows has a key.
-import type { AbilityKey, AttackSheet, ContentId, DamageSheet, DerivedSheet, RulesWarning, SpellcastingSheet } from './types.ts';
+import type { AbilityKey, AttackSheet, ContentId, DamageSheet, DerivedSheet, ProficiencyLevel, RulesWarning, SpellcastingSheet } from './types.ts';
 
 const ABILITIES: readonly string[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
 const HIT_DICE: readonly string[] = ['d6', 'd8', 'd10', 'd12'];
@@ -12,14 +12,33 @@ const PLAIN_KEYS: readonly string[] = [
 /** The keys of every casting class at once: read as before, but only ever taken away now. */
 export const isWholeCastingKey = (key: string): boolean => key === 'spellDc' || key === 'spellAttack';
 
+/** A skill's proficiency levels, in the order a forced `skillLevel` value counts them. */
+export const PROFICIENCY_LEVELS: readonly ProficiencyLevel[] = ['none', 'half', 'proficient', 'expertise'];
+
+/** What a proficiency level adds to a check; half rounds down, as the 2024 rules do. */
+export function levelBonus(level: ProficiencyLevel, proficiencyBonus: number): number {
+  switch (level) {
+    case 'none':
+      return 0;
+    case 'half':
+      return Math.floor(proficiencyBonus / 2);
+    case 'proficient':
+      return proficiencyBonus;
+    case 'expertise':
+      return 2 * proficiencyBonus;
+  }
+}
+
 /** Kinds whose key ends in a content id. */
-const ID_KINDS: readonly string[] = ['skill', 'spellDc', 'spellAttack', 'attackBonus', 'attackDamage', 'resource'];
+const ID_KINDS: readonly string[] = ['skill', 'skillLevel', 'spellDc', 'spellAttack', 'attackBonus', 'attackDamage', 'resource'];
 const MAX_ID = 200;
 /** The unarmed strike has no entry: its attack keys use this word, which no content id can be. */
 const UNARMED = 'unarmed';
 
 /** The keys of the numbers that take an id, as the screens build them. */
 export const overrideKeys = {
+  /** A skill's proficiency level, by its index in `PROFICIENCY_LEVELS`. */
+  skillLevel: (skill: ContentId): string => `skillLevel.${skill}`,
   spellDc: (cls: ContentId): string => `spellDc.${cls}`,
   spellAttack: (cls: ContentId): string => `spellAttack.${cls}`,
   attackBonus: (source: ContentId | null): string => `attackBonus.${source ?? UNARMED}`,
@@ -46,7 +65,7 @@ export function isOverrideKey(key: string): boolean {
 }
 
 /** Kinds whose id is a content id; a resource's is the engine's own. */
-const CONTENT_KINDS: readonly string[] = ['skill', 'spellDc', 'spellAttack', 'attackBonus', 'attackDamage'];
+const CONTENT_KINDS: readonly string[] = ['skill', 'skillLevel', 'spellDc', 'spellAttack', 'attackBonus', 'attackDamage'];
 
 /** The key with its content id resolved through the packs' aliases; unchanged when nothing resolves it. */
 export function resolveKey(key: string, resolve: (id: ContentId) => ContentId | null): string {
@@ -74,6 +93,7 @@ const RANGES: Readonly<Record<string, Range>> = {
   hpMax: { min: 1, max: 10_000 },
   speed: { min: 0, max: 1_000 },
   proficiency: { min: 0, max: 20 },
+  skillLevel: { min: 0, max: PROFICIENCY_LEVELS.length - 1 },
   ac: { min: 0, max: 100 },
   spellDc: { min: 0, max: 100 },
   passivePerception: { min: 0, max: 100 },
@@ -134,6 +154,10 @@ export function valueOf(sheet: Sheet, key: string): number | null {
       return sheet.saves[rest as AbilityKey].bonus;
     case 'skill':
       return sheet.skills.find((s) => s.id === rest)?.bonus ?? null;
+    case 'skillLevel': {
+      const skill = sheet.skills.find((s) => s.id === rest);
+      return skill ? PROFICIENCY_LEVELS.indexOf(skill.level) : null;
+    }
     case 'attackBonus':
       return attacksOf(sheet, rest)[0]?.attackBonus ?? null;
     case 'attackDamage': {
@@ -171,10 +195,22 @@ function castingWith(sheet: Sheet, key: string, value: number, plain: Sheet, ful
   };
 }
 
+/** `sheet` with a skill at the level of index `value`: its bonus moves by what the two levels add, and passive Perception with it. */
+function levelWith(sheet: Sheet, skill: string, value: number): Sheet {
+  const level = PROFICIENCY_LEVELS[value];
+  const before = sheet.skills.find((s) => s.id === skill);
+  if (level === undefined || !before) return sheet;
+  const by = levelBonus(level, sheet.proficiencyBonus) - levelBonus(before.level, sheet.proficiencyBonus);
+  const proficient = level === 'proficient' || level === 'expertise';
+  const perception = skill.endsWith('/perception') ? { passivePerception: sheet.passivePerception + by } : {};
+  return { ...sheet, ...perception, skills: sheet.skills.map((s) => (s.id === skill ? { ...s, level, proficient, bonus: s.bonus + by } : s)) };
+}
+
 /** `sheet` with the number of `key` shown as `value` plus what the active effects add to it. */
 function shownWith(sheet: Sheet, key: string, value: number, plain: Sheet, full: Sheet): Sheet {
   const [kind, rest] = partsOf(key);
   if (kind === 'spellDc' || kind === 'spellAttack') return castingWith(sheet, key, value, plain, full);
+  if (kind === 'skillLevel') return rest === null ? sheet : levelWith(sheet, rest, value);
   const shown = value + ((valueOf(full, key) ?? 0) - (valueOf(plain, key) ?? 0));
   // What the forced value moves the number by, for the numbers several lines share (an attack and its off-hand).
   const by = value - (valueOf(plain, key) ?? value);
@@ -227,8 +263,11 @@ function shownWith(sheet: Sheet, key: string, value: number, plain: Sheet, full:
 
 const FLOWS = (key: string): boolean => key.startsWith('ability.') || key === 'proficiency';
 
+/** Keys applied before others they overlap: a skill's level before a forced bonus of the skill. */
+const EARLY = (key: string): boolean => key.startsWith('skillLevel.');
 /** Keys applied after others they overlap: passive Perception after the skill, a class's casting after every class's. */
 const LATE = (key: string): boolean => key === 'passivePerception' || key.startsWith('spellDc.') || key.startsWith('spellAttack.');
+const MIDDLE = (key: string): boolean => !EARLY(key) && !LATE(key);
 
 /**
  * The sheet with the overrides applied. `full` is derived with everything, the abilities and the proficiency bonus
@@ -243,7 +282,7 @@ export function withOverrides(
   let sheet = full;
   const overridden: Record<string, { value: number, computed: number }> = {};
   const stale: RulesWarning[] = [];
-  const ordered = [...overrides.filter(([key]) => !LATE(key)), ...overrides.filter(([key]) => LATE(key))];
+  const ordered = [...overrides.filter(([key]) => EARLY(key)), ...overrides.filter(([key]) => MIDDLE(key)), ...overrides.filter(([key]) => LATE(key))];
   for (const [key, o] of ordered) {
     const computed = valueOf(FLOWS(key) ? unforced : plain, key);
     if (computed === null) continue;

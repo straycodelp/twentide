@@ -12,6 +12,14 @@ test('repair: the DM corrects a computed number and a stored one, and the histor
   await page.getByRole('dialog').getByRole('button', { name: /^(Correct|Correggi) / }).click();
   await expect(head.locator('.forced-mark')).toHaveCount(1);
 
+  // A skill's proficiency level, apart from its number.
+  await page.getByRole('tab', { name: /^(Abilities|Caratteristiche)/ }).click();
+  await page.locator('.explain-button').filter({ hasText: /^(Perception|Percezione)/ }).first().click();
+  await page.getByRole('dialog').getByRole('combobox', { name: either('Proficiency', 'Competenza') }).selectOption({ index: 3 });
+  await program.shot('repair-level');
+  await page.getByRole('dialog').getByRole('button', { name: either('Correct the proficiency', 'Correggi la competenza') }).click();
+  await expect(page.locator('.explain-button').filter({ hasText: /^(Perception|Percezione)/ }).getByRole('img', { name: either('Expertise', 'Maestria') })).toBeVisible();
+
   // Stored values are corrected while the sheet is edited.
   await head.getByRole('button', { name: either('Edit', 'Modifica') }).click();
   await page.getByRole('button', { name: /^(Correct|Correggi) (Temp HP|Temporanei|PF temp)/ }).first().click();

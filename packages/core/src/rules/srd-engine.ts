@@ -28,7 +28,7 @@ import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { parsePack } from '../packs/schema.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
 import { srdPlay } from './srd-engine-play.ts';
-import { overrideKeys, resolveOverrides, withOverrides } from './overrides.ts';
+import { levelBonus, overrideKeys, resolveOverrides, withOverrides } from './overrides.ts';
 import {
   RulesError,
   type AbilityKey,
@@ -568,11 +568,11 @@ function keysOf(target: ExplainTarget, sheet: DerivedSheet): string[] {
     case 'save':
       return [`save.${target.ability}`];
     case 'skill':
-      return [`skill.${target.id}`];
+      return [`skill.${target.id}`, overrideKeys.skillLevel(target.id)];
     case 'attack':
       return [overrideKeys.attackBonus(target.source)];
     case 'passivePerception':
-      return ['passivePerception', ...sheet.skills.filter((s) => s.id.endsWith('/perception')).map((s) => `skill.${s.id}`)];
+      return ['passivePerception', ...sheet.skills.filter((s) => s.id.endsWith('/perception')).flatMap((s) => [`skill.${s.id}`, overrideKeys.skillLevel(s.id)])];
     case 'spellDc':
     case 'spellAttack':
       return [`${target.kind}.${target.class}`, target.kind];
@@ -604,6 +604,24 @@ function shown(sheet: DerivedSheet, target: ExplainTarget): number | null {
   }
 }
 
+const LEVEL_PARTS: ReadonlySet<Parts[number]['part']> = new Set(['proficiency', 'expertise', 'halfProficiency']);
+
+/** A skill's parts with its proficiency as the sheet shows it, when a level forced by hand differs from the engine's. */
+function levelParts(parts: Parts, ours: DerivedSheet, target: ExplainTarget): Parts {
+  if (target.kind !== 'skill' || !Object.hasOwn(ours.overridden, overrideKeys.skillLevel(target.id))) return parts;
+  const skill = ours.skills.find((s) => s.id === target.id);
+  if (!skill) return parts;
+  const pb = ours.proficiencyBonus;
+  const level: Parts =
+    skill.level === 'half'
+      ? [{ part: 'halfProficiency', value: levelBonus('half', pb), ref: null }]
+      : skill.level === 'none'
+        ? []
+        : [{ part: 'proficiency', value: pb, ref: null }, ...(skill.level === 'expertise' ? [{ part: 'expertise' as const, value: pb, ref: null }] : [])];
+  const kept = parts.filter((p) => !LEVEL_PARTS.has(p.part));
+  return [...kept.slice(0, 1), ...level, ...kept.slice(1)];
+}
+
 function explain(character: RulesCharacter, packs: RulesPacks, target: ExplainTarget): Explained | null {
   const { resolved, index } = prepared(character, packs);
   const live = resolveTarget(target, packs);
@@ -619,7 +637,7 @@ function explain(character: RulesCharacter, packs: RulesPacks, target: ExplainTa
         : engineTarget && explainEngine(engineTarget, engineSheet, engineChar, index)?.lines.map((l) => ({ part: l.part, value: l.value, ref: l.ref ?? null }));
     const total = shown(ours, live);
     if (!parts || total === null) return null;
-    return { total, forced: keysOf(live, ours).some((key) => Object.hasOwn(ours.overridden, key)), parts };
+    return { total, forced: keysOf(live, ours).some((key) => Object.hasOwn(ours.overridden, key)), parts: levelParts(parts, ours, live) };
   });
 }
 

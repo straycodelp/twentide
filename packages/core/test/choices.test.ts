@@ -162,6 +162,44 @@ describe('a pick the engine cannot use is refused', () => {
   });
 });
 
+describe('a subclass that is due', () => {
+  const WARLOCK = 'srd52:class/warlock';
+  const FIEND = 'srd52:subclass/fiend-patron';
+  const pick = (s: Session, subclass = FIEND) => s.send(alice, 'chooseSubclass', { character: HERO, class: WARLOCK, subclass });
+  /** Vex at level 3, due her patron. */
+  const due = (): Session => {
+    const s = withHero();
+    for (let i = 0; i < 2; i++) s.dm('gainLevel', { character: HERO, class: WARLOCK });
+    return s;
+  };
+
+  it('is chosen by its player without the DM', () => {
+    const s = due();
+    expect(pick(s).status).toBe('accepted');
+    expect(s.state.characters[HERO]?.classes[0]?.subclass).toBe(FIEND);
+    expect(s.sheet(HERO).subclassDue).toEqual([]);
+  });
+
+  it('is refused before its level and once the class has one: changing it is a correction, which waits for the DM', () => {
+    const early = withHero();
+    expect(pick(early).reasons).toEqual([{ code: 'notDue' }]);
+    const s = due();
+    pick(s);
+    expect(pick(s, 'srd52:subclass/evoker').reasons).toEqual([{ code: 'notDue' }]);
+    const change = s.send(alice, 'correct', { character: HERO, field: 'subclass', class: WARLOCK, subclass: 'srd52:subclass/evoker' });
+    expect(change.status).toBe('pending');
+  });
+
+  it("follows the build row of the permissions, and another class's subclass still breaks a rule", () => {
+    const s = due();
+    s.dm('setPermissions', { category: 'build', scope: 'mine', value: 'approval' });
+    expect(pick(s).status).toBe('pending');
+    const other = due();
+    expect(pick(other, 'srd52:subclass/evoker')).toMatchObject({ status: 'pending', exceptions: ['subclassMismatch'] });
+    expect(pick(other, 'srd52:class/bard').reasons).toEqual([{ code: 'unknownContent' }]);
+  });
+});
+
 const CLASSES = ['barbarian', 'bard', 'cleric', 'druid', 'fighter', 'monk', 'paladin', 'ranger', 'rogue', 'sorcerer', 'warlock', 'wizard'];
 const SUBCLASS: Readonly<Record<string, string>> = {
   barbarian: 'path-of-the-berserker', bard: 'college-of-lore', cleric: 'life-domain', druid: 'circle-of-the-land', fighter: 'champion',

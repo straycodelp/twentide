@@ -68,6 +68,36 @@ describe('every number of the sheet can be forced', () => {
     expect(force(s, overrideKeys.attackBonus(null), 3).status).toBe('rejected');
   });
 
+  it("a skill's proficiency level, up or down, which moves its bonus and passive Perception", () => {
+    const s = armedMage();
+    const perception = 'srd52:skill/perception';
+    const before = s.sheet(HERO).skills.find((x) => x.id === perception);
+    expect(before).toMatchObject({ level: 'none', bonus: 1 });
+    expect(force(s, overrideKeys.skillLevel(perception), 3, 'a blessing of the old god').status).toBe('accepted');
+    const sheet = s.sheet(HERO);
+    expect(sheet.skills.find((x) => x.id === perception)).toMatchObject({ level: 'expertise', proficient: true, bonus: 5 });
+    expect(sheet.passivePerception).toBe(15);
+    expect(sheet.overridden[overrideKeys.skillLevel(perception)]).toEqual({ value: 3, computed: 0 });
+    expect(srdEngine.explain(toRules(hero(s)), packs, { kind: 'skill', id: perception })).toMatchObject({
+      total: 5,
+      forced: true,
+      parts: [{ part: 'ability', value: 1, ref: 'wis' }, { part: 'proficiency', value: 2, ref: null }, { part: 'expertise', value: 2, ref: null }],
+    });
+    // A forced number still wins over the level.
+    force(s, `skill.${perception}`, 9);
+    expect(s.sheet(HERO).skills.find((x) => x.id === perception)).toMatchObject({ level: 'expertise', bonus: 9 });
+  });
+
+  it('a proficient skill taken down to half, and a level outside the four refused', () => {
+    const s = armedMage();
+    const arcana = 'srd52:skill/arcana';
+    expect(s.sheet(HERO).skills.find((x) => x.id === arcana)).toMatchObject({ level: 'proficient', bonus: 5 });
+    force(s, overrideKeys.skillLevel(arcana), 1);
+    expect(s.sheet(HERO).skills.find((x) => x.id === arcana)).toMatchObject({ level: 'half', proficient: false, bonus: 4 });
+    expect(force(s, overrideKeys.skillLevel(arcana), 4).reasons).toEqual([{ code: 'invalidArgs' }]);
+    expect(s.send(alice, 'setOverride', { character: HERO, key: overrideKeys.skillLevel(arcana), value: 2 }).status).toBe('pending');
+  });
+
   it('passive Perception, after a forced Perception', () => {
     const s = armedMage();
     force(s, 'skill.srd52:skill/perception', 5);

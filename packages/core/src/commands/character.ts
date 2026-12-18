@@ -5,7 +5,8 @@ import { kindOf } from '../packs/schema.ts';
 import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
 import type { Dice } from '../rules/dice.ts';
 import type { Roll } from '../log/types.ts';
-import type { RulesPacks } from '../rules/types.ts';
+import { sheetOf } from '../rules/check.ts';
+import type { RulesEngine, RulesPacks } from '../rules/types.ts';
 import { COLOURS, freeArms, PATTERNS, SECOND_COLOURS } from '../state/arms.ts';
 import type { Character, CharacterClass, CampaignState } from '../state/types.ts';
 import { abilities, abilityKey, characterId, contentId, freeText, name, parseArgs } from './args.ts';
@@ -187,6 +188,28 @@ function gainLevel(packs: RulesPacks, players: PlayerPacks): Handler['resolve'] 
   };
 }
 
+const subclassSchema = v.strictObject({ character: characterId, class: contentId, subclass: contentId });
+
+/**
+ * The subclass of a class that is due one (`subclassDue`): a choice of the build. Another subclass, or one before its
+ * level, is a correction (`correct`).
+ */
+function chooseSubclass(engine: RulesEngine, packs: RulesPacks, players: PlayerPacks): Handler['resolve'] {
+  return (state, args, _dice, by) => {
+    const known = knownTo(packs, players, by);
+    const a = parseArgs(subclassSchema, args);
+    const subclass = known(a.subclass, 'subclass');
+    if (subclass === null) return refuse('unknownContent');
+    return withCharacter(state, a.character, (c) => {
+      const live = packs.resolve(a.class) ?? a.class;
+      const cls = c.classes.find((x) => x.class === live);
+      if (!cls) return refuse('noSuchClass');
+      if (!(sheetOf(engine, packs, c)?.subclassDue.includes(cls.class) ?? false)) return refuse('notDue');
+      return done(set(['characters', c.id, 'classes'], c.classes.map((x) => (x === cls ? { ...x, subclass } : x)), c.classes));
+    });
+  };
+}
+
 const removeLevel: Handler['resolve'] = (state, args) => {
   const a = parseArgs(v.strictObject({ character: characterId, class: contentId }), args);
   return withCharacter(state, a.character, (c) => {
@@ -229,13 +252,14 @@ const build = (resolve: Handler['resolve']): Handler => ({ category: 'build', ve
 const advance = (resolve: Handler['resolve']): Handler => ({ category: 'advance', version: 1, resolve });
 
 /** The handlers that need the campaign's packs. */
-export function characterHandlers(packs: RulesPacks, players?: PlayerPacks): Readonly<Record<string, Handler>> {
+export function characterHandlers(engine: RulesEngine, packs: RulesPacks, players?: PlayerPacks): Readonly<Record<string, Handler>> {
   return {
     createCharacter: build(createCharacter(packs, players)),
     setAbilities: build(setAbilities),
     setSpecies: build(setOrigin(packs, players, 'species')),
     setBackground: build(setOrigin(packs, players, 'background')),
     chooseFeature: build(chooseFeature(packs, players)),
+    chooseSubclass: build(chooseSubclass(engine, packs, players)),
     gainLevel: advance(gainLevel(packs, players)),
     removeLevel: advance(removeLevel),
     setText: { category: 'text', version: 1, resolve: setText },

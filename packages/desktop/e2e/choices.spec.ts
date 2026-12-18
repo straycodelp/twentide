@@ -15,7 +15,7 @@ async function addLevel(window: Page, total: number): Promise<void> {
   await expect(window.locator('.sheet-head')).toContainText(new RegExp(`(Level|Livello) ${total}`));
 }
 
-test('choices: the DM makes them after each level, a player asks for the subclass', async ({ program }) => {
+test('choices: the DM makes them after each level, a player picks the subclass that is due', async ({ program }) => {
   const { page: dm } = program;
   await campaignWithCharacter(program, 'Vex', /^(Ladro|Rogue)$/);
   await program.shot('choices-todo');
@@ -65,12 +65,10 @@ test('choices: the DM makes them after each level, a player asks for the subclas
   await dialog(player).getByRole('button', { name: either('Save', 'Salva') }).click();
   await expect(dialog(player)).toHaveCount(0);
 
-  // The subclass waits for the DM.
+  // So is the subclass that is due: changing it later is a correction, which waits for the DM.
   await row(player, SUBCLASS).getByRole('button').click();
   await dialog(player).getByRole('radio').first().check();
-  await dialog(player).getByRole('button', { name: either('Ask to choose', 'Chiedi di scegliere') }).click();
-  await dm.locator('.menu-item', { hasText: /Richieste|Requests/ }).click();
-  await dm.getByRole('button', { name: /Approva|Approve/ }).click();
+  await dialog(player).getByRole('button', { name: either('Save', 'Salva') }).click();
   await expect(row(player, SUBCLASS)).toHaveCount(0);
 
   const sideways = await player.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);

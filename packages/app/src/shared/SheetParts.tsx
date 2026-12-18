@@ -66,7 +66,7 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
         <ul className={CHECKS}>
           {sheet.skills.map((s) => (
             <li key={s.id}>
-              <Explain character={character} sheet={sheet} title={nameOf(s.id, locale)} target={{ kind: 'skill', id: s.id }} overrideKey={`skill.${s.id}`} send={force} block className={CHECK}>
+              <Explain character={character} sheet={sheet} title={nameOf(s.id, locale)} target={{ kind: 'skill', id: s.id }} overrideKey={`skill.${s.id}`} level={{ key: overrideKeys.skillLevel(s.id), current: s.level }} send={force} block className={CHECK}>
                 <Check name={`${nameOf(s.id, locale)} (${name(s.ability)})`} bonus={s.bonus} level={s.level} />
               </Explain>
             </li>
