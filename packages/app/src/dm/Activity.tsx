@@ -1,4 +1,4 @@
-import { Check, Inbox, X } from 'lucide-react';
+import { Check, Inbox, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { keyId, type CampaignState, type HistoryEntry, type LogPoint, type Pending } from '@twentide/core';
 import type { DeskBridge } from '@twentide/desktop/bridge';
@@ -118,7 +118,9 @@ export function HistoryList({ bridge, state, at, run }: {
                   {e.status !== 'accepted' && <Badge tone={e.status === 'rejected' ? 'error' : 'pending'}>{t(`status.${e.status}`)}</Badge>}
                   {/* Offered on what changed a character; the campaign's own commands have their screens. */}
                   {command !== undefined && typeof e.summary['character'] === 'string' && (
-                    <ConfirmButton label={t('history.undo')} question={t('history.confirmUndo', { what: [commandLabel(t, e.type), about(t, content, state, e.summary, locale)].filter(Boolean).join(' · ') })} onConfirm={() => void run('undo', { command })} />
+                    <ConfirmButton label={t('history.undo')} question={t('history.confirmUndo', { what: [commandLabel(t, e.type), about(t, content, state, e.summary, locale)].filter(Boolean).join(' · ') })} onConfirm={() => void run('undo', { command })}>
+                      <Undo2 className="size-4" aria-hidden /> {t('history.undo')}
+                    </ConfirmButton>
                   )}
                 </li>
               );

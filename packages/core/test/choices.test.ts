@@ -33,6 +33,18 @@ describe('the choices on the sheet', () => {
     expect(choice(sheet, 'srd52:rule/languages/standard').options).toContainEqual({ value: 'dwarvish', entry: 'srd52:language/dwarvish', met: true });
   });
 
+  it('offers the rare and secret languages too, marked as outside the rules, and takes one', () => {
+    const KEY = 'srd52:rule/languages/standard';
+    const offered = choice(derive(level('fighter', 1)), KEY).options;
+    expect(offered).toContainEqual({ value: 'celestial', entry: 'srd52:language/celestial', met: false });
+    expect(offered).toContainEqual({ value: 'druidic', entry: 'srd52:language/druidic', met: false });
+    expect(offered).toContainEqual({ value: 'elvish', entry: 'srd52:language/elvish', met: true });
+    expect(offered.map((o) => o.value)).not.toContain('common');
+    const taken = derive(level('fighter', 1, { choices: { [KEY]: ['celestial'] } }));
+    expect(taken.proficiencies.language).toContain('srd52:language/celestial');
+    expect(choice(taken, KEY)).toMatchObject({ selected: ['celestial'], remaining: 1 });
+  });
+
   it('gives an ability bonus its value and no entry', () => {
     const sheet = derive(level('fighter', 1, { choices: { 'srd52:background/sage/ability-increase': ['srd52:trait/sage-ability-2-1'] } }));
     const plus2 = sheet.choices.find((c) => c.grants === 'abilityBonus' && c.value === 2);

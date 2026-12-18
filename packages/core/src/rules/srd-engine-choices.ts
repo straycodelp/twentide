@@ -29,7 +29,8 @@ function entryOf(option: string, grants: PendingChoice['grants'], packs: RulesPa
 }
 
 function choiceOf(c: PendingChoice, packs: RulesPacks, slugs: SlugIds): ChoiceSheet {
-  const options: ChoiceOption[] = c.options.map((value) => ({ value, entry: entryOf(value, c.grants, packs, slugs), met: c.needs?.[value]?.met ?? true }));
+  const option = (value: string, met: boolean): ChoiceOption => ({ value, entry: entryOf(value, c.grants, packs, slugs), met });
+  const options: ChoiceOption[] = [...c.options.map((v) => option(v, c.needs?.[v]?.met ?? true)), ...(c.outside ?? []).map((v) => option(v, false))];
   return { key: c.key, source: c.source, grants: c.grants, choose: c.choose, value: c.value ?? null, options, selected: [...c.selected], remaining: c.remaining };
 }
 

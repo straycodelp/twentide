@@ -32,7 +32,7 @@ export function LevelForce({ current, forced, mode, onForce }: Props) {
         </select>
       </label>
       <div className="flex flex-wrap gap-2">
-        <Btn size="sm" variant="primary" disabled={picked === current} onClick={() => onForce(PROFICIENCY_LEVELS.indexOf(picked))}>
+        <Btn size="sm" variant="outline" disabled={picked === current} onClick={() => onForce(PROFICIENCY_LEVELS.indexOf(picked))}>
           {t(ask ? 'explain.askLevel' : 'explain.forceLevel')}
         </Btn>
         {forced && (

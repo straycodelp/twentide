@@ -69,7 +69,7 @@ export function PendingBadge() {
   );
 }
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'outline';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'outline' | 'accent';
 
 const VARIANTS: Readonly<Record<ButtonVariant, string>> = {
   primary: 'border-transparent bg-primary text-primary-foreground hover:bg-primary/90',
@@ -78,6 +78,8 @@ const VARIANTS: Readonly<Record<ButtonVariant, string>> = {
   danger: 'border-transparent bg-error text-primary-foreground hover:bg-error/90',
   success: 'border-transparent bg-success text-primary-foreground hover:bg-success/90',
   outline: 'border-border bg-transparent text-foreground hover:bg-secondary',
+  // For an action repeated down a list, where solid buttons would shout.
+  accent: 'border-primary bg-transparent text-foreground hover:bg-primary/15',
 };
 
 type ButtonProps = ComponentProps<'button'> & { readonly variant?: ButtonVariant, readonly size?: 'sm' | 'md' };

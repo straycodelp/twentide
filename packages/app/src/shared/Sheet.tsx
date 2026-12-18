@@ -197,10 +197,7 @@ function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
           {edit && send ? (
             <OriginsEdit character={character} send={send} disabled={disabled} />
           ) : (
-            <p className="m-0 mt-1 leading-relaxed text-pretty text-muted-foreground">
-              {nameOf(character.species, locale)} · {classLine(content, character.classes, locale)}
-              {character.background ? ` · ${nameOf(character.background, locale)}` : ''}
-            </p>
+            <Parts parts={[nameOf(character.species, locale), classLine(content, character.classes, locale), ...(character.background ? [nameOf(character.background, locale)] : [])]} />
           )}
         </div>
         {onToggle && (
@@ -239,6 +236,24 @@ function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
       <State character={character} down={max !== null && character.hp.damage >= max} />
       {send && <QuickActions character={character} max={max} send={send} disabled={disabled} />}
     </header>
+  );
+}
+
+/**
+ * A line of facts that breaks between them. Each carries its separator to its left, where the start of a line clips it,
+ * so no line begins or ends with one.
+ */
+function Parts({ parts }: { readonly parts: readonly string[] }) {
+  return (
+    <div className="mt-1 overflow-hidden leading-relaxed text-muted-foreground">
+      <ul className="m-0 -ml-4 flex list-none flex-wrap p-0">
+        {parts.map((part, i) => (
+          <li key={i} className="relative pl-4 before:absolute before:left-1.5 before:content-['·']">
+            {part}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

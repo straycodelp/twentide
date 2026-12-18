@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, Overlay, type ButtonVariant } from './kit.tsx';
 
-export function ConfirmButton({ label, question, onConfirm, disabled, className, variant = 'ghost', size = 'sm', children }: {
+export function ConfirmButton({ label, question, onConfirm, disabled, className, variant = 'outline', size = 'sm', children }: {
   /** Names the action, on the button and on the one that does it. */
   readonly label: string
   readonly question: string

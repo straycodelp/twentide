@@ -574,6 +574,9 @@ export const en = {
 
   'level.up': 'Level up',
   'choose.title': 'To choose',
+  'choose.todo': '{count} choices to make',
+  'choose.todoOne': '1 choice to make',
+  'choose.made': 'Choices made',
   'choose.left': '{count} to choose',
   'choose.pick': 'Choose',
   'choose.change': 'Change',

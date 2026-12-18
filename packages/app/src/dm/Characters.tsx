@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, ArrowLeft, Plus, Users } from 'lucide-react';
+import { ArrowLeft, Plus, Users } from 'lucide-react';
 import { useState } from 'react';
 import type { CampaignState, Character, DmView } from '@twentide/core';
 import { characterId } from '../ids.ts';
@@ -117,7 +117,7 @@ function Manage({ character, state, run, onArchived }: { readonly character: Cha
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 max-w-prose text-sm leading-relaxed text-muted-foreground">{t('dm.chars.archiveHint')}</p>
         <Btn size="sm" variant="outline" onClick={() => void run('archiveCharacter', { character: character.id }).then((done) => done && onArchived())}>
-          <Archive className="size-4" aria-hidden /> {t('dm.chars.archive')}
+          {t('dm.chars.archive')}
         </Btn>
       </div>
     </Panel>
@@ -139,7 +139,7 @@ function Archived({ characters, run, onOpen }: { readonly characters: readonly C
               <span className="block text-sm text-muted-foreground">{classLine(content, c.classes, locale)}</span>
             </button>
             <Btn size="sm" variant="outline" aria-label={t('dm.chars.restoreOf', { name: c.name })} onClick={() => void run('restoreCharacter', { character: c.id })}>
-              <ArchiveRestore className="size-4" aria-hidden /> {t('dm.chars.restore')}
+              {t('dm.chars.restore')}
             </Btn>
           </li>
         ))}

@@ -114,16 +114,16 @@ function Item({ character, id, item, send, correcting = false, disabled }: {
       </div>
       {send && (
         <div className="mt-2 flex flex-wrap gap-1">
-          <Btn size="sm" variant="ghost" disabled={disabled} onClick={() => act(item.equipped ? 'unequip' : 'equip')}>
+          <Btn size="sm" variant="outline" disabled={disabled} onClick={() => act(item.equipped ? 'unequip' : 'equip')}>
             {t(item.equipped ? 'inv.unequip' : 'inv.equip')}
           </Btn>
           {attunement(item.entry) && (
-            <Btn size="sm" variant="ghost" disabled={disabled} onClick={() => act(item.attuned ? 'unattune' : 'attune')}>
+            <Btn size="sm" variant="outline" disabled={disabled} onClick={() => act(item.attuned ? 'unattune' : 'attune')}>
               {t(item.attuned ? 'inv.unattune' : 'inv.attune')}
             </Btn>
           )}
           {item.quantity > 1 && (
-            <Btn size="sm" variant="ghost" disabled={disabled} onClick={() => act('removeItem', { quantity: 1 })}>
+            <Btn size="sm" variant="outline" disabled={disabled} onClick={() => act('removeItem', { quantity: 1 })}>
               {t('inv.removeOne')}
             </Btn>
           )}
@@ -151,7 +151,7 @@ function AddItem({ character, send, disabled }: { readonly character: string, re
   };
   return (
     <>
-      <Btn size="sm" variant="primary" disabled={disabled} onClick={() => setOpen(true)}>
+      <Btn size="sm" variant="outline" disabled={disabled} onClick={() => setOpen(true)}>
         <Plus className="size-4" aria-hidden /> {t('inv.add')}
       </Btn>
       <Overlay open={open} onClose={() => setOpen(false)} title={t('inv.add')}>
@@ -198,7 +198,7 @@ function Coins({ character, send, disabled }: { readonly character: string, read
           </option>
         ))}
       </select>
-      <Btn variant="success" disabled={disabled || amount === null} onClick={() => act('gainCoins')}>
+      <Btn variant="outline" disabled={disabled || amount === null} onClick={() => act('gainCoins')}>
         {t('inv.gain')}
       </Btn>
       <Btn variant="outline" disabled={disabled || amount === null} onClick={() => act('spendCoins')}>

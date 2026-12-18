@@ -111,7 +111,7 @@ function Ready({ caster, casting, onCast, disabled }: {
                     {nameOf(id, locale)} {caster.alwaysPrepared.includes(id) && <Badge tone="accent">{t('spells.always')}</Badge>}
                   </span>
                   {onCast && (
-                    <Btn size="sm" variant="primary" disabled={disabled} aria-expanded={casting === id} aria-label={`${t('cast.button')} ${nameOf(id, locale)}`} onClick={() => onCast(id)}>
+                    <Btn size="sm" variant="accent" disabled={disabled} aria-expanded={casting === id} aria-label={`${t('cast.button')} ${nameOf(id, locale)}`} onClick={() => onCast(id)}>
                       {t('cast.button')}
                     </Btn>
                   )}
@@ -139,7 +139,7 @@ export function FeatureSpells({ character, sheet, send, disabled, party, combat 
         {spells.map((id) => (
           <li key={id} className={ROW}>
             <span className="flex-1">{nameOf(id, locale)}</span>
-            <Btn size="sm" variant="primary" disabled={disabled} onClick={() => setCasting(casting === id ? null : id)}>
+            <Btn size="sm" variant="accent" disabled={disabled} onClick={() => setCasting(casting === id ? null : id)}>
               {t('cast.button')}
             </Btn>
             {casting === id && <CastSpell character={character} sheet={sheet} spell={id} caster={null} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
@@ -179,7 +179,7 @@ function SpellList({ pick, list, character, caster, send, disabled }: {
             <li key={id} className={ROW}>
               <span className="flex-1">{label(id)}</span>
               {send && (
-                <Btn size="sm" variant="ghost" disabled={disabled} onClick={() => send('forgetSpell', { character: character.id, class: caster.class, spell: id, list })}>
+                <Btn size="sm" variant="outline" disabled={disabled} onClick={() => send('forgetSpell', { character: character.id, class: caster.class, spell: id, list })}>
                   {t('spells.forget')}
                 </Btn>
               )}

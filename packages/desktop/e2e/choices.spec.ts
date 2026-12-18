@@ -4,6 +4,14 @@ import { campaignWithCharacter, either, expect, openPlayer, test } from './app.t
 
 const row = (window: Page, title: RegExp) => window.locator('.choices li', { hasText: title });
 const dialog = (window: Page) => window.getByRole('dialog');
+const summary = (window: Page) => window.locator('.choices-summary');
+
+/** Opens the list of what is to choose, unless it is already open. */
+async function openChoices(window: Page): Promise<void> {
+  if ((await window.locator('.choices').count()) === 0) await summary(window).getByRole('button').click();
+}
+
+const closeDialog = (window: Page) => dialog(window).getByRole('button', { name: either('Close', 'Chiudi') }).click();
 const SKILLS = /(Ladro|Rogue): (abilità|skills)/;
 const SUBCLASS = /(Ladro|Rogue): (sottoclasse|subclass)/;
 const IMPROVEMENT = /Aumento dei punteggi|Ability score improvement/;
@@ -19,6 +27,8 @@ test('choices: the DM makes them after each level, a player picks the subclass t
   const { page: dm } = program;
   await campaignWithCharacter(program, 'Vex', /^(Ladro|Rogue)$/);
   await program.shot('choices-todo');
+  await openChoices(dm);
+  await program.shot('choices-list');
 
   await row(dm, SKILLS).getByRole('button').click();
   const boxes = dialog(dm).getByRole('checkbox');
@@ -28,7 +38,9 @@ test('choices: the DM makes them after each level, a player picks the subclass t
   await dialog(dm).getByRole('button', { name: either('Save', 'Salva') }).click();
   await expect(row(dm, SKILLS)).toHaveCount(0);
 
+  await closeDialog(dm);
   for (const total of [2, 3, 4]) await addLevel(dm, total);
+  await openChoices(dm);
   await expect(row(dm, SUBCLASS)).toBeVisible();
 
   await row(dm, IMPROVEMENT).getByRole('button').click();
@@ -36,14 +48,19 @@ test('choices: the DM makes them after each level, a player picks the subclass t
   await program.shot('choices-improvement');
   await dialog(dm).getByRole('button', { name: either('Save', 'Salva') }).click();
   await expect(row(dm, IMPROVEMENT)).toHaveCount(0);
+  await closeDialog(dm);
 
   // While editing, what was chosen can be changed or taken back.
   await dm.getByRole('button', { name: either('Edit', 'Modifica') }).click();
+  await openChoices(dm);
   await expect(row(dm, SKILLS)).toBeVisible();
   await program.shot('choices-edit');
   await row(dm, IMPROVEMENT).getByRole('button', { name: /^(Remove|Togli)/ }).click();
+  await closeDialog(dm);
   await dm.getByRole('button', { name: either('Done', 'Fine') }).click();
+  await openChoices(dm);
   await expect(row(dm, IMPROVEMENT)).toBeVisible();
+  await closeDialog(dm);
 
   await dm.locator('.menu-item', { hasText: /Giocatori|Players/ }).click();
   const player = await openPlayer(program, (await dm.locator('img.qr').getAttribute('data-url')) ?? '');
@@ -59,11 +76,14 @@ test('choices: the DM makes them after each level, a player picks the subclass t
   await program.shot('choices-player', player);
 
   // A choice of their own applies at once.
+  await openChoices(player);
   await row(player, LANGUAGES).first().getByRole('button').click();
+  await expect(dialog(player)).toContainText(/Requisiti non soddisfatti|Requirements not met/);
   await dialog(player).getByRole('checkbox').first().check();
   await program.shot('choices-player-dialog', player);
   await dialog(player).getByRole('button', { name: either('Save', 'Salva') }).click();
-  await expect(dialog(player)).toHaveCount(0);
+  // The list comes back, with what is left.
+  await expect(row(player, SUBCLASS)).toBeVisible();
 
   // So is the subclass that is due: changing it later is a correction, which waits for the DM.
   await row(player, SUBCLASS).getByRole('button').click();

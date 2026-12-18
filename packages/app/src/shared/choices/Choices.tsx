@@ -1,9 +1,9 @@
-// What is still to choose on a character: the to-do list after a level. While the sheet is edited, the choices already
-// made are listed too, to change them.
+// What is still to choose on a character: one row on the sheet that opens the to-do list after a level. While the sheet
+// is edited, the choices already made are listed too, to change them.
 import { useState } from 'react';
 import type { Character, ChoiceSheet, DerivedSheet } from '@twentide/core';
 import { useI18n, type MessageKey } from '../../i18n/index.ts';
-import { Btn, Overlay, Panel, PanelHeader } from '../../ui/kit.tsx';
+import { Btn, Overlay, Panel } from '../../ui/kit.tsx';
 import { useContent } from '../content-context.ts';
 import type { Send } from '../Play.tsx';
 import { ChoiceDialog } from './ChoiceDialog.tsx';
@@ -20,7 +20,7 @@ interface Props {
   readonly edit: boolean
 }
 
-type Open = { readonly kind: 'choice', readonly key: string } | { readonly kind: 'subclass', readonly cls: string } | { readonly kind: 'improvement' };
+type Open = { readonly kind: 'list' } | { readonly kind: 'choice', readonly key: string } | { readonly kind: 'subclass', readonly cls: string } | { readonly kind: 'improvement' };
 
 interface Row {
   readonly id: string
@@ -28,23 +28,34 @@ interface Row {
   readonly detail: string
   readonly action: string
   readonly act: () => void
+  /** Still to be made, as opposed to one that can be changed or taken back. */
+  readonly pending: boolean
 }
 
 export function Choices({ character, sheet, send, disabled, edit }: Props) {
   const { t } = useI18n();
   const [open, setOpen] = useState<Open | null>(null);
   const rows = useRows({ character, sheet, send, disabled, edit }, setOpen);
-  const close = (): void => setOpen(null);
+  // After a pick the list comes back while there is more in it than the row just made.
+  const close = (): void => setOpen(rows.length > 1 ? { kind: 'list' } : null);
   const choice = open?.kind === 'choice' ? sheet.choices.find((c) => c.key === open.key) : undefined;
   const title = useTitle(open, choice);
+  const pending = rows.filter((r) => r.pending).length;
   return (
     <>
       {rows.length > 0 && (
-        <Panel className="choices">
-          <PanelHeader title={t('choose.title')} />
-          <ul className="m-0 list-none p-0">
+        <Panel className="choices-summary flex items-center justify-between gap-3 px-4 py-2">
+          <span className="min-w-0 font-medium">{pending === 0 ? t('choose.made') : pending === 1 ? t('choose.todoOne') : t('choose.todo', { count: pending })}</span>
+          <Btn size="sm" variant="outline" onClick={() => setOpen({ kind: 'list' })}>
+            {t(pending > 0 ? 'choose.pick' : 'choose.change')}
+          </Btn>
+        </Panel>
+      )}
+      <Overlay key={open?.kind} open={open !== null && (open.kind !== 'list' || rows.length > 0)} onClose={open?.kind === 'list' ? () => setOpen(null) : close} title={title}>
+        {open?.kind === 'list' && (
+          <ul className="choices m-0 list-none p-0">
             {rows.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-3 border-b border-border px-4 py-2 last:border-b-0">
+              <li key={r.id} className="flex items-center justify-between gap-3 border-b border-border py-2 last:border-b-0">
                 <span className="min-w-0">
                   <span className="block font-medium">{r.title}</span>
                   <span className="block text-sm text-muted-foreground">{r.detail}</span>
@@ -55,9 +66,7 @@ export function Choices({ character, sheet, send, disabled, edit }: Props) {
               </li>
             ))}
           </ul>
-        </Panel>
-      )}
-      <Overlay open={open !== null} onClose={close} title={title}>
+        )}
         {choice && (
           <ChoiceDialog
             key={choice.key}
@@ -121,6 +130,7 @@ function useRows({ character, sheet, send, edit }: Props, setOpen: (open: Open) 
     detail: t('choose.left', { count: 1 }),
     action: t('choose.pick'),
     act: () => setOpen({ kind: 'subclass', cls }),
+    pending: true,
   }));
 
   const choices: Row[] = sheet.choices
@@ -133,11 +143,12 @@ function useRows({ character, sheet, send, edit }: Props, setOpen: (open: Open) 
         detail: [picked.join(', '), c.remaining > 0 ? t('choose.left', { count: c.remaining }) : ''].filter(Boolean).join(' · '),
         action: t(c.remaining > 0 ? 'choose.pick' : 'choose.change'),
         act: () => setOpen({ kind: 'choice', key: c.key }),
+        pending: c.remaining > 0,
       };
     });
 
   const left = sheet.improvements.available - sheet.improvements.used;
-  const improvement: Row[] = left > 0 ? [{ id: 'improvement', title: t('choose.improvement'), detail: t('choose.left', { count: left }), action: t('choose.pick'), act: () => setOpen({ kind: 'improvement' }) }] : [];
+  const improvement: Row[] = left > 0 ? [{ id: 'improvement', title: t('choose.improvement'), detail: t('choose.left', { count: left }), action: t('choose.pick'), act: () => setOpen({ kind: 'improvement' }), pending: true }] : [];
 
   const stored = storedImprovements(character);
   const takeBack = (key: 'asi' | 'feats', list: readonly unknown[], at: number, name: string): Row => ({
@@ -146,6 +157,7 @@ function useRows({ character, sheet, send, edit }: Props, setOpen: (open: Open) 
     detail: name,
     action: t('choose.remove', { name }),
     act: () => send('chooseFeature', { character: character.id, key, value: withoutAt(list, at) }),
+    pending: false,
   });
   const made: Row[] = edit
     ? [

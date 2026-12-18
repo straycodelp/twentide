@@ -1,5 +1,5 @@
 // What just happened, said over the page without moving it; a refusal stays until it is closed.
-import { X } from 'lucide-react';
+import { Undo2, X } from 'lucide-react';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from './cn.ts';
 import { Btn, IconBtn } from './kit.tsx';
@@ -33,7 +33,7 @@ function Item({ toast, onDismiss }: { readonly toast: Toast, readonly onDismiss:
             onDismiss(id);
           }}
         >
-          {t('history.undo')}
+          <Undo2 className="size-4" aria-hidden /> {t('history.undo')}
         </Btn>
       )}
       <IconBtn label={t('ui.dismiss')} onClick={() => onDismiss(id)}>
