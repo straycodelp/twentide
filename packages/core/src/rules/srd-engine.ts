@@ -424,8 +424,33 @@ function engineCharacter(character: RulesCharacter, packs: RulesPacks, index: Pa
 const textOnly = (w: EngineSheet['warnings'][number], packs: RulesPacks): boolean =>
   w.code === 'unknownEntry' && typeof w.params?.['id'] === 'string' && packs.resolve(w.params['id']) !== null;
 
+const RAGE_RESISTANCES = ['bludgeoning', 'piercing', 'slashing'];
+
+type Raged = Pick<DerivedSheet, 'attacks' | 'defenses'>;
+
+/**
+ * What Rage changes on a sheet: the engine is told of it and counts it only in its rolls. The advantage on Strength and
+ * the ban on spells stay in the feature's text.
+ */
+function withRage(sheet: Raged, facts: EngineSheet['facts']): Raged {
+  const bonus = Number(facts.find((f) => f.kind === 'rageDamage')?.params['n'] ?? 0);
+  const stronger = (d: DamageSheet | null): DamageSheet | null => (d && { ...d, bonus: d.bonus + bonus });
+  return {
+    attacks: sheet.attacks.map((a) => (a.ability === 'str' ? { ...a, damage: stronger(a.damage), twoHandedDamage: stronger(a.twoHandedDamage) } : a)),
+    defenses: { ...sheet.defenses, resistance: [...new Set([...sheet.defenses.resistance, ...RAGE_RESISTANCES])] },
+  };
+}
+
 /** Our sheet from the engine's. */
 function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
+  const combat: Raged = {
+    attacks: allAttacks(sheet).map(attackOf),
+    defenses: {
+      resistance: [...sheet.defenses.resistance],
+      immunity: [...sheet.defenses.immunity],
+      vulnerability: [...sheet.defenses.vulnerability],
+    },
+  };
   const pact = sheet.spellcasters.some((c) => c.pact);
   const slugs = slugIds.get(packs) ?? new Map<string, string>();
   // Languages are language entries; tools are items, or proficiencies when the pack has no item for them.
@@ -448,7 +473,6 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
     size: sheet.size ?? null,
     proficiencies: { armor: held('armor'), weapon: held('weapon'), tool: held('tool'), language: held('language') },
     armorClass: sheet.armorClass.value,
-    attacks: allAttacks(sheet).map(attackOf),
     attacksPerAction: sheet.attacksPerAction,
     attunement: { used: items.filter((i) => i.attuned).length, max: sheet.attunement.max },
     features: [...sheet.features],
@@ -479,11 +503,7 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
     spends: Object.fromEntries(Object.entries(sheet.spends).map(([id, s]) => [id, { cost: s.cost, resource: s.resource, ...(s.own !== undefined && { own: s.own.mode }) }])),
     grantedSpells: grantedOf(sheet),
     spellcasting: sheet.spellcasters.map(casterOf),
-    defenses: {
-      resistance: [...sheet.defenses.resistance],
-      immunity: [...sheet.defenses.immunity],
-      vulnerability: [...sheet.defenses.vulnerability],
-    },
+    ...(character.play.raging ? withRage(combat, sheet.facts) : combat),
     choices: choicesOf(sheet, packs, slugs),
     improvements: improvementsOf(sheet, index),
     subclassDue: subclassDueOf(character, index),

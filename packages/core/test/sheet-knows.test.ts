@@ -65,4 +65,19 @@ describe('what the sheet knows', () => {
     const sheet = derive(make('human', 'fighter', 'champion'));
     expect(sheet.resources).toContainEqual(expect.objectContaining({ entry: 'srd52:feature/fighter-second-wind' }));
   });
+
+  it('gives a raging barbarian the resistances and the damage, on Strength alone', () => {
+    const calm: RulesCharacter = {
+      ...make('human', 'barbarian', 'path-of-the-berserker'),
+      abilities: { str: 16, dex: 14, con: 14, int: 10, wis: 10, cha: 10 },
+      inventory: ['greataxe', 'longbow'].map((item) => ({ item: `srd52:item/${item}`, quantity: 1, equipped: true, attuned: false })),
+    };
+    const raging: RulesCharacter = { ...calm, active: [{ kind: 'entry', entry: 'srd52:feature/barbarian-rage', item: null, level: null }] };
+    const damage = (c: RulesCharacter, source: string | null) => derive(c).attacks.find((a) => a.source === source)?.damage?.bonus;
+    expect(derive(calm).defenses.resistance).toEqual([]);
+    expect(derive(raging).defenses.resistance).toEqual(['bludgeoning', 'piercing', 'slashing']);
+    expect([damage(calm, 'srd52:item/greataxe'), damage(raging, 'srd52:item/greataxe')]).toEqual([3, 5]);
+    expect([damage({ ...calm, inventory: [] }, null), damage({ ...raging, inventory: [] }, null)]).toEqual([3, 5]);
+    expect(damage(raging, 'srd52:item/longbow')).toBe(damage(calm, 'srd52:item/longbow'));
+  });
 });
