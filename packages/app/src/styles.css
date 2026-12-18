@@ -173,3 +173,14 @@ select { padding-right: 2.25rem; }
 .reorder > [data-lifted], .reorder > [data-landing] { position: relative; z-index: 1; box-shadow: 0 12px 28px rgb(0 0 0 / 0.35); }
 .reorder > [data-lifted] { transition: none; }
 .reorder > [data-held] { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+/* A row of tabs that goes on past an edge fades out there: a mask, so that it suits every theme's background. */
+.tab-row { --fade-start: 0px; --fade-end: 0px; --clear-start: 0px; --clear-end: 0px; }
+.tab-row[data-more-start] { --fade-start: 3rem; }
+.tab-row[data-more-end] { --fade-end: 3rem; }
+/* Under a chevron nothing of the row shows. */
+@media (pointer: fine) {
+  .tab-row[data-more-start] { --clear-start: 1.75rem; }
+  .tab-row[data-more-end] { --clear-end: 1.75rem; }
+}
+.tab-row[data-more-start], .tab-row[data-more-end] { mask-image: linear-gradient(to right, transparent var(--clear-start), #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent calc(100% - var(--clear-end))); }

@@ -1,6 +1,6 @@
 // The parts every screen is made of. They take their colours, type and shapes from the theme in use.
-import { AlertTriangle, Clock, Minus, Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Clock, Minus, Plus, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { drawingsOf, useAppearance } from '../theme/appearance.tsx';
 import { cn } from './cn.ts';
@@ -124,10 +124,21 @@ export interface TabItem<T extends string> {
   readonly count?: number | undefined
 }
 
+/** How much of the row in sight a chevron moves it by. */
+const TAB_PAGE = 0.7;
+
 export function Tabs<T extends string>({ tabs, value, onChange, className }: { readonly tabs: readonly TabItem<T>[], readonly value: T, readonly onChange: (id: T) => void, readonly className?: string }) {
-  const [list, line] = useTabLine(value, tabs.map((x) => `${x.label}${x.count ?? ''}`).join());
+  const [list, line, more] = useTabLine(value, tabs.map((x) => `${x.label}${x.count ?? ''}`).join());
   return (
-    <div ref={list} role="tablist" onKeyDown={arrows(tabs.map((x) => x.id), value, onChange)} className={cn('relative flex overflow-x-auto overscroll-x-contain [scrollbar-width:thin] pointer-coarse:[scrollbar-width:none]', className)}>
+    <div className="relative min-w-0">
+    <div
+      ref={list}
+      role="tablist"
+      data-more-start={more.start || undefined}
+      data-more-end={more.end || undefined}
+      onKeyDown={arrows(tabs.map((x) => x.id), value, onChange)}
+      className={cn('tab-row relative flex overflow-x-auto overscroll-x-contain scroll-smooth [scrollbar-width:none]', className)}
+    >
       {tabs.map((tab) => (
         <button
           key={tab.id}
@@ -153,6 +164,30 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { r
       ))}
       {line && <span aria-hidden="true" className="pointer-events-none absolute top-0 left-0 h-0.5 bg-mark transition-[translate,width] duration-250 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none" style={line} />}
     </div>
+      {more.start && <TabScroll side="start" list={list} />}
+      {more.end && <TabScroll side="end" list={list} />}
+    </div>
+  );
+}
+
+/** For a mouse, which has no swipe: the arrow keys already move between tabs, so it is left out of their reach. */
+function TabScroll({ side, list }: { readonly side: 'start' | 'end', readonly list: RefObject<HTMLDivElement | null> }) {
+  const Arrow = side === 'start' ? ChevronLeft : ChevronRight;
+  const scroll = () => list.current?.scrollBy({ left: (side === 'start' ? -1 : 1) * list.current.clientWidth * TAB_PAGE });
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden="true"
+      data-scroll={side}
+      onClick={scroll}
+      className={cn(
+        'absolute inset-y-0 flex min-h-0 w-8 items-center justify-center border-0 bg-transparent p-0 text-foreground pointer-coarse:hidden',
+        side === 'start' ? 'left-0' : 'right-0',
+      )}
+    >
+      <Arrow className="size-5" />
+    </button>
   );
 }
 

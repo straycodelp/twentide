@@ -1,4 +1,5 @@
 // How the screens look: each main screen in light and dark at three widths, never scrolling sideways.
+import type { Page } from '@playwright/test';
 import { campaignWithCharacter, expect, openSection, test } from './app.ts';
 
 const WIDTHS = { phone: { width: 390, height: 800 }, tablet: { width: 820, height: 1000 }, desktop: { width: 1280, height: 860 } } as const;
@@ -46,3 +47,59 @@ for (const theme of THEMES) {
     }
   });
 }
+
+/** For each edge of the sheet's tabs: whether a tab is cut there, and whether the row says it goes on. */
+const tabEdges = (page: Page) =>
+  page.getByRole('tablist').evaluate((row) => {
+    const box = row.getBoundingClientRect();
+    const tabs = [...row.querySelectorAll('[role="tab"]')].map((tab) => tab.getBoundingClientRect());
+    return {
+      cut: [(tabs[0]?.left ?? 0) < box.left - 1, (tabs.at(-1)?.right ?? 0) > box.right + 1],
+      marked: [row.hasAttribute('data-more-start'), row.hasAttribute('data-more-end')],
+      faded: getComputedStyle(row).maskImage !== 'none',
+    };
+  });
+
+for (const theme of THEMES) {
+  test(`looks: the sheet's tabs fade only where the row goes on, in the ${theme} theme`, async ({ program }) => {
+    await campaignWithCharacter(program);
+    const { page } = program;
+    await page.evaluate((id) => localStorage.setItem('twentide.appearance', JSON.stringify({ theme: id })), theme);
+    await page.reload();
+    await page.waitForSelector('.shell');
+    for (const width of [390, 768, 1280]) {
+      await page.setViewportSize({ width, height: 860 });
+      await openSection(page, /Cronologia|History/);
+      await openSection(page, /Personaggi|Characters/);
+      await page.locator('button', { hasText: 'Vex' }).first().click();
+      const tabs = page.getByRole('tab');
+      for (const tab of [tabs.first(), tabs.last()]) {
+        await tab.click();
+        await expect(async () => {
+          const { cut, marked, faded } = await tabEdges(page);
+          expect(marked, `marks at ${width}`).toEqual(cut);
+          expect(faded, `fade at ${width}`).toBe(cut.includes(true));
+        }).toPass();
+      }
+      await program.shot(`tabs-${theme}-${width}`);
+    }
+  });
+}
+
+test('looks: a tap on the last tab in full view brings the next one in', async ({ program }) => {
+  await campaignWithCharacter(program);
+  const { page } = program;
+  await page.setViewportSize({ width: 390, height: 800 });
+  await openSection(page, /Cronologia|History/);
+  await openSection(page, /Personaggi|Characters/);
+  await page.locator('button', { hasText: 'Vex' }).first().click();
+  const inView = () =>
+    page.getByRole('tablist').evaluate((row) => {
+      const box = row.getBoundingClientRect();
+      return [...row.querySelectorAll('[role="tab"]')].map((tab) => tab.getBoundingClientRect()).map((r) => r.left >= box.left - 1 && r.right <= box.right + 1);
+    });
+  const last = (await inView()).lastIndexOf(true);
+  expect(last, 'the row is wider than a phone').toBeLessThan((await page.getByRole('tab').count()) - 1);
+  await page.getByRole('tab').nth(last).click();
+  await expect.poll(async () => (await inView())[last + 1], { message: 'the next tab is in view' }).toBe(true);
+});
