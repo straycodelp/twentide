@@ -5,7 +5,8 @@ import { itemId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Plus, Search } from 'lucide-react';
 import { cn } from '../ui/cn.ts';
-import { Badge, badgeClass, Btn, Overlay, SectionTitle } from '../ui/kit.tsx';
+import { Badge, badgeClass, Btn, Overlay, SectionTitle, Stepper } from '../ui/kit.tsx';
+import { useBatched } from '../ui/useBatched.ts';
 import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
@@ -94,12 +95,14 @@ function Item({ character, id, item, send, correcting = false, disabled }: {
   const { nameOf, attunement } = useContent();
   const name = nameOf(item.entry, locale);
   const act = (type: string, extra: Record<string, unknown> = {}): void => send?.(type, { character, instance: id, ...extra });
+  const steps = useBatched((delta) => act(delta > 0 ? 'gainItem' : 'removeItem', { quantity: Math.abs(delta) }));
+  const shown = item.quantity + steps.pending;
   return (
     <li className="rounded-md border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="m-0 min-w-0 font-medium">
           {name}
-          {item.quantity > 1 && <span className="text-muted-foreground"> ×{item.quantity}</span>}
+          {!send && item.quantity > 1 && <span className="text-muted-foreground"> ×{item.quantity}</span>}
         </p>
         <div className="flex flex-wrap items-center gap-1">
           {item.equipped && <Badge tone="success">{t('inv.equipped')}</Badge>}
@@ -113,7 +116,8 @@ function Item({ character, id, item, send, correcting = false, disabled }: {
         </div>
       </div>
       {send && (
-        <div className="mt-2 flex flex-wrap gap-1">
+        <div className="mt-2 flex flex-wrap items-center gap-1">
+          <Stepper label={t('inv.quantityOf', { name })} value={shown} min={disabled ? shown : 1} max={disabled ? shown : MAX_QUANTITY} onChange={(next) => steps.add(next - shown)} />
           <Btn size="sm" variant="outline" disabled={disabled} onClick={() => act(item.equipped ? 'unequip' : 'equip')}>
             {t(item.equipped ? 'inv.unequip' : 'inv.equip')}
           </Btn>
@@ -122,12 +126,10 @@ function Item({ character, id, item, send, correcting = false, disabled }: {
               {t(item.attuned ? 'inv.unattune' : 'inv.attune')}
             </Btn>
           )}
-          {item.quantity > 1 && (
-            <Btn size="sm" variant="outline" disabled={disabled} onClick={() => act('removeItem', { quantity: 1 })}>
-              {t('inv.removeOne')}
-            </Btn>
-          )}
-          <ConfirmButton className="text-error" disabled={disabled} label={t('inv.removeAll')} question={t('inv.confirmRemove', { name: item.quantity > 1 ? `${name} ×${item.quantity}` : name })} onConfirm={() => act('removeItem', { quantity: item.quantity })} />
+          <ConfirmButton className="text-error" disabled={disabled} label={t('inv.removeAll')} question={t('inv.confirmRemove', { name: item.quantity > 1 ? `${name} ×${item.quantity}` : name })} onConfirm={() => {
+            steps.clear();
+            act('removeItem', { quantity: item.quantity });
+          }} />
         </div>
       )}
     </li>

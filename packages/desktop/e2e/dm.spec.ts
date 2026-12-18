@@ -192,5 +192,17 @@ test('narrow window: every section is within reach, and the line is under the ch
     expect(Math.abs((a?.width ?? 0) - (b?.width ?? 1))).toBeLessThan(1);
   }).toPass();
   await program.shot('tabs-line');
+
+  // Taps in a row on a quantity are one command.
+  await page.getByRole('button', { name: /Aggiungi un oggetto|Add an item/ }).click();
+  await page.getByRole('searchbox', { name: /Cerca oggetti|Search items/ }).fill('arrow');
+  await page.getByRole('dialog').locator('li button').first().click();
+  const more = page.getByRole('button', { name: /(Aumenta|Increase).*(Quantità|Quantity)/ }).last();
+  const count = page.getByRole('group', { name: /Quantità di|Quantity of/ }).last();
+  for (let i = 0; i < 3; i++) await more.click();
+  await expect(count).toContainText('4');
+  await program.shot('inventory-quantity');
+  await openSection(page, /Cronologia|History/);
+  await expect(page.getByText(/Quantità aumentata|Items added/)).toHaveCount(1);
 });
 

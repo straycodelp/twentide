@@ -4,7 +4,7 @@ import { LANGS, type Lang } from '@twentide/core/packs';
 import type { SrdFile, SrdSource } from './convert.ts';
 
 export const VENDOR = new URL('../../../vendor/srd-rules-engine/', import.meta.url);
-export const PACK_FILE = new URL('../srd52-5.2.1-twentide.4.twentide.json', import.meta.url);
+export const PACK_FILE = new URL('../srd52-5.2.1-twentide.5.twentide.json', import.meta.url);
 export const SNAPSHOT_FILE = new URL('../ids.snapshot.txt', import.meta.url);
 
 const readJson = (url: URL): unknown => JSON.parse(readFileSync(url, 'utf8'));

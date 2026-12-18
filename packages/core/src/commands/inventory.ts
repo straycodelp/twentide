@@ -59,6 +59,13 @@ const removeItem: Handler['resolve'] = (state, args) => {
   });
 };
 
+const gainItem: Handler['resolve'] = (state, args) => {
+  const a = parseArgs(v.strictObject({ character: characterId, instance: itemInstanceId, quantity }), args);
+  return withItem(state, a.character, a.instance, (_c, item, path) =>
+    item.quantity + a.quantity > MAX_QUANTITY ? refuse('outOfRange', { now: item.quantity }) : done(add([...path, 'quantity'], a.quantity)),
+  );
+};
+
 const gainCoins: Handler['resolve'] = (state, args) => {
   const a = parseArgs(coinsSchema, args);
   const c = own(state.characters, a.character);
@@ -95,6 +102,7 @@ export function inventoryHandlers(packs: RulesPacks, players?: PlayerPacks): Rea
 
   return {
     addItem: acquire(addItem),
+    gainItem: acquire(gainItem),
     removeItem: inventory(removeItem),
     equip: inventory(flag('equipped', true)),
     unequip: inventory(flag('equipped', false)),

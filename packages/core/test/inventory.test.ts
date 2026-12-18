@@ -29,6 +29,20 @@ describe('items', () => {
     expect(hero(s).inventory).toEqual({});
   });
 
+  it('more of an item adds to the same instance, up to the most one can hold', () => {
+    const s = given('srd52:item/dagger', 'itm_dagger01', 3);
+    s.dm('gainItem', { character: HERO, instance: 'itm_dagger01', quantity: 2 });
+    expect(hero(s).inventory['itm_dagger01']?.quantity).toBe(5);
+    expect(s.dm('gainItem', { character: HERO, instance: 'itm_dagger01', quantity: 9_996 }).reasons).toMatchObject([{ code: 'outOfRange' }]);
+    expect(s.dm('gainItem', { character: HERO, instance: 'itm_nothing1', quantity: 1 }).reasons).toEqual([{ code: 'noItem' }]);
+  });
+
+  it('a player asks before giving themselves more, as for a new item', () => {
+    const s = given('srd52:item/dagger', 'itm_dagger01');
+    expect(mine(s, 'gainItem', { instance: 'itm_dagger01', quantity: 1 })).toMatchObject({ status: 'pending', reasons: [{ code: 'permission' }] });
+    expect(hero(s).inventory['itm_dagger01']?.quantity).toBe(1);
+  });
+
   it('refuses an entry that is not an item, an id already used and an item that is not there', () => {
     const s = given('srd52:item/dagger', 'itm_dagger01');
     expect(s.dm('addItem', { character: HERO, id: 'itm_spell001', item: 'srd52:spell/fireball', quantity: 1 }).reasons).toEqual([{ code: 'unknownContent' }]);
