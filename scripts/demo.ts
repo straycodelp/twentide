@@ -9,6 +9,7 @@ import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
+import type { Encounter, EncounterMonster } from '../packages/core/src/index.ts';
 import type { DeskBridge } from '../packages/desktop/src/bridge.ts';
 
 declare const window: { readonly twentide: DeskBridge };
@@ -68,7 +69,7 @@ const HEROES: readonly Hero[] = [
     items: ['mace', 'shield', 'chain-mail'],
     cantrips: ['sacred-flame', 'guidance'],
     known: [],
-    prepared: ['healing-word', 'guiding-bolt', 'spiritual-weapon', 'spirit-guardians'],
+    prepared: ['bless', 'healing-word', 'guiding-bolt', 'spiritual-weapon', 'spirit-guardians'],
   },
   {
     name: 'Kara', species: 'human', background: 'soldier', class: 'fighter', subclass: 'champion', abilities: [17, 14, 16, 10, 12, 8], player: 'Sara',
@@ -137,7 +138,80 @@ async function addExtraPacks(app: ElectronApplication, page: Page): Promise<read
   return extras.heroes;
 }
 
-/** A party some way into the day, and a fight with its first turn begun. */
+const monster = (name: string, slug: string | null, count = 1, reveal: EncounterMonster['reveal'] = 'name'): EncounterMonster => ({
+  name, monster: slug === null ? null : ref('monster', slug), count, reveal,
+});
+
+type Prepared = Omit<Encounter, 'id' | 'concluded'>;
+
+/** The first is fought and concluded, the second is the fight now on, the others wait. */
+const ENCOUNTERS = {
+  wolves: { name: 'Wolves on the Road', monsters: [monster('Wolf', 'wolf', 3), monster('Dire Wolf', 'dire-wolf')] },
+  mill: { name: 'Ambush at the Mill', monsters: [monster('Goblin', 'goblin-warrior', 3), monster('Goblin Boss', 'goblin-boss'), monster('Bugbear', 'bugbear-stalker', 1, 'hidden')] },
+  crypt: { name: 'The Drowned Crypt', monsters: [monster('Skeleton', 'skeleton', 4), monster('Ghoul', 'ghoul', 2), monster('Wight', 'wight', 1, 'hidden')] },
+  // One monster no pack holds, as a DM writes it by hand.
+  cult: { name: 'The Cult’s Ritual', monsters: [monster('Cultist', 'cultist', 6), monster('Fanatic', 'cultist-fanatic'), monster('The Veiled One', null, 1, 'hidden')] },
+  dragon: { name: 'The Green Dragon’s Lair', monsters: [monster('Kobold', 'kobold-warrior', 5), monster('Young Green Dragon', 'young-green-dragon', 1, 'hidden')] },
+} satisfies Readonly<Record<string, Prepared>>;
+
+/** By the name in the fight; who is not here has the last one. */
+const INITIATIVE: Readonly<Record<string, number>> = {
+  Vex: 15, Brom: 11, Kara: 18, Ilse: 7, 'Goblin 1': 14, 'Goblin 2': 9, 'Goblin 3': 4, 'Goblin Boss': 16, Bugbear: 13,
+};
+const OTHER_INITIATIVE = 10;
+
+interface Opened {
+  readonly combat: string
+  /** The combatants as the turns go. */
+  readonly order: readonly string[]
+}
+
+/** Launches an encounter, enters every initiative and opens round 1. */
+async function openFight(send: Send, encounter: string, { monsters }: Prepared, names: ReadonlyMap<string, string>): Promise<Opened> {
+  const combat = id('cmb');
+  const heroes = [...names].map(([character, name]) => ({ name, entrant: { kind: 'character', id: id('cbt'), character } }));
+  const foes = monsters.flatMap((m) => Array.from({ length: m.count }, (_, i) => {
+    const name = m.count > 1 ? `${m.name} ${i + 1}` : m.name;
+    return { name, entrant: { kind: 'monster', id: id('cbt'), name, monster: m.monster, reveal: m.reveal } };
+  }));
+  const fighters = [...heroes, ...foes];
+  await send('startCombat', { combat, encounter, combatants: fighters.map((f) => f.entrant) });
+  const rolled = fighters.map((f) => ({ id: f.entrant.id, value: INITIATIVE[f.name] ?? OTHER_INITIATIVE }));
+  for (const { id: combatant, value } of rolled) await send('setInitiative', { combat, combatant, value });
+  await send('nextTurn', { combat, from: null });
+  // A tie stays in the order of entry, as at the table.
+  return { combat, order: rolled.toSorted((a, b) => b.value - a.value).map((c) => c.id) };
+}
+
+/** Passes `turns` turns from the first of round 1. */
+async function passTurns(send: Send, { combat, order }: Opened, turns: number): Promise<void> {
+  for (let i = 0; i < turns; i++) await send('nextTurn', { combat, from: order[i % order.length] });
+}
+
+/** Encounters in every state, and a fight in its second round with a spell that is running out. */
+async function makeFights(send: Send, names: ReadonlyMap<string, string>, [vex, brom, kara]: readonly string[]): Promise<void> {
+  const prepare = async (encounter: Prepared): Promise<string> => {
+    const key = id('enc');
+    await send('prepareEncounter', { encounter: key, name: encounter.name, monsters: encounter.monsters });
+    return key;
+  };
+  const wolvesId = await prepare(ENCOUNTERS.wolves);
+  const millId = await prepare(ENCOUNTERS.mill);
+  for (const waiting of [ENCOUNTERS.crypt, ENCOUNTERS.cult, ENCOUNTERS.dragon]) await prepare(waiting);
+
+  const wolves = await openFight(send, wolvesId, ENCOUNTERS.wolves, names);
+  await passTurns(send, wolves, wolves.order.length);
+  await send('endCombat', { combat: wolves.combat });
+
+  const mill = await openFight(send, millId, ENCOUNTERS.mill, names);
+  await send('castSpell', {
+    character: brom, spell: ref('spell', 'bless'), class: ref('class', 'cleric'), pay: { slot: 1 }, concentration: id('con'), coins: null, combat: mill.combat,
+    effect: { targets: Object.fromEntries([vex, brom, kara].map((c) => [c, id('eff')])), duration: { rounds: 10, at: 'end' }, lasts: 'removed' },
+  });
+  await passTurns(send, mill, mill.order.length + 2);
+}
+
+/** A party some way into the day, with its encounters and a fight on. */
 async function makeCampaign(send: Send, extras: readonly Hero[]): Promise<void> {
   const party = [...HEROES, ...extras];
   const players = new Map<string, string>();
@@ -159,16 +233,7 @@ async function makeCampaign(send: Send, extras: readonly Hero[]): Promise<void> 
   await send('spendSlot', { character: ilse, level: 3 });
   await send('spendSlot', { character: brom, level: 2 });
 
-  const combat = id('cmb');
-  const fighters = heroes.map((character) => ({ kind: 'character', id: id('cbt'), character }));
-  const monsters = [['Goblin 1', 'goblin-warrior'], ['Goblin 2', 'goblin-warrior'], ['Goblin Boss', 'goblin-boss']].map(([name, slug]) => ({
-    kind: 'monster', id: id('cbt'), name, monster: ref('monster', slug ?? ''), reveal: 'name',
-  }));
-  const combatants = [...fighters, ...monsters];
-  await send('startCombat', { combat, combatants });
-  const initiative = [15, 11, 18, 7, 14, 9, 16];
-  for (const [i, c] of combatants.entries()) await send('setInitiative', { combat, combatant: c.id, value: initiative[i] ?? 10 });
-  await send('nextTurn', { combat, from: null });
+  await makeFights(send, new Map(heroes.map((character, i) => [character, party[i]?.name ?? ''])), heroes);
 }
 
 await rm(DATA, { recursive: true, force: true });
