@@ -1,5 +1,5 @@
 // What the program's window may ask of the program, and what it is told.
-import type { CommandKey, HistoryEntry, Reason, View } from '@twentide/core';
+import type { CommandKey, HistoryEntry, Lang, Reason, View } from '@twentide/core';
 import type { JoinAlerts, WaitingRequest } from '@twentide/table';
 
 export interface OutboxItem {
@@ -27,6 +27,29 @@ export interface PickedBackup {
   readonly lastChange: string | null
 }
 
+/** A pack the open table has loaded. */
+export interface LoadedPack {
+  readonly id: string
+  readonly hash: string
+  readonly title: Partial<Record<Lang, string>>
+  readonly version: string
+  /** Added by the DM from a file, not brought by the program. */
+  readonly added: boolean
+}
+
+/** A pack file the DM picked: what to confirm before adding it, or why it cannot be added. */
+export type PickedPack =
+  | {
+      readonly problem: null
+      readonly title: Partial<Record<Lang, string>>
+      readonly version: string
+      readonly entries: number
+      readonly visibility: 'players' | 'dm'
+      /** The version of the pack it replaces, or null for a new one. */
+      readonly replaces: string | null
+    }
+  | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'dropsIds' | 'unsupported', readonly detail: string }
+
 export interface DeskSnapshot {
   /** `damaged`: the campaign database cannot be read, and only a restore helps. */
   readonly phase: 'new' | 'open' | 'damaged' | 'newer'
@@ -40,6 +63,9 @@ export interface DeskSnapshot {
   /** The table listens on a network Windows calls public and the DM has not marked as trusted. */
   readonly publicNetwork: boolean
   readonly backup: BackupStatus
+  readonly packs: readonly LoadedPack[]
+  /** Ids of added packs that could not be loaded. */
+  readonly unreadablePacks: readonly string[]
 }
 
 export interface CreatedCampaign {
@@ -65,8 +91,12 @@ export interface DeskBridge {
   pickBackup(): Promise<PickedBackup | null>
   /** Replaces the campaign with the backup picked last; the one replaced is kept beside it. */
   restoreBackup(): Promise<void>
-  /** The parsed pack files of the program. */
+  /** The parsed pack files in effect. */
   packs(): Promise<unknown[]>
+  /** Asks for a pack file and checks it; null when the DM cancels. */
+  pickPack(): Promise<PickedPack | null>
+  /** Adds the pack picked last; the table reopens with it. */
+  addPack(): Promise<void>
   onUpdate(listener: (snapshot: DeskSnapshot) => void): () => void
   /** A notification was clicked: the tab it is about. */
   onOpen(listener: (tab: 'requests' | 'join') => void): () => void
@@ -82,6 +112,8 @@ export const CHANNELS = {
   listenOn: 'twentide:listenOn',
   history: 'twentide:history',
   packs: 'twentide:packs',
+  pickPack: 'twentide:pickPack',
+  addPack: 'twentide:addPack',
   chooseBackupFolder: 'twentide:chooseBackupFolder',
   backupNow: 'twentide:backupNow',
   pickBackup: 'twentide:pickBackup',

@@ -86,6 +86,8 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
         throw new RulesError('bad-pack', `pack ${i}: ${error instanceof Error ? error.message : String(error)}`);
       }
     });
+    // The SRD first, then by id, whatever order the files came in: the table and a phone must name the same entry.
+    ours.sort((a, b) => Number(b.id === 'srd52') - Number(a.id === 'srd52') || a.id.localeCompare(b.id));
     const parsed = ours.map((pack) => {
       try {
         return withOriginRules(parseEnginePack(toEnginePack(pack)));
@@ -383,6 +385,10 @@ function engineCharacter(character: RulesCharacter, packs: RulesPacks, index: Pa
   return toEngine(character, toInventory(character.inventory ?? [], packs, index, active), play, forced);
 }
 
+/** The engine has no entry for one of a pack without rules: shown, not computed, and not unknown. */
+const textOnly = (w: EngineSheet['warnings'][number], packs: RulesPacks): boolean =>
+  w.code === 'unknownEntry' && typeof w.params?.['id'] === 'string' && packs.resolve(w.params['id']) !== null;
+
 /** Our sheet from the engine's. */
 function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
   const pact = sheet.spellcasters.some((c) => c.pact);
@@ -444,7 +450,7 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
     improvements: improvementsOf(sheet, index),
     subclassDue: subclassDueOf(character, index),
     warnings: [
-      ...sheet.warnings.filter((w) => w.code !== 'attunementTooMany').map((w) => ({ code: w.code, params: { ...w.params } })),
+      ...sheet.warnings.filter((w) => w.code !== 'attunementTooMany' && !textOnly(w, packs)).map((w) => ({ code: w.code, params: { ...w.params } })),
       ...attunementOver(items, sheet.attunement.max),
     ],
   };

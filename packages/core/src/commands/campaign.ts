@@ -11,10 +11,12 @@ const ruleId = v.pipe(v.string(), v.regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/));
 
 const handler = (resolve: Handler['resolve']): Handler => ({ category: 'campaign', version: 1, resolve });
 
+const packHashes = v.record(v.pipe(v.string(), v.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)), v.string());
+
 const createSchema = v.strictObject({
   name,
   dmName: name,
-  packs: v.record(v.pipe(v.string(), v.regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)), v.string()),
+  packs: packHashes,
   engine: v.string(),
   roomSecret: v.string(),
 });
@@ -40,6 +42,14 @@ const closeTable = handler((_state, args) => {
 const renameCampaign = handler((state, args) => {
   const a = parseArgs(v.strictObject({ name }), args);
   return done(set(['campaign', 'name'], a.name, state.campaign.name));
+});
+
+/** The packs of the campaign from its next epoch on: none is taken away, since its ids are in use. */
+const setPacks = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ packs: packHashes }), args);
+  const { packs } = state.campaign;
+  if (Object.keys(packs).some((id) => own(a.packs, id) === undefined)) return refuse('invalidArgs');
+  return done(set(['campaign', 'packs'], a.packs, packs));
 });
 
 const settingSchema = v.variant('key', [
@@ -157,6 +167,7 @@ export const campaignHandlers: Readonly<Record<string, Handler>> = {
   closeTable,
   renameCampaign,
   setSetting,
+  setPacks,
   setPermissions,
   setHouseRule,
   admitDevice,

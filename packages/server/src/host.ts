@@ -25,6 +25,7 @@ import { Gateway, Table, type Processor, type Renderer } from '@twentide/table';
 import { genesisHashOf, openKeys, readCampaign, type CampaignKeys, type CampaignRecord } from './campaign.ts';
 import { createHttpServer } from './http.ts';
 import { lanAddresses } from './addresses.ts';
+import { addedPacks, checkPackFile, keepPack, type CheckedPack, type PackFile } from './packs.ts';
 import { keepSecret, openingSecret } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
 
@@ -43,17 +44,11 @@ function bind(server: Server, address: string, port: number): Promise<Server> {
   });
 }
 
-/** A pack file as read from disk, before validation. */
-export interface PackFile {
-  readonly id: string
-  readonly visibility: string
-  readonly json: unknown
-}
-
 export interface HostOptions {
   readonly storage: Storage
   readonly clock: Clock
   readonly random: Random
+  /** The packs the program brings; those the DM added are read from the storage. */
   readonly packs: readonly PackFile[]
   /** What sealed the campaign's keys when it was created. */
   readonly sealer: KeySealer
@@ -94,6 +89,12 @@ export class Host {
   readonly #secret: string;
   /** The hash of each pack, by id, as `createCampaign` pins them. */
   readonly packs: Readonly<Record<string, string>>;
+  /** Every pack loaded: the program's and the added ones. */
+  readonly files: readonly PackFile[];
+  /** Added packs that could not be loaded. */
+  readonly unreadable: readonly string[];
+  readonly #builtIn: ReadonlySet<string>;
+  readonly #storage: Storage;
   readonly #history: () => Promise<HistoryEntry[]>;
   readonly #keepSecret: () => Promise<void>;
 
@@ -107,7 +108,12 @@ export class Host {
     packs: Readonly<Record<string, string>>,
     readHistory: () => Promise<HistoryEntry[]>,
     keep: () => Promise<void>,
+    content: { readonly files: readonly PackFile[], readonly unreadable: readonly string[], readonly builtIn: ReadonlySet<string>, readonly storage: Storage },
   ) {
+    this.files = content.files;
+    this.unreadable = content.unreadable;
+    this.#builtIn = content.builtIn;
+    this.#storage = content.storage;
     this.record = record;
     this.keys = keys;
     this.#server = listening.server;
@@ -123,11 +129,13 @@ export class Host {
   }
 
   static async open(options: HostOptions): Promise<Host> {
-    const { storage, clock, random, packs: files } = options;
+    const { storage, clock, random, packs: programPacks } = options;
     const record = await readCampaign(storage);
     if (!record) throw new Error('no campaign in this storage');
     const keys = await openKeys(record, options.sealer);
     const trust = record.rotations.reduce(addRotation, openTrust(record.genesis, record.id));
+    const added = await addedPacks(storage, programPacks);
+    const files = [...programPacks, ...added.files];
     const packs = srdEngine.loadPacks(files.map((f) => f.json));
     const packFiles = files.map((f) => {
       const bytes = packBytes(parsePack(f.json));
@@ -165,7 +173,8 @@ export class Host {
       clock,
       derive: createSheetDeriver(srdEngine, packs),
       playerPacks,
-      packBytes: async (hash) => bytesByHash.get(hash) ?? null,
+      // The storage too: a pack just added is pinned by the state before the table reopens with it.
+      packBytes: async (hash) => bytesByHash.get(hash) ?? (await storage.getPack(hash)),
     });
     const listener = (): Server => createHttpServer({ appDir: options.appDir, onConnection: (connection) => void gateway.accept(connection) });
     const address = options.listen ?? LOOPBACK;
@@ -176,7 +185,12 @@ export class Host {
       const viewer = { person: '', isDm: true, session: 'open' as const };
       return historyOf(table.state, facts, viewer, { categoryOf: (type) => handlers[type]?.category }).slice(-HISTORY_LIMIT);
     };
-    const host = new Host(record, keys, table, gateway, { server, address, listener }, secret, packHashes, readHistory, () => keepSecret(secret, { storage, clock, sealer: options.sealer }));
+    const host = new Host(record, keys, table, gateway, { server, address, listener }, secret, packHashes, readHistory, () => keepSecret(secret, { storage, clock, sealer: options.sealer }), {
+      files,
+      unreadable: added.unreadable,
+      builtIn: new Set(programPacks.map((f) => f.id)),
+      storage,
+    });
     void host.#serveLocal();
     return host;
   }
@@ -187,6 +201,20 @@ export class Host {
       if (!connection) return;
       void this.gateway.accept(connection);
     }
+  }
+
+  /** Validates a pack file the DM picked; changes nothing. */
+  checkPack(path: string): Promise<CheckedPack> {
+    return checkPackFile(path, this.files, this.#builtIn);
+  }
+
+  /**
+   * Keeps a checked pack and returns the arguments of `setPacks`. The table serves and validates with it once opened
+   * again.
+   */
+  async keepPack(checked: CheckedPack): Promise<{ readonly packs: Readonly<Record<string, string>> }> {
+    await keepPack(this.#storage, checked);
+    return { packs: { ...this.packs, [checked.file.id]: checked.hash } };
   }
 
   get port(): number {

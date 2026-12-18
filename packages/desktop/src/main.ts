@@ -4,8 +4,9 @@ import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
-import { commandKey, type TableClient } from '@twentide/core';
+import { commandKey, type CommandKey, type TwentidePack, type TableClient } from '@twentide/core';
 import {
+  AddPackError,
   backupBeforeUpdate,
   BACKUP_SUFFIX,
   backupName,
@@ -24,6 +25,7 @@ import {
   systemClock,
   systemRandom,
   writeBackup,
+  type CheckedPack,
   type KeySealer,
   type PackFile,
 } from '@twentide/server';
@@ -32,7 +34,7 @@ import { NetworkWatch } from './network.ts';
 import { devOrigin, isDevUrl, isProgramUrl } from './origin.ts';
 import { Shell } from './shell.ts';
 import { systemSealer } from './sealer.ts';
-import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem, type PickedBackup } from './bridge.ts';
+import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem, type LoadedPack, type PickedBackup, type PickedPack } from './bridge.ts';
 
 const here = import.meta.dirname;
 
@@ -94,6 +96,25 @@ function whenView(dm: TableClient): Promise<void> {
   });
 }
 
+/** The table's answer to a command of this device. */
+function whenAnswered(dm: TableClient, key: CommandKey): Promise<boolean> {
+  const answer = (): boolean | null => {
+    const entry = dm.state.outbox.find((e) => commandKey(e.command) === key);
+    if (entry?.dropped) return false;
+    return entry?.result ? entry.result.status === 'accepted' : null;
+  };
+  const known = answer();
+  if (known !== null) return Promise.resolve(known);
+  return new Promise((done) => {
+    const stop = dm.onChange(() => {
+      const accepted = answer();
+      if (accepted === null) return;
+      stop();
+      done(accepted);
+    });
+  });
+}
+
 const fileStamp = (): string => new Date().toISOString().slice(0, 19).replaceAll(':', '');
 
 /** The database, or why it cannot be used: `newer` when a newer program wrote it. */
@@ -119,6 +140,9 @@ class Program {
   readonly #dbPath: string;
   readonly #backups: Backups;
   #picked: string | null = null;
+  #pickedPack: CheckedPack | null = null;
+  /** The table is closing to open again: nothing is told to the window meanwhile. */
+  #reopening = false;
   readonly #sealer: KeySealer;
   readonly #packs = readPacks();
   #host: Host | null = null;
@@ -175,7 +199,7 @@ class Program {
     this.#quitting = true;
   }
 
-  async #open(): Promise<{ readonly host: Host, readonly dm: TableClient }> {
+  async #open(at: { readonly listen?: string, readonly port?: number } = {}): Promise<{ readonly host: Host, readonly dm: TableClient }> {
     const storage = this.#requireStorage();
     await backupBeforeUpdate(storage, this.#dir);
     const host = await Host.open({
@@ -188,6 +212,7 @@ class Program {
       appDir: existsSync(APP_INDEX) ? APP_DIR : null,
       listen: lanAddresses()[0] ?? LOOPBACK,
       ...portFromEnv(),
+      ...at,
     });
     const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
     this.#host = host;
@@ -208,6 +233,12 @@ class Program {
 
   /** Stops the table and lets go of the database. */
   async #close(): Promise<void> {
+    await this.#closeTable();
+    this.#storage?.close();
+    this.#storage = null;
+  }
+
+  async #closeTable(): Promise<void> {
     if (this.#awake !== null) powerSaveBlocker.stop(this.#awake);
     if (this.#network !== null) clearInterval(this.#network);
     this.#awake = null;
@@ -218,8 +249,59 @@ class Program {
     this.#host = null;
     await dm?.close().catch(() => {});
     await host?.stop().catch(() => {});
-    this.#storage?.close();
-    this.#storage = null;
+  }
+
+  async #pickPack(): Promise<PickedPack | null> {
+    this.#pickedPack = null;
+    const picked = await dialog.showOpenDialog(this.#requireWindow(), {
+      properties: ['openFile'],
+      filters: [{ name: 'Twentide', extensions: ['json'] }],
+    });
+    const path = picked.filePaths[0];
+    if (picked.canceled || !path) return null;
+    if (!this.#host) throw new Error('no campaign is open');
+    try {
+      const checked = await this.#host.checkPack(path);
+      this.#pickedPack = checked;
+      const { title, version, entries, visibility } = checked.pack;
+      return { problem: null, title, version, entries: Object.keys(entries).length, visibility, replaces: checked.replaces };
+    } catch (error) {
+      if (error instanceof AddPackError) return { problem: error.problem, detail: error.detail };
+      throw error;
+    }
+  }
+
+  /** Records the new packs, then reopens the table on the same address: the next epoch validates with them. */
+  async #addPack(): Promise<void> {
+    const checked = this.#pickedPack;
+    const host = this.#host;
+    const dm = this.#dm;
+    if (!checked || !host || !dm) throw new Error('no pack was picked');
+    this.#pickedPack = null;
+    const args = await host.keepPack(checked);
+    const key = commandKey(await dm.submit('setPacks', args));
+    if (!(await whenAnswered(dm, key))) throw new Error('the table refused the pack');
+    const at = { listen: host.address, port: host.port };
+    this.#reopening = true;
+    try {
+      await this.#closeTable();
+      await whenView((await this.#open(lanAddresses().includes(at.listen) ? at : { port: at.port })).dm);
+    } catch (error) {
+      // No table is left to show; the campaign is stored, and the next start opens it.
+      dialog.showErrorBox('Twentide', error instanceof Error ? error.message : String(error));
+      app.quit();
+    } finally {
+      this.#reopening = false;
+    }
+    this.#push();
+  }
+
+  #loadedPacks(host: Host): LoadedPack[] {
+    const builtIn = new Set(this.#packs.map((f) => f.id));
+    return host.files.map((f) => {
+      const { title, version } = f.json as TwentidePack;
+      return { id: f.id, hash: host.packs[f.id] ?? '', title, version, added: !builtIn.has(f.id) };
+    });
   }
 
   async #create(input: unknown): Promise<CreatedCampaign> {
@@ -321,7 +403,7 @@ class Program {
     const dm = this.#dm;
     const backup = this.#backups.status;
     if (!host || !dm) {
-      return { phase: this.#storage ? 'new' : this.#unusable, campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup };
+      return { phase: this.#storage ? 'new' : this.#unusable, campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup, packs: [], unreadablePacks: [] };
     }
     return {
       phase: 'open',
@@ -334,12 +416,14 @@ class Program {
       alerts: host.gateway.alerts,
       publicNetwork: this.#watched.warns,
       backup,
+      packs: this.#loadedPacks(host),
+      unreadablePacks: host.unreadable,
     };
   }
 
   #push(): void {
     const window = this.#window;
-    if (!window || window.isDestroyed()) return;
+    if (!window || window.isDestroyed() || this.#reopening) return;
     const snapshot = this.snapshot();
     window.webContents.send(CHANNELS.update, snapshot);
     this.#shell.watch({
@@ -367,6 +451,8 @@ class Program {
       this.#fromApp(event);
       if (!this.#dm) throw new Error('no campaign is open');
       if (typeof type !== 'string' || typeof args !== 'object' || args === null || Array.isArray(args)) throw new Error('a command is a type and its arguments');
+      // Only adding a pack sets the packs: the table must hold the bytes it pins.
+      if (type === 'setPacks') throw new Error('packs are added from a file');
       return commandKey(await this.#dm.submit(type, args as Record<string, unknown>));
     });
     ipcMain.handle(CHANNELS.history, (event) => {
@@ -400,7 +486,15 @@ class Program {
     });
     ipcMain.handle(CHANNELS.packs, (event) => {
       this.#fromApp(event);
-      return this.#packs.map((f) => f.json);
+      return (this.#host?.files ?? this.#packs).map((f) => f.json);
+    });
+    ipcMain.handle(CHANNELS.pickPack, (event) => {
+      this.#fromApp(event);
+      return this.#pickPack();
+    });
+    ipcMain.handle(CHANNELS.addPack, (event) => {
+      this.#fromApp(event);
+      return this.#addPack();
     });
     ipcMain.handle(CHANNELS.listenOn, async (event, address: unknown) => {
       this.#fromApp(event);

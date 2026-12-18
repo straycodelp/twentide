@@ -1,9 +1,11 @@
 // Starts the built program on a throwaway data folder holding a made-up campaign, so every screen has something to
 // show. The data is entered with the program's own commands, through the same bridge the DM's window uses, and is
-// made again at every run. No real campaign is touched.
-import { _electron as electron, type Page } from '@playwright/test';
+// made again at every run. No real campaign is touched. A local file adds packs
+// and characters that use them.
+import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
@@ -15,13 +17,15 @@ type Args = Readonly<Record<string, unknown>>;
 type Send = (type: string, args: Args) => Promise<void>;
 
 const DESKTOP = join(import.meta.dirname, '..', 'packages', 'desktop');
+const EXTRAS = process.argv[2] ?? '';
 const DATA = join(tmpdir(), 'twentide-demo');
 const ANSWER_MS = 10_000;
 const LEVEL = 5;
 
 const random = (): string => randomBytes(16).toString('base64url');
 const id = (prefix: string): string => `${prefix}_${random()}`;
-const srd = (kind: string, slug: string): string => `srd52:${kind}/${slug}`;
+/** An SRD entry by its slug, or another pack's by its whole id. */
+const ref = (kind: string, slug: string): string => (slug.includes(':') ? slug : `srd52:${kind}/${slug}`);
 
 /** Sends one command and waits for the table's answer: a demo that half works would mislead. */
 const sender = (page: Page): Send => async (type, args) => {
@@ -82,46 +86,70 @@ const HEROES: readonly Hero[] = [
 
 async function makeHero(send: Send, hero: Hero, players: ReadonlyMap<string, string>): Promise<string> {
   const character = id('chr');
-  const cls = srd('class', hero.class);
+  const cls = ref('class', hero.class);
   const [str, dex, con, int, wis, cha] = hero.abilities;
   await send('createCharacter', {
-    id: character, name: hero.name, species: srd('species', hero.species), background: srd('background', hero.background),
+    id: character, name: hero.name, species: ref('species', hero.species), background: ref('background', hero.background),
     abilities: { str, dex, con, int, wis, cha }, class: cls, hp: 'average',
   });
   for (let level = 2; level <= LEVEL; level++) {
-    await send('gainLevel', { character, class: cls, hp: 'average', ...(level === 3 && { subclass: srd('subclass', hero.subclass) }) });
+    await send('gainLevel', { character, class: cls, hp: 'average', ...(level === 3 && { subclass: ref('subclass', hero.subclass) }) });
   }
   const person = hero.player === null ? undefined : players.get(hero.player);
   if (person) await send('assignCharacter', { character, person });
   for (const item of hero.items) {
     const instance = id('itm');
-    await send('addItem', { character, id: instance, item: srd('item', item), quantity: item === 'potion-of-healing' ? 2 : 1 });
+    await send('addItem', { character, id: instance, item: ref('item', item), quantity: item === 'potion-of-healing' ? 2 : 1 });
     if (item !== 'potion-of-healing') await send('equip', { character, instance });
   }
   for (const [list, spells] of [['cantrips', hero.cantrips], ['known', hero.known]] as const) {
-    for (const spell of spells) await send('learnSpell', { character, class: cls, spell: srd('spell', spell), list });
+    for (const spell of spells) await send('learnSpell', { character, class: cls, spell: ref('spell', spell), list });
   }
-  if (hero.prepared.length > 0) await send('prepareSpells', { character, class: cls, add: hero.prepared.map((s) => srd('spell', s)), remove: [] });
+  if (hero.prepared.length > 0) await send('prepareSpells', { character, class: cls, add: hero.prepared.map((s) => ref('spell', s)), remove: [] });
   return character;
 }
 
+interface Extras {
+  readonly pack: string
+  readonly heroes: readonly Hero[]
+}
+
+/** Adds the extra pack as the DM does, answering the file dialog with it. Returns the characters that use it. */
+async function addExtraPack(app: ElectronApplication, page: Page): Promise<readonly Hero[]> {
+  if (!existsSync(EXTRAS)) return [];
+  const extras = JSON.parse(await readFile(EXTRAS, 'utf8')) as Extras;
+  // Once: the dialog is the DM's own afterwards.
+  await app.evaluate(({ dialog }, path) => {
+    const real = dialog.showOpenDialog;
+    dialog.showOpenDialog = (async () => {
+      dialog.showOpenDialog = real;
+      return { canceled: false, filePaths: [path] };
+    }) as typeof real;
+  }, join(EXTRAS, '..', extras.pack));
+  const picked = await page.evaluate(() => window.twentide.pickPack());
+  if (picked?.problem !== null) throw new Error(`the extra pack cannot be added: ${picked?.problem} ${picked?.detail}`);
+  await page.evaluate(() => window.twentide.addPack());
+  return extras.heroes;
+}
+
 /** A party some way into the day, and a fight with its first turn begun. */
-async function makeCampaign(send: Send): Promise<void> {
+async function makeCampaign(send: Send, extras: readonly Hero[]): Promise<void> {
+  const party = [...HEROES, ...extras];
   const players = new Map<string, string>();
-  for (const name of HEROES.flatMap((h) => h.player ?? [])) {
+  for (const name of party.flatMap((h) => h.player ?? [])) {
     const person = random();
     await send('addMember', { person, name });
     players.set(name, person);
   }
   const heroes: string[] = [];
-  for (const hero of HEROES) heroes.push(await makeHero(send, hero, players));
+  for (const hero of party) heroes.push(await makeHero(send, hero, players));
   const [vex, brom, kara, ilse] = heroes;
 
   await send('applyDamage', { character: vex, amount: 9 });
   await send('spendSlot', { character: vex, level: 1 });
   await send('spendSlot', { character: vex, level: 3 });
   await send('applyDamage', { character: kara, amount: 17 });
-  await send('addCondition', { character: kara, condition: srd('condition', 'poisoned') });
+  await send('addCondition', { character: kara, condition: ref('condition', 'poisoned') });
   await send('setTempHp', { character: ilse, amount: 8 });
   await send('spendSlot', { character: ilse, level: 3 });
   await send('spendSlot', { character: brom, level: 2 });
@@ -129,7 +157,7 @@ async function makeCampaign(send: Send): Promise<void> {
   const combat = id('cmb');
   const fighters = heroes.map((character) => ({ kind: 'character', id: id('cbt'), character }));
   const monsters = [['Goblin 1', 'goblin-warrior'], ['Goblin 2', 'goblin-warrior'], ['Goblin Boss', 'goblin-boss']].map(([name, slug]) => ({
-    kind: 'monster', id: id('cbt'), name, monster: srd('monster', slug ?? ''), reveal: 'name',
+    kind: 'monster', id: id('cbt'), name, monster: ref('monster', slug ?? ''), reveal: 'name',
   }));
   const combatants = [...fighters, ...monsters];
   await send('startCombat', { combat, combatants });
@@ -147,7 +175,8 @@ try {
   const page = await app.firstWindow();
   await page.waitForSelector('form');
   await page.evaluate(() => window.twentide.create({ name: 'Demo: La Rocca', dmName: 'Sam' }));
-  await makeCampaign(sender(page));
+  const send = sender(page);
+  await makeCampaign(send, await addExtraPack(app, page));
   console.log('The demo is ready. Quit from the tray icon (closing the window only hides it), or press Ctrl+C here.');
   await closed;
 } catch (error) {

@@ -1,0 +1,146 @@
+// Packs the DM adds from a file. The file comes from outside: nothing of it is kept
+// until it has been read whole, validated and loaded together with the campaign's other packs.
+import { open } from 'node:fs/promises';
+import { srdEngine, type Json, type Storage } from '@twentide/core';
+import { packBytes, packHashOfBytes, parsePack, type TwentidePack } from '@twentide/core/packs';
+
+export const PACK_FILE_MAX = 32 * 1024 * 1024;
+const ADDED_KEY = 'added-packs';
+
+/** A pack as the program loads it. */
+export interface PackFile {
+  readonly id: string
+  readonly visibility: string
+  readonly json: unknown
+}
+
+export type PackProblem = 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'dropsIds' | 'unsupported';
+
+export class AddPackError extends Error {
+  override readonly name = 'AddPackError';
+  readonly problem: PackProblem;
+  readonly detail: string;
+
+  constructor(problem: PackProblem, detail = '') {
+    super(detail ? `${problem}: ${detail}` : problem);
+    this.problem = problem;
+    this.detail = detail;
+  }
+}
+
+/** A validated pack, ready to be kept. */
+export interface CheckedPack {
+  readonly file: PackFile
+  readonly pack: TwentidePack
+  readonly bytes: Uint8Array
+  readonly hash: string
+  /** The version of the pack with this id that it replaces, or null. */
+  readonly replaces: string | null
+}
+
+interface Added {
+  readonly id: string
+  readonly hash: string
+}
+
+/** At most `PACK_FILE_MAX` bytes of a regular file, so a device or a growing file cannot fill the memory. */
+async function readLimited(path: string): Promise<Uint8Array> {
+  let handle;
+  try {
+    handle = await open(path, 'r');
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw new AddPackError('file');
+    if (stat.size > PACK_FILE_MAX) throw new AddPackError('tooBig');
+    const buffer = new Uint8Array(stat.size);
+    let at = 0;
+    while (at < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, at, buffer.length - at, at);
+      if (bytesRead === 0) break;
+      at += bytesRead;
+    }
+    return buffer.subarray(0, at);
+  } catch (error) {
+    if (error instanceof AddPackError) throw error;
+    throw new AddPackError('file', error instanceof Error ? error.message : String(error));
+  } finally {
+    await handle?.close();
+  }
+}
+
+const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+function parseFile(bytes: Uint8Array): TwentidePack {
+  try {
+    return parsePack(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+  } catch (error) {
+    throw new AddPackError('notPack', message(error));
+  }
+}
+
+const idsOf = (pack: TwentidePack): string[] => [...Object.keys(pack.entries), ...Object.keys(pack.aliases ?? {})];
+
+/**
+ * Reads and validates the file at `path` against the packs in effect. `builtIn` are the ids of the packs the program
+ * brings, which no file may replace. Throws AddPackError.
+ */
+export async function checkPackFile(path: string, loaded: readonly PackFile[], builtIn: ReadonlySet<string>): Promise<CheckedPack> {
+  const pack = parseFile(await readLimited(path));
+  if (builtIn.has(pack.id)) throw new AddPackError('builtIn', pack.id);
+  const bytes = packBytes(pack);
+  const hash = packHashOfBytes(bytes);
+  const held = loaded.find((f) => f.id === pack.id);
+  const before = held ? parsePack(held.json) : null;
+  if (before) {
+    if (packHashOfBytes(packBytes(before)) === hash) throw new AddPackError('same', pack.id);
+    // An id never stops working: the new file keeps each one, as an entry or an alias.
+    const kept = new Set(idsOf(pack));
+    const lost = idsOf(before).filter((id) => !kept.has(id));
+    if (lost.length > 0) throw new AddPackError('dropsIds', `${lost.length}: ${lost.slice(0, 3).join(', ')}`);
+  }
+  const others = loaded.filter((f) => f.id !== pack.id);
+  const missing = (pack.requires ?? []).filter((r) => !others.some((f) => f.id === r.id));
+  if (missing.length > 0) throw new AddPackError('requires', missing.map((r) => `${r.id} ${r.version}`).join(', '));
+  const file: PackFile = { id: pack.id, visibility: pack.visibility, json: pack };
+  try {
+    srdEngine.loadPacks([...others, file].map((f) => f.json));
+  } catch (error) {
+    throw new AddPackError('unsupported', message(error));
+  }
+  return { file, pack, bytes, hash, replaces: before?.version ?? null };
+}
+
+async function readList(storage: Storage): Promise<Added[]> {
+  return ((await storage.get(ADDED_KEY)) as unknown as Added[] | null) ?? [];
+}
+
+/** Keeps a checked pack with the campaign; the table loads it from its next opening. */
+export async function keepPack(storage: Storage, checked: CheckedPack): Promise<void> {
+  const { file, bytes, hash } = checked;
+  await storage.putPack(hash, bytes);
+  const others = (await readList(storage)).filter((a) => a.id !== file.id);
+  const list = [...others, { id: file.id, hash }].toSorted((a, b) => a.id.localeCompare(b.id));
+  await storage.put(ADDED_KEY, list as unknown as Json);
+}
+
+/**
+ * The added packs that load on top of `builtIn`, and the ids of those that no longer do (bytes gone, or a format this
+ * build refuses). Those stay listed, so a later build can load them again.
+ */
+export async function addedPacks(storage: Storage, builtIn: readonly PackFile[]): Promise<{ readonly files: PackFile[], readonly unreadable: string[] }> {
+  const files: PackFile[] = [];
+  const unreadable: string[] = [];
+  for (const { id, hash } of await readList(storage)) {
+    if (builtIn.some((f) => f.id === id)) continue;
+    try {
+      const bytes = await storage.getPack(hash);
+      if (!bytes || packHashOfBytes(bytes) !== hash) throw new Error('the bytes are not those pinned');
+      const pack = parseFile(bytes);
+      const file: PackFile = { id: pack.id, visibility: pack.visibility, json: pack };
+      srdEngine.loadPacks([...builtIn, ...files, file].map((f) => f.json));
+      files.push(file);
+    } catch {
+      unreadable.push(id);
+    }
+  }
+  return { files, unreadable };
+}

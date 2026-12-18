@@ -1,0 +1,139 @@
+// A pack the DM adds from a file: what is refused, and the table that opens with it.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { commandKey, srdEngine, TableClient, type OutboxEntry } from '@twentide/core';
+import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile, type PackProblem } from '../src/index.ts';
+import { addedPacks } from '../src/packs.ts';
+
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.3.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
+const builtIn: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
+const dir = mkdtempSync(join(tmpdir(), 'twentide-packs-'));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const species = (slug: string): object => ({ kind: 'species', text: { it: { name: slug } }, data: {} });
+const homebrew = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  format: 1,
+  id: 'table',
+  version: '1.0.0',
+  title: { en: 'Table pack' },
+  licence: 'private',
+  visibility: 'players',
+  languages: ['it'],
+  requires: [{ id: 'srd52', version: '5.2.1' }],
+  entries: { 'table:species/mothfolk': species('Falene') },
+  ...over,
+});
+
+let files = 0;
+function write(content: unknown): string {
+  const path = join(dir, `${++files}.twentide.json`);
+  writeFileSync(path, typeof content === 'string' ? content : JSON.stringify(content));
+  return path;
+}
+
+const open = (storage: SqliteStorage) =>
+  Host.open({ storage, clock: systemClock, random: systemRandom, packs: builtIn, sealer: unsealed, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' });
+
+async function until(check: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 400; i++) {
+    if (check()) return;
+    await new Promise((done) => setTimeout(done, 10));
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+async function started(name: string) {
+  const storage = new SqliteStorage(join(dir, `${name}.db`));
+  await createCampaign(storage, { name, random: systemRandom, now: new Date('2026-12-18T20:00:00Z'), sealer: unsealed });
+  const host = await open(storage);
+  const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
+  await until(() => dm.view !== null, 'the DM view');
+  await startCampaign(dm, host, 'Sam');
+  await until(() => dm.state.outbox.every((e) => e.result), 'createCampaign');
+  return { storage, host, dm };
+}
+
+async function outcome(client: TableClient, type: string, args: Record<string, unknown>): Promise<OutboxEntry> {
+  const key = commandKey(await client.submit(type, args));
+  const find = () => client.state.outbox.find((e) => commandKey(e.command) === key);
+  await until(() => find()?.result !== undefined, type);
+  return find() as OutboxEntry;
+}
+
+const campaignPacks = (dm: TableClient): Readonly<Record<string, string>> => (dm.view?.kind === 'dm' ? dm.view.state.campaign.packs : {});
+
+describe('a pack from a file', () => {
+  it('is refused when it cannot be used, and nothing is kept', async () => {
+    const { storage, host, dm } = await started('Refusals');
+    const refused = async (content: unknown, problem: PackProblem): Promise<void> => {
+      await expect(host.checkPack(write(content))).rejects.toMatchObject({ problem });
+    };
+    await refused('not json', 'notPack');
+    await refused({ ...homebrew(), extra: true }, 'notPack');
+    await refused(homebrew({ id: 'srd52', entries: {} }), 'builtIn');
+    await refused(homebrew({ requires: [{ id: 'other', version: '1.0.0' }] }), 'requires');
+    await refused(homebrew({ extends: { 'srd52:species/elf': { data: { speed: 90 } } } }), 'unsupported');
+    await expect(host.checkPack(join(dir, 'missing.json'))).rejects.toMatchObject({ problem: 'file' });
+    await expect(host.checkPack(dir)).rejects.toMatchObject({ problem: 'file' });
+    expect(await addedPacks(storage, builtIn)).toEqual({ files: [], unreadable: [] });
+    await dm.close();
+    await host.stop();
+    storage.close();
+  });
+
+  it('is pinned by the next epoch and loaded at every opening', async () => {
+    const first = await started('Adding');
+    const checked = await first.host.checkPack(write(homebrew()));
+    expect(checked.replaces).toBeNull();
+    const args = await first.host.keepPack(checked);
+    expect((await outcome(first.dm, 'setPacks', args)).result?.status).toBe('accepted');
+    await first.dm.close();
+    await first.host.stop();
+
+    const host = await open(first.storage);
+    expect(host.packs['table']).toBe(checked.hash);
+    expect(host.files.map((f) => f.id)).toEqual(['srd52', 'table']);
+    const dm = await openDm(host, { storage: first.storage, clock: systemClock, random: systemRandom });
+    await until(() => campaignPacks(dm)['table'] === checked.hash, 'the pinned pack');
+    const start = await first.storage.readFacts(null);
+    expect(start.findLast((f) => f.system?.type === 'epochStart')?.system).toMatchObject({ packs: { table: checked.hash } });
+
+    await expect(host.checkPack(write(homebrew()))).rejects.toMatchObject({ problem: 'same' });
+    await expect(host.checkPack(write(homebrew({ version: '1.1.0', entries: { 'table:species/newts': species('Tritoni') } })))).rejects.toMatchObject({ problem: 'dropsIds' });
+    const next = await host.checkPack(write(homebrew({ version: '1.1.0', entries: { 'table:species/newts': species('Tritoni') }, aliases: { 'table:species/mothfolk': 'table:species/newts' } })));
+    expect(next.replaces).toBe('1.0.0');
+    await dm.close();
+    await host.stop();
+    first.storage.close();
+  });
+
+  it('cannot be taken away by setPacks', async () => {
+    const { storage, host, dm } = await started('Kept');
+    expect((await outcome(dm, 'setPacks', { packs: {} })).result?.status).toBe('rejected');
+    await dm.close();
+    await host.stop();
+    storage.close();
+  });
+
+  it('reports a stored pack it can no longer read, and opens without it', async () => {
+    const { storage, host, dm } = await started('Lost');
+    const checked = await host.checkPack(write(homebrew()));
+    await host.keepPack(checked);
+    await storage.putPack(checked.hash, new TextEncoder().encode('{}'));
+    await dm.close();
+    await host.stop();
+    const again = await open(storage);
+    expect(again.unreadable).toEqual(['table']);
+    expect(Object.keys(again.packs)).toEqual(['srd52']);
+    await again.stop();
+    storage.close();
+  });
+
+  it('serves a text-only entry to the engine as one it does not compute', () => {
+    const packs = srdEngine.loadPacks([homebrew(), srd]);
+    expect(packs.resolve('table:species/mothfolk')).toBe('table:species/mothfolk');
+  });
+});
+

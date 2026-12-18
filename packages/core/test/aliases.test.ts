@@ -110,6 +110,12 @@ describe('a pack of our own entries loads beside the SRD', () => {
     expect(packs.resolve('homebrew:spell/old-jump')).toBe('srd52:spell/jump');
   });
 
+  it('derives a character with a text-only entry without calling it unknown', () => {
+    const packs = srdEngine.loadPacks([srdPack, ours]);
+    const character: RulesCharacter = { ...wizard('srd52:class/wizard', 'srd52:species/elf'), background: 'homebrew:feat/moss-step' };
+    expect(srdEngine.derive(character, packs).warnings.map((w) => w.code)).not.toContain('unknownEntry');
+  });
+
   it('the SRD alone is unchanged by loading a pack of ours', () => {
     expect(srdEngine.loadPacks([srdPack]).ids.size).toBe(1769);
   });

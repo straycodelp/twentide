@@ -37,7 +37,7 @@ interface PackFile {
 
 export interface Content {
   readonly nameOf: (id: string, locale: Locale) => string
-  /** The entry's description in `locale`, else in English; empty when it has none. */
+  /** The entry's description in `locale`, else in another language; empty when it has none. */
   readonly descOf: (id: string, locale: Locale) => string
   readonly idsOfKind: (kind: string) => string[]
   readonly parentOf: (id: string) => string | null
@@ -63,12 +63,12 @@ export function loadContent(packs: readonly unknown[]): Content {
   return {
     nameOf: (id, locale) => {
       const entry = Object.hasOwn(entries, id) ? entries[id] : undefined;
-      const name = entry?.text[locale]?.name ?? entry?.text.en?.name;
+      const name = entry?.text[locale]?.name ?? entry?.text.en?.name ?? entry?.text.it?.name;
       return name ?? id.slice(id.indexOf('/') + 1);
     },
     descOf: (id, locale) => {
       const entry = Object.hasOwn(entries, id) ? entries[id] : undefined;
-      return entry?.text[locale]?.desc ?? entry?.text.en?.desc ?? '';
+      return entry?.text[locale]?.desc ?? entry?.text.en?.desc ?? entry?.text.it?.desc ?? '';
     },
     idsOfKind: (kind) => Object.keys(entries).filter((id) => entries[id]?.kind === kind),
     parentOf: (id) => (Object.hasOwn(entries, id) ? entries[id]?.parent ?? null : null),

@@ -3,7 +3,8 @@ export { AutoBackup, BACKUP_SUFFIX, BACKUPS_KEPT, backupBeforeUpdate, BackupErro
 export { createCampaign, openKeys, readCampaign, type CampaignKeys, type CampaignRecord } from './campaign.ts';
 export { unsealed, type KeySealer } from './sealer.ts';
 export { openDm, startCampaign } from './dm.ts';
-export { DEFAULT_PORT, Host, LOOPBACK, type HostOptions, type JoinPayload, type PackFile } from './host.ts';
+export { DEFAULT_PORT, Host, LOOPBACK, type HostOptions, type JoinPayload } from './host.ts';
+export { AddPackError, PACK_FILE_MAX, type CheckedPack, type PackFile, type PackProblem } from './packs.ts';
 export { createHttpServer, fileUnder, sameOrigin, TABLE_PATH, type HttpOptions } from './http.ts';
 export { systemClock, systemRandom } from './node-ports.ts';
 export { NewerDatabaseError, SqliteStorage } from './storage.ts';

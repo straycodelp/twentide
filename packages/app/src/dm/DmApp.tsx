@@ -67,19 +67,19 @@ function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, reado
   );
 }
 
-/** The program's packs, loaded once; `failed` when they cannot be. */
-function useProgramContent(bridge: DeskBridge): { readonly content: Content | null, readonly failed: boolean } {
+/** The packs in effect, loaded again when they change; `failed` when they cannot be. */
+function useProgramContent(bridge: DeskBridge, packs: string): { readonly content: Content | null, readonly failed: boolean } {
   const [state, setState] = useState<{ content: Content | null, failed: boolean }>({ content: null, failed: false });
   useEffect(() => {
     let active = true;
     void bridge
       .packs()
-      .then((packs) => active && setState({ content: loadContent(packs), failed: false }))
+      .then((files) => active && setState({ content: loadContent(files), failed: false }))
       .catch(() => active && setState({ content: null, failed: true }));
     return () => {
       active = false;
     };
-  }, [bridge]);
+  }, [bridge, packs]);
   return state;
 }
 
@@ -88,7 +88,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const { snapshot, run, toasts, dismiss } = useDesk(bridge);
   const [tab, setTab] = useState<Tab>('join');
   const [code, setCode] = useState<string | null>(null);
-  const { content, failed } = useProgramContent(bridge);
+  const { content, failed } = useProgramContent(bridge, snapshot?.packs.map((p) => p.hash).join(' ') ?? '');
   useEffect(() => bridge.onOpen(setTab), [bridge]);
   useEffect(() => void bridge.setLocale(locale), [bridge, locale]);
 
@@ -143,7 +143,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
         {tab === 'fight' && <FightTab view={view} run={run} />}
         {tab === 'requests' && <Requests state={view.state} run={run} />}
         {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
-        {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} />}
+        {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} />}
         {tab === 'settings' && <Settings />}
       </Shell>
       <Toasts toasts={toasts} onDismiss={dismiss} />

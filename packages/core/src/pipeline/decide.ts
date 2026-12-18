@@ -12,7 +12,7 @@ import type { Author, Handler, PipelineInput, Resolution } from './types.ts';
 export const DECIDE_TYPES: ReadonlySet<string> = new Set(['approve', 'deny', 'withdraw', 'undo']);
 
 /** Commands no undo takes back: a revoked key never comes back, nor a removed member's devices. */
-export const FINAL_TYPES: ReadonlySet<string> = new Set(['createCampaign', 'revokeDevice', 'removeMember']);
+export const FINAL_TYPES: ReadonlySet<string> = new Set(['createCampaign', 'revokeDevice', 'removeMember', 'setPacks']);
 
 const no = (code: string, extra: Partial<Resolution> = {}): Resolution => ({ status: 'rejected', reasons: [{ code }], effects: [], ...extra });
 
