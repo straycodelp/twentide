@@ -73,8 +73,10 @@ function AmountDialog({ character, max, mode, title, send, onClose }: {
   const { nameOf } = useContent();
   const [amount, setAmount] = useState(0);
   const current = max === null ? null : Math.max(0, max - character.hp.damage);
+  const [critical, setCritical] = useState(false);
+  const down = mode === 'damage' && current === 0;
   const apply = (): void => {
-    if (amount > 0) send(COMMANDS[mode], { character: character.id, amount });
+    if (amount > 0) send(COMMANDS[mode], { character: character.id, amount, ...(down && critical && { critical: true }) });
     onClose();
   };
   return (
@@ -106,6 +108,12 @@ function AmountDialog({ character, max, mode, title, send, onClose }: {
             </Btn>
           ))}
         </div>
+        {down && (
+          <label className="m-0 flex min-h-11 flex-row items-center gap-3 text-base">
+            <input type="checkbox" className="size-5" checked={critical} onChange={(e) => setCritical(e.target.checked)} />
+            {t('death.critical')}
+          </label>
+        )}
         {mode === 'damage' && character.concentration && (
           <Warning>{t('qa.concentration', { spell: nameOf(character.concentration.spell, locale), dc: Math.max(CONCENTRATION_MIN_DC, Math.floor(amount / 2)) })}</Warning>
         )}

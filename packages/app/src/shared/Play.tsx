@@ -6,19 +6,23 @@ import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, Btn, IconBtn, Pips, SectionTitle, Stepper } from '../ui/kit.tsx';
 import { Popover } from '../ui/Popover.tsx';
-import { ClassNumbers, resourceName } from './class-numbers.tsx';
+import { ClassNumbers } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
+import { Counters } from './Counters.tsx';
+import { DeathSaves, isDown } from './DeathSaves.tsx';
 import { useEditing } from './editing-context.ts';
 import { Explain } from './Explain.tsx';
 import { pipClick } from './pips.ts';
 
 export type Send = (type: string, args: Record<string, unknown>) => void;
 
+export const NAME = 'border-0 bg-transparent p-0 text-left font-normal text-muted-foreground underline decoration-dotted underline-offset-4';
+
 const MAX_AMOUNT = 100_000;
 const MAX_EXHAUSTION = 6;
 
-interface Props {
+export interface PlayProps {
   readonly character: Character
   readonly sheet: DerivedSheet
   readonly send: Send
@@ -26,26 +30,27 @@ interface Props {
 }
 
 /** The whole number typed, from `min` to `max`, or null. */
-function typed(value: string, min: number, max: number): number | null {
+export function typed(value: string, min: number, max: number): number | null {
   const n = Number(value);
   return value.trim() !== '' && Number.isInteger(n) && n >= min && n <= max ? n : null;
 }
 
-export function PlayControls(props: Props) {
+export function PlayControls(props: PlayProps) {
   return (
     <div className="flex flex-col gap-6">
+      <DeathSaves {...props} />
       <HitDice {...props} />
       <Conditions {...props} />
       <Exhaustion {...props} />
       <Slots {...props} />
       <ClassNumbers sheet={props.sheet} />
-      <Resources {...props} />
+      <Counters {...props} />
       <StoredValues {...props} />
     </div>
   );
 }
 
-function Conditions({ character, send, disabled }: Props) {
+function Conditions({ character, send, disabled }: PlayProps) {
   const { t, locale } = useI18n();
   const { idsOfKind, nameOf } = useContent();
   // Exhaustion is a level of its own, not a condition to add.
@@ -106,7 +111,7 @@ function Conditions({ character, send, disabled }: Props) {
   );
 }
 
-function Exhaustion({ character, send, disabled }: Props) {
+function Exhaustion({ character, send, disabled }: PlayProps) {
   const { t } = useI18n();
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -139,9 +144,7 @@ function SlotRow({ label, used, total, disabled, onSpend, onRestore, name }: {
   );
 }
 
-const NAME = 'border-0 bg-transparent p-0 text-left font-normal text-muted-foreground underline decoration-dotted underline-offset-4';
-
-function Slots({ character, sheet, send, disabled }: Props) {
+function Slots({ character, sheet, send, disabled }: PlayProps) {
   const { t } = useI18n();
   const force = disabled ? undefined : send;
   const pact = sheet.pactSlots;
@@ -191,7 +194,7 @@ function Slots({ character, sheet, send, disabled }: Props) {
   );
 }
 
-function HitDice({ character, sheet, send, disabled }: Props) {
+function HitDice({ character, sheet, send, disabled }: PlayProps) {
   const { t } = useI18n();
   const force = disabled ? undefined : send;
   const [roll, setRoll] = useState('');
@@ -251,51 +254,19 @@ function HitDice({ character, sheet, send, disabled }: Props) {
   );
 }
 
-function Resources({ character, sheet, send, disabled }: Props) {
-  const { t, locale } = useI18n();
-  const { nameOf } = useContent();
-  const force = disabled ? undefined : send;
-  // A use that casts a spell is shown with the spell.
-  const shown = sheet.resources.filter((r) => r.spell === undefined);
-  if (shown.length === 0) return null;
-  return (
-    <div>
-      <SectionTitle>{t('play.resources')}</SectionTitle>
-      <div className="flex flex-col gap-2">
-        {shown.map((r) => {
-          const used = character.resources[r.id]?.used ?? 0;
-          const name = resourceName(t, (id) => nameOf(id, locale), r);
-          return (
-            <div key={r.id} className="flex items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
-              <Explain character={character} sheet={sheet} title={name} overrideKey={overrideKeys.resource(r.id)} send={force} className={NAME}>
-                {name}
-              </Explain>
-              <span className="flex items-center gap-1">
-                <span className="font-serif text-xl font-semibold tabular-nums">{Math.max(0, r.max - used)}</span>
-                <span className="text-muted-foreground">/ {r.max}</span>
-                <CorrectValue character={character.id} name={t('play.usesSpent', { name })} field={{ field: 'resourceUsed', resource: r.id }} current={used} min={0} max={r.max} send={send} disabled={disabled} />
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 /** Values kept on the character that no other control sets to every valid number. */
-function StoredValues({ character, sheet, send, disabled }: Props) {
+function StoredValues({ character, sheet, send, disabled }: PlayProps) {
   const { t } = useI18n();
   const editing = useEditing();
-  // Death saves are played while down, so they show then without Edit.
-  const down = character.hp.damage >= sheet.hitPoints.max + character.hp.bonusMax;
+  // While down the death saves have their own place above.
+  const down = isDown(character, sheet);
   const rows = [
     { key: 'tempHp', name: t('play.tempHp'), field: { field: 'tempHp' }, current: character.hp.temp, max: 100_000, min: 0, counter: true },
     { key: 'bonusMax', name: t('play.bonusMax'), field: { field: 'bonusMax' }, current: character.hp.bonusMax, min: -10_000, max: 10_000, counter: false },
     { key: 'successes', name: t('play.deathSuccesses'), field: { field: 'deathSaves', which: 'successes' }, current: character.deathSaves.successes, min: 0, max: 3, counter: true },
     { key: 'failures', name: t('play.deathFailures'), field: { field: 'deathSaves', which: 'failures' }, current: character.deathSaves.failures, min: 0, max: 3, counter: true },
   ];
-  const shown = rows.filter((r) => editing || (down && r.field.field === 'deathSaves'));
+  const shown = editing ? rows.filter((r) => !down || r.field.field !== 'deathSaves') : [];
   if (shown.length === 0) return null;
   return (
     <div>
@@ -306,7 +277,7 @@ function StoredValues({ character, sheet, send, disabled }: Props) {
             <span className="text-muted-foreground">{r.name}</span>
             <span className="flex items-center gap-1">
               <strong className="font-serif text-xl tabular-nums">{r.current}</strong>
-              <CorrectValue always={down && r.field.field === 'deathSaves'} character={character.id} name={r.name} field={r.field} current={r.current} min={r.min} max={r.max} counter={r.counter} send={send} disabled={disabled} />
+              <CorrectValue character={character.id} name={r.name} field={r.field} current={r.current} min={r.min} max={r.max} counter={r.counter} send={send} disabled={disabled} />
             </span>
           </div>
         ))}
