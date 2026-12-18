@@ -17,6 +17,8 @@ import { AbilitiesTab, AttacksTab, Entries, GrantedSpells, Part, ProficienciesTa
 import { ClassSpells, FeatureSpells } from './Spellbook.tsx';
 import { QuickActions } from './QuickActions.tsx';
 import { ArmsPicker } from './ArmsPicker.tsx';
+import { Choices } from './choices/Choices.tsx';
+import { LevelControl } from './choices/LevelControl.tsx';
 import { Bar, Btn, Panel, Tabs } from '../ui/kit.tsx';
 import { cn } from '../ui/cn.ts';
 import { useWide } from '../ui/useWide.ts';
@@ -45,7 +47,7 @@ interface SheetProps {
   readonly party?: readonly Party[]
   /** Play controls, on the overview. */
   readonly play?: ReactNode
-  /** What only the one who manages the character sees: owner, levels. */
+  /** What only the DM sees: the owner. */
   readonly manage?: ReactNode
   /** The current fight's id, null when none. */
   readonly combat?: string | null
@@ -76,6 +78,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
   const overview = (
     <div className="flex flex-col gap-6">
       {sheet && <Warnings sheet={sheet} />}
+      {sheet && send && <Choices character={character} sheet={sheet} send={send} disabled={disabled} edit={edit} />}
       {play}
       {sheet && <EffectsPanel character={character} party={spellParty} isDm={canForce} send={send} disabled={disabled} combat={combat} />}
       {!sheet && <p className="m-0 text-sm text-muted-foreground">{t('sheet.noSheet')}</p>}
@@ -197,6 +200,7 @@ function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
           </Btn>
         )}
       </div>
+      <LevelControl character={character} send={send} disabled={disabled} />
       {sheet && max !== null && current !== null && (
         <div className="grid grid-cols-3 gap-2">
           <div className="col-span-3">

@@ -330,9 +330,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
 }
 
 function OwnCharacter({ character, session, party, combat }: { readonly character: Character, readonly session: PlayerSession, readonly party: readonly Party[], readonly combat: string | null }) {
-  const { t, locale } = useI18n();
-  const { derive, idsOfKind, nameOf } = useContent();
-  const [cls, setCls] = useState(character.classes[0]?.class ?? '');
+  const { derive } = useContent();
   const online = session.accepts;
   const sheet = derive(character);
   const send: Send = (type, args) => void session.client.submit(type, args);
@@ -347,20 +345,6 @@ function OwnCharacter({ character, session, party, combat }: { readonly characte
         party={party}
         combat={combat}
         play={sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={send} />}
-        manage={
-          <div className="mt-6 flex flex-wrap items-center gap-2">
-            <select value={cls} onChange={(e) => setCls(e.target.value)}>
-              {idsOfKind('class').map((id) => (
-                <option key={id} value={id}>
-                  {nameOf(id, locale)}
-                </option>
-              ))}
-            </select>
-            <Btn variant="primary" onClick={() => send('gainLevel', { character: character.id, class: cls })} disabled={!online}>
-              {t('player.askLevel')}
-            </Btn>
-          </div>
-        }
       />
     </div>
   );

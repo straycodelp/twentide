@@ -103,34 +103,15 @@ function NewCharacter({ state, run, onCreated, onClose }: { readonly state: Camp
   );
 }
 
-/** The owner and the levels: what the DM manages and a player does not. */
+/** Who plays the character: what the DM manages and a player does not. */
 function Manage({ character, state, run }: { readonly character: Character, readonly state: CampaignState, readonly run: Run }) {
-  const { t, locale } = useI18n();
-  const { idsOfKind, nameOf } = useContent();
-  const [cls, setCls] = useState(character.classes[0]?.class ?? '');
-  const total = character.classes.reduce((sum, c) => sum + c.levels, 0);
-  const has = character.classes.some((c) => c.class === cls);
+  const { t } = useI18n();
   return (
     <Panel className="mt-6 flex flex-col gap-3 p-4">
       <label className="m-0">
         {t('dm.chars.owner')}
         <OwnerSelect state={state} value={character.owner ?? ''} onChange={(id) => void run('assignCharacter', { character: character.id, person: id || null })} />
       </label>
-      <div className="flex flex-wrap items-center gap-2">
-        <select value={cls} onChange={(e) => setCls(e.target.value)}>
-          {idsOfKind('class').map((id) => (
-            <option key={id} value={id}>
-              {nameOf(id, locale)}
-            </option>
-          ))}
-        </select>
-        <Btn variant="primary" onClick={() => void run('gainLevel', { character: character.id, class: cls })}>
-          {t('dm.chars.addLevel')}
-        </Btn>
-        <Btn variant="outline" disabled={!has || total <= 1} onClick={() => void run('removeLevel', { character: character.id, class: cls })}>
-          {t('dm.chars.removeLevel')}
-        </Btn>
-      </div>
     </Panel>
   );
 }
