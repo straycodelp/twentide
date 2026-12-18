@@ -386,7 +386,7 @@ export const en = {
   'explain.askLevel': 'Ask to correct the proficiency',
   'explain.removeLevel': 'Back to the computed proficiency',
   'explain.askRemoveLevel': 'Ask for the computed proficiency',
-  'warn.overrideStale': '{key} is fixed by the DM; the computation went from {was} to {now}.',
+  'warn.overrideStale': 'Fixed by the DM: {key}. The computation went from {was} to {now}.',
   'sheet.initiative': 'Initiative',
   'sheet.speed': 'Speed',
   'sheet.passivePerception': 'Passive Perception',

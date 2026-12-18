@@ -384,7 +384,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'explain.askLevel': 'Chiedi di correggere la competenza',
   'explain.removeLevel': 'Torna alla competenza calcolata',
   'explain.askRemoveLevel': 'Chiedi la competenza calcolata',
-  'warn.overrideStale': '{key} è fissato dal DM; il calcolo è passato da {was} a {now}.',
+  'warn.overrideStale': 'Valore fissato dal DM: {key}. Il calcolo è passato da {was} a {now}.',
   'sheet.initiative': 'Iniziativa',
   'sheet.speed': 'Velocità',
   'sheet.passivePerception': 'Percezione passiva',
