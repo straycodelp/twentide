@@ -80,7 +80,7 @@ export function Btn({ variant = 'secondary', size = 'md', className, children, t
     <button
       type={type}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-2 rounded-md border font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex shrink-0 items-center justify-center gap-2 rounded-md border font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50',
         size === 'md' ? 'min-h-11 px-4 text-base' : 'min-h-9 px-3 text-sm',
         VARIANTS[variant],
         className,
@@ -317,6 +317,42 @@ export function Overlay({ open, onClose, title, children, side = 'center' }: {
         </div>
         <div className="overflow-y-auto p-4">{children}</div>
       </div>
+    </div>
+  );
+}
+
+export interface Option<T extends string> {
+  readonly id: T
+  readonly label: string
+  /** The role colour of the option while it is the chosen one. */
+  readonly tone?: Tone | undefined
+}
+
+/** A few exclusive values side by side, all in sight; `label` names the group. */
+export function Segmented<T extends string>({ options, value, onChange, label, className }: {
+  readonly options: readonly Option<T>[]
+  readonly value: T
+  readonly onChange: (id: T) => void
+  readonly label: string
+  readonly className?: string
+}) {
+  return (
+    <div role="radiogroup" aria-label={label} className={cn('inline-flex max-w-full flex-wrap gap-0.5 rounded-md border border-border p-0.5', className)}>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={o.id === value}
+          onClick={() => onChange(o.id)}
+          className={cn(
+            'min-h-10 rounded-sm border px-3 text-sm font-medium whitespace-nowrap',
+            o.id === value ? TONES[o.tone ?? 'accent'] : 'border-transparent bg-transparent text-muted-foreground hover:bg-secondary hover:text-foreground',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }

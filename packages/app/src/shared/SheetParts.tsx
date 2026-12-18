@@ -63,7 +63,7 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
         {ABILITIES.map((a) => (
           <Explain key={a} character={character} sheet={sheet} title={name(a)} overrideKey={`ability.${a}`} send={force} block className={ABILITY_TILE}>
             <span className="text-sm text-muted-foreground">{name(a)}</span>
-            <span className="font-serif text-3xl leading-none font-semibold tabular-nums">{signed(sheet.abilities[a].modifier)}</span>
+            <span className="figure-value font-serif text-3xl leading-none font-semibold tabular-nums">{signed(sheet.abilities[a].modifier)}</span>
             <span className="rounded-md border border-border px-3 text-sm tabular-nums">{sheet.abilities[a].score}</span>
           </Explain>
         ))}
@@ -102,7 +102,7 @@ function Check({ name, bonus, proficient }: { readonly name: string, readonly bo
     <>
       <span className={cn('size-2.5 shrink-0 rounded-full border', proficient ? 'border-primary bg-primary' : 'border-muted-foreground/50')} role="img" aria-label={proficient ? t('sheet.proficient') : undefined} />
       <span className="flex-1">{name}</span>
-      <span className="font-serif text-xl font-semibold tabular-nums">{signed(bonus)}</span>
+      <span className="figure-value font-serif text-xl font-semibold tabular-nums">{signed(bonus)}</span>
     </>
   );
 }

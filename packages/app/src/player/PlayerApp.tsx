@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { Inbox } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { Character, CharacterSummary, PlayerView } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
@@ -8,7 +9,10 @@ import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import type { Party } from '../shared/EffectsPanel.tsx';
 import { Shell } from '../shared/Shell.tsx';
-import { classLine, Sheet, Tile } from '../shared/Sheet.tsx';
+import { classLine, Sheet } from '../shared/Sheet.tsx';
+import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
+import { Toasts } from '../ui/toasts.tsx';
+import { useToasts } from '../ui/useToasts.ts';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
 import { parseHash, type Invitation } from './join.ts';
 import { PlayerSession } from './session.ts';
@@ -209,7 +213,8 @@ function fightOf(view: PlayerView): Fight | null {
 function Home({ view, session }: { readonly view: PlayerView, readonly session: PlayerSession }) {
   const { t, locale } = useI18n();
   const content = useContent();
-  const { nameOf, attribution } = content;
+  const { nameOf } = content;
+  const { toasts, dismiss } = useOutcomes(session);
   const [section, setSection] = useKept<Section>('twentide-section', 'mine');
   const mine = view.me.characters.flatMap((id) => {
     const c = view.characters[id];
@@ -232,21 +237,21 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     { id: 'settings' as const, label: t('common.settings') },
   ];
   return (
+    <>
     <Shell
       title={view.campaign.name}
       items={items}
       value={section}
       onChange={setSection}
-      footer={attribution.join(' ')}
       banner={
         turn &&
         fight &&
         section !== 'fight' && (
-          <div className="banner your-turn">
-            <strong>{t('fight.yourTurn', { name: turn.name })}</strong>
-            <button type="button" disabled={!online} onClick={() => send('endMyTurn', { combat: fight.id, from: turn.id })}>
+          <div className="your-turn mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-primary bg-primary/15 px-4 py-3">
+            <strong className="font-serif text-lg">{t('fight.yourTurn', { name: turn.name })}</strong>
+            <Btn variant="primary" disabled={!online} onClick={() => send('endMyTurn', { combat: fight.id, from: turn.id })}>
               {t('fight.endMyTurn')}
-            </button>
+            </Btn>
           </div>
         )
       }
@@ -256,45 +261,60 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
       {section === 'mine' && (
         <section>
           {mine.length === 0 && <p className="muted">{t('player.noCharacter')}</p>}
-          {mine.length > 1 && (
-            <div className="row">
-              {mine.map((c) => (
-                <button key={c.id} className={c.id === current?.id ? '' : 'secondary'} onClick={() => setPicked(c.id)}>
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          )}
+          {mine.length > 1 && current && <Segmented className="mb-3" label={t('player.myCharacters')} value={current.id} options={mine.map((c) => ({ id: c.id, label: c.name }))} onChange={setPicked} />}
           {current && <OwnCharacter key={current.id} character={current} session={session} combat={fight?.id ?? null} party={[...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))]} />}
         </section>
       )}
       {section === 'party' && (
-        <section>
-          <h2>{t('player.others')}</h2>
-          {others.map((c) => (
-            <div className="card" key={c.id}>
-              <h3>{c.name}</h3>
-              <p className="muted">
-                {nameOf(c.species, locale)} · {classLine(content, c.classes, locale)}
-              </p>
-              {c.hp && (
-                <div className="stats">
-                  <Tile label={t('sheet.hp')} value={`${c.hp.current} / ${c.hp.max}`} />
-                  {c.ac !== undefined && <Tile label={t('sheet.ac')} value={c.ac} />}
+        <section className="flex flex-col gap-4">
+          <PageHeader title={t('player.others')} />
+          <div className="grid gap-4 md:grid-cols-2">
+            {others.map((c) => (
+              <Panel className="flex flex-col gap-3 p-4" key={c.id}>
+                <div>
+                  <h3 className="m-0 font-serif text-xl font-semibold">{c.name}</h3>
+                  <p className="m-0 text-sm text-muted-foreground">
+                    {nameOf(c.species, locale)} · {classLine(content, c.classes, locale)}
+                  </p>
                 </div>
-              )}
-              {c.conditions && c.conditions.length > 0 && <p className="muted small">{c.conditions.map((id) => nameOf(id, locale)).join(' · ')}</p>}
-              {c.effects && c.effects.length > 0 && (
-                <p className="muted small">{c.effects.map((e) => (e.name ?? (e.entry === null ? '' : nameOf(e.entry, locale)))).join(' · ')}</p>
-              )}
-              {healing !== 'no' && <HealOther character={c.id} send={send} asks={healing === 'approval'} disabled={!online} />}
-            </div>
-          ))}
+                {c.hp && (
+                  <div className="flex flex-col gap-1">
+                    <span className="flex justify-between text-sm font-semibold">
+                      {t('party.hp', { current: c.hp.current, max: c.hp.max })}
+                      {c.ac !== undefined && (
+                        <span className="text-muted-foreground">
+                          {t('sheet.ac')} {c.ac}
+                        </span>
+                      )}
+                    </span>
+                    <Bar value={c.hp.current} max={c.hp.max} />
+                  </div>
+                )}
+                {(c.conditions?.length ?? 0) + (c.effects?.length ?? 0) > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {c.conditions?.map((id) => (
+                      <Badge key={id} tone="pending">
+                        {nameOf(id, locale)}
+                      </Badge>
+                    ))}
+                    {c.effects?.map((e, i) => (
+                      <Badge key={i} tone="accent">
+                        {e.name ?? (e.entry === null ? '' : nameOf(e.entry, locale))}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+                {healing !== 'no' && <HealOther character={c.id} send={send} asks={healing === 'approval'} disabled={!online} />}
+              </Panel>
+            ))}
+          </div>
         </section>
       )}
       {section === 'requests' && <Requests session={session} />}
       {section === 'settings' && <Settings />}
     </Shell>
+    <Toasts toasts={toasts} onDismiss={dismiss} />
+    </>
   );
 }
 
@@ -337,30 +357,70 @@ function OwnCharacter({ character, session, party, combat }: { readonly characte
 
 const SHOWN_REQUESTS = 5;
 
+type Outcome = 'sent' | 'accepted' | 'rejected' | 'pending' | 'dropped';
+type Sent = PlayerSession['client']['state']['outbox'][number];
+
+const TONE_OF: Readonly<Record<Outcome, Tone>> = { sent: 'neutral', accepted: 'success', rejected: 'error', pending: 'pending', dropped: 'error' };
+
+const statusOf = (e: Sent): Outcome => (e.dropped ? 'dropped' : (e.result?.status ?? 'sent'));
+
+/** A toast when the table answers one of this phone's commands; what was answered before the page opened says nothing. */
+function useOutcomes(session: PlayerSession) {
+  const { t } = useI18n();
+  const { toasts, push, dismiss } = useToasts();
+  const seen = useRef<ReadonlyMap<string, Outcome> | null>(null);
+  const outbox = session.client.state.outbox;
+  useEffect(() => {
+    const before = seen.current;
+    seen.current = new Map(outbox.map((e) => [e.command.id.nonce, statusOf(e)]));
+    if (!before) return;
+    for (const e of outbox) {
+      const status = statusOf(e);
+      // What was accepted shows on the sheet itself.
+      if (status === 'sent' || status === 'accepted' || before.get(e.command.id.nonce) === status) continue;
+      const reason = e.result?.reasons?.[0]?.code;
+      push({
+        id: e.command.id.nonce,
+        tone: status === 'pending' ? 'pending' : 'error',
+        text: commandLabel(t, e.command.type),
+        detail: status === 'rejected' && reason ? reasonText(t, reason) : t(`status.${status}`),
+      });
+    }
+  });
+  return { toasts, dismiss };
+}
+
 /** The last commands of this phone and what became of them. */
 function Requests({ session }: { readonly session: PlayerSession }) {
   const { t } = useI18n();
   const entries = session.client.state.outbox.slice(-SHOWN_REQUESTS).toReversed();
   return (
-    <section>
-      <h2>{t('player.requests')}</h2>
-      {entries.length === 0 && <p className="muted">{t('player.noRequests')}</p>}
-      <ul className="list">
-        {entries.map((e) => {
-          const status = e.dropped ? 'dropped' : (e.result?.status ?? 'sent');
-          return (
-            <li key={e.command.id.nonce}>
-              <span>{commandLabel(t, e.command.type)}</span>
-              <span className={`badge ${status}`}>{t(`status.${status}`)}</span>
-              {e.result?.reasons?.map((r) => (
-                <span className="muted small" key={r.code}>
-                  {reasonText(t, r.code)}
-                </span>
-              ))}
-            </li>
-          );
-        })}
-      </ul>
+    <section className="flex flex-col gap-4">
+      <PageHeader title={t('player.requests')} />
+      {entries.length === 0 ? (
+        <EmptyState icon={<Inbox className="size-8" aria-hidden />} title={t('player.noRequests')} text="" />
+      ) : (
+        <Panel>
+          <ul className="m-0 list-none p-0">
+            {entries.map((e) => {
+              const status = statusOf(e);
+              return (
+                <li key={e.command.id.nonce} className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 last:border-b-0">
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{commandLabel(t, e.command.type)}</span>
+                    {e.result?.reasons?.map((r) => (
+                      <span className="block text-sm text-muted-foreground" key={r.code}>
+                        {reasonText(t, r.code)}
+                      </span>
+                    ))}
+                  </span>
+                  <Badge tone={TONE_OF[status]}>{t(`status.${status}`)}</Badge>
+                </li>
+              );
+            })}
+          </ul>
+        </Panel>
+      )}
     </section>
   );
 }

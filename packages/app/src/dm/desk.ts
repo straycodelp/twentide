@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DeskBridge, DeskSnapshot, OutboxItem } from '@twentide/desktop/bridge';
 import { useI18n } from '../i18n/index.ts';
-import { reasonText } from '../shared/outcome.ts';
+import { commandLabel, reasonText } from '../shared/outcome.ts';
+import { useToasts } from '../ui/useToasts.ts';
 
 declare global {
   interface Window {
@@ -20,7 +21,7 @@ const succeeded = (item: OutboxItem): boolean =>
 export function useDesk(bridge: DeskBridge) {
   const { t } = useI18n();
   const [snapshot, setSnapshot] = useState<DeskSnapshot | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { toasts, push, dismiss } = useToasts();
   const latest = useRef<DeskSnapshot | null>(null);
   const waiters = useRef(new Map<string, (item: OutboxItem) => void>());
 
@@ -42,9 +43,24 @@ export function useDesk(bridge: DeskBridge) {
     return stop;
   }, [bridge, receive]);
 
+  /** Says what was done to a character, with a way back where the history has one. */
+  const report = useCallback(
+    async (key: string, type: string, args: Record<string, unknown>) => {
+      const characters = latest.current?.view?.kind === 'dm' ? latest.current.view.state.characters : {};
+      const ids = typeof args['character'] === 'string' ? [args['character']] : Object.keys((args['targets'] as Record<string, unknown> | undefined) ?? {});
+      const names = ids.flatMap((id) => characters[id]?.name ?? []);
+      if (names.length === 0 || type === 'undo') return;
+      const entry = (await bridge.history()).find((e) => e.command === key);
+      const undo = async (): Promise<void> => {
+        await bridge.submit('undo', { command: key });
+      };
+      push({ id: key, text: commandLabel(t, type), detail: names.join(', '), undo: entry?.undoable ? () => void undo() : undefined });
+    },
+    [bridge, push, t],
+  );
+
   const run = useCallback<Run>(
     async (type, args) => {
-      setError(null);
       try {
         const key = await bridge.submit(type, args);
         const item = await new Promise<OutboxItem>((done) => {
@@ -52,15 +68,19 @@ export function useDesk(bridge: DeskBridge) {
           if (known) done(known);
           else waiters.current.set(key, done);
         });
-        if (succeeded(item)) return true;
-        setError(reasonText(t, item.reasons?.[0]?.code ?? item.dropped ?? 'notPossible'));
+        if (succeeded(item)) {
+          // The command went through; a history that cannot be read only costs the notice.
+          void report(key, type, args).catch((failure: unknown) => console.warn(failure));
+          return true;
+        }
+        push({ id: key, tone: 'error', text: commandLabel(t, type), detail: reasonText(t, item.reasons?.[0]?.code ?? item.dropped ?? 'notPossible') });
       } catch (failure) {
-        setError(failure instanceof Error ? failure.message : String(failure));
+        push({ id: type, tone: 'error', text: commandLabel(t, type), detail: failure instanceof Error ? failure.message : String(failure) });
       }
       return false;
     },
-    [bridge, t],
+    [bridge, t, push, report],
   );
 
-  return { snapshot, run, error, setError };
+  return { snapshot, run, toasts, dismiss };
 }

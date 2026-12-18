@@ -146,7 +146,7 @@ function Figure({ label, children, className }: { readonly label: string, readon
   return (
     <span className={cn('flex min-h-20 w-full flex-col justify-between gap-1', className)}>
       <span className="text-sm leading-tight text-muted-foreground">{label}</span>
-      <span className="font-serif text-3xl leading-none font-semibold tabular-nums">{children}</span>
+      <span className="figure-value font-serif text-3xl leading-none font-semibold tabular-nums">{children}</span>
     </span>
   );
 }
@@ -239,7 +239,7 @@ function Details({ character, send, disabled, edit, manage }: {
     <>
       {TEXT_FIELDS.map((field) => (
         <Part key={field} title={t(`edit.${field}`)}>
-          {edit && send ? <TextEdit character={character} field={field} send={send} disabled={disabled} /> : <p className="m-0 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{character.text[field] || t('common.none')}</p>}
+          {edit && send ? <TextEdit character={character} field={field} send={send} disabled={disabled} /> : <p className="m-0 rounded-md border border-border px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{character.text[field] || t('common.none')}</p>}
         </Part>
       ))}
       {manage}

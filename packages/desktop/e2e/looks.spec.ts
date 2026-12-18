@@ -13,7 +13,8 @@ const SCREENS = [
   ['requests', /Richieste|Requests/],
   ['history', /Cronologia|History/],
   ['combat', /Combattimento|Combat/],
-  ['settings', /Impostazioni|Settings/],
+  ['campaign', /Impostazioni campagna|Campaign settings/],
+  ['settings', /Impostazioni app|App settings/],
 ] as const;
 
 test('looks: every main screen, in light and dark, at three widths', async ({ program }) => {

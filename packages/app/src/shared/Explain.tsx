@@ -1,7 +1,10 @@
 // A number of the sheet that opens on what it is made of; for the DM it also takes a fixed value.
+import { PenLine } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Character, DerivedSheet, ExplainTarget } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
+import { cn } from '../ui/cn.ts';
+import { Btn } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 import type { Send } from './Play.tsx';
 import { useRepairMode } from './repair-context.ts';
@@ -76,47 +79,58 @@ export function Explain({ character, sheet, title, target, overrideKey, send, cl
   };
 
   return (
-    <span className={block ? 'explain block' : 'explain'} ref={root}>
-      <button type="button" className={`${className} explain-button${forced ? ' forced' : ''}${block ? ' w-full' : ''}`} aria-expanded={open} onClick={() => { setOpen(!open); setAsked(false); }}>
+    <span className={cn('relative', block ? 'block' : 'inline-block')} ref={root}>
+      <button type="button" className={cn('explain-button', className, forced && 'forced', block && 'w-full')} aria-expanded={open} onClick={() => { setOpen(!open); setAsked(false); }}>
         {children}
-        {forced && <span className="forced-mark" role="img" aria-label={t('explain.forced')} />}
+        {forced && (
+          <span className="forced-mark absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-pending text-background" role="img" aria-label={t('explain.forced')}>
+            <PenLine className="size-3" aria-hidden />
+          </span>
+        )}
       </button>
       {open && (
-        <div className="popover" role="dialog" aria-label={title} ref={panel}>
-          <h4>{title}</h4>
+        <div
+          role="dialog"
+          aria-label={title}
+          ref={panel}
+          className="absolute top-full left-0 z-30 mt-2 flex w-72 max-w-[calc(100vw-1rem)] animate-in flex-col gap-3 rounded-lg border border-border bg-popover p-4 text-left text-base font-normal whitespace-normal text-foreground shadow-2xl shadow-black/40 fade-in zoom-in-95"
+        >
+          <h4 className="m-0 font-serif text-lg leading-snug font-semibold">{title}</h4>
+          {forced && (
+            <p className="m-0 rounded-md bg-pending/15 px-3 py-2 text-sm">
+              {t('explain.forcedBy', { value: forced.value, computed: forced.computed })}
+              {why && <span className="mt-1 block text-muted-foreground">{t('explain.why', { note: why })}</span>}
+            </p>
+          )}
           {parts && (
-            <ul className="parts">
+            <ul className="m-0 flex list-none flex-col p-0 text-sm">
               {parts.map((p, i) => (
-                <li key={`${p.part}-${i}`}>
-                  <span>
+                <li key={`${p.part}-${i}`} className="flex justify-between gap-4 border-b border-border/60 py-1.5 last:border-b-0">
+                  <span className="text-muted-foreground">
                     {t(`explain.${p.part}` as MessageKey)}
                     {p.ref !== null && ` · ${refText(p.ref)}`}
                   </span>
-                  <strong>{signed(p.value)}</strong>
+                  <strong className="font-medium tabular-nums">{signed(p.value)}</strong>
                 </li>
               ))}
             </ul>
           )}
-          {forced && <p className="muted small">{t('explain.forcedBy', { value: forced.value, computed: forced.computed })}</p>}
-          {forced && why && <p className="muted small">{t('explain.why', { note: why })}</p>}
           {send && overrideKey !== undefined && (
-            <>
-              <div className="row">
-                <input type="number" inputMode="numeric" className="amount" aria-label={t('explain.value')} value={typed} placeholder={forced ? String(forced.value) : ''} onChange={(e) => setTyped(e.target.value)} />
-                <input type="text" maxLength={500} aria-label={t('explain.note')} placeholder={t('explain.note')} value={note} onChange={(e) => setNote(e.target.value)} />
-              </div>
-              <div className="row">
-                <button disabled={!valid} onClick={() => force(number)}>
+            <div className="flex flex-col gap-2 border-t border-border pt-3">
+              <input type="number" inputMode="numeric" className="w-full tabular-nums" aria-label={t('explain.value')} value={typed} placeholder={forced ? String(forced.value) : t('explain.value')} onChange={(e) => setTyped(e.target.value)} />
+              <input type="text" maxLength={500} className="w-full" aria-label={t('explain.note')} placeholder={t('explain.note')} value={note} onChange={(e) => setNote(e.target.value)} />
+              <div className="flex flex-wrap gap-2">
+                <Btn size="sm" variant="primary" disabled={!valid} onClick={() => force(number)}>
                   {t(mode === 'ask' ? 'explain.ask' : 'explain.force', { name: title })}
-                </button>
+                </Btn>
                 {forced && (
-                  <button className="secondary" onClick={() => force(null)}>
+                  <Btn size="sm" variant="outline" onClick={() => force(null)}>
                     {t(mode === 'ask' ? 'explain.askRemove' : 'explain.remove', { name: title })}
-                  </button>
+                  </Btn>
                 )}
               </div>
-              {asked && <p className="muted small" role="status">{t('explain.asked')}</p>}
-            </>
+              {asked && <p className="m-0 text-sm text-muted-foreground" role="status">{t('explain.asked')}</p>}
+            </div>
           )}
         </div>
       )}

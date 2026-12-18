@@ -7,7 +7,7 @@ import { useContent } from '../shared/content-context.ts';
 import { ContentSelect } from '../shared/ContentSelect.tsx';
 import { PlayControls } from '../shared/Play.tsx';
 import { Sheet } from '../shared/Sheet.tsx';
-import { Btn, EmptyState, PageHeader } from '../ui/kit.tsx';
+import { Btn, EmptyState, PageHeader, Panel } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 import { PartyCard } from './PartyCard.tsx';
 
@@ -109,12 +109,12 @@ function Manage({ character, state, run }: { readonly character: Character, read
   const total = character.classes.reduce((sum, c) => sum + c.levels, 0);
   const has = character.classes.some((c) => c.class === cls);
   return (
-    <>
-      <label>
+    <Panel className="mt-6 flex flex-col gap-3 p-4">
+      <label className="m-0">
         {t('dm.chars.owner')}
         <OwnerSelect state={state} value={character.owner ?? ''} onChange={(id) => void run('assignCharacter', { character: character.id, person: id || null })} />
       </label>
-      <div className="row">
+      <div className="flex flex-wrap items-center gap-2">
         <select value={cls} onChange={(e) => setCls(e.target.value)}>
           {idsOfKind('class').map((id) => (
             <option key={id} value={id}>
@@ -122,12 +122,14 @@ function Manage({ character, state, run }: { readonly character: Character, read
             </option>
           ))}
         </select>
-        <button onClick={() => void run('gainLevel', { character: character.id, class: cls })}>{t('dm.chars.addLevel')}</button>
-        <button className="secondary" disabled={!has || total <= 1} onClick={() => void run('removeLevel', { character: character.id, class: cls })}>
+        <Btn variant="primary" onClick={() => void run('gainLevel', { character: character.id, class: cls })}>
+          {t('dm.chars.addLevel')}
+        </Btn>
+        <Btn variant="outline" disabled={!has || total <= 1} onClick={() => void run('removeLevel', { character: character.id, class: cls })}>
           {t('dm.chars.removeLevel')}
-        </button>
+        </Btn>
       </div>
-    </>
+    </Panel>
   );
 }
 

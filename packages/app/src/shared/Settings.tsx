@@ -1,45 +1,38 @@
-import { LOCALES, UNITS, useI18n, type Locale, type Unit } from '../i18n/index.ts';
+import { LOCALES, UNITS, useI18n, type Locale } from '../i18n/index.ts';
 import { MODES, MOTIONS, SIZES, useAppearance } from '../theme/appearance.tsx';
 import { THEME_IDS } from '../theme/themes.ts';
+import { PageHeader, Panel, PanelHeader, Segmented } from '../ui/kit.tsx';
+import { useContent } from './content-context.ts';
 
 /** What a device chooses for itself: the language, the units of distance and how the screens look. */
 export function Settings() {
   const { locale, setLocale, unit, setUnit, t } = useI18n();
   const { appearance, set } = useAppearance();
+  const { attribution } = useContent();
   return (
-    <section>
-      <h2>{t('common.settings')}</h2>
-      <div className="card">
-        <label>
-          {t('common.language')}
-          <select value={locale} onChange={(e) => setLocale(e.target.value as Locale)}>
-            {Object.keys(LOCALES).map((l) => (
-              <option key={l} value={l}>
-                {l.toUpperCase()}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('common.units')}
-          <select value={unit} onChange={(e) => setUnit(e.target.value as Unit)}>
-            {UNITS.map((u) => (
-              <option key={u} value={u}>
-                {t(u === 'ft' ? 'common.unitFeet' : 'common.unitMetres')}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="muted small">{t('common.unitsHint')}</p>
-      </div>
-      <div className="card">
-        <h3>{t('appearance.title')}</h3>
-        <Choice label={t('appearance.theme')} value={appearance.theme} options={THEME_IDS} name={(id) => t(`theme.${id}`)} onChange={(theme) => set({ theme })} />
-        <Choice label={t('appearance.mode')} value={appearance.mode} options={MODES} name={(id) => t(`mode.${id}`)} onChange={(mode) => set({ mode })} />
-        <Choice label={t('appearance.size')} value={appearance.size} options={SIZES} name={(id) => t(`textSize.${id}`)} onChange={(size) => set({ size })} />
-        <Choice label={t('appearance.motion')} value={appearance.motion} options={MOTIONS} name={(id) => t(`motion.${id}`)} onChange={(motion) => set({ motion })} />
-        <p className="muted small">{t('appearance.hint')}</p>
-      </div>
+    <section className="flex max-w-3xl flex-col gap-6">
+      <PageHeader title={t('dm.tab.settings')} />
+      <Panel className="flex flex-col gap-5 p-5">
+        <Choice label={t('common.language')} value={locale} options={Object.keys(LOCALES) as Locale[]} name={(l) => l.toUpperCase()} onChange={setLocale} />
+        <Choice label={t('common.units')} value={unit} options={UNITS} name={(u) => t(u === 'ft' ? 'common.unitFeet' : 'common.unitMetres')} onChange={setUnit} hint={t('common.unitsHint')} />
+      </Panel>
+      <Panel>
+        <PanelHeader title={t('appearance.title')} />
+        <div className="flex flex-col gap-5 p-5">
+          <Choice label={t('appearance.theme')} value={appearance.theme} options={THEME_IDS} name={(id) => t(`theme.${id}`)} onChange={(theme) => set({ theme })} />
+          <Choice label={t('appearance.mode')} value={appearance.mode} options={MODES} name={(id) => t(`mode.${id}`)} onChange={(mode) => set({ mode })} />
+          <Choice label={t('appearance.size')} value={appearance.size} options={SIZES} name={(id) => t(`textSize.${id}`)} onChange={(size) => set({ size })} />
+          <Choice label={t('appearance.motion')} value={appearance.motion} options={MOTIONS} name={(id) => t(`motion.${id}`)} onChange={(motion) => set({ motion })} hint={t('appearance.hint')} />
+        </div>
+      </Panel>
+      <Panel>
+        <PanelHeader title={t('credits.title')} />
+        <div className="flex flex-col gap-3 p-5 text-sm leading-relaxed text-muted-foreground">
+          {attribution.map((line) => (
+            <p key={line} className="m-0 whitespace-pre-line">{line}</p>
+          ))}
+        </div>
+      </Panel>
     </section>
   );
 }
@@ -50,19 +43,15 @@ interface ChoiceProps<T extends string> {
   readonly options: readonly T[]
   readonly name: (option: T) => string
   readonly onChange: (option: T) => void
+  readonly hint?: string
 }
 
-function Choice<T extends string>({ label, value, options, name, onChange }: ChoiceProps<T>) {
+function Choice<T extends string>({ label, value, options, name, onChange, hint }: ChoiceProps<T>) {
   return (
-    <label>
-      {label}
-      <select value={value} onChange={(e) => onChange(e.target.value as T)}>
-        {options.map((o) => (
-          <option key={o} value={o}>
-            {name(o)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div className="flex flex-col items-start gap-1.5">
+      <span className="text-sm font-semibold">{label}</span>
+      <Segmented label={label} value={value} options={options.map((id) => ({ id, label: name(id) }))} onChange={onChange} />
+      {hint && <p className="m-0 text-sm text-muted-foreground">{hint}</p>}
+    </div>
   );
 }

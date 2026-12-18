@@ -1,10 +1,9 @@
 // The frame of both apps: a side menu on a wide screen, a bar at the bottom on a narrow one.
 import {
-  Archive,
   Backpack,
   Clock,
   Settings as SettingsIcon,
-  ShieldCheck,
+  SlidersHorizontal,
   Swords,
   Inbox,
   UserRound,
@@ -30,8 +29,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   fight: Swords,
   requests: Inbox,
   history: Clock,
-  permissions: ShieldCheck,
-  backup: Archive,
+  campaign: SlidersHorizontal,
   settings: SettingsIcon,
   inventory: Backpack,
 };
@@ -42,11 +40,10 @@ interface Props<T extends string> {
   readonly value: T
   readonly onChange: (id: T) => void
   readonly banner?: ReactNode
-  readonly footer?: ReactNode
   readonly children: ReactNode
 }
 
-export function Shell<T extends string>({ title, items, value, onChange, banner, footer, children }: Props<T>): ReactNode {
+export function Shell<T extends string>({ title, items, value, onChange, banner, children }: Props<T>): ReactNode {
   return (
     <div className="shell">
       <aside className="side">
@@ -70,7 +67,6 @@ export function Shell<T extends string>({ title, items, value, onChange, banner,
       <main className="page">
         {banner}
         {children}
-        {footer && <footer className="muted small">{footer}</footer>}
       </main>
     </div>
   );

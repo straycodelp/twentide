@@ -6,19 +6,20 @@ import { ContentContext } from '../shared/content-context.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import { Shell } from '../shared/Shell.tsx';
+import { Toasts } from '../ui/toasts.tsx';
 import { HistoryList, Requests } from './Activity.tsx';
-import { Backups, Restore } from './Backups.tsx';
+import { Restore } from './Backups.tsx';
+import { CampaignSettings } from './CampaignSettings.tsx';
 import { Characters } from './Characters.tsx';
 import { useDesk } from './desk.ts';
 import { FightTab } from './Fight.tsx';
 import { Players } from './JoinPanel.tsx';
-import { Permissions } from './Permissions.tsx';
 
-const TABS = ['join', 'requests', 'fight', 'characters', 'history', 'permissions', 'backup', 'settings'] as const;
+const TABS = ['join', 'requests', 'fight', 'characters', 'history', 'campaign', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 /** The tab that starts each group of the menu. */
-const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', history: 'nav.world', permissions: 'nav.settings' };
+const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', history: 'nav.world', campaign: 'nav.settings' };
 
 function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, readonly onCreated: (code: string) => void }) {
   const { t } = useI18n();
@@ -82,7 +83,7 @@ function useProgramContent(bridge: DeskBridge): { readonly content: Content | nu
 
 export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const { t, locale } = useI18n();
-  const { snapshot, run, error } = useDesk(bridge);
+  const { snapshot, run, toasts, dismiss } = useDesk(bridge);
   const [tab, setTab] = useState<Tab>('join');
   const [code, setCode] = useState<string | null>(null);
   const { content, failed } = useProgramContent(bridge);
@@ -135,18 +136,16 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
         items={TABS.map((id) => ({ id, label: t(`dm.tab.${id}`), count: counts[id], group: GROUPS[id] && t(GROUPS[id]) }))}
         value={tab}
         onChange={setTab}
-        banner={error && <p className="banner warning">{error}</p>}
-        footer={content.attribution.join(' ')}
       >
         {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} />}
         {tab === 'characters' && <Characters view={view} run={run} />}
         {tab === 'fight' && <FightTab view={view} run={run} />}
         {tab === 'requests' && <Requests state={view.state} run={run} />}
         {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
-        {tab === 'permissions' && <Permissions state={view.state} run={run} />}
-        {tab === 'backup' && <Backups bridge={bridge} status={snapshot.backup} />}
+        {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} />}
         {tab === 'settings' && <Settings />}
       </Shell>
+      <Toasts toasts={toasts} onDismiss={dismiss} />
     </ContentContext.Provider>
   );
 }

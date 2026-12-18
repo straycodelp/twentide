@@ -1,10 +1,12 @@
 // What is in effect on a character: a spell, a feature switched on, a die to roll, a ruling.
+import { Plus, X } from 'lucide-react';
+import { useState } from 'react';
 import type { ActiveEffect, Character } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { AddEffect } from './AddEffect.tsx';
 import { useContent } from './content-context.ts';
 import type { Send } from './Play.tsx';
-import { Part } from './SheetParts.tsx';
+import { Badge, Btn, IconBtn, Overlay, SectionTitle } from '../ui/kit.tsx';
 
 export interface Party {
   readonly id: string
@@ -39,21 +41,23 @@ function EffectRow({ id, effect, character, party, send, disabled }: Pick<Props,
   ].filter(Boolean);
   const act = (type: string): void => send?.(type, { character: character.id, effect: id });
   return (
-    <li className="effect">
-      <strong>{name}</strong>
-      {effect.concentration !== null && <span className="badge pending">{t('fx.concentration')}</span>}
-      <span className="muted small">{meta.join(' · ')}</span>
-      {send && (
-        <span className="row item-actions">
-          {source.kind === 'die' && source.spent && (
-            <button className="secondary" disabled={disabled} onClick={() => act('useEffectDie')}>
-              {t('fx.use')}
-            </button>
-          )}
-          <button className="secondary" disabled={disabled} onClick={() => act('endEffect')}>
-            {t('fx.end')}
-          </button>
+    <li className="flex items-center gap-2 rounded-md border border-border py-1 pr-1 pl-3">
+      <span className="flex min-w-0 flex-1 flex-col py-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <strong className="font-serif text-base font-semibold">{name}</strong>
+          {effect.concentration !== null && <Badge tone="pending">{t('fx.concentration')}</Badge>}
         </span>
+        <span className="text-sm text-muted-foreground">{meta.join(' · ')}</span>
+      </span>
+      {send && source.kind === 'die' && source.spent && (
+        <Btn size="sm" variant="outline" disabled={disabled} onClick={() => act('useEffectDie')}>
+          {t('fx.use')}
+        </Btn>
+      )}
+      {send && (
+        <IconBtn label={`${t('fx.end')}: ${name}`} disabled={disabled} onClick={() => act('endEffect')}>
+          <X className="size-4" />
+        </IconBtn>
       )}
     </li>
   );
@@ -61,19 +65,35 @@ function EffectRow({ id, effect, character, party, send, disabled }: Pick<Props,
 
 export function EffectsPanel({ character, party, isDm, send, disabled, combat }: Props) {
   const { t } = useI18n();
+  const [adding, setAdding] = useState(false);
   const effects = Object.entries(character.effects);
   return (
-    <Part title={t('fx.title')}>
+    <div>
+      <SectionTitle
+        action={
+          send && (
+            <Btn size="sm" variant="outline" disabled={disabled} onClick={() => setAdding(true)}>
+              <Plus className="size-4" aria-hidden /> {t('common.add')}
+            </Btn>
+          )
+        }
+      >
+        {t('fx.title')}
+      </SectionTitle>
       {effects.length === 0 ? (
-        <p className="muted small">{t('fx.empty')}</p>
+        <p className="m-0 text-sm text-muted-foreground">{t('fx.empty')}</p>
       ) : (
-        <ul className="list">
+        <ul className="m-0 flex list-none flex-col gap-2 p-0">
           {effects.map(([id, effect]) => (
             <EffectRow key={id} id={id} effect={effect} character={character} party={party} send={send} disabled={disabled} />
           ))}
         </ul>
       )}
-      {send && <AddEffect character={character} party={party} isDm={isDm} send={send} disabled={disabled} combat={combat} />}
-    </Part>
+      {send && (
+        <Overlay open={adding} onClose={() => setAdding(false)} title={t('fx.add')}>
+          <AddEffect character={character} party={party} isDm={isDm} send={send} disabled={disabled} combat={combat} onDone={() => setAdding(false)} />
+        </Overlay>
+      )}
+    </div>
   );
 }

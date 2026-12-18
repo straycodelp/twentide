@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { Character } from '@twentide/core';
 import { concentrationId, effectId } from '../ids.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
+import { Btn } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
 import { EntryPicker } from './EntryPicker.tsx';
@@ -38,9 +39,11 @@ interface Props {
   readonly disabled: boolean | undefined
   /** The fight the author sees, so an effect for a fight already over is refused. */
   readonly combat: string | null
+  /** Called once the effect is sent. */
+  readonly onDone: () => void
 }
 
-export function AddEffect({ character, party, isDm, send, disabled, combat }: Props) {
+export function AddEffect({ character, party, isDm, send, disabled, combat, onDone }: Props) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   const mine = party.filter((p) => p.mine);
@@ -94,13 +97,13 @@ export function AddEffect({ character, party, isDm, send, disabled, combat }: Pr
     setNote('');
     setRows([]);
     setConcentration(false);
+    onDone();
   };
 
   const items = Object.entries(character.inventory);
 
   return (
-    <details className="help">
-      <summary>{t('fx.add')}</summary>
+    <div className="effect-form">
       <label>
         {t('fx.kind')}
         <select value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
@@ -269,9 +272,9 @@ export function AddEffect({ character, party, isDm, send, disabled, combat }: Pr
         </select>
       </div>
       <p className="muted small">{t('fx.durationHint')}</p>
-      <button disabled={disabled || !valid} onClick={submit}>
+      <Btn variant="primary" className="w-full" disabled={disabled || !valid} onClick={submit}>
         {t('common.add')}
-      </button>
-    </details>
+      </Btn>
+    </div>
   );
 }

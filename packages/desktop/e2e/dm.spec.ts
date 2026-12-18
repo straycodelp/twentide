@@ -27,3 +27,20 @@ test('fight: roll initiative, then pass the turn', async ({ program }) => {
   await expect(page.locator('.fighter.active')).toContainText('Vex');
   await program.shot('fight-turn');
 });
+
+test('sheet: damage is said in a notice that takes it back; an effect is added in a dialog', async ({ program }) => {
+  await campaignWithCharacter(program);
+  const { page } = program;
+  const head = page.locator('.sheet-head');
+  await head.getByRole('button', { name: either('Damage', 'Danno') }).click();
+  await page.getByRole('dialog').getByRole('spinbutton').fill('5');
+  await program.shot('sheet-damage');
+  await page.getByRole('dialog').getByRole('button', { name: either('Apply', 'Applica') }).click();
+  await expect(head).toContainText('8/ 13');
+  await program.shot('sheet-toast');
+  await page.getByRole('button', { name: either('Undo', 'Annulla') }).click();
+  await expect(head).toContainText('13/ 13');
+
+  await page.getByRole('heading', { name: either('In effect', 'In corso') }).locator('..').getByRole('button').click();
+  await program.shot('sheet-effect-dialog');
+});

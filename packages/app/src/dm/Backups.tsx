@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { BackupStatus, DeskBridge, PickedBackup } from '@twentide/desktop/bridge';
 import { useI18n } from '../i18n/index.ts';
+import { Btn, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 
 const message = (failure: unknown): string => (failure instanceof Error ? failure.message : String(failure));
 
@@ -64,26 +65,32 @@ export function Backups({ bridge, status }: { readonly bridge: DeskBridge, reado
   };
 
   return (
-    <>
-      {error && <p className="banner warning">{error}</p>}
-      <section className="card">
-        <h2>{t('dm.backup.auto')}</h2>
-        <p className="muted small">{t('dm.backup.thisPc')}</p>
-        {status.folder ? <p>{status.folder}</p> : <p className="banner warning">{t('dm.backup.noFolder')}</p>}
-        {status.failed && <p className="banner warning">{t('dm.backup.failed')}</p>}
-        {status.onSameDisk && <p className="banner warning">{t('dm.backup.sameDisk')}</p>}
-        {status.last && <p className="muted small">{t('dm.backup.last', { date: new Date(status.last).toLocaleString(locale) })}</p>}
-        <button onClick={() => attempt(() => bridge.chooseBackupFolder())}>{t('dm.backup.choose')}</button>
-      </section>
-      <section className="card">
-        <h2>{t('dm.backup.manual')}</h2>
-        <button onClick={() => attempt(async () => setSaved(await bridge.backupNow()))}>{t('dm.backup.save')}</button>
-        {saved && <p className="muted">{t('dm.backup.saved')}</p>}
-      </section>
-      <section className="card">
-        <h2>{t('dm.backup.restoreTitle')}</h2>
-        <Restore bridge={bridge} />
-      </section>
-    </>
+    <section className="flex flex-col gap-4">
+      {error && <Warning>{error}</Warning>}
+      <Panel>
+        <PanelHeader title={t('dm.backup.auto')} />
+        <div className="flex flex-col items-start gap-3 p-4">
+          <p className="m-0 text-sm text-muted-foreground">{t('dm.backup.thisPc')}</p>
+          {status.folder ? <p className="m-0 rounded-md bg-sunken px-3 py-2 font-medium break-all">{status.folder}</p> : <Warning>{t('dm.backup.noFolder')}</Warning>}
+          {status.failed && <Warning>{t('dm.backup.failed')}</Warning>}
+          {status.onSameDisk && <Warning>{t('dm.backup.sameDisk')}</Warning>}
+          {status.last && <p className="m-0 text-sm text-muted-foreground">{t('dm.backup.last', { date: new Date(status.last).toLocaleString(locale) })}</p>}
+          <Btn variant="outline" onClick={() => attempt(() => bridge.chooseBackupFolder())}>{t('dm.backup.choose')}</Btn>
+        </div>
+      </Panel>
+      <Panel>
+        <PanelHeader title={t('dm.backup.manual')} />
+        <div className="flex flex-col items-start gap-2 p-4">
+          <Btn variant="primary" onClick={() => attempt(async () => setSaved(await bridge.backupNow()))}>{t('dm.backup.save')}</Btn>
+          {saved && <p className="m-0 text-sm text-muted-foreground" role="status">{t('dm.backup.saved')}</p>}
+        </div>
+      </Panel>
+      <Panel>
+        <PanelHeader title={t('dm.backup.restoreTitle')} />
+        <div className="p-4">
+          <Restore bridge={bridge} />
+        </div>
+      </Panel>
+    </section>
   );
 }

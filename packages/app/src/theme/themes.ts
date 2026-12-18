@@ -67,7 +67,7 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
   heraldic: {
     id: 'heraldic',
     fonts: { ui: `'Atkinson Hyperlegible Next'${SANS}`, name: `'Spectral'${SERIF}` },
-    radius: 6,
+    radius: 8,
     drawings: { hitPoints: 'bar', mark: 'shield', slot: 'shield' },
     dark: {
       background: '#15171c', card: '#1d2027', raise: '#282c35', line: '#383d49', ink: '#f1f3f6', muted: '#a7aebb',

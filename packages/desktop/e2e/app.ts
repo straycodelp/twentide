@@ -30,7 +30,7 @@ export const test = base.extend<{ program: Program }>({
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(String(e)));
     try {
-      await use({ app, page, shot: async (name, window = page) => void (await window.screenshot({ path: join(SHOTS, `${name}.png`) })) });
+      await use({ app, page, shot: async (name, window = page) => void (await window.screenshot({ path: join(SHOTS, `${name}.png`), animations: 'disabled' })) });
       // A screen that logs an error is broken even when it looks right. Closing the window logs some, so look first.
       expect(errors).toEqual([]);
     } finally {
