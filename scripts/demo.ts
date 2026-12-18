@@ -169,7 +169,10 @@ async function makeCampaign(send: Send, extras: readonly Hero[]): Promise<void> 
 await rm(DATA, { recursive: true, force: true });
 // A free port, so a program already open does not stop the demo.
 const env = { ...process.env, TWENTIDE_PORT: '0' } as Record<string, string>;
-const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${DATA}`], cwd: DESKTOP, env });
+const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${DATA}`], cwd: DESKTOP, env,
+  // Playwright would otherwise show the light theme and full motion whatever the system says.
+  colorScheme: null, reducedMotion: null,
+});
 try {
   const closed = app.waitForEvent('close', { timeout: 0 });
   const page = await app.firstWindow();
