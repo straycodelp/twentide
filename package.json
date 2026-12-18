@@ -17,6 +17,7 @@
     "test": "node scripts/test.ts",
     "start": "npm run build -w @twentide/app && npm run start -w @twentide/desktop",
     "dev": "node scripts/dev.ts",
+    "demo": "npm run build -w @twentide/app && npm run build -w @twentide/desktop && node scripts/demo.ts",
     "check": "npm run typecheck && npm run lint && npm run test",
     "shots": "npm run build -w @twentide/app && npm run build -w @twentide/desktop && playwright test -c packages/desktop/e2e"
   },
