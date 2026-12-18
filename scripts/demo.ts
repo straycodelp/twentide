@@ -1,7 +1,7 @@
 // Starts the built program on a throwaway data folder holding a made-up campaign, so every screen has something to
-// show. The data is entered with the program's own commands, through the same bridge the DM's window uses, and is
-// made again at every run. No real campaign is touched. A local file adds packs
-// and characters that use them.
+// show. It is made again at every run, and no real campaign is touched. `npm run demo -- <file>` adds packs and the
+// characters that use them: `{ "packs": ["<pack file>", ...], "heroes": [Hero, ...] }`, each pack after the ones it
+// requires, its path relative to that file.
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -110,14 +110,12 @@ async function makeHero(send: Send, hero: Hero, players: ReadonlyMap<string, str
 }
 
 interface Extras {
-  readonly pack: string
+  readonly packs: readonly string[]
   readonly heroes: readonly Hero[]
 }
 
-/** Adds the extra pack as the DM does, answering the file dialog with it. Returns the characters that use it. */
-async function addExtraPack(app: ElectronApplication, page: Page): Promise<readonly Hero[]> {
-  if (!existsSync(EXTRAS)) return [];
-  const extras = JSON.parse(await readFile(EXTRAS, 'utf8')) as Extras;
+/** Adds one pack file as the DM does, answering the file dialog with it. */
+async function addPack(app: ElectronApplication, page: Page, file: string): Promise<void> {
   // Once: the dialog is the DM's own afterwards.
   await app.evaluate(({ dialog }, path) => {
     const real = dialog.showOpenDialog;
@@ -125,10 +123,17 @@ async function addExtraPack(app: ElectronApplication, page: Page): Promise<reado
       dialog.showOpenDialog = real;
       return { canceled: false, filePaths: [path] };
     }) as typeof real;
-  }, join(EXTRAS, '..', extras.pack));
+  }, join(EXTRAS, '..', file));
   const picked = await page.evaluate(() => window.twentide.pickPack());
-  if (picked?.problem !== null) throw new Error(`the extra pack cannot be added: ${picked?.problem} ${picked?.detail}`);
+  if (picked?.problem !== null) throw new Error(`${file} cannot be added: ${picked?.problem} ${picked?.detail}`);
   await page.evaluate(() => window.twentide.addPack());
+}
+
+/** Adds the extra packs. Returns the characters that use them. */
+async function addExtraPacks(app: ElectronApplication, page: Page): Promise<readonly Hero[]> {
+  if (!existsSync(EXTRAS)) return [];
+  const extras = JSON.parse(await readFile(EXTRAS, 'utf8')) as Extras;
+  for (const file of extras.packs) await addPack(app, page, file);
   return extras.heroes;
 }
 
@@ -179,7 +184,7 @@ try {
   await page.waitForSelector('form');
   await page.evaluate(() => window.twentide.create({ name: 'Demo: La Rocca', dmName: 'Sam' }));
   const send = sender(page);
-  await makeCampaign(send, await addExtraPack(app, page));
+  await makeCampaign(send, await addExtraPacks(app, page));
   console.log('The demo is ready. Quit from the tray icon (closing the window only hides it), or press Ctrl+C here.');
   await closed;
 } catch (error) {
