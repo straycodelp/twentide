@@ -151,14 +151,14 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { r
   );
 }
 
-/** Things that run out: spell slots, uses. A filled shape is left, an empty one is spent. */
+/** Things that run out: spell slots, uses. A filled shape is left, an empty one is spent; those left come first. */
 export function Pips({ max, used, onToggle, label, size = 'md' }: { readonly max: number, readonly used: number, readonly onToggle?: (index: number) => void, readonly label: string, readonly size?: 'sm' | 'md' }) {
   const { t } = useI18n();
   const shape = SHAPES[drawingsOf(useAppearance().appearance).slot];
   return (
     <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('ui.pips', { label, left: max - used, max })}>
       {Array.from({ length: max }, (_, i) => {
-        const spent = i < used;
+        const spent = i >= max - used;
         return (
           <button
             key={i}

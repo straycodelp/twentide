@@ -9,6 +9,7 @@ import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
 import { useEditing } from './editing-context.ts';
 import { Explain } from './Explain.tsx';
+import { pipClick } from './pips.ts';
 
 export type Send = (type: string, args: Record<string, unknown>) => void;
 
@@ -123,10 +124,15 @@ function SlotRow({ label, used, total, disabled, onSpend, onRestore, name }: {
   readonly onSpend: () => void
   readonly onRestore: () => void
 }) {
+  // One command for each slot, so each can be taken back by itself.
+  const toggle = (index: number): void => {
+    const change = pipClick(index, total, used);
+    for (let n = 0; n < Math.abs(change); n++) (change > 0 ? onSpend : onRestore)();
+  };
   return (
     <div className="flex items-center gap-3">
       <span className="w-28 text-muted-foreground">{name}</span>
-      <Pips label={label} max={total} used={used} {...(!disabled && { onToggle: (i: number) => (i < used ? onRestore() : onSpend()) })} />
+      <Pips label={label} max={total} used={used} {...(!disabled && { onToggle: toggle })} />
     </div>
   );
 }
