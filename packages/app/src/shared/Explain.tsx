@@ -1,11 +1,12 @@
 // A number of the sheet that opens on what it is made of; for the DM it also takes a fixed value.
-import { PenLine } from 'lucide-react';
+import { Clock, PenLine } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Character, DerivedSheet, ExplainTarget, ProficiencyLevel } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn } from '../ui/kit.tsx';
 import { useAnchored } from '../ui/useAnchored.ts';
+import { useAsked } from './asked-context.ts';
 import { useContent } from './content-context.ts';
 import { LevelForce } from './LevelForce.tsx';
 import type { Send } from './Play.tsx';
@@ -32,6 +33,9 @@ interface Props {
   readonly children: ReactNode
 }
 
+/** The numbers the sheet writes with their sign. */
+const BONUSES: ReadonlySet<string> = new Set(['initiative', 'save', 'skill', 'attack', 'spellAttack']);
+
 const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 
 export function Explain({ character, sheet, title, target, overrideKey, level, send, className = 'stat', block = false, children }: Props) {
@@ -47,6 +51,9 @@ export function Explain({ character, sheet, title, target, overrideKey, level, s
   const [note, setNote] = useState('');
   const [asked, setAsked] = useState(false);
   const mode = useRepairMode();
+  const asking = useAsked('setOverride', { key: overrideKey });
+  const askingLevel = useAsked('setOverride', { key: level?.key });
+  const waiting = asking ?? askingLevel;
   const noteOf = (key: string | undefined) => (key === undefined ? undefined : character.overrides[key]?.note);
 
   useEffect(() => {
@@ -64,8 +71,10 @@ export function Explain({ character, sheet, title, target, overrideKey, level, s
 
   useAnchored(root, panel, open);
 
-  const parts = open && target ? explain(character, target)?.parts : undefined;
-  const refText = (ref: string | null): string => (ref === null ? '' : ABILITIES.includes(ref) ? t(`ability.${ref}` as MessageKey) : nameOf(ref, locale));
+  const explained = open && target ? explain(character, target) : null;
+  const parts = explained?.parts;
+  const total = forced ? forced.computed : explained?.total;
+  const refText = (ref: string | null): string => (ref === null ? '' : ABILITIES.includes(ref) ? t(`abilityName.${ref}` as MessageKey) : nameOf(ref, locale));
   const number = Number(typed);
   const valid = typed.trim() !== '' && Number.isInteger(number);
   const force = (key: string | undefined, value: number | null): void => {
@@ -87,6 +96,11 @@ export function Explain({ character, sheet, title, target, overrideKey, level, s
             <PenLine className="size-3" aria-hidden />
           </span>
         )}
+        {waiting && (
+          <span className="asked-mark absolute right-1 bottom-1 flex size-5 items-center justify-center rounded-full border border-pending bg-popover" role="img" aria-label={t('ui.waiting')}>
+            <Clock className="size-3 text-pending" aria-hidden />
+          </span>
+        )}
       </button>
       {open && (
         <div
@@ -100,6 +114,7 @@ export function Explain({ character, sheet, title, target, overrideKey, level, s
             <Forced text={t('explain.forcedBy', { value: levelValueName(t, forcedLevel.value), computed: levelValueName(t, forcedLevel.computed) })} why={noteOf(level.key)} />
           )}
           {forced && <Forced text={t('explain.forcedBy', { value: forced.value, computed: forced.computed })} why={noteOf(overrideKey)} />}
+          {waiting && <p className="m-0 rounded-md border border-pending/50 px-3 py-2 text-sm">{waiting.args['value'] === null ? t('explain.waitingBack') : t('explain.waiting', { value: asking ? String(asking.args['value']) : levelValueName(t, Number(askingLevel?.args['value'])) })}</p>}
           {parts && (
             <ul className="m-0 flex list-none flex-col p-0 text-sm">
               {parts.map((p, i) => (
@@ -111,6 +126,12 @@ export function Explain({ character, sheet, title, target, overrideKey, level, s
                   <strong className="font-medium tabular-nums">{signed(p.value)}</strong>
                 </li>
               ))}
+              {total !== undefined && (
+                <li className="total flex justify-between gap-4 border-t-2 border-border py-1.5 font-semibold">
+                  <span>{t('explain.total')}</span>
+                  <strong className="tabular-nums">{BONUSES.has(target?.kind ?? '') ? signed(total) : total}</strong>
+                </li>
+              )}
             </ul>
           )}
           {send && overrideKey !== undefined && (

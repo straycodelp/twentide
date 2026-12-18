@@ -11,6 +11,18 @@ test('repair: the DM corrects a computed number and a stored one, and the histor
   await program.shot('repair-panel');
   await page.getByRole('dialog').getByRole('button', { name: /^(Correct|Correggi) / }).click();
   await expect(head.locator('.forced-mark')).toHaveCount(1);
+  await head.locator('.explain-button').filter({ hasText: /^(Initiative|Iniziativa)/ }).first().click();
+  await expect(page.getByRole('dialog').locator('.total')).toBeVisible();
+  await program.shot('repair-breakdown');
+  await page.keyboard.press('Escape');
+
+  // What a forced number is computed from changes: the sheet warns.
+  await page.getByRole('tab', { name: /^(Abilities|Caratteristiche)/ }).click();
+  await page.locator('.explain-button').filter({ hasText: /^(DEX|DES)/ }).first().click();
+  await page.getByRole('dialog').getByLabel(either('Corrected value', 'Valore corretto')).fill('18');
+  await page.getByRole('dialog').getByRole('button', { name: /^(Correct|Correggi) / }).click();
+  await expect(head.locator('.forced-mark')).toHaveCount(1);
+  await program.shot('repair-warning');
 
   // A skill's proficiency level, apart from its number.
   await page.getByRole('tab', { name: /^(Abilities|Caratteristiche)/ }).click();
@@ -53,6 +65,9 @@ test('repair: a player asks to correct, and it waits for the DM', async ({ progr
   await player.getByRole('dialog').getByRole('button', { name: /^(Ask to correct|Chiedi di correggere) / }).click();
   await expect(player.getByRole('status')).toBeVisible();
   await program.shot('repair-asked', player);
+  await player.keyboard.press('Escape');
+  await expect(player.locator('.sheet-head .asked-mark')).toHaveCount(1);
+  await program.shot('repair-waiting', player);
 
   await dm.locator('.menu-item', { hasText: /Richieste|Requests/ }).click();
   await expect(dm.getByText(/40/).first()).toBeVisible();

@@ -148,6 +148,17 @@ select { padding-right: 2.25rem; }
 
 /* Motion off, from the device's setting or from this app's. */
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-motion='on']) *, :root:not([data-motion='on']) *::before, :root:not([data-motion='on']) *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+  :root:not([data-motion='on']) *, :root:not([data-motion='on']) *::before, :root:not([data-motion='on']) *::after { animation-duration: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
 }
-:root[data-motion='off'] *, :root[data-motion='off'] *::before, :root[data-motion='off'] *::after { animation-duration: 0s !important; transition-duration: 0s !important; scroll-behavior: auto !important; }
+:root[data-motion='off'] *, :root[data-motion='off'] *::before, :root[data-motion='off'] *::after { animation-duration: 0s !important; transition-duration: 0s !important; transition-delay: 0s !important; scroll-behavior: auto !important; }
+
+/* Hold to confirm (HoldButton). The fill measures time, so it keeps its pace with animations off. */
+.hold-fill { clip-path: inset(0 100% 0 0); transition: clip-path 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+.hold-fill[data-holding] { clip-path: inset(0); transition: clip-path 1200ms linear; }
+:root:root .hold-fill.hold-fill[data-holding] { transition-duration: 1200ms !important; }
+
+/* Drag to reorder (useReorder). Rows move only while one is dragged, so a new order never glides into place. */
+.reorder[data-dragging] > * { transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+.reorder > [data-lifted], .reorder > [data-landing] { position: relative; z-index: 1; box-shadow: 0 12px 28px rgb(0 0 0 / 0.35); }
+.reorder > [data-lifted] { transition: none; }
+.reorder > [data-held] { outline: 2px solid var(--ring); outline-offset: -2px; }

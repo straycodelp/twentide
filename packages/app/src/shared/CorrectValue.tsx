@@ -1,6 +1,7 @@
 // A pencil beside a stored value: the DM corrects it, a player asks the DM to. One recorded command, `correct`.
-import { Pencil } from 'lucide-react';
+import { Clock, Pencil } from 'lucide-react';
 import { useState } from 'react';
+import { useAsked } from './asked-context.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, IconBtn, Popover } from '../ui/kit.tsx';
 import { useEditing } from './editing-context.ts';
@@ -31,6 +32,7 @@ export function CorrectValue({ character, name, field, current, min, max, counte
   const [typed, setTyped] = useState('');
   const [note, setNote] = useState('');
   const [asked, setAsked] = useState(false);
+  const waiting = useAsked('correct', field);
   if (!send || (!editing && !always)) return null;
   const number = Number(typed);
   const valid = typed.trim() !== '' && Number.isInteger(number) && number >= min && number <= max;
@@ -48,7 +50,7 @@ export function CorrectValue({ character, name, field, current, min, max, counte
       align="end"
       trigger={({ toggle }) => (
         <IconBtn label={label} className="size-9" disabled={disabled} onClick={() => { setAsked(false); toggle(); }}>
-          <Pencil className="size-4" />
+          {waiting ? <Clock className="size-4 text-pending" aria-label={t('ui.waiting')} /> : <Pencil className="size-4" />}
         </IconBtn>
       )}
     >

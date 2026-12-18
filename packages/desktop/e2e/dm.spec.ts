@@ -23,6 +23,40 @@ test('fight: roll initiative, then pass the turn', async ({ program }) => {
   await expect(page.locator('.fighter')).toHaveCount(2);
   await program.shot('fight-order');
 
+  // The order is settled by dragging a row, or by picking it up from the keyboard.
+  const rows = page.locator('.fighter');
+  const grip = rows.first().locator('.grip');
+  const first = (await rows.first().innerText()).includes('Goblin') ? 'Goblin' : 'Vex';
+  const from = (await grip.boundingBox())!;
+  const last = (await rows.last().boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, last.y + last.height, { steps: 8 });
+  await program.shot('fight-dragging');
+  await page.mouse.up();
+  await expect(rows.last()).toContainText(first);
+  await rows.last().locator('.grip').focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowUp');
+  await program.shot('fight-picked');
+  await page.keyboard.press('Space');
+  await expect(rows.first()).toContainText(first);
+  await expect(rows.first().locator('.grip')).toBeFocused();
+
+  // Taking a fighter out asks for the button to be held: a click does nothing.
+  const remove = rows.filter({ hasText: 'Goblin' }).getByRole('button', { name: either('Remove', 'Togli') });
+  await remove.click();
+  await expect(rows).toHaveCount(2);
+  await remove.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(600);
+  await program.shot('fight-holding');
+  await expect(rows).toHaveCount(1);
+  await page.mouse.up();
+  await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
+  await page.getByRole('button', { name: /Aggiungi il mostro|Add the monster/ }).click();
+  await expect(rows).toHaveCount(2);
+
   await page.getByRole('button', { name: /Inizia il round 1|Begin round 1/ }).click();
   await expect(page.locator('.fighter.active')).toContainText('Vex');
   await program.shot('fight-turn');

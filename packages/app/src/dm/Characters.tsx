@@ -146,6 +146,7 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
             send={send}
             editing="build"
             canForce
+            waiting={Object.values(view.state.pending).map((p) => p.command)}
             combat={view.state.combat?.id ?? null}
             party={characters.map((c) => ({ id: c.id, name: c.name, mine: true }))}
             play={sheet && <PlayControls character={current} sheet={sheet} send={send} />}

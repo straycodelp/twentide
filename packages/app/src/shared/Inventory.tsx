@@ -5,7 +5,7 @@ import { itemId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Plus, Search } from 'lucide-react';
 import { Badge, Btn, Overlay, SectionTitle } from '../ui/kit.tsx';
-import { ConfirmButton } from './ConfirmButton.tsx';
+import { HoldButton } from '../ui/HoldButton.tsx';
 import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
 import { Explain } from './Explain.tsx';
@@ -128,7 +128,7 @@ function Item({ character, id, item, send, correcting = false, disabled }: {
               {t('inv.removeOne')}
             </Btn>
           )}
-          <ConfirmButton className="text-error" disabled={disabled} label={t('inv.removeAll')} confirm={t('inv.confirmRemove')} onConfirm={() => act('removeItem', { quantity: item.quantity })} />
+          <HoldButton className="text-error" disabled={disabled} label={t('inv.removeAll')} confirm={t('inv.confirmRemove')} onConfirm={() => act('removeItem', { quantity: item.quantity })} />
         </div>
       )}
     </li>

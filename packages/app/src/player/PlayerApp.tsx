@@ -1,9 +1,9 @@
 import { Inbox } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { Character, CharacterSummary, PlayerView } from '@twentide/core';
+import { commandKey, type Character, type CharacterSummary, type PlayerView } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
-import { commandLabel, reasonText } from '../shared/outcome.ts';
+import { commandLabel, NOTIFIED, reasonText } from '../shared/outcome.ts';
 import { CombatPanel, myTurn, type Fight, type Fighter } from '../shared/Combat.tsx';
 import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
 import { Settings } from '../shared/Settings.tsx';
@@ -270,7 +270,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
         <section>
           {mine.length === 0 && <Status>{t('player.noCharacter')}</Status>}
           {mine.length > 1 && current && <Segmented className="mb-3" label={t('player.myCharacters')} value={current.id} options={mine.map((c) => ({ id: c.id, label: c.name }))} onChange={setPicked} />}
-          {current && <OwnCharacter key={current.id} character={current} session={session} combat={fight?.id ?? null} party={[...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))]} />}
+          {current && <OwnCharacter key={current.id} character={current} session={session} combat={fight?.id ?? null} waiting={view.pending} party={[...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))]} />}
         </section>
       )}
       {section === 'party' && (
@@ -329,7 +329,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   );
 }
 
-function OwnCharacter({ character, session, party, combat }: { readonly character: Character, readonly session: PlayerSession, readonly party: readonly Party[], readonly combat: string | null }) {
+function OwnCharacter({ character, session, party, combat, waiting }: { readonly character: Character, readonly session: PlayerSession, readonly party: readonly Party[], readonly combat: string | null, readonly waiting: PlayerView['pending'] }) {
   const { derive } = useContent();
   const online = session.accepts;
   const sheet = derive(character);
@@ -343,6 +343,7 @@ function OwnCharacter({ character, session, party, combat }: { readonly characte
         disabled={!online}
         editing="text"
         party={party}
+        waiting={Object.values(waiting)}
         combat={combat}
         play={sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={send} />}
       />
@@ -371,8 +372,14 @@ function useOutcomes(session: PlayerSession) {
     if (!before) return;
     for (const e of outbox) {
       const status = statusOf(e);
-      // What was accepted shows on the sheet itself.
-      if (status === 'sent' || status === 'accepted' || before.get(e.command.id.nonce) === status) continue;
+      if (status === 'sent' || before.get(e.command.id.nonce) === status) continue;
+      // What was accepted shows on the sheet itself; what takes or gives much is also offered back.
+      if (status === 'accepted') {
+        if (!NOTIFIED.has(e.command.type)) continue;
+        const command = commandKey(e.command);
+        push({ id: e.command.id.nonce, text: commandLabel(t, e.command.type), undo: () => void session.client.submit('undo', { command }) });
+        continue;
+      }
       const reason = e.result?.reasons?.[0]?.code;
       push({
         id: e.command.id.nonce,

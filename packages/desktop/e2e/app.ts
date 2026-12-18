@@ -50,10 +50,11 @@ const PHONE = { width: 420, height: 820 };
  * A player's phone: a window with no bridge to the program, so it runs the player's app as a browser would, at the
  * address the DM's QR holds.
  */
-export async function openPlayer({ app }: Program, url: string): Promise<Page> {
+export async function openPlayer({ app }: Program, url: string, device = ''): Promise<Page> {
   const [window] = await Promise.all([
     app.waitForEvent('window'),
-    app.evaluate(({ BrowserWindow }, address) => void new BrowserWindow({ width: 420, height: 820 }).loadURL(address), url),
+    // Windows of one partition are one device: a second player needs a partition of their own.
+    app.evaluate(({ BrowserWindow }, [address, partition]) => void new BrowserWindow({ width: 420, height: 820, webPreferences: partition ? { partition } : {} }).loadURL(address ?? ''), [url, device]),
   ]);
   await window.setViewportSize(PHONE);
   return window;

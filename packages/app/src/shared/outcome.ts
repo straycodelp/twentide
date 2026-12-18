@@ -18,3 +18,6 @@ export function reasonText(t: Translate, code: string): string {
   const key = `reason.${code}`;
   return has(key) ? t(key) : t('reason.other', { code });
 }
+
+/** What deserves a notice: what takes much away, gives much back, or changes something off the screen. */
+export const NOTIFIED: ReadonlySet<string> = new Set(['applyDamage', 'heal', 'setTempHp', 'shortRest', 'longRest', 'gainLevel', 'removeLevel', 'castSpell']);

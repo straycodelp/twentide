@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DeskBridge, DeskSnapshot, OutboxItem } from '@twentide/desktop/bridge';
 import { useI18n } from '../i18n/index.ts';
-import { commandLabel, reasonText } from '../shared/outcome.ts';
+import { commandLabel, NOTIFIED, reasonText } from '../shared/outcome.ts';
 import { useToasts } from '../ui/useToasts.ts';
 
 declare global {
@@ -13,9 +13,6 @@ declare global {
 
 /** Sends a command and resolves once the table answered; the error to show, or null. */
 export type Run = (type: string, args: Record<string, unknown>) => Promise<boolean>;
-
-/** What deserves a notice: what takes much away, gives much back, or changes something off the screen. */
-const NOTIFIED: ReadonlySet<string> = new Set(['applyDamage', 'heal', 'setTempHp', 'shortRest', 'longRest', 'gainLevel', 'removeLevel', 'castSpell']);
 
 /** A `deny` is recorded as the refusal of the request: that is the command doing its job. */
 const succeeded = (item: OutboxItem): boolean =>

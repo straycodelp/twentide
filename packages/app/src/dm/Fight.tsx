@@ -146,7 +146,7 @@ export function FightTab({ view, run }: { readonly view: DmView, readonly run: R
   const send = (type: string, args: Record<string, unknown>): void => void run(type, args);
   return (
     <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <CombatPanel fight={fightOf(view, combat)} isDm send={send} />
+      <CombatPanel fight={fightOf(view, combat)} isDm send={send} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
       <AddFighter key={combat.id} view={view} combat={combat} run={run} />
     </section>
   );

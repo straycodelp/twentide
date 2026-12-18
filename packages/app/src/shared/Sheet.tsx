@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import type { Character, DerivedSheet } from '@twentide/core';
 import type { Content } from '../content.ts';
 import { useI18n } from '../i18n/index.ts';
+import { AskedContext, type Asked } from './asked-context.ts';
 import { useContent } from './content-context.ts';
 import { OriginsEdit, TextEdit, type TextField } from './EditCharacter.tsx';
 import { EffectsPanel, type Party } from './EffectsPanel.tsx';
@@ -51,12 +52,14 @@ interface SheetProps {
   readonly manage?: ReactNode
   /** The current fight's id, null when none. */
   readonly combat?: string | null
+  /** What waits for the DM; the sheet keeps what names this character. */
+  readonly waiting?: readonly Asked[]
 }
 
 /** The room a sheet needs for two columns: the header and play beside the tabs. */
 const WIDE = 880;
 
-export function Sheet({ character, sheet, send, disabled, editing = false, canForce = false, party = [], play, manage, combat = null }: SheetProps) {
+export function Sheet({ character, sheet, send, disabled, editing = false, canForce = false, party = [], play, manage, combat = null, waiting = [] }: SheetProps) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('overview');
   const [editOn, setEditOn] = useState(false);
@@ -119,6 +122,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
 
   return (
     <RepairContext value={canForce ? 'correct' : 'ask'}>
+    <AskedContext value={waiting.filter((w) => w.args['character'] === character.id)}>
     <EditingContext value={edit}>
     <div ref={root} className="sheet">
       <div className={cn('grid items-start gap-4', wide ? 'grid-cols-[minmax(22rem,28rem)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]')}>
@@ -143,6 +147,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
       </div>
     </div>
     </EditingContext>
+    </AskedContext>
     </RepairContext>
   );
 }
