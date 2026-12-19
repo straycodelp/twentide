@@ -5,7 +5,7 @@
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
@@ -19,7 +19,6 @@ type Send = (type: string, args: Args) => Promise<void>;
 
 const DESKTOP = join(import.meta.dirname, '..', 'packages', 'desktop');
 const EXTRAS = process.argv[2] ?? '';
-const DATA = join(tmpdir(), 'twentide-demo');
 const ANSWER_MS = 10_000;
 const LEVEL = 5;
 
@@ -236,10 +235,11 @@ async function makeCampaign(send: Send, extras: readonly Hero[]): Promise<void> 
   await makeFights(send, new Map(heroes.map((character, i) => [character, party[i]?.name ?? ''])), heroes);
 }
 
-await rm(DATA, { recursive: true, force: true });
+// A folder of its own, so several demos can be open together.
+const data = await mkdtemp(join(tmpdir(), 'twentide-demo-'));
 // A free port, so a program already open does not stop the demo.
 const env = { ...process.env, TWENTIDE_PORT: '0' } as Record<string, string>;
-const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${DATA}`], cwd: DESKTOP, env,
+const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: DESKTOP, env,
   // Playwright would otherwise show the light theme and full motion whatever the system says.
   colorScheme: null, reducedMotion: null,
 });
@@ -252,6 +252,7 @@ try {
   await makeCampaign(send, await addExtraPacks(app, page));
   console.log('The demo is ready. Quit from the tray icon (closing the window only hides it), or press Ctrl+C here.');
   await closed;
+  await rm(data, { recursive: true, force: true, maxRetries: 5 });
 } catch (error) {
   await app.close();
   throw error;
