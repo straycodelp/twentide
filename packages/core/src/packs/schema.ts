@@ -8,16 +8,16 @@ import { PackError } from './errors.ts';
 export const LANGS = ['en', 'it'] as const;
 export type Lang = (typeof LANGS)[number];
 
-const PACK_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const PACK_ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 // `pack:kind/slug`, as the engine's ids. In this format the pack prefix may have hyphens.
 const CONTENT_ID = /^[a-z0-9]+(-[a-z0-9]+)*:[a-z]+\/[a-z0-9]+(-+[a-z0-9]+)*$/;
-const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+export const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 /**
  * A record that is an object, not a list. valibot accepts an array where a record is expected and rebuilds it as an
  * empty object, so the input is checked before the record is built.
  */
-const plainRecord = <K extends v.GenericSchema<string>, V extends v.GenericSchema>(key: K, value: V) =>
+export const plainRecord = <K extends v.GenericSchema<string>, V extends v.GenericSchema>(key: K, value: V) =>
   v.pipe(
     v.custom<Record<string, unknown>>(
       (input) => typeof input === 'object' && input !== null && !Array.isArray(input),
@@ -34,7 +34,7 @@ const lang = v.picklist(LANGS);
 
 /** The texts of one language: flat keys, relative to the entry (`name`, `desc`, `actions.1.name`...). */
 const entryText = plainRecord(v.string(), v.string());
-const texts = v.strictObject({ en: v.optional(entryText), it: v.optional(entryText) });
+export const texts = v.strictObject({ en: v.optional(entryText), it: v.optional(entryText) });
 const json = plainRecord(v.string(), v.unknown());
 
 const entrySchema = v.strictObject({
@@ -57,17 +57,51 @@ const extensionSchema = v.strictObject({
   media: v.optional(v.array(v.string())),
 });
 
+/** What a pack says of itself, in every format. */
+export const headFields = {
+  version: v.pipe(v.string(), v.regex(SEMVER, 'not a semantic version')),
+  title: plainRecord(lang, v.string()),
+  licence: v.pipe(v.string(), v.minLength(1)),
+  attribution: v.optional(v.string()),
+  visibility: v.picklist(['players', 'dm']),
+  languages: v.pipe(v.array(lang), v.minLength(1)),
+  requires: v.optional(v.array(v.strictObject({ id: v.string(), version: v.string() }))),
+};
+
+interface Structure {
+  readonly id: string;
+  readonly languages: readonly Lang[];
+  readonly entries: Readonly<Record<string, { readonly kind: string; readonly parent?: string | undefined; readonly text: object }>>;
+  readonly aliases?: Readonly<Record<string, string>> | undefined;
+}
+
+/** What is wrong, in any format, in the ids, the languages, the parents and the aliases of a pack. */
+export function structureProblems(pack: Structure): string[] {
+  const entries = Object.entries(pack.entries).flatMap(([id, entry]) => {
+    const parent = entry.parent;
+    return [
+      ...(id.startsWith(`${pack.id}:`) ? [] : [`${id}: the id does not start with the pack id ${pack.id}`]),
+      ...(kindOf(id) === entry.kind ? [] : [`${id}: the id names another kind than ${entry.kind}`]),
+      ...Object.keys(entry.text).flatMap((code) => (pack.languages.includes(code as Lang) ? [] : [`${id}: text in ${code}, which the pack does not declare`])),
+      ...(parent?.startsWith(`${pack.id}:`) && !(parent in pack.entries) ? [`${id}: parent ${parent} is not in the pack`] : []),
+    ];
+  });
+  const aliases = Object.entries(pack.aliases ?? {}).flatMap(([from, to]) => [
+    // A pack retires only its own ids: otherwise it could take over another pack's entries.
+    ...(from.startsWith(`${pack.id}:`) ? [] : [`alias ${from}: a pack can retire only its own ids`]),
+    ...(from in pack.entries ? [`alias ${from}: the id is still an entry of the pack`] : []),
+    ...(kindOf(from) === kindOf(to) ? [] : [`alias ${from}: points to another kind (${to})`]),
+    // Inside the pack the target is an entry, never another alias, so resolving takes one step.
+    ...(to.startsWith(`${pack.id}:`) && !(to in pack.entries) ? [`alias ${from}: ${to} is not an entry of the pack`] : []),
+  ]);
+  return [...entries, ...aliases];
+}
+
 const packSchema = v.pipe(
   v.strictObject({
     format: v.literal(1),
     id: v.pipe(v.string(), v.regex(PACK_ID, 'a pack id is lowercase letters, digits and hyphens')),
-    version: v.pipe(v.string(), v.regex(SEMVER, 'not a semantic version')),
-    title: plainRecord(lang, v.string()),
-    licence: v.pipe(v.string(), v.minLength(1)),
-    attribution: v.optional(v.string()),
-    visibility: v.picklist(['players', 'dm']),
-    languages: v.pipe(v.array(lang), v.minLength(1)),
-    requires: v.optional(v.array(v.strictObject({ id: v.string(), version: v.string() }))),
+    ...headFields,
     engine: v.optional(v.strictObject({ name: v.literal('srd-rules-engine'), format: v.string() })),
     entries: plainRecord(contentId, entrySchema),
     extends: v.optional(plainRecord(contentId, extensionSchema)),
@@ -78,15 +112,7 @@ const packSchema = v.pipe(
     if (!dataset.typed) return;
     const pack = dataset.value;
     const issue = (message: string) => addIssue({ message });
-    for (const [id, entry] of Object.entries(pack.entries)) {
-      if (!id.startsWith(`${pack.id}:`)) issue(`${id}: the id does not start with the pack id ${pack.id}`);
-      if (id.split(':')[1]?.split('/')[0] !== entry.kind) issue(`${id}: the id names another kind than ${entry.kind}`);
-      for (const code of Object.keys(entry.text)) {
-        if (!pack.languages.includes(code as Lang)) issue(`${id}: text in ${code}, which the pack does not declare`);
-      }
-      const parent = entry.parent;
-      if (parent?.startsWith(`${pack.id}:`) && !(parent in pack.entries)) issue(`${id}: parent ${parent} is not in the pack`);
-    }
+    structureProblems(pack).forEach(issue);
     const required = new Set((pack.requires ?? []).map((r) => r.id));
     for (const [id, extension] of Object.entries(pack.extends ?? {})) {
       // Rules for another pack's entry depend on that pack: it is required, so it cannot be removed under them.
@@ -94,30 +120,25 @@ const packSchema = v.pipe(
       const computed = extension.data !== undefined || extension.rules !== undefined;
       if (computed && owner !== pack.id && !required.has(owner)) issue(`extends ${id}: data or rules for an entry of ${owner}, which the pack does not require`);
     }
-    for (const [from, to] of Object.entries(pack.aliases ?? {})) {
-      // A pack retires only its own ids: otherwise it could take over another pack's entries.
-      if (!from.startsWith(`${pack.id}:`)) issue(`alias ${from}: a pack can retire only its own ids`);
-      if (from in pack.entries) issue(`alias ${from}: the id is still an entry of the pack`);
-      if (kindOf(from) !== kindOf(to)) issue(`alias ${from}: points to another kind (${to})`);
-      // Inside the pack the target is an entry, never another alias, so resolving takes one step.
-      if (to.startsWith(`${pack.id}:`) && !(to in pack.entries)) issue(`alias ${from}: ${to} is not an entry of the pack`);
-    }
   }),
 );
 
 export type TwentidePack = v.InferOutput<typeof packSchema>;
 export type TwentideEntry = TwentidePack['entries'][string];
 
-/** Validates untrusted pack JSON. Throws PackError naming the first problems. */
-export function parsePack(input: unknown): TwentidePack {
-  const result = v.safeParse(packSchema, input);
-  if (!result.success) {
-    const problems = result.issues.slice(0, 5).map((issue) => {
-      const path = (issue.path ?? []).map((p) => String(p.key)).join('.');
-      return path ? `${path}: ${issue.message}` : issue.message;
-    });
-    throw new PackError('format', `not a pack: ${problems.join('; ')}`);
-  }
+/** The path and the message of each problem valibot found. */
+export const describeIssues = (issues: readonly v.BaseIssue<unknown>[]): string[] =>
+  issues.map((issue) => {
+    const path = (issue.path ?? []).map((p) => String(p.key)).join('.');
+    return path ? `${path}: ${issue.message}` : issue.message;
+  });
+
+const SHOWN_PROBLEMS = 5;
+
+/** Validates untrusted JSON with a pack schema. Throws PackError naming the first problems. */
+export function parseWith<T>(schema: v.GenericSchema<unknown, T>, input: unknown): T {
+  const result = v.safeParse(schema, input);
+  if (!result.success) throw new PackError('format', `not a pack: ${describeIssues(result.issues).slice(0, SHOWN_PROBLEMS).join('; ')}`);
   try {
     assertJson(result.output);
   } catch (error) {
@@ -125,4 +146,9 @@ export function parsePack(input: unknown): TwentidePack {
     throw error;
   }
   return result.output;
+}
+
+/** Validates untrusted pack JSON. Throws PackError naming the first problems. */
+export function parsePack(input: unknown): TwentidePack {
+  return parseWith(packSchema, input);
 }
