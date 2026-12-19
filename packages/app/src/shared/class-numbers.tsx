@@ -8,7 +8,7 @@ import { slugText } from './outcome.ts';
 export function resourceName(t: Translate, nameOf: (id: string) => string, resource: Pick<ResourceSheet, 'id' | 'kind' | 'entry'>): string {
   if (resource.entry !== undefined) return nameOf(resource.entry);
   const name = slugText(t, 'resource', resource.kind);
-  return name === resource.kind ? nameOf(resource.id) : name;
+  return name === resource.kind ? nameOf(resource.id.replace(/^reserve:/, '')) : name;
 }
 
 /** Sneak attack dice, a martial arts die, a save DC: what is looked up in the middle of a turn. */

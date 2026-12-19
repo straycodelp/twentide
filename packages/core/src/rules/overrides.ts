@@ -1,6 +1,6 @@
 // The DM's overrides on a derived sheet: a fixed value replaces what the derivation gives without active
 // effects, and the active effects still add on top. Every number the sheet shows has a key.
-import { byLiveKey } from './stored-ids.ts';
+import { byLiveKey, counterAmong } from './stored-ids.ts';
 import type { AbilityKey, AttackSheet, ContentId, DamageSheet, DerivedSheet, ProficiencyLevel, RulesWarning, SpellcastingSheet } from './types.ts';
 
 const ABILITIES: readonly string[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -85,6 +85,15 @@ export function resolveKey(key: string, ids: KeyIds): string {
 
 /** The overrides by resolved key; where an old key and a live one meet, the live one wins. */
 export const resolveOverrides = <T>(overrides: Readonly<Record<string, T>>, ids: KeyIds): Record<string, T> => byLiveKey(overrides, (key) => resolveKey(key, ids));
+
+const RESOURCE = 'resource.';
+
+/** A resolved key as the number of a character with the counters `has`. */
+export const keyOn = (key: string, has: readonly { readonly id: string }[]): string =>
+  key.startsWith(RESOURCE) ? overrideKeys.resource(counterAmong(key.slice(RESOURCE.length), has)) : key;
+
+/** Resolved overrides by the counters the character has. */
+export const overridesOn = <T>(overrides: Readonly<Record<string, T>>, has: readonly { readonly id: string }[]): Record<string, T> => byLiveKey(overrides, (key) => keyOn(key, has));
 
 interface Range {
   readonly min: number

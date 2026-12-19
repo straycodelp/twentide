@@ -6,7 +6,7 @@ import { createHandlers, createRulesCheck, srdEngine, sheetOf, type CampaignStat
 import { campaign, create, HERO, type Session } from './session.ts';
 
 const MAGE = 'chr_mage0001';
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.8.twentide.json', import.meta.url), 'utf8')) as { entries: Record<string, unknown> };
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.9.twentide.json', import.meta.url), 'utf8')) as { entries: Record<string, unknown> };
 const SEPARATOR = /srd52:([a-z]+)\//g;
 const renamed = (id: string): string => id.replace(SEPARATOR, 'old:$1/was-');
 const aliases = Object.fromEntries(Object.keys(srd.entries).map((id) => [renamed(id), id]));

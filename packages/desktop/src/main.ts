@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
-import { commandKey, type CommandKey, type TwentidePack, type TableClient } from '@twentide/core';
+import { commandKey, type CommandKey, type AnyPack, type TableClient } from '@twentide/core';
 import {
   AddPackError,
   backupBeforeUpdate,
@@ -52,7 +52,7 @@ const APP_INDEX = join(APP_DIR, 'index.html');
 const PACKS_DIR = app.isPackaged ? join(process.resourcesPath, 'packs') : resolve(here, '../../../packs/srd');
 // Run from the repository with `npm run dev`, the page comes from the development server, with hot reload.
 const DEV_ORIGIN = app.isPackaged ? null : devOrigin(process.env['TWENTIDE_DEV_URL']);
-const PACK_PATHS = [join(PACKS_DIR, 'srd52-5.2.1-twentide.8.twentide.json')];
+const PACK_PATHS = [join(PACKS_DIR, 'srd52-5.2.1-twentide.9.twentide.json')];
 const NAME_MAX = 80;
 /** How often the program looks for a change of network, to follow the PC's address. */
 const NETWORK_CHECK_MS = 5000;
@@ -323,7 +323,7 @@ class Program {
   #loadedPacks(host: Host): LoadedPack[] {
     const builtIn = new Set(this.#packs.map((f) => f.id));
     return host.files.map((f) => {
-      const { title, version } = f.json as TwentidePack;
+      const { title, version } = f.json as AnyPack;
       return { id: f.id, hash: host.packs[f.id] ?? '', title, version, added: !builtIn.has(f.id) };
     });
   }
@@ -427,7 +427,7 @@ class Program {
     const dm = this.#dm;
     const backup = this.#backups.status;
     if (!host || !dm) {
-      return { phase: this.#storage ? 'new' : this.#unusable, campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup, packs: [], unreadablePacks: [] };
+      return { phase: this.#storage ? 'new' : this.#unusable, campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup, packs: [], unreadablePacks: [], skippedContent: [] };
     }
     return {
       phase: 'open',
@@ -442,6 +442,7 @@ class Program {
       backup,
       packs: this.#loadedPacks(host),
       unreadablePacks: host.unreadable,
+      skippedContent: host.skipped,
     };
   }
 

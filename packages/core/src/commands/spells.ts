@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import type { Effect, Path, RuleId } from '../log/types.ts';
 import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
 import type { DerivedSheet, ResourceSheet, RulesEngine, RulesPacks, SpellcastingSheet, SpellFacts } from '../rules/types.ts';
-import { keysFor } from '../rules/stored-ids.ts';
+import { counterAmong, keysFor } from '../rules/stored-ids.ts';
 import type { ActiveEffect, CampaignState, Character, SpellSection } from '../state/types.ts';
 import { concentrationDrops, concentrationId, durationSchema, effectId, integer, lastsSchema, placed } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
@@ -102,7 +102,7 @@ function payFor(packs: RulesPacks, c: Character, sheet: DerivedSheet, spell: str
     if (!pact || pact.level < facts.level || c.slots.pactUsed >= pact.count) return 'noSlot';
     return { effects: [add(['characters', c.id, 'slots', 'pactUsed'], 1)], costs: [], level: pact.level };
   }
-  const resource = sheet.resources.find((r) => r.id === packs.counter(paid.use) && castBy(r, spell));
+  const resource = sheet.resources.find((r) => r.id === counterAmong(packs.counter(paid.use), sheet.resources) && castBy(r, spell));
   if (!resource || usesLeft(c, resource) < 1) return 'noUse';
   return { effects: [], costs: [{ resource, amount: 1 }], level: facts.level };
 }

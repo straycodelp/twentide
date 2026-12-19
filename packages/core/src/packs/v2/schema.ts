@@ -87,7 +87,7 @@ const packSchema = v.pipe(
 export type ContentPack = v.InferOutput<typeof packSchema>;
 
 /** An entry with none of these is shown, not computed. */
-export const isComputed = (entry: Pick<ContentEntry, 'data' | 'effects' | 'use'>): boolean =>
+export const isComputed = (entry: Pick<ContentExtension, 'data' | 'effects' | 'use'>): boolean =>
   entry.data !== undefined || entry.effects !== undefined || entry.use !== undefined;
 
 /** Validates untrusted JSON as a format 2 pack by itself. Throws PackError naming the first problems. */

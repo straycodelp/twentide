@@ -151,7 +151,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
           {tab === 'fight' && <FightTab view={view} run={run} />}
           {tab === 'requests' && <Requests state={view.state} run={run} />}
           {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
-          {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} />}
+          {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} skipped={snapshot.skippedContent} />}
           {tab === 'settings' && <Settings />}
         </Fragment>
       </Shell>

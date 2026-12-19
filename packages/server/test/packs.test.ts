@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { commandKey, srdEngine, TableClient, type OutboxEntry } from '@twentide/core';
+import { packBytes, packHashOfBytes, parseAnyPack } from '@twentide/core/packs';
 import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile, type PackProblem } from '../src/index.ts';
 import { addedPacks, checkPackFile, keepPack, satisfies } from '../src/packs.ts';
 
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.8.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.9.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const builtIn: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
 const dir = mkdtempSync(join(tmpdir(), 'twentide-packs-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -79,7 +80,13 @@ describe('a pack from a file', () => {
     await refused(homebrew({ requires: [{ id: 'srd52', version: '5.2.2' }] }), 'requires');
     // Rules need a pack that declares the engine, and add to an entry without changing what it has.
     await refused(homebrew({ extends: { 'srd52:species/elf': { data: { speed: 90 } } } }), 'unsupported');
-    await refused(homebrew({ engine: ENGINE, extends: { 'srd52:species/elf': { data: { speed: 90 } } } }), 'unsupported');
+    await refused(homebrew({ engine: ENGINE, extends: { 'srd52:species/elf': { data: { speed: 90 } } } }), 'mistakes');
+    await refused(homebrew({ engine: ENGINE, extends: { 'srd52:species/nobody': { data: { speed: 90 } } } }), 'mistakes');
+    await refused(homebrew({ format: 3 }), 'unsupported');
+    // Format 2: a field nobody knows, and a name that leads nowhere.
+    const trait = (effect: object): object => homebrew({ format: 2, entries: { 'table:trait/x': { kind: 'trait', text: {}, data: {}, effects: [effect] } } });
+    await refused(trait({ type: 'modifier', target: 'ac', value: 1, wen: 'heavyArmor' }), 'notPack');
+    await refused(trait({ type: 'conditionImmunity', condition: 'sleepy' }), 'mistakes');
     await expect(host.checkPack(join(dir, 'missing.json'))).rejects.toMatchObject({ problem: 'file' });
     await expect(host.checkPack(dir)).rejects.toMatchObject({ problem: 'file' });
     expect(await addedPacks(storage, builtIn)).toEqual({ files: [], unreadable: [] });
@@ -199,7 +206,37 @@ describe('a pack from a file', () => {
     await keepPack(storage, first);
     const { files, unreadable } = await addedPacks(storage, builtIn);
     expect(unreadable).toEqual([]);
-    expect(files.map((f) => f.id)).toEqual(['table', 'rules']);
+    expect(files.map((f) => f.id)).toEqual(['rules', 'table']);
+    storage.close();
+  });
+
+  it('opens without what an accepted pack names and another pack no longer has, and says so', async () => {
+    const { storage, host, dm } = await started('Skipped');
+    const moth = { kind: 'species', text: { it: { name: 'Falene' } }, data: { speed: 25 }, effects: [{ type: 'trait', id: 'srd52:trait/brave' }, { type: 'trait', id: 'srd52:trait/darkvision-60' }] };
+    await host.keepPack(await host.checkPack(write(homebrew({ format: 2, entries: { 'table:species/mothfolk': moth } }))));
+    await dm.close();
+    await host.stop();
+    const { 'srd52:trait/brave': _gone, ...entries } = (srd as unknown as { entries: Record<string, unknown> }).entries;
+    const again = await Host.open({ storage, clock: systemClock, random: systemRandom, packs: [{ ...builtIn[0] as PackFile, json: { ...srd, entries } }], sealer: unsealed, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' });
+    expect(again.unreadable).toEqual([]);
+    expect(again.skipped).toContainEqual({ pack: 'table', entry: 'table:species/mothfolk', problem: 'missing', what: 'srd52:trait/brave' });
+    await again.stop();
+    storage.close();
+  });
+
+  it('leaves out only the pack the others cannot load with', async () => {
+    const storage = new SqliteStorage(join(dir, 'together.db'));
+    const text = await checkPackFile(write(homebrew()), builtIn, new Set(['srd52']));
+    const pack = parseAnyPack(homebrew({
+      id: 'rules', engine: ENGINE, requires: [{ id: 'table', version: '1.0.0' }], entries: {},
+      extends: { 'table:species/mothfolk': { rules: { effects: [{ type: 'nonsense' }] } } },
+    }));
+    const bytes = packBytes(pack);
+    await keepPack(storage, text);
+    await keepPack(storage, { file: { id: 'rules', visibility: 'players', json: pack }, pack, bytes, hash: packHashOfBytes(bytes), replaces: null });
+    const { files, unreadable } = await addedPacks(storage, builtIn);
+    expect(files.map((f) => f.id)).toEqual(['table']);
+    expect(unreadable).toEqual(['rules']);
     storage.close();
   });
 

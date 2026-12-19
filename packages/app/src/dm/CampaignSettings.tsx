@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CampaignState } from '@twentide/core';
+import type { CampaignState, Skipped } from '@twentide/core';
 import type { BackupStatus, DeskBridge, LoadedPack } from '@twentide/desktop/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { PageHeader, Tabs } from '../ui/kit.tsx';
@@ -18,10 +18,11 @@ interface Props {
   readonly backup: BackupStatus
   readonly packs: readonly LoadedPack[]
   readonly unreadable: readonly string[]
+  readonly skipped: readonly Skipped[]
 }
 
 /** What belongs to the campaign, not to this device. */
-export function CampaignSettings({ name, state, run, bridge, backup, packs, unreadable }: Props) {
+export function CampaignSettings({ name, state, run, bridge, backup, packs, unreadable, skipped }: Props) {
   const { t } = useI18n();
   const [part, setPart] = useState<Part>('permissions');
   return (
@@ -29,7 +30,7 @@ export function CampaignSettings({ name, state, run, bridge, backup, packs, unre
       <PageHeader title={t('dm.tab.campaign')} sub={name} />
       <Tabs<Part> value={part} onChange={setPart} tabs={[{ id: 'permissions', label: t('dm.tab.permissions') }, { id: 'content', label: t('dm.tab.content') }, { id: 'backup', label: t('dm.tab.backup') }]} />
       {part === 'permissions' && <Permissions state={state} run={run} />}
-      {part === 'content' && <Packs bridge={bridge} state={state} packs={packs} unreadable={unreadable} />}
+      {part === 'content' && <Packs bridge={bridge} state={state} packs={packs} unreadable={unreadable} skipped={skipped} />}
       {part === 'backup' && <Backups bridge={bridge} status={backup} />}
     </section>
   );

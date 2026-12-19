@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { srdEngine, parsePack, RulesError, toEnginePacks, type TwentidePack, type RulesCharacter } from '../src/index.ts';
 
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.8.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.9.twentide.json', import.meta.url), 'utf8'));
 
 const base = (over: Record<string, unknown>): Record<string, unknown> => ({
   format: 1,
@@ -105,20 +105,12 @@ describe('extends with data and rules', () => {
   });
 
   it('refuses what would take over an entry or change it silently', () => {
-    // A data key the entry already has, for the engine.
-    expect(load(base({ id: 'srd52', engine: { name: 'srd-rules-engine', format: '1' }, entries: { 'srd52:species/elf': { kind: 'species', text: {}, data: { speed: 30 } } } }),
-      rules({ 'srd52:species/elf': { data: { speed: 35 } } }))).toThrow(/data already given/);
-    // Two extensions of one key.
-    expect(load(lore, rules({ 'lore:species/marshling': marshlingRules }), base({ id: 'zeta', engine: { name: 'srd-rules-engine', format: '1' }, requires: [{ id: 'lore', version: '1.0.0' }], extends: { 'lore:species/marshling': { data: { speed: 40 } } } }))).toThrow(/data already given/);
     // Rules from a pack that declares no engine: they would be in no known format.
     expect(load(lore, rules({ 'lore:species/marshling': marshlingRules }, { engine: undefined }))).toThrow(/need a pack that declares an engine/);
-    // An entry no loaded pack has.
-    expect(load(lore, rules({ 'lore:species/ghost': marshlingRules }))).toThrow(/no loaded pack has the entry/);
     // The pack's own entry: it can say so in the entry.
     expect(load(lore, rules({ 'table:trait/keen-eyes': { data: { x: 1 } } }))).toThrow(/the entry is the pack's own/);
-    // Another kind or another parent.
+    // Another kind.
     expect(load(lore, rules({ 'lore:species/marshling': { kind: 'feat', data: {} } }))).toThrow(/the entry is a species/);
-    expect(load(lore, rules({ 'lore:species/marshling': { parent: 'lore:species/plain', data: {} } }))).toThrow(/another parent/);
     // An entry of a pack this one does not require, which could then be removed under it.
     expect(load(lore, rules({ 'lore:species/marshling': marshlingRules }, { requires: [] }))).toThrow(/which the pack does not require/);
     // Rules other than effects.
@@ -130,7 +122,25 @@ describe('extends with data and rules', () => {
     expect(engineLore?.entries).toEqual([]);
   });
 
-  it('a pack file with a bad extension is refused when loaded', () => {
-    expect(() => srdEngine.loadPacks([srd, lore, rules({ 'lore:species/ghost': marshlingRules })])).toThrow(RulesError);
+  it('what the entry already has stays, and is listed', () => {
+    const second = base({ id: 'zeta', engine: { name: 'srd-rules-engine', format: '1' }, requires: [{ id: 'lore', version: '1.0.0' }], extends: { 'lore:species/marshling': { parent: 'lore:species/plain', data: { speed: 40 } } } });
+    const packs = srdEngine.loadPacks([srd, lore, rules({ 'lore:species/marshling': marshlingRules, 'srd52:species/human': { data: { speed: 90 } } }), second]);
+    expect(srdEngine.derive(hero('lore:species/marshling'), packs).speed).toBe(35);
+    expect(srdEngine.derive(hero('srd52:species/human'), packs).speed).toBe(30);
+    expect(packs.skipped).toEqual([
+      { pack: 'table', entry: 'srd52:species/human', problem: 'given', what: 'data.speed' },
+      { pack: 'zeta', entry: 'lore:species/marshling', problem: 'given', what: 'data.speed' },
+      { pack: 'zeta', entry: 'lore:species/marshling', problem: 'given', what: 'parent' },
+    ]);
+  });
+
+  it('an extension of an entry no pack has is skipped and listed', () => {
+    const packs = srdEngine.loadPacks([srd, lore, rules({ 'lore:species/ghost': marshlingRules, 'lore:species/marshling': marshlingRules })]);
+    expect(packs.skipped).toEqual([{ pack: 'table', entry: 'lore:species/ghost', problem: 'missing', what: 'lore:species/ghost' }]);
+    expect(srdEngine.derive(hero('lore:species/marshling'), packs).speed).toBe(35);
+  });
+
+  it('a malformed extension is refused when loaded', () => {
+    expect(() => srdEngine.loadPacks([srd, lore, rules({ 'lore:species/marshling': { rules: { when: 'always' } } })])).toThrow(RulesError);
   });
 });

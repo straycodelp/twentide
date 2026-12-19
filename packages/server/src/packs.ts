@@ -2,7 +2,7 @@
 // until it has been read whole, validated and loaded together with the campaign's other packs.
 import { open } from 'node:fs/promises';
 import { srdEngine, type Json, type Storage } from '@twentide/core';
-import { packBytes, packHashOfBytes, parsePack, type TwentidePack } from '@twentide/core/packs';
+import { addingProblems, PackError, packBytes, packHashOfBytes, parseAnyPack, type AnyPack } from '@twentide/core/packs';
 
 export const PACK_FILE_MAX = 32 * 1024 * 1024;
 const ADDED_KEY = 'added-packs';
@@ -14,7 +14,7 @@ export interface PackFile {
   readonly json: unknown
 }
 
-export type PackProblem = 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'unsupported';
+export type PackProblem = 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'mistakes' | 'unsupported';
 
 export class AddPackError extends Error {
   override readonly name = 'AddPackError';
@@ -31,7 +31,7 @@ export class AddPackError extends Error {
 /** A validated pack, ready to be kept. */
 export interface CheckedPack {
   readonly file: PackFile
-  readonly pack: TwentidePack
+  readonly pack: AnyPack
   readonly bytes: Uint8Array
   readonly hash: string
   /** The version of the pack with this id that it replaces, or null. */
@@ -67,14 +67,30 @@ async function readLimited(path: string): Promise<Uint8Array> {
   }
 }
 
+const SHOWN_MISTAKES = 5;
+
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
-function parseFile(bytes: Uint8Array): TwentidePack {
+function parseFile(bytes: Uint8Array): AnyPack {
   try {
-    return parsePack(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+    return parseAnyPack(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
   } catch (error) {
+    if (error instanceof PackError && error.code === 'unsupported') throw new AddPackError('unsupported', error.message);
     throw new AddPackError('notPack', message(error));
   }
+}
+
+/** Refuses a pack with a name that leads nowhere, or with what an entry already has. */
+function checkNames(pack: AnyPack, others: readonly PackFile[]): void {
+  const mistakes = pack.format === 2 ? addingProblems(pack, others.map((f) => parseAnyPack(f.json))) : [];
+  let skipped;
+  try {
+    skipped = srdEngine.loadPacks([...others.map((f) => f.json), pack]).skipped.filter((s) => s.pack === pack.id);
+  } catch (error) {
+    throw new AddPackError(mistakes.length > 0 ? 'mistakes' : 'unsupported', mistakes.slice(0, SHOWN_MISTAKES).join('; ') || message(error));
+  }
+  const all = mistakes.length > 0 ? mistakes : skipped.map((s) => `${s.entry}: ${s.problem === 'given' ? 'already has' : 'nothing is called'} ${s.what}`);
+  if (all.length > 0) throw new AddPackError('mistakes', all.slice(0, SHOWN_MISTAKES).join('; '));
 }
 
 const TWENTIDE_BUILD = /^twentide\.(\d+)$/;
@@ -102,7 +118,7 @@ export function satisfies(have: string, want: string): boolean {
 
 /** What the packs ask of each other that `files` do not give, as `pack version`. */
 function unmet(files: readonly PackFile[]): string[] {
-  const packs = files.map((f) => parsePack(f.json));
+  const packs = files.map((f) => parseAnyPack(f.json));
   return packs.flatMap((pack) =>
     (pack.requires ?? []).flatMap((r) => (packs.some((p) => p.id === r.id && satisfies(p.version, r.version)) ? [] : [`${r.id} ${r.version}`])),
   );
@@ -110,7 +126,7 @@ function unmet(files: readonly PackFile[]): string[] {
 
 /** Refuses to take `id` out of `files` while another pack needs it. */
 export function checkRemoval(id: string, files: readonly PackFile[]): void {
-  const needing = files.filter((f) => f.id !== id && (parsePack(f.json).requires ?? []).some((r) => r.id === id));
+  const needing = files.filter((f) => f.id !== id && (parseAnyPack(f.json).requires ?? []).some((r) => r.id === id));
   if (needing.length > 0) throw new AddPackError('required', needing.map((f) => f.id).join(', '));
 }
 
@@ -120,7 +136,7 @@ export async function dropPack(storage: Storage, id: string): Promise<void> {
   await storage.put(ADDED_KEY, list as unknown as Json);
 }
 
-const idsOf = (pack: TwentidePack): string[] => [...Object.keys(pack.entries), ...Object.keys(pack.aliases ?? {})];
+const idsOf = (pack: AnyPack): string[] => [...Object.keys(pack.entries), ...Object.keys(pack.aliases ?? {})];
 
 /**
  * Reads and validates the file at `path` against the packs in effect. `builtIn` are the ids of the packs the program
@@ -132,7 +148,7 @@ export async function checkPackFile(path: string, loaded: readonly PackFile[], b
   const bytes = packBytes(pack);
   const hash = packHashOfBytes(bytes);
   const held = loaded.find((f) => f.id === pack.id);
-  const before = held ? parsePack(held.json) : null;
+  const before = held ? parseAnyPack(held.json) : null;
   if (before) {
     if (packHashOfBytes(packBytes(before)) === hash) throw new AddPackError('same', pack.id);
     // An id never stops working: the new file keeps each one, as an entry or an alias.
@@ -144,11 +160,7 @@ export async function checkPackFile(path: string, loaded: readonly PackFile[], b
   const file: PackFile = { id: pack.id, visibility: pack.visibility, json: pack };
   const missing = unmet([...others, file]);
   if (missing.length > 0) throw new AddPackError('requires', missing.join(', '));
-  try {
-    srdEngine.loadPacks([...others, file].map((f) => f.json));
-  } catch (error) {
-    throw new AddPackError('unsupported', message(error));
-  }
+  checkNames(pack, others);
   return { file, pack, bytes, hash, replaces: before?.version ?? null };
 }
 
@@ -165,6 +177,19 @@ export async function keepPack(storage: Storage, checked: CheckedPack): Promise<
   await storage.put(ADDED_KEY, list as unknown as Json);
 }
 
+/** Each pack after those of `files` it requires; packs that require each other keep their order. */
+function byRequirement(files: readonly PackFile[]): PackFile[] {
+  const needs = new Map(files.map((f) => [f.id, (parseAnyPack(f.json).requires ?? []).map((r) => r.id)]));
+  const ordered: PackFile[] = [];
+  for (let left = [...files]; left.length > 0; ) {
+    const ready = left.filter((f) => !left.some((other) => other !== f && needs.get(f.id)?.includes(other.id)));
+    const next = ready.length > 0 ? ready : left;
+    ordered.push(...next);
+    left = left.filter((f) => !next.includes(f));
+  }
+  return ordered;
+}
+
 /**
  * The added packs that load on top of `builtIn`, and the ids of those that no longer do (bytes gone, or a format this
  * build refuses). Those stay listed, so a later build can load them again.
@@ -172,31 +197,27 @@ export async function keepPack(storage: Storage, checked: CheckedPack): Promise<
 export async function addedPacks(storage: Storage, builtIn: readonly PackFile[]): Promise<{ readonly files: PackFile[], readonly unreadable: string[] }> {
   const files: PackFile[] = [];
   const unreadable: string[] = [];
-  let waiting: PackFile[] = [];
   for (const { id, hash } of await readList(storage)) {
     if (builtIn.some((f) => f.id === id)) continue;
     try {
       const bytes = await storage.getPack(hash);
       if (!bytes || packHashOfBytes(bytes) !== hash) throw new Error('the bytes are not those pinned');
       const pack = parseFile(bytes);
-      waiting.push({ id: pack.id, visibility: pack.visibility, json: pack });
+      files.push({ id: pack.id, visibility: pack.visibility, json: pack });
     } catch {
       unreadable.push(id);
     }
   }
-  // A pack may extend one listed after it: each pass loads what it can on top of the others, until none is left.
-  for (let loaded = true; loaded && waiting.length > 0; ) {
-    const left: PackFile[] = [];
-    for (const file of waiting) {
-      try {
-        srdEngine.loadPacks([...builtIn, ...files, file].map((f) => f.json));
-        files.push(file);
-      } catch {
-        left.push(file);
-      }
+  const loads = (packs: readonly PackFile[]): boolean => {
+    try {
+      srdEngine.loadPacks([...builtIn, ...packs].map((f) => f.json));
+      return true;
+    } catch {
+      return false;
     }
-    loaded = left.length < waiting.length;
-    waiting = left;
-  }
-  return { files, unreadable: [...unreadable, ...waiting.map((f) => f.id)] };
+  };
+  if (files.length === 0 || loads(files)) return { files, unreadable };
+  // One of them cannot load: the others do without it. A pack comes after those it requires, so it is the one left out.
+  const good = byRequirement(files).reduce<readonly PackFile[]>((kept, f) => (loads([...kept, f]) ? [...kept, f] : kept), []);
+  return { files: files.filter((f) => good.includes(f)), unreadable: [...unreadable, ...files.filter((f) => !good.includes(f)).map((f) => f.id)] };
 }

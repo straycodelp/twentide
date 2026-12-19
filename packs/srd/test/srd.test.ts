@@ -1,22 +1,16 @@
 // The SRD pack: built from the pinned engine's data, nothing lost, ids that never change.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { packBytes, PackError, packHash, parsePack, toEnginePack } from '@twentide/core/packs';
+import { packBytes, PackError, packHash, parseContentPack } from '@twentide/core/packs';
 import { convertSrd, type SrdSource } from '../src/convert.ts';
 import { loadSource, PACK_FILE, SNAPSHOT_FILE } from '../src/load.ts';
 import { SRD_OPTIONS } from '../src/options.ts';
+import { publishedNames } from '../src/published.ts';
 
-const normalise = (e: { id: string; kind: string; parent?: string; effects?: readonly unknown[]; data?: unknown }) => ({
-  id: e.id,
-  kind: e.kind,
-  parent: e.parent ?? null,
-  effects: e.effects ?? [],
-  data: e.data ?? {},
-});
 const source = loadSource();
 const built = convertSrd(source, SRD_OPTIONS);
 const committedText = readFileSync(PACK_FILE, 'utf8');
-const committed = parsePack(JSON.parse(committedText));
+const committed = parseContentPack(JSON.parse(committedText));
 
 describe('the committed pack', () => {
   it('is exactly what the build makes from the pinned data (rerun `npm run build -w @twentide/srd` if not)', () => {
@@ -29,11 +23,10 @@ describe('the committed pack', () => {
     expect(packHash(committed)).toMatch(/^[A-Za-z0-9_-]{43}$/);
   });
 
-  it('carries the attribution CC BY 4.0 asks for, and names the engine', () => {
-    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.8', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
+  it('carries the attribution CC BY 4.0 asks for', () => {
+    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.9', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
     expect(committed.attribution).toContain('System Reference Document 5.2.1');
     expect(committed.attribution).toContain('Creative Commons Attribution 4.0');
-    expect(committed.engine).toEqual({ name: 'srd-rules-engine', format: 'ae25380' });
   });
 });
 
@@ -43,12 +36,6 @@ describe('nothing is lost from the source', () => {
   it('has every entry once', () => {
     expect(Object.keys(committed.entries).toSorted()).toEqual(sourceEntries.map((e) => e.id).toSorted());
     expect(sourceEntries.length).toBe(1769);
-  });
-
-  it('maps back to the engine pack, entry for entry', () => {
-    const back = toEnginePack(committed);
-        expect(back.entries.map(normalise)).toEqual(sourceEntries.toSorted((a, b) => (a.id < b.id ? -1 : 1)).map(normalise));
-    expect(back.manifest).toMatchObject({ id: 'srd52', ruleset: 'srd52', license: 'CC-BY-4.0' });
   });
 
   it('keeps every text key of both languages, each in exactly one entry', () => {
@@ -80,22 +67,23 @@ describe('nothing is lost from the source', () => {
   });
 });
 
-describe('ids never change', () => {
+describe('published names never change', () => {
   const snapshot = readFileSync(SNAPSHOT_FILE, 'utf8').trim().split('\n');
-  const ids = Object.keys(committed.entries).toSorted();
+  const names = publishedNames(committed);
+  const kept = new Set([...names, ...Object.keys(committed.aliases ?? {})]);
 
   it('the snapshot is sorted and has no duplicates', () => {
     expect(snapshot).toEqual(snapshot.toSorted());
     expect(new Set(snapshot).size).toBe(snapshot.length);
   });
 
-  it('no published id has stopped working: each is still an entry, or an alias to one', () => {
-    const aliases = committed.aliases ?? {};
-    expect(snapshot.filter((id) => !(id in committed.entries) && !(id in aliases))).toEqual([]);
+  it('no published name has stopped working: an id is still an entry or an alias, an action keeps its key', () => {
+    expect(snapshot.filter((name) => !kept.has(name))).toEqual([]);
   });
 
-  it('every id is in the snapshot (add new ones with `npm run ids:update -w @twentide/srd`)', () => {
-    expect(ids.filter((id) => !snapshot.includes(id))).toEqual([]);
+  it('every name is in the snapshot (add new ones with `npm run ids:update -w @twentide/srd`)', () => {
+    const published = new Set(snapshot);
+    expect(names.filter((name) => !published.has(name))).toEqual([]);
   });
 });
 

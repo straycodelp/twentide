@@ -2,15 +2,15 @@ import { DOMAINS, labelled } from '../crypto/domains.ts';
 import { sha256 } from '../crypto/hash.ts';
 import { toBase64Url } from '../encoding/base64url.ts';
 import { canonicalBytes } from '../encoding/json.ts';
-import type { TwentidePack } from './schema.ts';
+import type { AnyPack } from './any.ts';
 
 /** The bytes of a pack file: canonical JSON, so the same pack is the same file everywhere. */
-export function packBytes(pack: TwentidePack): Uint8Array {
+export function packBytes(pack: AnyPack): Uint8Array {
   return canonicalBytes(pack);
 }
 
 /** What a campaign pins: SHA-256 of the labelled canonical bytes, base64url. */
-export function packHash(pack: TwentidePack): string {
+export function packHash(pack: AnyPack): string {
   return packHashOfBytes(packBytes(pack));
 }
 

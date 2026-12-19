@@ -4,6 +4,7 @@
 import * as v from 'valibot';
 import type { Effect, Path } from '../log/types.ts';
 import type { Handler, HandlerResult } from '../pipeline/types.ts';
+import { counterAmong } from '../rules/stored-ids.ts';
 import type { DerivedSheet, RulesEngine, RulesPacks } from '../rules/types.ts';
 import type { CampaignState, Character } from '../state/types.ts';
 import { correctionNote, integer } from './active.ts';
@@ -206,7 +207,7 @@ export function correctHandlers(engine: RulesEngine, packs: RulesPacks, players?
           return move({ path: [...at, 'hitDice', 'used', a.die], current: own(c.hitDice.used, a.die) ?? 0, min: 0, max }, a, granted);
         }
         case 'resourceUsed':
-          return resourceUsed(c, sheet, at, a, packs.counter(a.resource), granted);
+          return resourceUsed(c, sheet, at, a, counterAmong(packs.counter(a.resource), sheet.resources), granted);
         case 'itemQuantity':
           return item(c, at, a.instance, 'quantity', a, granted);
         case 'itemCharges':

@@ -1,6 +1,6 @@
 // The campaign's content: the packs loaded, adding one from a file and removing it.
 import { useState } from 'react';
-import { packUses, type CampaignState, type PackUse } from '@twentide/core';
+import { packUses, type CampaignState, type PackUse, type Skipped } from '@twentide/core';
 import type { DeskBridge, LoadedPack, PickedPack } from '@twentide/desktop/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
@@ -12,6 +12,7 @@ interface Props {
   readonly state: CampaignState
   readonly packs: readonly LoadedPack[]
   readonly unreadable: readonly string[]
+  readonly skipped: readonly Skipped[]
 }
 
 /** Asks before a pack goes, or says what still uses it. */
@@ -54,7 +55,27 @@ function Removal({ pack, uses, busy, onConfirm, onCancel }: {
   );
 }
 
-export function Packs({ bridge, state, packs, unreadable }: Props) {
+/** What of the loaded packs does not count, because another pack changed. */
+function SkippedContent({ skipped, titleOf }: { readonly skipped: readonly Skipped[], readonly titleOf: (pack: string) => string }) {
+  const { t, locale } = useI18n();
+  const { nameOf } = useContent();
+  return (
+    <Warning>
+      <details>
+        <summary className="cursor-pointer">{t('dm.packs.skipped', { n: skipped.length })}</summary>
+        <ul className="m-0 mt-2 max-h-64 overflow-y-auto pl-5 text-sm">
+          {skipped.map((s) => (
+            <li key={`${s.pack} ${s.entry} ${s.problem} ${s.what}`} className="break-words">
+              <strong>{titleOf(s.pack)}</strong>, {nameOf(s.entry, locale)}: {t(`dm.packs.skipped.${s.problem}`, { what: s.what })}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </Warning>
+  );
+}
+
+export function Packs({ bridge, state, packs, unreadable, skipped }: Props) {
   const [removing, setRemoving] = useState<LoadedPack | null>(null);
   const { t, locale } = useI18n();
   const [picked, setPicked] = useState<PickedPack | null>(null);
@@ -82,6 +103,15 @@ export function Packs({ bridge, state, packs, unreadable }: Props) {
   return (
     <section className="flex flex-col gap-4">
       {unreadable.length > 0 && <Warning>{t('dm.packs.unreadable', { ids: unreadable.join(', ') })}</Warning>}
+      {skipped.length > 0 && (
+        <SkippedContent
+          skipped={skipped}
+          titleOf={(id) => {
+            const pack = packs.find((p) => p.id === id);
+            return pack ? titleOf(pack.title) : id;
+          }}
+        />
+      )}
       {error && <Warning>{error}</Warning>}
       <Panel>
         <PanelHeader title={t('dm.packs.title')} />

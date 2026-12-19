@@ -52,7 +52,7 @@ const entries = {
   [trait('idle')]: entry('trait', []),
 };
 
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.8.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.9.twentide.json', import.meta.url), 'utf8'));
 const packWith = (over: Record<string, unknown> = {}) => ({
   format: 1, id: 'table', version: '1.0.0', title: { en: 'Test' }, licence: 'private', visibility: 'players', languages: ['en'],
   engine: { name: 'srd-rules-engine', format: '1' }, requires: [{ id: 'srd52', version: '1.0.0' }], entries: { ...entries, ...over },
@@ -420,10 +420,19 @@ describe('a pack whose modes are malformed is refused', () => {
   const load = (over: Record<string, unknown>) => () => srdEngine.loadPacks([srd, packWith(over)]);
   it.each([
     ['an unknown field', { [MOODS]: entry('trait', [], { modes: { many: 2 } }) }, /data\.modes/],
-    ['an entry no pack has', { [MOODS]: entry('trait', [], { modes: { freeChangeWith: trait('nowhere') } }) }, /nowhere/],
-    ['a counter living with a feature that has no modes', { [trait('idle')]: entry('trait', [], { fills: 'play', livesWith: trait('sprint') }) }, /livesWith/],
     ['a counter that starts full', { [trait('idle')]: entry('trait', [], { livesWith: FORMS }) }, /filled in play/],
   ])('%s', (_what, over, message) => {
     expect(load(over)).toThrow(message);
+  });
+
+  it('a name that leads nowhere is skipped and listed', () => {
+    const uses = [{ type: 'uses', term: 1, recharge: 'long' }];
+    const loaded = load({
+      [MOODS]: entry('trait', [], { modes: { freeChangeWith: trait('nowhere') } }),
+      [trait('idle')]: entry('trait', uses, { fills: 'play', livesWith: trait('sprint') }),
+    })();
+    expect(loaded.skipped.map((x) => [x.entry, x.what])).toEqual([[MOODS, trait('nowhere')], [trait('idle'), trait('sprint')]]);
+    expect(loaded.modes(MOODS)?.freeChangeWith).toBeNull();
+    expect(loaded.livesWith(`uses:${trait('idle')}`)).toBeNull();
   });
 });

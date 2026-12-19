@@ -4,7 +4,7 @@ import type { Effect } from '../log/types.ts';
 import { kindOf } from '../packs/schema.ts';
 import type { Author, Handler } from '../pipeline/types.ts';
 import { sheetOf } from '../rules/check.ts';
-import { isOverrideKey, isWholeCastingKey, overrideRange, resolveKey } from '../rules/overrides.ts';
+import { isOverrideKey, isWholeCastingKey, keyOn, overrideRange, resolveKey } from '../rules/overrides.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
 import {
   DAMAGE_TYPES,
@@ -281,11 +281,13 @@ export function activeHandlers(engine: RulesEngine, packs: RulesPacks, players?:
     if (!isOverrideKey(a.key)) return refuse('invalidArgs');
     const c = own(state.characters, a.character);
     if (!c) return refuse('noCharacter');
-    const key = resolveKey(a.key, packs);
+    const counters = a.key.startsWith('resource.') ? (sheetOf(engine, packs, c)?.resources ?? []) : [];
+    const keyFor = (k: string): string => keyOn(resolveKey(k, packs), counters);
+    const key = keyFor(a.key);
     const path = ['characters', c.id, 'overrides', key];
     const before = own(c.overrides, key);
     // Keys stored under an id since retired by an alias force the same number: they go with this change.
-    const aliased = Object.entries(c.overrides).flatMap(([k, o]) => (k !== key && resolveKey(k, packs) === key ? [drop(['characters', c.id, 'overrides', k], o)] : []));
+    const aliased = Object.entries(c.overrides).flatMap(([k, o]) => (k !== key && keyFor(k) === key ? [drop(['characters', c.id, 'overrides', k], o)] : []));
     if (a.value === null) return done(...aliased, ...(before ? [drop(path, before)] : []));
     if (isWholeCastingKey(key)) return refuse('invalidArgs');
     const range = overrideRange(key);

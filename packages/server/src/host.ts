@@ -1,7 +1,7 @@
 // One campaign's table on this machine: storage, table, gateway, and the LAN listener.
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { packBytes, packHashOfBytes, parsePack } from '@twentide/core/packs';
+import { packBytes, packHashOfBytes, parseAnyPack, type Skipped } from '@twentide/core/packs';
 import {
   addRotation,
   canonicalBytes,
@@ -93,6 +93,8 @@ export class Host {
   readonly files: readonly PackFile[];
   /** Added packs that could not be loaded. */
   readonly unreadable: readonly string[];
+  /** What of the loaded packs does not count. */
+  readonly skipped: readonly Skipped[];
   readonly #builtIn: ReadonlySet<string>;
   readonly #storage: Storage;
   readonly #history: () => Promise<HistoryEntry[]>;
@@ -108,10 +110,11 @@ export class Host {
     packs: Readonly<Record<string, string>>,
     readHistory: () => Promise<HistoryEntry[]>,
     keep: () => Promise<void>,
-    content: { readonly files: readonly PackFile[], readonly unreadable: readonly string[], readonly builtIn: ReadonlySet<string>, readonly storage: Storage },
+    content: { readonly files: readonly PackFile[], readonly unreadable: readonly string[], readonly skipped: readonly Skipped[], readonly builtIn: ReadonlySet<string>, readonly storage: Storage },
   ) {
     this.files = content.files;
     this.unreadable = content.unreadable;
+    this.skipped = content.skipped;
     this.#builtIn = content.builtIn;
     this.#storage = content.storage;
     this.record = record;
@@ -138,7 +141,7 @@ export class Host {
     const files = [...programPacks, ...added.files];
     const packs = srdEngine.loadPacks(files.map((f) => f.json));
     const packFiles = files.map((f) => {
-      const bytes = packBytes(parsePack(f.json));
+      const bytes = packBytes(parseAnyPack(f.json));
       return { id: f.id, hash: packHashOfBytes(bytes), bytes };
     });
     const packHashes = Object.fromEntries(packFiles.map((f) => [f.id, f.hash]));
@@ -188,6 +191,7 @@ export class Host {
     const host = new Host(record, keys, table, gateway, { server, address, listener }, secret, packHashes, readHistory, () => keepSecret(secret, { storage, clock, sealer: options.sealer }), {
       files,
       unreadable: added.unreadable,
+      skipped: packs.skipped,
       builtIn: new Set(programPacks.map((f) => f.id)),
       storage,
     });

@@ -1,6 +1,6 @@
 // The vendor's entries in our content format. It only moves and renames: what the
 // result may hold is checked by the pack schema, and whatever has no place there stops the build.
-import { ACTION_LISTS, parseContentPack, type Condition, type ContentPack, type TwentidePack } from '@twentide/core/packs';
+import { ACTION_LISTS, type Condition } from '@twentide/core/packs';
 import type { SrdEntry } from './convert.ts';
 
 type Json = Readonly<Record<string, unknown>>;
@@ -177,27 +177,14 @@ function fromMonster(entry: SrdEntry, text: Texts): Pick<Draft, 'data' | 'text'>
 export function fromEngine(entry: SrdEntry, text: Texts): Draft {
   const head = { kind: entry.kind, ...(entry.parent === undefined ? {} : { parent: entry.parent }) };
   if (entry.kind === 'monster') return { ...head, ...fromMonster(entry, text) };
-  const { prerequisites, requires, heroicInspiration, withSpell, ...data } = entry.data;
+  const { prerequisites, requires, ...data } = entry.data;
   // Where both are written the engine reads `requires`, which says all of it (the Grappler's scores).
   const listed = prerequisites === undefined ? null : fromPrerequisites(prerequisites as Prerequisite[]);
   const condition = requires === undefined ? listed : fromRequirement(String(requires));
-  const use = { ...(heroicInspiration === undefined ? {} : { inspiration: heroicInspiration }), ...(withSpell === undefined ? {} : { withSpell }) };
   return {
     ...head,
     text,
     data: { ...data, ...(condition === null ? {} : { requires: condition }) },
     ...(entry.effects.length > 0 ? { effects: entry.effects.map((e) => fromEffect(e as EngineEffect)) } : {}),
-    ...(Object.keys(use).length > 0 ? { use } : {}),
   };
-}
-
-/** The SRD pack in the content format, from the one whose rules are in the engine's. Throws when an entry does not fit. */
-export function toContentPack(pack: TwentidePack): ContentPack {
-  const { engine: _engine, extends: _none, entries, ...head } = pack;
-  const converted = Object.entries(entries).map(([id, e]) => {
-    const { effects = [] } = (e.rules ?? {}) as { readonly effects?: readonly unknown[] };
-    const draft = fromEngine({ id, kind: e.kind, ...(e.parent === undefined ? {} : { parent: e.parent }), effects, data: e.data }, e.text as Texts);
-    return [id, { ...draft, ...(e.visibility === undefined ? {} : { visibility: e.visibility }) }] as const;
-  });
-  return parseContentPack({ ...head, format: 2, entries: Object.fromEntries(converted) });
 }

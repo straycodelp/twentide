@@ -1,14 +1,13 @@
 // What is checked when a pack is added to others: every name in it leads somewhere, in the pack itself or in one it
 // requires, so that no pack can be taken away under what uses it. An accepted pack is not refused for this afterwards:
 // the engine skips what it does not find.
-import type { TwentidePack } from '../schema.ts';
+import type { AnyPack } from '../any.ts';
 import { conditionsIn, type Condition } from './conditions.ts';
 import { dataProblems } from './data.ts';
 import { effectsIn, type Effect } from './effects.ts';
 import type { ContentExtension, ContentPack } from './schema.ts';
 import { isContentId, isProficiency } from './vocabulary.ts';
 
-type AnyPack = ContentPack | TwentidePack;
 type Facts = Readonly<Record<string, unknown>>;
 
 /** A name an entry uses: an id, a proficiency (`skill:stealth`), or `kind/slug` for what is named by slug. */
@@ -113,6 +112,21 @@ function lost(where: string, names: readonly Name[], near: ReadonlySet<string>, 
   });
 }
 
+/** The names in the format 2 packs of `packs` that none of them gives any more. An extension of an entry that is gone is left out. */
+export function lostNames(packs: readonly AnyPack[]): { readonly pack: string, readonly entry: string, readonly name: string }[] {
+  const has = new Set(packs.flatMap((p) => [...given(p)]));
+  const missing = (pack: string, entry: string, kind: string, e: ContentExtension) =>
+    [...new Map(namesIn(kind, e).filter((name) => !has.has(nameKey(name))).map((name) => [nameKey(name), name])).values()].map((name) => ({ pack, entry, name: shown(name) }));
+  return packs.flatMap((p) =>
+    p.format === 1
+      ? []
+      : [
+          ...Object.entries(p.entries).flatMap(([id, e]) => missing(p.id, id, e.kind, e)),
+          ...Object.entries(p.extends ?? {}).flatMap(([id, e]) => (has.has(nameKey({ kind: 'id', value: id })) ? missing(p.id, id, kindIn(id), e) : [])),
+        ],
+  );
+}
+
 /** The entry id that `id` stands for, through the aliases of `packs`. */
 function liveId(packs: readonly AnyPack[], id: string): string {
   const seen = new Set<string>();
@@ -123,6 +137,8 @@ function liveId(packs: readonly AnyPack[], id: string): string {
   }
   return at;
 }
+
+const has = (use: object, added: object | undefined, key: string): boolean => Object.hasOwn(use, key) || Object.hasOwn(added ?? {}, key);
 
 /** What an extension gives twice, and what is wrong in the entry once put together. */
 function extensionProblems(key: string, e: ContentExtension, others: readonly AnyPack[]): string[] {
@@ -143,6 +159,7 @@ function extensionProblems(key: string, e: ContentExtension, others: readonly An
   return [
     ...(e.parent !== undefined && e.parent !== entry.parent ? ['another parent'] : []),
     ...(twice.length > 0 ? [`already given: ${twice.join(', ')}`] : []),
+    ...(has(use, e.use, 'modes') && has(use, e.use, 'withSpell') ? ['withSpell is for a feature with no modes'] : []),
     ...(e.data !== undefined && owner.format === 2 ? dataProblems(entry.kind, { ...data, ...e.data }) : []),
   ];
 }

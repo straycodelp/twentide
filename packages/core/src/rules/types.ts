@@ -1,6 +1,8 @@
 // The rules engine behind our own interface. The rest of the app knows only these types; the engine's
 // own character model stays inside the adapter.
 
+import type { Skipped } from '../packs/engine.ts';
+
 export type ContentId = string;
 export type AbilityKey = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
 
@@ -119,13 +121,13 @@ export interface ResourceSheet {
   readonly stored?: string;
   readonly max: number;
   readonly recovery: 'short' | 'long';
-  /** It starts empty, is filled in play and emptied by its rest (`data.fills`); absent: it starts full. */
+  /** It starts empty, is filled in play and emptied by its rest; absent: it starts full. */
   readonly fills?: 'play';
   /** With `long`, the uses a short rest gives back all the same. */
   readonly shortRegain?: number;
   /** A use that casts this spell without a slot (a feat, a trait, an item). */
   readonly spell?: ContentId;
-  /** Spells one use of this casts without a slot, whichever is chosen (`data.casts`); absent when there are none. */
+  /** Spells one use of this casts without a slot, whichever is chosen; absent when there are none. */
   readonly casts?: readonly ContentId[];
   /** What is counted (`rage`, `focus`); `feature` for the uses of one entry. */
   readonly kind: string;
@@ -304,18 +306,20 @@ export interface RulesPacks {
   spellClasses(id: ContentId): readonly ContentId[];
   /** What casting the spell needs to know, or null when the id is not a spell. */
   spell(id: ContentId): SpellFacts | null;
-  /** When a feature, trait or feat gives Heroic Inspiration by itself (its `data.heroicInspiration`), or null. */
+  /** When a feature, trait or feat gives Heroic Inspiration by itself or null. */
   heroicInspiration(id: ContentId): InspirationGrant | null;
-  /** How the modes of a feature work (its `data.modes`), or null when it has none. */
+  /** How the modes of a feature work, or null when it has none. */
   modes(id: ContentId): ModesFacts | null;
   /** The feature an `option` entry belongs to, or null for anything else. */
   optionOf(id: ContentId): ContentId | null;
   /** The feature whose modes a counter lives with: it is emptied when the last of them ends. */
   livesWith(resource: string): ContentId | null;
-  /** Whether a condition leaves who has it Incapacitated (`data.incapacitates`). */
+  /** Whether a condition leaves who has it Incapacitated. */
   incapacitates(id: ContentId): boolean;
-  /** Whether a feature is used in the casting of a spell, with its cost (`data.withSpell`). */
+  /** Whether a feature is used in the casting of a spell, with its cost. */
   withSpell(id: ContentId): boolean;
+  /** What of the packs does not count, for the DM: a name no pack has any more, or a fact the entry has got since. */
+  readonly skipped: readonly Skipped[];
 }
 
 /** The modes of a feature: its `option` entries, put on as active effects. */
@@ -334,8 +338,6 @@ export interface ModesFacts {
 
 /** A long rest gives it; or the character gives it to themselves at the start of their turn in a fight. */
 export type InspirationGrant = 'longRest' | 'turnStart';
-
-export const INSPIRATION_GRANTS: readonly InspirationGrant[] = ['longRest', 'turnStart'];
 
 export interface SpellFacts {
   /** 0 for a cantrip. */

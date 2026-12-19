@@ -23,9 +23,9 @@ import {
   type PackIndex,
   type PlayState,
 } from 'srd-rules-engine';
-import { toEnginePacks, type EnginePack } from '../packs/engine.ts';
+import { parseAnyPack } from '../packs/any.ts';
+import { composePacks, type Composed, type Skipped } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
-import { parsePack } from '../packs/schema.ts';
 import { indexCasting } from './casting.ts';
 import { withLent } from './srd-engine-active.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
@@ -34,9 +34,8 @@ import { srdPlay } from './srd-engine-play.ts';
 import { indexModes, type ModeIndex } from './modes.ts';
 import { byLiveKey, counterIds, liveChoiceKey } from './stored-ids.ts';
 import { indexFacts } from './pack-facts.ts';
-import { levelBonus, overrideKeys, resolveOverrides, withOverrides } from './overrides.ts';
+import { levelBonus, overrideKeys, overridesOn, resolveOverrides, withOverrides } from './overrides.ts';
 import {
-  INSPIRATION_GRANTS,
   RulesError,
   type AbilityKey,
   type AttackSheet,
@@ -63,19 +62,11 @@ const indexes = new WeakMap<RulesPacks, PackIndex>();
 /** The entry of each proficiency and language the engine names by slug (`all-armor`, `common`). */
 const slugIds = new WeakMap<RulesPacks, ReadonlyMap<string, string>>();
 
-/** The counters that start empty and are filled in play (`data.fills`), by id. */
+/** The counters that start empty and are filled in play, by id. */
 const filledInPlay = new WeakMap<RulesPacks, ReadonlySet<string>>();
 
-/** The spells each counter casts (`data.casts`), by the counter's id. */
+/** The spells each counter casts, by the counter's id. */
 const castByCounter = new WeakMap<RulesPacks, ReadonlyMap<string, readonly string[]>>();
-
-/** The ids of the counters the `uses` effects of an entry give, as the engine names them. */
-function countersOf(entry: string, effects: readonly EngineEffect[]): string[] {
-  return effects.flatMap((e) => {
-    if (e.type === 'when') return countersOf(entry, e.effects);
-    return e.type === 'uses' ? [e.reserve === undefined ? `uses:${entry}` : `reserve:${e.reserve}`] : [];
-  });
-}
 
 /** `kind/slug` to the first loaded entry of that kind and slug, for the kinds the engine names by slug. */
 function slugIndex(ids: Iterable<string>): Map<string, string> {
@@ -97,57 +88,51 @@ function inEngine<T>(run: () => T): T {
   }
 }
 
+/** The same name can be found missing by more than one check. */
+const onlyOnce = (skipped: readonly Skipped[]): Skipped[] => [...new Map(skipped.map((s) => [JSON.stringify([s.pack, s.entry, s.problem, s.what]), s])).values()];
+
 const why = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 function loadPacks(packs: readonly unknown[]): RulesPacks {
   return inEngine(() => {
     const ours = packs.map((pack, i) => {
       try {
-        return parsePack(pack);
+        return parseAnyPack(pack);
       } catch (error) {
         throw new RulesError('bad-pack', `pack ${i}: ${error instanceof Error ? error.message : String(error)}`);
       }
     });
     // The SRD first, then by id, whatever order the files came in: the table and a phone must name the same entry.
     ours.sort((a, b) => Number(b.id === 'srd52') - Number(a.id === 'srd52') || a.id.localeCompare(b.id));
-    let enginePacks: EnginePack[];
+    let composed: Composed;
+    let ids: IdIndex;
     try {
-      enginePacks = toEnginePacks(ours);
+      ids = indexIds(ours);
+      composed = composePacks(ours);
     } catch (error) {
       throw new RulesError('bad-pack', why(error));
     }
-    const parsed = enginePacks.map((pack) => {
+    const { entries } = composed;
+    const parsed = composed.engine.map((pack) => {
       try {
         return withOriginRules(parseEnginePack(pack));
       } catch (error) {
         throw new RulesError('bad-pack', `pack ${pack.manifest.id}: ${why(error)}`);
       }
     });
-    let ids: IdIndex;
-    try {
-      ids = indexIds(ours);
-    } catch (error) {
-      throw new RulesError('bad-pack', error instanceof Error ? error.message : String(error));
-    }
     const index = indexPacks(...parsed);
     const { hitDice, spells, spellClasses, attuned } = indexFacts(ours, index);
-    // Read from the engine's entries, so that data given by another pack's `extends` counts.
-    const inspiration = new Map(
-      [...index.values()].flatMap((entry) => {
-        const grant = INSPIRATION_GRANTS.find((g) => g === entry.data?.['heroicInspiration']);
-        return grant === undefined ? [] : [[entry.id, grant] as const];
-      }),
-    );
-    const filled = new Set([...index.values()].flatMap((entry) => (entry.data?.['fills'] === 'play' ? countersOf(entry.id, entry.effects) : [])));
-    const incapacitating = new Set([...index.values()].flatMap((entry) => (entry.kind === 'condition' && entry.data?.['incapacitates'] === true ? [entry.id] : [])));
+    const inspiration = new Map(entries.flatMap((e) => (e.play.inspiration === undefined ? [] : [[e.id, e.play.inspiration] as const])));
+    const filled = new Set(entries.flatMap((e) => e.play.counters.flatMap((c) => (c.fills === 'play' ? [c.id] : []))));
+    const incapacitating = new Set(entries.flatMap((e) => (e.play.incapacitates ? [e.id] : [])));
     const resolve = (id: string): string | null => ids.resolve(id);
     const counter = counterIds(ours, resolve);
-    const modes: ModeIndex = indexModes([...index.values()], resolve, (entry) => countersOf(entry.id, index.get(entry.id)?.effects ?? []));
+    const modes: ModeIndex = indexModes(entries, resolve);
     const spellOf = (id: string): string | null => {
       const live = ids.resolve(id);
       return live !== null && spells.has(live) ? live : null;
     };
-    const casting = indexCasting([...index.values()], spellOf, (entry) => countersOf(entry.id, index.get(entry.id)?.effects ?? []));
+    const casting = indexCasting(entries, spellOf);
     const handle: RulesPacks = Object.freeze({
       engine: VERSION,
       // Every entry of every pack, whether or not the engine computes it: a character may use a text-only entry.
@@ -164,6 +149,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       livesWith: (resource: string) => modes.counters.get(counter(resource)) ?? null,
       incapacitates: (id: string) => incapacitating.has(ids.resolve(id) ?? ''),
       withSpell: (id: string) => casting.withSpell.has(ids.resolve(id) ?? ''),
+      skipped: onlyOnce([...composed.skipped, ...modes.skipped, ...casting.skipped]),
     });
     indexes.set(handle, index);
     filledInPlay.set(handle, filled);
@@ -416,6 +402,20 @@ function engineCharacter({ resolved: character, index, held }: Prepared, packs: 
 const textOnly = (w: EngineSheet['warnings'][number], packs: RulesPacks): boolean =>
   w.code === 'unknownEntry' && typeof w.params?.['id'] === 'string' && packs.resolve(w.params['id']) !== null;
 
+/** Every string the character holds, as a key or as a value. */
+const stringsIn = (value: unknown): string[] => {
+  if (typeof value === 'string') return [value];
+  return typeof value === 'object' && value !== null ? Object.entries(value).flatMap(([key, held]) => [key, ...stringsIn(held)]) : [];
+};
+
+/** The entries a pack names and no pack has, which the character does not name: the DM's list says them, no sheet is at fault. */
+function packsOwn(character: RulesCharacter, packs: RulesPacks): ReadonlySet<string> {
+  const missing = packs.skipped.filter((s) => s.problem === 'missing').map((s) => s.what);
+  if (missing.length === 0) return new Set();
+  const named = new Set(stringsIn(character));
+  return new Set(missing.filter((id) => !named.has(id)));
+}
+
 const RAGE_RESISTANCES = ['bludgeoning', 'piercing', 'slashing'];
 
 type Raged = Pick<DerivedSheet, 'attacks' | 'defenses'>;
@@ -434,7 +434,7 @@ function withRage(sheet: Raged, facts: EngineSheet['facts']): Raged {
 }
 
 /** Our sheet from the engine's. */
-function toSheet(sheet: EngineSheet, character: Character, { index, standIns }: Prepared, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
+function toSheet(sheet: EngineSheet, character: Character, { resolved, index, standIns }: Prepared, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
   const combat: Raged = {
     attacks: allAttacks(sheet).map(attackOf),
     defenses: {
@@ -443,6 +443,7 @@ function toSheet(sheet: EngineSheet, character: Character, { index, standIns }: 
       vulnerability: [...sheet.defenses.vulnerability],
     },
   };
+  const unnamed = packsOwn(resolved, packs);
   const pact = sheet.spellcasters.some((c) => c.pact);
   const slugs = slugIds.get(packs) ?? new Map<string, string>();
   // Languages are language entries; tools are items, or proficiencies when the pack has no item for them.
@@ -502,7 +503,7 @@ function toSheet(sheet: EngineSheet, character: Character, { index, standIns }: 
     subclassDue: subclassDueOf(character, index),
     warnings: [
       ...missingClassWarnings(packs, standIns),
-      ...sheet.warnings.filter((w) => w.code !== 'attunementTooMany' && !textOnly(w, packs)).map((w) => ({ code: w.code, params: { ...w.params } })),
+      ...sheet.warnings.filter((w) => w.code !== 'attunementTooMany' && !textOnly(w, packs) && !(w.code === 'unknownEntry' && unnamed.has(String(w.params?.['id'])))).map((w) => ({ code: w.code, params: { ...w.params } })),
       ...attunementOver(items, sheet.attunement.max),
     ],
   };
@@ -606,7 +607,7 @@ function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
       return { sheet: toSheet(engineSheet, engineChar, ready, packs, items), armor: () => armorBonus(engineSheet, index) };
     };
     const full = sheetOf(true, true);
-    const overrides = Object.entries(resolved.overrides ?? {});
+    const overrides = Object.entries(overridesOn(resolved.overrides ?? {}, full.sheet.resources));
     if (overrides.length === 0) return { ...full.sheet, overridden: {} };
     const plain = sheetOf(false, true);
     // What a forced ability or proficiency bonus would be is read from a derivation that does not force it.

@@ -3,6 +3,7 @@
 import * as v from 'valibot';
 import type { Effect } from '../log/types.ts';
 import type { Handler, HandlerResult } from '../pipeline/types.ts';
+import { counterAmong } from '../rules/stored-ids.ts';
 import type { DerivedSheet, ResourceSheet, RulesPacks } from '../rules/types.ts';
 import type { CampaignState, Character } from '../state/types.ts';
 import { characterId, parseArgs } from './args.ts';
@@ -57,7 +58,7 @@ export function counterHandlers(packs: RulesPacks, withSheet: WithSheet, limit: 
     resolve: (state, args) => {
       const a = parseArgs(schema, args);
       return withSheet(state, a.character, (c, sheet) => {
-        const r = sheet.resources.find((x) => x.id === packs.counter(a.resource));
+        const r = sheet.resources.find((x) => x.id === counterAmong(packs.counter(a.resource), sheet.resources));
         return r ? change(c, r, usesLeft(c, r), a.amount) : refuse('noResource');
       });
     },

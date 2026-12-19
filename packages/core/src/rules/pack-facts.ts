@@ -1,6 +1,6 @@
 // What our commands read of an entry's data: its own, with what other packs' `extends` give it.
 import type { PackIndex } from 'srd-rules-engine';
-import type { TwentidePack } from '../packs/schema.ts';
+import type { AnyPack } from '../packs/any.ts';
 import type { ContentId, SpellFacts } from './types.ts';
 
 export interface PackFacts {
@@ -14,7 +14,7 @@ export interface PackFacts {
 }
 
 /** Reads every entry; `index` holds the engine's, which lack the data of a pack without rules. */
-export function indexFacts(packs: readonly TwentidePack[], index: PackIndex): PackFacts {
+export function indexFacts(packs: readonly AnyPack[], index: PackIndex): PackFacts {
   const entries = packs.flatMap((pack) =>
     Object.entries(pack.entries).map(([id, entry]) => ({ id, kind: entry.kind, data: { ...entry.data, ...index.get(id)?.data } as Readonly<Record<string, unknown>> })),
   );

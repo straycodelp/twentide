@@ -2,14 +2,14 @@
 // loaded pack has it as an entry; a retired id leads, through its pack's alias, to the live one that replaced it.
 // Saved data and the log keep the id they recorded: it is resolved when read, never rewritten.
 import { PackError } from './errors.ts';
-import type { TwentidePack } from './schema.ts';
+import type { AnyPack } from './any.ts';
 
 export interface IdIndex {
   /** The live id that `id` stands for, or null when no loaded pack resolves it. */
   resolve(id: string): string | null;
 }
 
-export function indexIds(packs: readonly TwentidePack[]): IdIndex {
+export function indexIds(packs: readonly AnyPack[]): IdIndex {
   const live = new Set<string>();
   const aliases = new Map<string, string>();
   const packIds = new Set<string>();

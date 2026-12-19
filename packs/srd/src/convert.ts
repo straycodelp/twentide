@@ -1,7 +1,9 @@
 // The engine's SRD 5.2 data and texts to our pack format. A pure function: reading the files is
 // load.ts. Nothing may be lost or invented: every entry is kept as it is, and every text key of both languages
 // must belong to exactly one entry, or the conversion stops.
-import { LANGS, parsePack, type Lang, type TwentideEntry, type TwentidePack } from '@twentide/core/packs';
+import { LANGS, parseContentPack, type ContentPack, type Lang } from '@twentide/core/packs';
+import { fromEngine, type Draft } from './from-engine.ts';
+import { withOurs } from './ours.ts';
 
 export interface SrdEntry {
   readonly id: string;
@@ -31,7 +33,6 @@ export interface SrdSource {
 
 export interface SrdOptions {
   readonly version: string;
-  readonly engineFormat: string;
   readonly title: Record<Lang, string>;
   /** Appended to the SRD's own attribution: where the structured data and the translations come from. */
   readonly notice: string;
@@ -59,7 +60,7 @@ function textsByEntry(lang: Lang, name: string, file: SrdFile, keys: Record<stri
   return grouped;
 }
 
-export function convertSrd(source: SrdSource, options: SrdOptions): TwentidePack {
+export function convertSrd(source: SrdSource, options: SrdOptions): ContentPack {
   const files = Object.entries(source.files).toSorted(byName);
   const first = files[0]?.[1];
   if (!first) throw new Error('no source files');
@@ -67,7 +68,7 @@ export function convertSrd(source: SrdSource, options: SrdOptions): TwentidePack
     if (manifestKey(file) !== manifestKey(first)) throw new Error(`the manifest of ${name} differs from the others`);
   }
 
-  const entries: Record<string, TwentideEntry> = {};
+  const entries: Record<string, Draft & { readonly visibility?: 'dm' }> = {};
   for (const [name, file] of files) {
     const grouped = Object.fromEntries(
       LANGS.map((lang) => {
@@ -86,19 +87,15 @@ export function convertSrd(source: SrdSource, options: SrdOptions): TwentidePack
         }),
       );
       entries[entry.id] = {
-        kind: entry.kind,
-        ...(entry.parent === undefined ? {} : { parent: entry.parent }),
+        ...withOurs(entry.id, fromEngine(entry, text)),
         // Monsters are the DM's; everything else in the SRD is for the players too.
         ...(entry.kind === 'monster' ? { visibility: 'dm' as const } : {}),
-        text,
-        data: { ...entry.data },
-        ...(entry.effects.length > 0 ? { rules: { effects: [...entry.effects] } } : {}),
       };
     }
   }
 
-  return parsePack({
-    format: 1,
+  return parseContentPack({
+    format: 2,
     id: first.manifest.id,
     version: options.version,
     title: options.title,
@@ -106,7 +103,6 @@ export function convertSrd(source: SrdSource, options: SrdOptions): TwentidePack
     attribution: `${first.manifest.attribution}\n\n${options.notice}`,
     visibility: 'players',
     languages: [...LANGS],
-    engine: { name: 'srd-rules-engine', format: options.engineFormat },
     entries,
   });
 }

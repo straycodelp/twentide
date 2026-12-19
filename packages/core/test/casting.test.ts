@@ -25,7 +25,7 @@ const entries = {
   [trait('gift')]: entry('trait', [{ type: 'grantSpell', spell: spell('shield-of-faith'), free: true }]),
 };
 
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.8.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.9.twentide.json', import.meta.url), 'utf8'));
 const packWith = (over: Record<string, unknown> = {}) => ({
   format: 1, id: 'table', version: '1.0.0', title: { en: 'Test' }, licence: 'private', visibility: 'players', languages: ['en'],
   engine: { name: 'srd-rules-engine', format: '1' }, requires: [{ id: 'srd52', version: '1.0.0' }], entries: { ...entries, ...over },
@@ -253,9 +253,14 @@ describe('the save for concentration', () => {
 
 describe('a pack whose casting data are malformed is refused', () => {
   const uses = [{ type: 'uses', term: 1, recharge: 'long' }];
+  it('a spell no pack has, or an entry that is none, is skipped and listed', () => {
+    const named = ['srd52:spell/nowhere', trait('echo'), spell('bless')];
+    const loaded = srdEngine.loadPacks([srd, packWith({ [trait('plain')]: entry('trait', uses, { casts: named }) })]);
+    const pack = trait('plain').slice(0, trait('plain').indexOf(':'));
+    expect(loaded.skipped).toEqual(named.slice(0, 2).map((what) => ({ pack, entry: trait('plain'), problem: 'missing', what })));
+  });
+
   it.each([
-    ['a spell no pack has', entry('trait', uses, { casts: ['srd52:spell/nowhere'] }), /nowhere/],
-    ['an entry that is no spell', entry('trait', uses, { casts: [trait('echo')] }), /no spell/],
     ['spells without a counter', entry('trait', [], { casts: [spell('bless')] }), /gives uses/],
     ['an empty list', entry('trait', uses, { casts: [] }), /data\.casts/],
     ['a mark that is not true', entry('trait', [], { withSpell: 'yes' }), /withSpell/],

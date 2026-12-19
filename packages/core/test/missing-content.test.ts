@@ -8,7 +8,7 @@ import { alice, ALICE, campaign, create, HERO, type Session } from './session.ts
 const GHOST = { species: 'lost:species/comet', background: 'lost:background/drifter', class: 'lost:class/warden', subclass: 'lost:subclass/gate' } as const;
 const KNIFE = 'lost:trait/knife';
 
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.8.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.9.twentide.json', import.meta.url), 'utf8'));
 const entry = (kind: string, effects: readonly unknown[], data: Record<string, unknown> = {}, parent?: string) => ({ kind, ...(parent && { parent }), text: { en: { name: 'Test' } }, data, rules: { effects } });
 const lost = {
   format: 1, id: 'lost', version: '1.0.0', title: { en: 'Test' }, licence: 'private', visibility: 'players', languages: ['en'],

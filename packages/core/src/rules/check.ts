@@ -4,7 +4,7 @@ import { applyEffects } from '../log/effects.ts';
 import type { Effect, Reason, RuleId } from '../log/types.ts';
 import type { RulesCheck } from '../pipeline/types.ts';
 import type { ActiveEffect, CampaignState, Character, CharacterId } from '../state/types.ts';
-import { keysFor } from './stored-ids.ts';
+import { counterAmong, keysFor } from './stored-ids.ts';
 import { RulesError, type DerivedSheet, type RulesActive, type RulesCharacter, type RulesEngine, type RulesPacks, type RulesWarning } from './types.ts';
 
 /** The engine's warning codes that carry another name in our rules; the others keep theirs. */
@@ -141,7 +141,7 @@ export function createRulesCheck(engine: RulesEngine, packs: RulesPacks): RulesC
 
 /** The sheet with the id each counter is saved under, where it is not the live one. */
 function withStored(sheet: DerivedSheet, c: Character, packs: RulesPacks): DerivedSheet {
-  const liveOf = (id: string): string => packs.counter(id);
+  const liveOf = (id: string): string => counterAmong(packs.counter(id), sheet.resources);
   const resources = sheet.resources.map((r) => {
     const [stored] = keysFor(c.resources, r.id, liveOf);
     return stored === undefined || stored === r.id ? r : { ...r, stored };

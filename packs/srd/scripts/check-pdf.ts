@@ -1,7 +1,7 @@
 // Compares the committed pack with the official SRD PDFs. Run: npm run check:pdf -w @twentide/srd
 // The PDFs are downloaded once into .pdf/ (not committed); the full list of differences is written there too.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { parsePack } from '@twentide/core/packs';
+import { parseContentPack } from '@twentide/core/packs';
 import { PACK_FILE } from '../src/load.ts';
 import { comparePack, type CheckedEntry, type CheckedLang } from '../src/pdf-check.ts';
 import { readPdfLines } from '../src/pdf-text.ts';
@@ -20,7 +20,7 @@ async function cached(name: string): Promise<URL> {
 }
 
 mkdirSync(CACHE, { recursive: true });
-const pack = parsePack(JSON.parse(readFileSync(PACK_FILE, 'utf8')));
+const pack = parseContentPack(JSON.parse(readFileSync(PACK_FILE, 'utf8')));
 
 for (const [lang, name] of Object.entries(PDFS) as [CheckedLang, string][]) {
   const entries = Object.entries(pack.entries).map(([id, e]) => ({ id, kind: e.kind, text: e.text[lang] ?? {}, data: e.data }));

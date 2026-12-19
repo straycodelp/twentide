@@ -1,5 +1,5 @@
 // What the program's window may ask of the program, and what it is told.
-import type { CommandKey, HistoryEntry, Lang, Reason, View } from '@twentide/core';
+import type { CommandKey, HistoryEntry, Lang, Reason, Skipped, View } from '@twentide/core';
 import type { JoinAlerts, WaitingRequest } from '@twentide/table';
 
 export interface OutboxItem {
@@ -48,7 +48,7 @@ export type PickedPack =
       /** The version of the pack it replaces, or null for a new one. */
       readonly replaces: string | null
     }
-  | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'unsupported', readonly detail: string }
+  | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'mistakes' | 'unsupported', readonly detail: string }
 
 export interface DeskSnapshot {
   /** `damaged`: the campaign database cannot be read, and only a restore helps. */
@@ -66,6 +66,8 @@ export interface DeskSnapshot {
   readonly packs: readonly LoadedPack[]
   /** Ids of added packs that could not be loaded. */
   readonly unreadablePacks: readonly string[]
+  /** What of the loaded packs does not count. */
+  readonly skippedContent: readonly Skipped[]
 }
 
 export interface CreatedCampaign {
