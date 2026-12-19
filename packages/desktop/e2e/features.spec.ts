@@ -49,6 +49,11 @@ test('features: a form is chosen, replaced for free and taken back', async ({ pr
   const dialog = page.getByRole('dialog');
   const confirm = dialog.getByRole('button', { name: either('Use', 'Usa') });
 
+  // Closed without using it.
+  await useForms.click();
+  await dialog.getByRole('button', { name: either('Close', 'Chiudi') }).click();
+  await expect(dialog).toHaveCount(0);
+
   await useForms.click();
   await dialog.getByRole('radio', { name: /Stone form/ }).check();
   await program.shot('use-form');

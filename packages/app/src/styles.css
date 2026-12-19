@@ -143,7 +143,7 @@ legend { font-size: 0.8rem; color: var(--muted); padding: 0 0.3rem; }
 select { padding-right: 2.25rem; }
 
 /* What arrives does not pop up: a section, a tab's content. */
-.page > *, [role='tabpanel'] > * { animation: arrive 0.18s ease-out; }
+.page > :not(dialog), [role='tabpanel'] > :not(dialog) { animation: arrive 0.18s ease-out; }
 @keyframes arrive { from { opacity: 0; translate: 0 0.25rem; } }
 
 /* Motion off, from the device's setting or from this app's. */
