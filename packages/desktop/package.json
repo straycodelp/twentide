@@ -36,6 +36,7 @@
     "files": [
       "dist/**/*",
       "!dist/**/*.map",
+      "!dist/licenses.md",
       "package.json"
     ],
     "extraResources": [
@@ -54,6 +55,14 @@
       {
         "from": "../../vendor/srd-rules-engine/licenses",
         "to": "licenses"
+      },
+      {
+        "from": "dist/licenses.md",
+        "to": "licenses/program.md"
+      },
+      {
+        "from": "../app/dist/licenses.md",
+        "to": "licenses/app.md"
       }
     ],
     "win": {

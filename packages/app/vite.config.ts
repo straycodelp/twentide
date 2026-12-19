@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { appendFileSync, readFileSync } from 'node:fs';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
@@ -15,10 +16,25 @@ const buildName = (): Plugin => ({
   },
 });
 
+const LICENCES = 'licenses.md';
+
+/** Vite lists the packages of the scripts and the fonts; these two reach the page only as styles. */
+const styleLicences = (): Plugin => ({
+  name: 'twentide-style-licences',
+  apply: 'build',
+  closeBundle() {
+    for (const name of ['tailwindcss', 'tw-animate-css']) {
+      const read = (file: string): string => readFileSync(new URL(`../../node_modules/${name}/${file}`, import.meta.url), 'utf8');
+      const { version, license } = JSON.parse(read('package.json')) as { version: string; license: string };
+      appendFileSync(new URL(`dist/${LICENCES}`, import.meta.url), `\n## ${name} - ${version} (${license})\n\n${read('LICENSE').trim()}\n`);
+    }
+  },
+});
+
 // Relative asset paths: the same build is served over HTTP to phones and loaded from disk by the PC program.
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss(), buildName()],
+  plugins: [react(), tailwindcss(), buildName(), styleLicences()],
   // A font is a file of its own: the page's policy allows no data: URL for one.
-  build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 4000, assetsInlineLimit: 0 },
+  build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 4000, assetsInlineLimit: 0, license: { fileName: LICENCES } },
 });
