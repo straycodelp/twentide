@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import type { DeskBridge } from '@twentide/desktop/bridge';
 import { loadContent, type Content } from '../content.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
@@ -88,6 +88,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const { t, locale } = useI18n();
   const { snapshot, run, toasts, dismiss } = useDesk(bridge);
   const [tab, setTab] = useState<Tab>('join');
+  const [visit, setVisit] = useState(0);
   const [code, setCode] = useState<string | null>(null);
   const { content, failed } = useProgramContent(bridge, snapshot?.packs.map((p) => p.hash).join(' ') ?? '');
   useEffect(() => bridge.onOpen(setTab), [bridge]);
@@ -137,16 +138,22 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
         title={snapshot.campaign?.name ?? ''}
         items={TABS.map((id) => ({ id, label: t(`dm.tab.${id}`), short: SHORT[id] && t(SHORT[id]), rank: RANK[id], count: counts[id], group: GROUPS[id] && t(GROUPS[id]) }))}
         value={tab}
-        onChange={setTab}
+        onChange={(next) => {
+          // The section already open, chosen again, goes back to its start.
+          if (next === tab) setVisit(visit + 1);
+          setTab(next);
+        }}
       >
-        {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} />}
-        {tab === 'characters' && <Characters view={view} run={run} />}
-        {tab === 'encounters' && <Encounters view={view} run={run} onFight={() => setTab('fight')} />}
-        {tab === 'fight' && <FightTab view={view} run={run} />}
-        {tab === 'requests' && <Requests state={view.state} run={run} />}
-        {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
-        {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} />}
-        {tab === 'settings' && <Settings />}
+        <Fragment key={visit}>
+          {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} />}
+          {tab === 'characters' && <Characters view={view} run={run} />}
+          {tab === 'encounters' && <Encounters view={view} run={run} onFight={() => setTab('fight')} />}
+          {tab === 'fight' && <FightTab view={view} run={run} />}
+          {tab === 'requests' && <Requests state={view.state} run={run} />}
+          {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
+          {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} />}
+          {tab === 'settings' && <Settings />}
+        </Fragment>
       </Shell>
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </ContentContext.Provider>

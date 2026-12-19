@@ -66,6 +66,10 @@ test('features: a form is chosen, replaced for free and taken back', async ({ pr
   await program.shot('change-form');
   await confirm.click();
   await expect(armor).toContainText(String(before + 1));
+
+  // The menu entry of the section already open goes back to the list.
+  await openSection(page, either('Characters', 'Personaggi'));
+  await expect(page.locator('.sheet')).toHaveCount(0);
 });
 
 test('features: rage is used from the sheet and changes it', async ({ program }) => {
