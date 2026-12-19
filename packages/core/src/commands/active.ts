@@ -109,6 +109,11 @@ export function concentrationDrops(state: CampaignState, id: string): Effect[] {
   );
 }
 
+/** What ends the concentration of `c`, with the effects it holds; nothing when there is none. */
+export function concentrationEnd(state: CampaignState, c: Character): Effect[] {
+  return c.concentration ? [...concentrationDrops(state, c.concentration.id), set(['characters', c.id, 'concentration'], null, c.concentration)] : [];
+}
+
 /** The drops of the effects of `c` that a rest of `kind` ends. */
 export function restDrops(c: Character, kind: 'shortRest' | 'longRest'): Effect[] {
   const ends = kind === 'shortRest' ? ['shortRest'] : ['shortRest', 'longRest'];
@@ -213,8 +218,7 @@ const endConcentration: Handler['resolve'] = (state, args) => {
   const a = parseArgs(v.strictObject({ character: characterId }), args);
   const c = own(state.characters, a.character);
   if (!c) return refuse('noCharacter');
-  if (!c.concentration) return done();
-  return done(...concentrationDrops(state, c.concentration.id), set(['characters', c.id, 'concentration'], null, c.concentration));
+  return done(...concentrationEnd(state, c));
 };
 
 const play = (resolve: Handler['resolve'], extra: Partial<Handler> = {}): Handler => ({ category: 'play', version: 1, resolve, ...extra });

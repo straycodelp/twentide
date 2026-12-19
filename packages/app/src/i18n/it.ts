@@ -64,6 +64,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'qa.tempFirst': 'I punti ferita temporanei si perdono per primi.',
   'qa.tempNoStack': 'I punti ferita temporanei non si sommano: resta il valore più alto.',
   'qa.concentration': 'Concentrato su {spell}: tiro salvezza su Costituzione, CD {dc}.',
+  'qa.concentrationEnds': 'A 0 punti ferita la concentrazione su {spell} termina.',
   'qa.shortRest': 'Un riposo breve restituisce ciò che le regole fanno tornare con uno. Prima spendi i dadi vita, dalla scheda.',
   'qa.longRest': 'Un riposo lungo restituisce punti ferita, slot, dadi vita e usi limitati come dicono le regole.',
   'qa.finishShort': 'Concludi il riposo breve',

@@ -135,8 +135,9 @@ export function emptiesWithModes(handler: Handler, packs: RulesPacks, counter: N
     resolve: (state, args, dice, by, granted) => {
       const result = handler.resolve(state, args, dice, by, granted);
       if ('reject' in result) return result;
-      const follows = emptiedBy(state, packs, result.effects);
-      return follows.length > 0 ? { ...result, follows } : result;
+      const before = result.follows ?? [];
+      const emptied = emptiedBy(state, packs, [...result.effects, ...before]);
+      return emptied.length > 0 ? { ...result, follows: [...before, ...emptied] } : result;
     },
     limit: handler.limit ?? ((state, path) => (path[2] === 'resources' ? counter(state, path) : null)),
   };

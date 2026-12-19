@@ -207,6 +207,20 @@ describe('the save for concentration', () => {
     expect(hero(s).concentration !== null).toBe(best + sheet(s).saves.con.bonus >= 10);
   });
 
+  it('is not needed at 0 hit points: the damage ends the concentration, and one undo gives everything back', () => {
+    const { s } = concentrating();
+    const { max } = sheet(s).hitPoints;
+    s.send(alice, 'setTempHp', { character: HERO, amount: 5 });
+    s.send(alice, 'applyDamage', { character: HERO, amount: max + 4 });
+    expect(hero(s).concentration).not.toBeNull();
+    const fall = s.send(alice, 'applyDamage', { character: HERO, amount: 1 });
+    expect(fall).toMatchObject(accepted);
+    expect([hero(s).concentration, hero(s).effects, hero(s, ALLY).effects]).toEqual([null, {}, {}]);
+    expect(s.send(alice, 'undo', { command: key(fall) })).toMatchObject(accepted);
+    expect([hero(s).concentration?.id, hero(s).hp.damage]).toEqual(['con_bless001', max - 1]);
+    expect(Object.keys(hero(s, ALLY).effects)).toEqual(['eff_bless002']);
+  });
+
   it('is refused without concentration, and with both a typed roll and an advantage', () => {
     const { s } = concentrating();
     expect(save(s, { roll: 5, advantage: true }).reasons).toEqual([{ code: 'invalidArgs' }]);

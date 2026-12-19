@@ -62,6 +62,7 @@ export const en = {
   'qa.tempFirst': 'Temporary hit points are lost first.',
   'qa.tempNoStack': 'Temporary hit points don’t stack: the higher value is kept.',
   'qa.concentration': 'Concentrating on {spell}: Constitution save, DC {dc}.',
+  'qa.concentrationEnds': 'At 0 hit points, concentration on {spell} ends.',
   'qa.shortRest': 'A short rest gives back what the rules return on one. Spend hit dice first, from the sheet.',
   'qa.longRest': 'A long rest gives back hit points, spell slots, hit dice and limited uses as the rules say.',
   'qa.finishShort': 'Finish the short rest',

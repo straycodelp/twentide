@@ -4,9 +4,9 @@ import type { Roll } from '../log/types.ts';
 import type { Handler } from '../pipeline/types.ts';
 import { sheetOf } from '../rules/check.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
-import { concentrationDrops, integer, isEffectPath } from './active.ts';
+import { concentrationEnd, integer, isEffectPath } from './active.ts';
 import { characterId, parseArgs } from './args.ts';
-import { done, own, refuse, set } from './effects.ts';
+import { done, own, refuse } from './effects.ts';
 
 const MIN_DC = 10;
 const MAX_DC = 30;
@@ -42,7 +42,7 @@ export function concentrationHandlers(engine: RulesEngine, packs: RulesPacks): R
     const results = a.roll === undefined ? Array.from({ length: a.advantage ? 2 : 1 }, () => dice.roll(20)) : [];
     const rolls: Roll[] = results.length === 0 ? [] : [{ expr: a.advantage ? '2d20kh1' : '1d20', results, source: 'table' }];
     const total = (a.roll ?? Math.max(...results)) + sheet.saves.con.bonus + (a.bonus ?? 0);
-    const lost = total >= a.dc ? [] : [...concentrationDrops(state, c.concentration.id), set(['characters', c.id, 'concentration'], null, c.concentration)];
+    const lost = total >= a.dc ? [] : concentrationEnd(state, c);
     return { ...done(...lost), rolls };
   };
 

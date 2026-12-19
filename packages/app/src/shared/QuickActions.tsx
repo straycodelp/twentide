@@ -74,6 +74,7 @@ function AmountDialog({ character, max, mode, title, send, onClose }: {
   const current = max === null ? null : Math.max(0, max - character.hp.damage);
   const [critical, setCritical] = useState(false);
   const down = mode === 'damage' && current === 0;
+  const falls = current !== null && amount > 0 && amount >= current + character.hp.temp;
   const apply = (): void => {
     if (amount > 0) send(COMMANDS[mode], { character: character.id, amount, ...(down && critical && { critical: true }) });
     onClose();
@@ -114,7 +115,11 @@ function AmountDialog({ character, max, mode, title, send, onClose }: {
           </label>
         )}
         {mode === 'damage' && character.concentration && (
-          <Warning>{t('qa.concentration', { spell: nameOf(character.concentration.spell, locale), dc: concentrationDc(amount) })}</Warning>
+          <Warning>
+            {falls
+              ? t('qa.concentrationEnds', { spell: nameOf(character.concentration.spell, locale) })
+              : t('qa.concentration', { spell: nameOf(character.concentration.spell, locale), dc: concentrationDc(amount) })}
+          </Warning>
         )}
         {mode === 'damage' && character.hp.temp > 0 && <p className="m-0 text-sm text-muted-foreground">{t('qa.tempFirst')}</p>}
         {mode === 'temp' && <p className="m-0 text-sm text-muted-foreground">{t('qa.tempNoStack')}</p>}
