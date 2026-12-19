@@ -25,7 +25,7 @@ const entries = {
   [trait('gift')]: entry('trait', [{ type: 'grantSpell', spell: spell('shield-of-faith'), free: true }]),
 };
 
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.6.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.7.twentide.json', import.meta.url), 'utf8'));
 const packWith = (over: Record<string, unknown> = {}) => ({
   format: 1, id: 'table', version: '1.0.0', title: { en: 'Test' }, licence: 'private', visibility: 'players', languages: ['en'],
   engine: { name: 'srd-rules-engine', format: '1' }, requires: [{ id: 'srd52', version: '1.0.0' }], entries: { ...entries, ...over },
@@ -219,6 +219,23 @@ describe('the save for concentration', () => {
     expect(s.send(alice, 'undo', { command: key(fall) })).toMatchObject(accepted);
     expect([hero(s).concentration?.id, hero(s).hp.damage]).toEqual(['con_bless001', max - 1]);
     expect(Object.keys(hero(s, ALLY).effects)).toEqual(['eff_bless002']);
+  });
+
+  it.each(['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'])('%s ends the concentration, and one undo gives it back', (condition) => {
+    const { s } = concentrating();
+    const fact = s.send(alice, 'addCondition', { character: HERO, condition: `srd52:condition/${condition}` });
+    expect(fact).toMatchObject(accepted);
+    expect([hero(s).concentration, hero(s, ALLY).effects]).toEqual([null, {}]);
+    s.send(alice, 'undo', { command: key(fact) });
+    expect([hero(s).conditions, hero(s).concentration?.id]).toEqual([{}, 'con_bless001']);
+  });
+
+  it('every other condition leaves it', () => {
+    const { s } = concentrating();
+    const others = [...packs.ids].filter((id) => id.startsWith('srd52:condition/') && !packs.incapacitates(id) && !id.endsWith('/exhaustion'));
+    expect(others).toHaveLength(9);
+    for (const condition of others) s.dm('addCondition', { character: HERO, condition });
+    expect(hero(s).concentration).not.toBeNull();
   });
 
   it('is refused without concentration, and with both a typed roll and an advantage', () => {

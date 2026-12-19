@@ -164,6 +164,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       }),
     );
     const filled = new Set([...index.values()].flatMap((entry) => (entry.data?.['fills'] === 'play' ? countersOf(entry.id, entry.effects) : [])));
+    const incapacitating = new Set([...index.values()].flatMap((entry) => (entry.kind === 'condition' && entry.data?.['incapacitates'] === true ? [entry.id] : [])));
     const resolve = (id: string): string | null => ids.resolve(id);
     const modes: ModeIndex = indexModes([...index.values()], resolve, (entry) => countersOf(entry.id, index.get(entry.id)?.effects ?? []));
     const spellOf = (id: string): string | null => {
@@ -184,6 +185,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       modes: (id: string) => modes.modes.get(ids.resolve(id) ?? '') ?? null,
       optionOf: (id: string) => modes.parents.get(ids.resolve(id) ?? '') ?? null,
       livesWith: (resource: string) => modes.counters.get(resource) ?? null,
+      incapacitates: (id: string) => incapacitating.has(ids.resolve(id) ?? ''),
       withSpell: (id: string) => casting.withSpell.has(ids.resolve(id) ?? ''),
     });
     indexes.set(handle, index);

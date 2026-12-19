@@ -308,6 +308,8 @@ export interface RulesPacks {
   optionOf(id: ContentId): ContentId | null;
   /** The feature whose modes a counter lives with: it is emptied when the last of them ends. */
   livesWith(resource: string): ContentId | null;
+  /** Whether a condition leaves who has it Incapacitated (`data.incapacitates`). */
+  incapacitates(id: ContentId): boolean;
   /** Whether a feature is used in the casting of a spell, with its cost (`data.withSpell`). */
   withSpell(id: ContentId): boolean;
 }

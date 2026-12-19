@@ -30,7 +30,7 @@ describe('the committed pack', () => {
   });
 
   it('carries the attribution CC BY 4.0 asks for, and names the engine', () => {
-    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.6', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
+    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.7', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
     expect(committed.attribution).toContain('System Reference Document 5.2.1');
     expect(committed.attribution).toContain('Creative Commons Attribution 4.0');
     expect(committed.engine).toEqual({ name: 'srd-rules-engine', format: 'ebb91e9' });

@@ -52,7 +52,7 @@ const APP_INDEX = join(APP_DIR, 'index.html');
 const PACKS_DIR = app.isPackaged ? join(process.resourcesPath, 'packs') : resolve(here, '../../../packs/srd');
 // Run from the repository with `npm run dev`, the page comes from the development server, with hot reload.
 const DEV_ORIGIN = app.isPackaged ? null : devOrigin(process.env['TWENTIDE_DEV_URL']);
-const PACK_PATHS = [join(PACKS_DIR, 'srd52-5.2.1-twentide.6.twentide.json')];
+const PACK_PATHS = [join(PACKS_DIR, 'srd52-5.2.1-twentide.7.twentide.json')];
 const NAME_MAX = 80;
 /** How often the program looks for a change of network, to follow the PC's address. */
 const NETWORK_CHECK_MS = 5000;

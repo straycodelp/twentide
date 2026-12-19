@@ -160,7 +160,8 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
     if (live.endsWith('/exhaustion')) return refuse('exhaustionLevels');
     const c = own(state.characters, a.character);
     if (!c) return refuse('noCharacter');
-    return own(c.conditions, live) ? done() : done(put(['characters', c.id, 'conditions', live], {}, undefined));
+    if (own(c.conditions, live)) return done();
+    return { effects: [put(['characters', c.id, 'conditions', live], {}, undefined)], follows: packs.incapacitates(live) ? concentrationEnd(state, c) : [] };
   };
 
   const removeCondition: Handler['resolve'] = (state, args) => {
