@@ -79,7 +79,7 @@ const allEffects = (state: CampaignState): { character: CharacterId, id: string,
 
 /**
  * Passing the turn from `from`: the round, the turn and the drops of the effects whose end has come. From no turn,
- * round 1 opens on the first of the order and the effects with a duration are anchored, or end if that turn is their end.
+ * round 1 opens on the first of the order and the effects with a duration are anchored.
  */
 function passTurn(state: CampaignState, combat: Combat, from: CombatantId | null): Effect[] | null {
   const first = combat.order[0];

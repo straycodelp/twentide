@@ -57,7 +57,8 @@ export interface HostOptions {
   readonly appDir: string | null
   readonly port?: number
   /**
-   * The one address to listen on: the one in the QR, so other networks the machine is on reach nothing. The loopback address by default.
+   * The one address to listen on: the one in the QR, so other networks the machine is on reach nothing.
+   * The loopback address by default.
    */
   readonly listen?: string
 }

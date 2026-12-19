@@ -2,6 +2,7 @@
   "name": "@twentide/desktop",
   "private": true,
   "version": "0.0.0",
+  "license": "AGPL-3.0-only",
   "productName": "Twentide",
   "description": "The program on the DM's PC: the server inside Electron",
   "type": "module",
@@ -45,8 +46,12 @@
         "to": "app"
       },
       {
-        "from": "../../packs/srd/srd52-5.2.1-twentide.11.twentide.json",
-        "to": "packs/srd52-5.2.1-twentide.11.twentide.json"
+        "from": "../../packs/srd/srd52-5.2.1-twentide.12.twentide.json",
+        "to": "packs/srd52-5.2.1-twentide.12.twentide.json"
+      },
+      {
+        "from": "../../LICENSE",
+        "to": "licenses/twentide.txt"
       },
       {
         "from": "../../vendor/srd-rules-engine/LICENSE",

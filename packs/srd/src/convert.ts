@@ -34,7 +34,9 @@ export interface SrdSource {
 export interface SrdOptions {
   readonly version: string;
   readonly title: Record<Lang, string>;
-  /** Appended to the SRD's own attribution: where the structured data and the translations come from. */
+  /** The statement the SRD asks for, word for word. */
+  readonly attribution: string;
+  /** Added after it: what was changed, and where the structured data and the translations come from. */
   readonly notice: string;
 }
 
@@ -101,7 +103,7 @@ export function convertSrd(source: SrdSource, options: SrdOptions): ContentPack 
     version: options.version,
     title: options.title,
     licence: first.manifest.license,
-    attribution: `${first.manifest.attribution}\n\n${options.notice}`,
+    attribution: `${options.attribution}\n\n${options.notice}`,
     visibility: 'players',
     languages: [...LANGS],
     entries,

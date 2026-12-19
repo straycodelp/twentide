@@ -32,7 +32,7 @@ export interface RotationBody {
   readonly grants: readonly SignedGrant[]
 }
 
-export type Capability = 'run-table' | 'issue-lease' | 'force-lease' | 'act-as-dm' | 'replica';
+export type Capability = 'run-table' | 'issue-lease' | 'force-lease' | 'act-as-dm';
 
 export interface GrantBody {
   readonly kind: 'grant'

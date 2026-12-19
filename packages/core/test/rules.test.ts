@@ -5,7 +5,7 @@ import { srdEngine, RulesError, type RulesCharacter } from '../src/index.ts';
 
 // The SRD pack in our format, as the app loads it (packs/srd).
 const rawPacks: unknown[] = [
-  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.11.twentide.json', import.meta.url), 'utf8')) as unknown,
+  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.12.twentide.json', import.meta.url), 'utf8')) as unknown,
 ];
 
 const deepFreeze = <T>(value: T): T => {
@@ -34,7 +34,7 @@ describe('RulesEngine over the engine', () => {
   });
 
   it('names the engine and its pinned version, for epochStart.engine', () => {
-    expect(srdEngine.version).toBe('srd-rules-engine@1.48.1');
+    expect(srdEngine.version).toBe('srd-rules-engine@b487622');
   });
 
   it('computes a level 5 wizard from the SRD packs', () => {

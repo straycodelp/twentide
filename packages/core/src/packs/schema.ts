@@ -104,7 +104,8 @@ const packSchema = v.pipe(
     format: v.literal(1),
     id: v.pipe(v.string(), v.regex(PACK_ID, 'a pack id is lowercase letters, digits and hyphens')),
     ...headFields,
-    engine: v.optional(v.strictObject({ name: v.literal('srd-rules-engine'), format: v.string() })),
+    /** Declares that the pack carries rules. Any name is read: saved packs name the engine in different ways. */
+    engine: v.optional(v.strictObject({ name: v.string(), format: v.string() })),
     entries: plainRecord(contentId, entrySchema),
     extends: v.optional(plainRecord(contentId, extensionSchema)),
     /** Retired ids of this pack and what replaces them: an id never stops working. */

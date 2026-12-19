@@ -12,8 +12,7 @@ export type HandlerResult =
   /**
    * `broken`: rules the handler itself finds broken, beside those the rules check finds. `capped`: the effects were cut
    * at a bound, said in the fact with the reason `capped`. `follows`: effects that come from `effects`, in the same
-   * fact, which need no permission of their own. `saves`: the concentration saves the damage asks for, said in the fact
-   * with the reason `concentration`.
+   * fact, which need no permission of their own.
    */
   | { readonly effects: readonly Effect[], readonly rolls?: readonly Roll[], readonly broken?: readonly RuleId[], readonly capped?: boolean, readonly follows?: readonly Effect[] }
   | { readonly reject: readonly Reason[] };
@@ -50,10 +49,7 @@ export interface Author {
 /** A player's permission for a category and a scope. */
 export type PermissionCheck = (state: CampaignState, person: PersonId, category: Category, scope: Scope) => PermissionValue;
 
-/**
- * Hard limits reject; broken rules need the DM's approval. `follows`: changes elsewhere that come from the effects, in the
- * same fact, which need no permission of their own.
- */
+/** Hard limits reject; broken rules need the DM's approval. */
 export type RulesCheck = (
   state: CampaignState,
   command: Pick<Command, 'type' | 'args'>,

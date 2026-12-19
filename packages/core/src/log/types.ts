@@ -56,7 +56,7 @@ export type Effect =
   | { readonly op: 'put'; readonly path: Path; readonly value: Json; readonly prev: Json | null }
   | { readonly op: 'drop'; readonly path: Path; readonly prev: Json };
 
-export type SystemFactType = 'epochStart' | 'epochEnd' | 'clamp' | 'mergeStart' | 'mergeEnd' | 'timerEnd';
+export type SystemFactType = 'epochStart' | 'epochEnd' | 'clamp';
 
 /**
  * The content of a system fact. `epochStart` carries at least `table`, the key that signs the epoch.

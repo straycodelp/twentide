@@ -8,7 +8,7 @@ import { parseHash, type Invitation } from '../src/player/join.ts';
 import { PlayerSession } from '../src/player/session.ts';
 import type { PageUpdates } from '../src/player/updates.ts';
 
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.11.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.12.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const packs: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
 
 const until = async (check: () => boolean, what: string): Promise<void> => {

@@ -1,5 +1,5 @@
-// Backups of a campaign: a copy of the whole database, keys sealed as they are. Restored where they open, it is the
-// same table; anywhere else the campaign gets new keys and is a new table for the phones.
+// Backups of a campaign: a copy of the whole database, keys sealed as they are,
+// so it restores only on this PC and for this user.
 import { copyFileSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';

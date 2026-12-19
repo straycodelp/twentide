@@ -90,9 +90,9 @@ const wizard = (cls: string, species: string): RulesCharacter => ({
   classes: [{ class: cls, subclass: null, levels: 5, hpRolls: [6, 4, 4, 4, 4] }],
 });
 
-describe('a pack of our own entries loads beside the SRD', () => {
-  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.11.twentide.json', import.meta.url), 'utf8'));
-  // No `engine` field: text and data of our own, in kinds and shapes the engine does not know.
+describe('a pack the engine does not compute loads beside the SRD', () => {
+  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.12.twentide.json', import.meta.url), 'utf8'));
+  // No `engine` field: text, and data in shapes the engine does not know.
   const ours = {
     ...base({ requires: [{ id: 'srd52', version: '5.2.1' }], languages: ['it'] }),
     entries: {
@@ -117,13 +117,13 @@ describe('a pack of our own entries loads beside the SRD', () => {
     expect(srdEngine.derive(character, packs).warnings.map((w) => w.code)).not.toContain('unknownEntry');
   });
 
-  it('the SRD alone is unchanged by loading a pack of ours', () => {
+  it('the SRD alone is unchanged by loading another pack', () => {
     expect(srdEngine.loadPacks([srdPack]).ids.size).toBe(1769);
   });
 });
 
 describe('the rules engine reads retired ids', () => {
-  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.11.twentide.json', import.meta.url), 'utf8'));
+  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.12.twentide.json', import.meta.url), 'utf8'));
   const retiring = {
     ...base({ aliases: { 'homebrew:class/old-wizard': 'srd52:class/wizard', 'homebrew:species/old-human': 'srd52:species/human' } }),
     entries: {},

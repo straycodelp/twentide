@@ -2,6 +2,7 @@
   "name": "@twentide/app",
   "private": true,
   "version": "0.0.0",
+  "license": "AGPL-3.0-only",
   "description": "The screens: the DM's in the PC program's window, the players' on their phones",
   "type": "module",
   "scripts": {

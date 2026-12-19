@@ -55,7 +55,7 @@ import {
   type SpellPickSheet,
 } from './types.ts';
 
-const VERSION = 'srd-rules-engine@1.48.1';
+const VERSION = 'srd-rules-engine@b487622';
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
 const indexes = new WeakMap<RulesPacks, PackIndex>();

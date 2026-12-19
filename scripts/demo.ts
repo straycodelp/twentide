@@ -1,13 +1,13 @@
 // Starts the built program on a throwaway data folder holding a made-up campaign, so every screen has something to
-// show. It is made again at every run, and no real campaign is touched. `npm run demo -- <file>` adds packs and the
+// show. The data is entered with the program's own commands, through the same bridge the DM's window uses, and is
+// made again at every run. No real campaign is touched. `npm run demo -- <file>` adds packs and the
 // characters that use them: `{ "packs": ["<pack file>", ...], "heroes": [Hero, ...] }`, each pack after the ones it
 // requires, its path relative to that file.
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import electronPath from 'electron';
 import type { Encounter, EncounterMonster } from '../packages/core/src/index.ts';
 import type { DeskBridge } from '../packages/desktop/src/bridge.ts';
@@ -18,7 +18,7 @@ type Args = Readonly<Record<string, unknown>>;
 type Send = (type: string, args: Args) => Promise<void>;
 
 const DESKTOP = join(import.meta.dirname, '..', 'packages', 'desktop');
-const EXTRAS = process.argv[2] ?? '';
+const EXTRAS_FILE = process.argv[2];
 const ANSWER_MS = 10_000;
 const LEVEL = 5;
 
@@ -123,17 +123,18 @@ async function addPack(app: ElectronApplication, page: Page, file: string): Prom
       dialog.showOpenDialog = real;
       return { canceled: false, filePaths: [path] };
     }) as typeof real;
-  }, join(EXTRAS, '..', file));
+  }, file);
   const picked = await page.evaluate(() => window.twentide.pickPack());
   if (picked?.problem !== null) throw new Error(`${file} cannot be added: ${picked?.problem} ${picked?.detail}`);
   await page.evaluate(() => window.twentide.addPack());
 }
 
-/** Adds the extra packs. Returns the characters that use them. */
-async function addExtraPacks(app: ElectronApplication, page: Page): Promise<readonly Hero[]> {
-  if (!existsSync(EXTRAS)) return [];
-  const extras = JSON.parse(await readFile(EXTRAS, 'utf8')) as Extras;
-  for (const file of extras.packs) await addPack(app, page, file);
+/** Adds the packs of the file given on the command line. Returns the characters that use them. */
+async function addExtras(app: ElectronApplication, page: Page): Promise<readonly Hero[]> {
+  if (EXTRAS_FILE === undefined) return [];
+  const list = resolve(EXTRAS_FILE);
+  const extras = JSON.parse(await readFile(list, 'utf8')) as Extras;
+  for (const file of extras.packs) await addPack(app, page, join(dirname(list), file));
   return extras.heroes;
 }
 
@@ -249,7 +250,7 @@ try {
   await page.waitForSelector('form');
   await page.evaluate(() => window.twentide.create({ name: 'Demo: La Rocca', dmName: 'Sam' }));
   const send = sender(page);
-  await makeCampaign(send, await addExtraPacks(app, page));
+  await makeCampaign(send, await addExtras(app, page));
   console.log('The demo is ready. Quit from the tray icon (closing the window only hides it), or press Ctrl+C here.');
   await closed;
   await rm(data, { recursive: true, force: true, maxRetries: 5 });

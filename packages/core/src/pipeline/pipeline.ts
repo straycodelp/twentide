@@ -85,8 +85,7 @@ function scopeOf(state: CampaignState, person: PersonId, character: CharacterId 
 /**
  * The scope of each entity an effect touches. Effects on the fight count as
  * `fighting`'s when a command acts for that character. An active effect is put in its cause's scope, and
- * ended in its cause's or its target's, whichever is the author's. The party's stash is as much the author's as
- * what their own characters carry.
+ * ended in its cause's or its target's, whichever is the author's.
  */
 export function scopesOf(state: CampaignState, person: PersonId, effects: readonly Effect[], fighting: CharacterId | null = null): Scope[] {
   return effects.map((effect): Scope => {

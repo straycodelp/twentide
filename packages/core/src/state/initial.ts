@@ -1,7 +1,7 @@
 import type { CampaignId } from '../log/types.ts';
 import type { CampaignState } from './types.ts';
 
-/** The state before the first fact of a campaign. An empty permission matrix means the defaults of permissions.md. */
+/** The state before the first fact of a campaign. An empty permission matrix means the defaults. */
 export function emptyState(id: CampaignId): CampaignState {
   return {
     campaign: {
