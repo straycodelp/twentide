@@ -67,20 +67,25 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
   const loaded = srdEngine.loadPacks(packs);
   const files = packs as readonly PackFile[];
   const entries: Readonly<Record<string, PackEntry>> = Object.assign({}, ...files.map((f) => f.entries));
+  /** The entry an id stands for: saved data may hold one retired since. */
+  const entryOf = (id: string): PackEntry | undefined => {
+    const live = loaded.resolve(id);
+    return live === null ? undefined : entries[live];
+  };
   let pipeline: { readonly handlers: Readonly<Record<string, Handler>>, readonly rules: RulesCheck } | null = null;
   return {
     nameOf: (id, locale) => {
-      const entry = Object.hasOwn(entries, id) ? entries[id] : undefined;
+      const entry = entryOf(id);
       const name = entry?.text[locale]?.name ?? entry?.text.en?.name ?? entry?.text.it?.name;
       return name ?? id.slice(id.indexOf('/') + 1);
     },
     descOf: (id, locale) => {
-      const entry = Object.hasOwn(entries, id) ? entries[id] : undefined;
+      const entry = entryOf(id);
       return entry?.text[locale]?.desc ?? entry?.text.en?.desc ?? entry?.text.it?.desc ?? '';
     },
     idsOfKind: (kind) =>
       Object.keys(entries).filter((id) => entries[id]?.kind === kind && !(options.player === true && entries[id]?.visibility === 'dm')),
-    parentOf: (id) => (Object.hasOwn(entries, id) ? entries[id]?.parent ?? null : null),
+    parentOf: (id) => entryOf(id)?.parent ?? null,
     attunement: (id) => loaded.attunement(id),
     spell: (id) => loaded.spell(id),
     derive: (character) => sheetOf(srdEngine, loaded, character),

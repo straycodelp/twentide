@@ -9,11 +9,20 @@ export function ContentSelect({ kind, value, onChange, allowNone = false }: {
   readonly allowNone?: boolean
 }) {
   const { t, locale } = useI18n();
-  const { idsOfKind, nameOf } = useContent();
+  const { idsOfKind, nameOf, rules } = useContent();
+  const live = rules.resolve(value) ?? value;
+  const ids = idsOfKind(kind);
+  // What no pack has any more is shown as it is: the first entry would pass for the one chosen.
+  const missing = live !== '' && !ids.includes(live);
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)}>
+    <select value={live} onChange={(e) => onChange(e.target.value)}>
       {allowNone && <option value="">{t('common.none')}</option>}
-      {idsOfKind(kind).map((id) => (
+      {missing && (
+        <option value={live} disabled>
+          {t('common.missing', { id: live })}
+        </option>
+      )}
+      {ids.map((id) => (
         <option key={id} value={id}>
           {nameOf(id, locale)}
         </option>

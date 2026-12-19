@@ -3,6 +3,7 @@ import * as v from 'valibot';
 import type { Effect, Path, RuleId } from '../log/types.ts';
 import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
 import type { DerivedSheet, ResourceSheet, RulesEngine, RulesPacks, SpellcastingSheet, SpellFacts } from '../rules/types.ts';
+import { keysFor } from '../rules/stored-ids.ts';
 import type { ActiveEffect, CampaignState, Character, SpellSection } from '../state/types.ts';
 import { concentrationDrops, concentrationId, durationSchema, effectId, integer, lastsSchema, placed } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
@@ -51,18 +52,25 @@ const EMPTY_SECTION: SpellSection = { cantrips: {}, known: {}, prepared: {} };
 
 const spellPath = (c: Character, cls: string, list: List, spell: string): Path => ['characters', c.id, 'spells', cls, list, spell];
 
-/** Puts spells in a list, with the class's section first when it has none. */
-function putSpells(c: Character, cls: string, list: List, spells: readonly string[]): Effect[] {
-  const section = own(c.spells, cls);
-  const fresh = [...new Set(spells)].filter((id) => !own(section?.[list] ?? {}, id));
-  if (fresh.length === 0) return [];
-  return [...(section ? [] : [put(['characters', c.id, 'spells', cls], EMPTY_SECTION, undefined)]), ...fresh.map((id) => put(spellPath(c, cls, list, id), {}, undefined))];
+/** Where the spell is in a list of the class, under whichever ids both are saved. */
+function heldAt(packs: RulesPacks, c: Character, cls: string, list: List, spell: string): { readonly path: Path, readonly value: unknown }[] {
+  const resolve = (id: string): string | null => packs.resolve(id);
+  return keysFor(c.spells, cls, resolve).flatMap((section) => {
+    const held = c.spells[section]?.[list] ?? {};
+    return keysFor(held, spell, resolve).map((key) => ({ path: spellPath(c, section, list, key), value: held[key] }));
+  });
 }
 
-function dropSpell(c: Character, cls: string, list: List, spell: string): Effect[] {
-  const held = own(own(c.spells, cls)?.[list] ?? {}, spell);
-  return held ? [drop(spellPath(c, cls, list, spell), held)] : [];
+/** Puts spells in a list, with the class's section first when it has none. */
+function putSpells(packs: RulesPacks, c: Character, cls: string, list: List, spells: readonly string[]): Effect[] {
+  const fresh = [...new Set(spells)].filter((id) => heldAt(packs, c, cls, list, id).length === 0);
+  if (fresh.length === 0) return [];
+  const [section] = keysFor(c.spells, cls, (id) => packs.resolve(id));
+  return [...(section === undefined ? [put(['characters', c.id, 'spells', cls], EMPTY_SECTION, undefined)] : []), ...fresh.map((id) => put(spellPath(c, section ?? cls, list, id), {}, undefined))];
 }
+
+const dropSpell = (packs: RulesPacks, c: Character, cls: string, list: List, spell: string): Effect[] =>
+  heldAt(packs, c, cls, list, spell).map(({ path, value }) => drop(path, value));
 
 /** Whether `list` is one the class keeps spells in. */
 function usesList(caster: SpellcastingSheet, list: List): boolean {
@@ -80,7 +88,7 @@ interface Payment {
 const castBy = (r: ResourceSheet, spell: string): boolean => r.spell === spell || r.casts?.includes(spell) === true;
 
 /** What paying for the spell spends, and the level it is cast at; a reason when it cannot be paid. */
-function payFor(c: Character, sheet: DerivedSheet, spell: string, facts: SpellFacts, paid: Cast['pay']): Payment | string {
+function payFor(packs: RulesPacks, c: Character, sheet: DerivedSheet, spell: string, facts: SpellFacts, paid: Cast['pay']): Payment | string {
   if (paid === null) return facts.level === 0 ? { effects: [], costs: [], level: 0 } : 'invalidArgs';
   if (facts.level === 0) return 'invalidArgs';
   if ('ritual' in paid) return facts.ritual ? { effects: [], costs: [], level: facts.level } : 'notRitual';
@@ -94,7 +102,7 @@ function payFor(c: Character, sheet: DerivedSheet, spell: string, facts: SpellFa
     if (!pact || pact.level < facts.level || c.slots.pactUsed >= pact.count) return 'noSlot';
     return { effects: [add(['characters', c.id, 'slots', 'pactUsed'], 1)], costs: [], level: pact.level };
   }
-  const resource = sheet.resources.find((r) => r.id === paid.use && castBy(r, spell));
+  const resource = sheet.resources.find((r) => r.id === packs.counter(paid.use) && castBy(r, spell));
   if (!resource || usesLeft(c, resource) < 1) return 'noUse';
   return { effects: [], costs: [{ resource, amount: 1 }], level: facts.level };
 }
@@ -155,7 +163,7 @@ export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: 
       const spell = spellOf(by, a.spell);
       if (!spell) return refuse('unknownContent');
       if (!usesList(caster, a.list) || (spell.facts.level === 0) !== (a.list === 'cantrips')) return refuse('wrongList');
-      return done(...putSpells(c, caster.class, a.list, [spell.id]));
+      return done(...putSpells(packs, c, caster.class, a.list, [spell.id]));
     });
   };
 
@@ -166,8 +174,8 @@ export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: 
     const cls = packs.resolve(a.class) ?? a.class;
     const spell = packs.resolve(a.spell) ?? a.spell;
     // A spell out of the book can no longer be prepared from it.
-    const prepared = a.list === 'known' ? dropSpell(c, cls, 'prepared', spell) : [];
-    return done(...dropSpell(c, cls, a.list, spell), ...prepared);
+    const prepared = a.list === 'known' ? dropSpell(packs, c, cls, 'prepared', spell) : [];
+    return done(...dropSpell(packs, c, cls, a.list, spell), ...prepared);
   };
 
   const prepareSpells: Handler['resolve'] = (state, args, _dice, by) => {
@@ -177,8 +185,8 @@ export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: 
       if (!usesList(caster, 'prepared')) return refuse('wrongList');
       const added = a.add.map((id) => spellOf(by, id));
       if (added.some((s) => s === null || s.facts.level === 0)) return refuse('unknownContent');
-      const puts = putSpells(c, caster.class, 'prepared', added.flatMap((s) => (s ? [s.id] : [])));
-      const drops = [...new Set(a.remove.map((id) => packs.resolve(id) ?? id))].flatMap((id) => dropSpell(c, caster.class, 'prepared', id));
+      const puts = putSpells(packs, c, caster.class, 'prepared', added.flatMap((s) => (s ? [s.id] : [])));
+      const drops = [...new Set(a.remove.map((id) => packs.resolve(id) ?? id))].flatMap((id) => dropSpell(packs, c, caster.class, 'prepared', id));
       return done(...puts, ...drops);
     });
   };
@@ -195,7 +203,7 @@ export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: 
     if (caster === undefined) return refuse('notACaster');
     if (a.combat !== null && state.combat?.id !== a.combat) return refuse('staleCombat');
 
-    const payment = payFor(c, sheet, spell.id, spell.facts, a.pay);
+    const payment = payFor(packs, c, sheet, spell.id, spell.facts, a.pay);
     if (typeof payment === 'string') return refuse(payment);
     const beside = besideOf(c, sheet, packs, a.with);
     if (typeof beside === 'string') return refuse(beside);

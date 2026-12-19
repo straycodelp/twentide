@@ -74,11 +74,12 @@ describe('RulesEngine over the engine', () => {
     expect(() => srdEngine.loadPacks([{ not: 'a pack' }])).toThrow(RulesError);
   });
 
-  it('refuses content the packs do not have', () => {
+  it('derives without the content the packs do not have, and names it', () => {
     const packs = srdEngine.loadPacks(rawPacks);
     const ghost = { ...wizard, classes: [{ class: 'srd52:class/ghost', subclass: null, levels: 1, hpRolls: [8] }] };
-    expect(() => srdEngine.derive(ghost, packs)).toThrow(RulesError);
-    expect(() => srdEngine.derive({ ...wizard, species: 'srd52:species/ghost' }, packs)).toThrow(RulesError);
+    const missing = (character: typeof wizard) => srdEngine.derive(character, packs).warnings.filter((w) => w.code === 'unknownEntry').map((w) => w.params['id']);
+    expect(missing(ghost)).toEqual(['srd52:class/ghost']);
+    expect(missing({ ...wizard, species: 'srd52:species/ghost' })).toEqual(['srd52:species/ghost']);
   });
 
   it('refuses hit point rolls that do not match the levels', () => {

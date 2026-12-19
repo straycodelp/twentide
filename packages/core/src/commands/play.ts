@@ -5,11 +5,12 @@ import type { Effect, Path, Roll } from '../log/types.ts';
 import type { Handler, HandlerResult } from '../pipeline/types.ts';
 import { sheetOf } from '../rules/check.ts';
 import type { DerivedSheet, PlayCounters, RulesEngine, RulesPacks } from '../rules/types.ts';
+import { keysFor } from '../rules/stored-ids.ts';
 import type { CampaignState, Character } from '../state/types.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
 import { concentrationEnd, restDrops } from './active.ts';
-import { counterHandlers, emptied } from './counters.ts';
+import { counterHandlers, emptied, savedUnder } from './counters.ts';
 import { dyingHandlers } from './dying.ts';
 import { add, done, drop, own, put, refuse } from './effects.ts';
 import { MAX_INSPIRATION, gainInspiration, grantsInspiration, inspirationHandlers } from './inspiration.ts';
@@ -90,7 +91,7 @@ function limitOf(sheet: DerivedSheet, path: Path): number | null {
   if (field === 'hitDice' && key === 'used' && sub !== undefined) return own(sheet.hitPoints.hitDice, sub) ?? 0;
   if (field === 'slots' && key === 'used' && sub !== undefined) return sheet.spellSlots[Number(sub) - 1] ?? 0;
   if (field === 'slots' && key === 'pactUsed') return sheet.pactSlots?.count ?? 0;
-  if (field === 'resources' && (sub === 'used' || sub === 'held')) return sheet.resources.find((r) => r.id === key)?.max ?? null;
+  if (field === 'resources' && (sub === 'used' || sub === 'held')) return savedUnder(sheet, key ?? '')?.max ?? null;
   return null;
 }
 
@@ -152,6 +153,8 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
     return change(state, a.character, (p) => rules.setExhaustion(p, a.level));
   };
 
+  const conditionKeys = (c: Character, id: string): string[] => keysFor(c.conditions, id, (key) => packs.resolve(key));
+
   const addCondition: Handler['resolve'] = (state, args, _dice, by) => {
     const a = parseArgs(v.strictObject({ character: characterId, condition: contentId }), args);
     const live = knownTo(packs, players, by)(a.condition, 'condition');
@@ -160,7 +163,7 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
     if (live.endsWith('/exhaustion')) return refuse('exhaustionLevels');
     const c = own(state.characters, a.character);
     if (!c) return refuse('noCharacter');
-    if (own(c.conditions, live)) return done();
+    if (conditionKeys(c, live).length > 0) return done();
     return { effects: [put(['characters', c.id, 'conditions', live], {}, undefined)], follows: packs.incapacitates(live) ? concentrationEnd(state, c) : [] };
   };
 
@@ -168,9 +171,7 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
     const a = parseArgs(v.strictObject({ character: characterId, condition: contentId }), args);
     const c = own(state.characters, a.character);
     if (!c) return refuse('noCharacter');
-    const live = packs.resolve(a.condition) ?? a.condition;
-    const before = own(c.conditions, live);
-    return before ? done(drop(['characters', c.id, 'conditions', live], before)) : done();
+    return done(...conditionKeys(c, a.condition).map((key) => drop(['characters', c.id, 'conditions', key], c.conditions[key])));
   };
 
   const spendSlot: Handler['resolve'] = (state, args) => {
@@ -220,7 +221,7 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
   };
 
   return {
-    ...counterHandlers(withSheet, limit),
+    ...counterHandlers(packs, withSheet, limit),
     ...dyingHandlers(withSheet, deathSave, limit),
     applyDamage: play(applyDamage),
     heal: play(heal),

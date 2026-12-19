@@ -6,6 +6,7 @@ import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
 import type { Dice } from '../rules/dice.ts';
 import type { Roll } from '../log/types.ts';
 import { sheetOf } from '../rules/check.ts';
+import { keysFor, liveChoiceKey } from '../rules/stored-ids.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
 import { COLOURS, freeArms, PATTERNS, SECOND_COLOURS } from '../state/arms.ts';
 import type { Character, CharacterClass, CampaignState } from '../state/types.ts';
@@ -155,14 +156,24 @@ const chooseFeature = (packs: RulesPacks, players: PlayerPacks): Handler['resolv
   if (a.value !== null && a.value.length > 0 && nested !== (a.key === 'asi')) return refuse('invalidArgs');
   if (!visibleChoice(a, packs, knownTo(packs, players, by))) return refuse('unknownContent');
   return withCharacter(state, a.character, (c) => {
-    const before = own(c.choices, a.key);
-    const path = ['characters', c.id, 'choices', a.key];
-    if (a.value === null) return before === undefined ? done() : done(drop(path, before));
-    return done(put(path, a.value, before));
+    const liveOf = (k: string): string => liveChoiceKey(k, (id) => packs.resolve(id));
+    const key = liveOf(a.key);
+    const before = own(c.choices, key);
+    const path = ['characters', c.id, 'choices', key];
+    // What is saved under an id retired since is the same choice: it goes with this change.
+    const retired = keysFor(c.choices, key, liveOf).flatMap((k) => (k === key ? [] : [drop(['characters', c.id, 'choices', k], c.choices[k])]));
+    if (a.value === null) return done(...retired, ...(before === undefined ? [] : [drop(path, before)]));
+    return done(...retired, put(path, a.value, before));
   });
 };
 
 const levelSchema = v.strictObject({ character: characterId, class: contentId, subclass: v.optional(contentId), hp });
+
+/** The character's levels in a class, under whichever id they are saved. */
+export function classIn(c: Character, id: string, packs: RulesPacks): CharacterClass | undefined {
+  const live = packs.resolve(id) ?? id;
+  return c.classes.find((x) => (packs.resolve(x.class) ?? x.class) === live);
+}
 
 const total = (classes: readonly CharacterClass[]): number => classes.reduce((sum, c) => sum + c.levels, 0);
 
@@ -178,7 +189,7 @@ function gainLevel(packs: RulesPacks, players: PlayerPacks): Handler['resolve'] 
       if (total(c.classes) >= MAX_LEVELS) return refuse('maxLevel');
       const points = hitPoints(die, false, a.hp, dice);
       if (!points) return refuse('invalidHp');
-      const old = c.classes.find((x) => x.class === cls);
+      const old = classIn(c, cls, packs);
       const next: CharacterClass = old
         ? { ...old, levels: old.levels + 1, hpRolls: [...old.hpRolls, points.value], subclass: subclass ?? old.subclass }
         : { class: cls, subclass, levels: 1, hpRolls: [points.value] };
@@ -201,19 +212,18 @@ function chooseSubclass(engine: RulesEngine, packs: RulesPacks, players: PlayerP
     const subclass = known(a.subclass, 'subclass');
     if (subclass === null) return refuse('unknownContent');
     return withCharacter(state, a.character, (c) => {
-      const live = packs.resolve(a.class) ?? a.class;
-      const cls = c.classes.find((x) => x.class === live);
+      const cls = classIn(c, a.class, packs);
       if (!cls) return refuse('noSuchClass');
-      if (!(sheetOf(engine, packs, c)?.subclassDue.includes(cls.class) ?? false)) return refuse('notDue');
+      if (!(sheetOf(engine, packs, c)?.subclassDue.includes(packs.resolve(cls.class) ?? cls.class) ?? false)) return refuse('notDue');
       return done(set(['characters', c.id, 'classes'], c.classes.map((x) => (x === cls ? { ...x, subclass } : x)), c.classes));
     });
   };
 }
 
-const removeLevel: Handler['resolve'] = (state, args) => {
+const removeLevel = (packs: RulesPacks): Handler['resolve'] => (state, args) => {
   const a = parseArgs(v.strictObject({ character: characterId, class: contentId }), args);
   return withCharacter(state, a.character, (c) => {
-    const old = c.classes.find((x) => x.class === a.class);
+    const old = classIn(c, a.class, packs);
     if (!old) return refuse('noSuchClass');
     if (total(c.classes) <= 1) return refuse('lastLevel');
     const classes =
@@ -261,7 +271,7 @@ export function characterHandlers(engine: RulesEngine, packs: RulesPacks, player
     chooseFeature: build(chooseFeature(packs, players)),
     chooseSubclass: build(chooseSubclass(engine, packs, players)),
     gainLevel: advance(gainLevel(packs, players)),
-    removeLevel: advance(removeLevel),
+    removeLevel: advance(removeLevel(packs)),
     setText: { category: 'text', version: 1, resolve: setText },
     setArms: { category: 'text', version: 1, resolve: setArms },
   };

@@ -2,7 +2,7 @@
 // it to its replacement; saved data keeps the id it recorded and is resolved when read.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { srdEngine, indexIds, PackError, parsePack, RulesError, type RulesCharacter } from '../src/index.ts';
+import { srdEngine, indexIds, PackError, parsePack, type RulesCharacter } from '../src/index.ts';
 
 const base = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   format: 1,
@@ -136,8 +136,8 @@ describe('the rules engine reads retired ids', () => {
     expect(retired).toEqual(current);
   });
 
-  it('an id that resolves to nothing is still refused', () => {
+  it('an id that resolves to nothing is missing from the sheet, which says so', () => {
     const packs = srdEngine.loadPacks([srdPack]);
-    expect(() => srdEngine.derive(wizard('homebrew:class/old-wizard', 'srd52:species/human'), packs)).toThrow(RulesError);
+    expect(srdEngine.derive(wizard('homebrew:class/old-wizard', 'srd52:species/human'), packs).warnings).toContainEqual({ code: 'unknownEntry', params: { id: 'homebrew:class/old-wizard' } });
   });
 });

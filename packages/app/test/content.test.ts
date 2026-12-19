@@ -31,3 +31,11 @@ describe('DM-only entries', () => {
     expect(player.nameOf('lore:item/crown-of-the-traitor', 'en')).toBe('Crown of the Traitor');
   });
 });
+
+describe('an id retired by an alias', () => {
+  it('is named as the entry that took its place', () => {
+    const content = loadContent([srd, { ...lore, aliases: { 'lore:item/lamp': 'lore:item/lantern' } }]);
+    expect(content.nameOf('lore:item/lamp', 'en')).toBe('Lantern');
+    expect(content.nameOf('lore:item/unknown', 'en')).toBe('unknown');
+  });
+});

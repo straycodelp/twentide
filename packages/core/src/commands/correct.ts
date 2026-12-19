@@ -8,7 +8,7 @@ import type { DerivedSheet, RulesEngine, RulesPacks } from '../rules/types.ts';
 import type { CampaignState, Character } from '../state/types.ts';
 import { correctionNote, integer } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
-import { knownTo, type PlayerPacks } from './character.ts';
+import { classIn, knownTo, type PlayerPacks } from './character.ts';
 import { add, done, own, put, refuse, set } from './effects.ts';
 import { itemInstanceId, MAX_QUANTITY } from './inventory.ts';
 import { counterLimit, playSheet } from './play.ts';
@@ -138,15 +138,17 @@ function item(c: Character, at: Path, instance: string, field: 'quantity' | 'cha
   return move({ path: [...at, 'inventory', instance, field], current: it[field], min: field === 'quantity' ? 1 : 0, max }, a, granted);
 }
 
-function resourceUsed(c: Character, sheet: DerivedSheet, at: Path, a: Extract<Correction, { field: 'resourceUsed' }>, granted: boolean): HandlerResult {
-  const record = own(c.resources, a.resource);
-  const resource = sheet.resources.find((r) => r.id === a.resource);
+function resourceUsed(c: Character, sheet: DerivedSheet, at: Path, a: Extract<Correction, { field: 'resourceUsed' }>, counter: string, granted: boolean): HandlerResult {
+  const resource = sheet.resources.find((r) => r.id === counter);
+  // A record the sheet has no counter for is named by its own id.
+  const key = resource ? (resource.stored ?? resource.id) : a.resource;
+  const record = own(c.resources, key);
   // One filled in play counts the points held, which `useResource` and `restoreResource` move to any value.
   if (resource?.fills === 'play') return refuse('noResource');
   const max = resource?.max;
   // A record for a use the sheet no longer has can only go down.
   if (max === undefined && !record) return refuse('noResource');
-  const path = [...at, 'resources', a.resource];
+  const path = [...at, 'resources', key];
   const current = record?.used ?? 0;
   return move({ path: [...path, 'used'], current, min: 0, max: max ?? current, ...(record ? {} : { record: { path, field: 'used' } }) }, a, granted);
 }
@@ -164,10 +166,7 @@ export function correctHandlers(engine: RulesEngine, packs: RulesPacks, players?
     return sheet ? run(c, sheet, ['characters', c.id]) : refuse('badCharacter');
   };
 
-  const classOf = (c: Character, id: string) => {
-    const live = packs.resolve(id) ?? id;
-    return c.classes.find((x) => x.class === live);
-  };
+  const classOf = (c: Character, id: string) => classIn(c, id, packs);
 
   const hpRoll = (c: Character, at: Path, a: Extract<Correction, { field: 'hpRoll' }>): HandlerResult => {
     const cls = classOf(c, a.class);
@@ -184,7 +183,7 @@ export function correctHandlers(engine: RulesEngine, packs: RulesPacks, players?
     if (!cls) return refuse('noSuchClass');
     const live = a.subclass === null ? null : known(a.subclass, 'subclass');
     if (a.subclass !== null && live === null) return refuse('unknownContent');
-    if (cls.subclass === live) return done();
+    if (cls.subclass === live || (live !== null && cls.subclass !== null && packs.resolve(cls.subclass) === live)) return done();
     return done(set([...at, 'classes'], c.classes.map((x) => (x === cls ? { ...x, subclass: live } : x)), c.classes));
   };
 
@@ -207,7 +206,7 @@ export function correctHandlers(engine: RulesEngine, packs: RulesPacks, players?
           return move({ path: [...at, 'hitDice', 'used', a.die], current: own(c.hitDice.used, a.die) ?? 0, min: 0, max }, a, granted);
         }
         case 'resourceUsed':
-          return resourceUsed(c, sheet, at, a, granted);
+          return resourceUsed(c, sheet, at, a, packs.counter(a.resource), granted);
         case 'itemQuantity':
           return item(c, at, a.instance, 'quantity', a, granted);
         case 'itemCharges':

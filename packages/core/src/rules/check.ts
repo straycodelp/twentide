@@ -4,6 +4,7 @@ import { applyEffects } from '../log/effects.ts';
 import type { Effect, Reason, RuleId } from '../log/types.ts';
 import type { RulesCheck } from '../pipeline/types.ts';
 import type { ActiveEffect, CampaignState, Character, CharacterId } from '../state/types.ts';
+import { keysFor } from './stored-ids.ts';
 import { RulesError, type DerivedSheet, type RulesActive, type RulesCharacter, type RulesEngine, type RulesPacks, type RulesWarning } from './types.ts';
 
 /** The engine's warning codes that carry another name in our rules; the others keep theirs. */
@@ -61,11 +62,12 @@ export function toRules(c: Character): RulesCharacter {
 function holds(engine: RulesEngine, packs: RulesPacks, cause: Character, entry: string): boolean {
   const id = packs.resolve(entry);
   if (id === null) return false;
+  const resolve = (x: string): string | null => packs.resolve(x);
   const feature = packs.optionOf(id);
   if (feature !== null) return holds(engine, packs, cause, feature);
-  if (Object.values(cause.spells).some((s) => Object.hasOwn(s.cantrips, id) || Object.hasOwn(s.known, id) || Object.hasOwn(s.prepared, id))) return true;
-  if (Object.values(cause.inventory).some((i) => i.entry === id)) return true;
-  const classes = new Set(cause.classes.map((cl) => cl.class));
+  if (Object.values(cause.spells).some((s) => [s.cantrips, s.known, s.prepared].some((list) => keysFor(list, id, resolve).length > 0))) return true;
+  if (Object.values(cause.inventory).some((i) => resolve(i.entry) === id)) return true;
+  const classes = new Set(cause.classes.map((cl) => packs.resolve(cl.class)));
   if (packs.spellClasses(id).some((cl) => classes.has(cl))) return true;
   const sheet = sheetOf(engine, packs, cause);
   return sheet !== null && ([...sheet.features, ...sheet.traits, ...sheet.feats].includes(id) || castsIt(sheet, id));
@@ -93,6 +95,10 @@ function unheldSources(engine: RulesEngine, packs: RulesPacks, state: CampaignSt
 
 const signature = (w: RulesWarning): string => canonicalJson(w as unknown as Json);
 
+/** Whether `w` is a limit already passed by as much or more: going back towards it breaks nothing. */
+const eased = (before: readonly RulesWarning[], w: RulesWarning): boolean =>
+  before.some((b) => b.code === w.code && b.params['max'] === w.params['max'] && typeof b.params['count'] === 'number' && typeof w.params['count'] === 'number' && w.params['count'] <= b.params['count']);
+
 /** The warnings of `after` that `before` did not already have, counting repeats. */
 function added(before: readonly RulesWarning[], after: readonly RulesWarning[]): RulesWarning[] {
   const seen = new Map<string, number>();
@@ -100,7 +106,7 @@ function added(before: readonly RulesWarning[], after: readonly RulesWarning[]):
   return after.filter((w) => {
     const left = seen.get(signature(w)) ?? 0;
     seen.set(signature(w), left - 1);
-    return left <= 0;
+    return left <= 0 && !eased(before, w);
   });
 }
 
@@ -126,17 +132,27 @@ export function createRulesCheck(engine: RulesEngine, packs: RulesPacks): RulesC
         }
       } catch (error) {
         if (!(error instanceof RulesError)) throw error;
-        hard.push({ code: error.code === 'unknown-content' ? 'unknownContent' : 'badCharacter' });
+        hard.push({ code: 'badCharacter' });
       }
     }
     return { hard, broken: [...broken] };
   };
 }
 
+/** The sheet with the id each counter is saved under, where it is not the live one. */
+function withStored(sheet: DerivedSheet, c: Character, packs: RulesPacks): DerivedSheet {
+  const liveOf = (id: string): string => packs.counter(id);
+  const resources = sheet.resources.map((r) => {
+    const [stored] = keysFor(c.resources, r.id, liveOf);
+    return stored === undefined || stored === r.id ? r : { ...r, stored };
+  });
+  return { ...sheet, resources };
+}
+
 /** The derived sheet of one character, or null when the engine cannot derive it. */
 export function sheetOf(engine: RulesEngine, packs: RulesPacks, character: Character): DerivedSheet | null {
   try {
-    return engine.derive(toRules(character), packs);
+    return withStored(engine.derive(toRules(character), packs), character, packs);
   } catch (error) {
     if (!(error instanceof RulesError)) throw error;
     return null;

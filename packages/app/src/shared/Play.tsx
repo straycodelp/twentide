@@ -52,10 +52,11 @@ export function PlayControls(props: PlayProps) {
 
 function Conditions({ character, send, disabled }: PlayProps) {
   const { t, locale } = useI18n();
-  const { idsOfKind, nameOf } = useContent();
-  // Exhaustion is a level of its own, not a condition to add.
-  const free = idsOfKind('condition').filter((id) => !id.endsWith('/exhaustion') && !Object.hasOwn(character.conditions, id));
+  const { idsOfKind, nameOf, rules } = useContent();
   const held = Object.keys(character.conditions);
+  const on = new Set(held.map((id) => rules.resolve(id)));
+  // Exhaustion is a level of its own, not a condition to add.
+  const free = idsOfKind('condition').filter((id) => !id.endsWith('/exhaustion') && !on.has(id));
   return (
     <div>
       <SectionTitle

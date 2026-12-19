@@ -1,6 +1,6 @@
 // The counters of limited uses: pips for a few, an amount for a pool.
 import { useState } from 'react';
-import { overrideKeys, type ResourceSheet } from '@twentide/core';
+import { overrideKeys, usesLeft, usesRecord, type ResourceSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, Pips, SectionTitle } from '../ui/kit.tsx';
 import { resourceName } from './class-numbers.tsx';
@@ -25,10 +25,10 @@ export function Counters({ character, sheet, send, disabled }: PlayProps) {
       <SectionTitle>{t('play.resources')}</SectionTitle>
       <div className="flex flex-col gap-2">
         {shown.map((r) => {
-          const record = character.resources[r.id];
+          const record = usesRecord(character, r);
           const filled = r.fills === 'play';
           // A counter past a maximum lowered since counts as at it, as the table counts it.
-          const left = filled ? Math.min(record?.held ?? 0, r.max) : Math.max(0, r.max - (record?.used ?? 0));
+          const left = usesLeft(character, r);
           const name = resourceName(t, (id) => nameOf(id, locale), r);
           const move = (type: 'useResource' | 'restoreResource', amount: number): void => send(type, { character: character.id, resource: r.id, amount });
           return (

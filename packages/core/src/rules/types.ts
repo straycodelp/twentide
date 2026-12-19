@@ -115,6 +115,8 @@ export interface RulesWarning {
 /** A limited-use feature: uses between rests. */
 export interface ResourceSheet {
   readonly id: string;
+  /** The id the character's uses are saved under, when it is one retired since. */
+  readonly stored?: string;
   readonly max: number;
   readonly recovery: 'short' | 'long';
   /** It starts empty, is filled in play and emptied by its rest (`data.fills`); absent: it starts full. */
@@ -292,6 +294,8 @@ export interface RulesPacks {
   readonly ids: ReadonlySet<ContentId>;
   /** The live id an id stands for, through the packs' aliases, or null. */
   resolve(id: ContentId): ContentId | null;
+  /** The live id of a counter named by an entry or a class retired since; itself for any other. */
+  counter(id: string): string;
   /** Sides of the hit die of a class, or null when the id is not a class. */
   hitDie(id: ContentId): number | null;
   /** Whether an item asks for attunement before its magic works. */
@@ -382,7 +386,7 @@ export interface RulesEngine {
   readonly play: PlayRules;
 }
 
-export type RulesErrorCode = 'bad-pack' | 'unknown-content' | 'bad-character' | 'engine';
+export type RulesErrorCode = 'bad-pack' | 'bad-character' | 'engine';
 
 export class RulesError extends Error {
   readonly code: RulesErrorCode;

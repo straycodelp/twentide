@@ -27,9 +27,13 @@ import { toEnginePacks, type EnginePack } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { parsePack } from '../packs/schema.ts';
 import { indexCasting } from './casting.ts';
+import { withLent } from './srd-engine-active.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
+import { knownHitDice, missingClassWarnings, withMissingClasses, type Completed } from './srd-engine-missing.ts';
 import { srdPlay } from './srd-engine-play.ts';
 import { indexModes, type ModeIndex } from './modes.ts';
+import { byLiveKey, counterIds, liveChoiceKey } from './stored-ids.ts';
+import { indexFacts } from './pack-facts.ts';
 import { levelBonus, overrideKeys, resolveOverrides, withOverrides } from './overrides.ts';
 import {
   INSPIRATION_GRANTS,
@@ -49,7 +53,6 @@ import {
   type RulesItem,
   type RulesPacks,
   type SpellcastingSheet,
-  type SpellFacts,
   type SpellPickSheet,
 } from './types.ts';
 
@@ -127,35 +130,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       throw new RulesError('bad-pack', error instanceof Error ? error.message : String(error));
     }
     const index = indexPacks(...parsed);
-    const hitDice = new Map(
-      ours.flatMap((pack) =>
-        Object.entries(pack.entries).flatMap(([id, entry]) => {
-          const die = entry.data['hitDie'];
-          return entry.kind === 'class' && typeof die === 'number' ? [[id, die] as const] : [];
-        }),
-      ),
-    );
-    const spellClasses = new Map(
-      ours.flatMap((pack) =>
-        Object.entries(pack.entries).flatMap(([id, entry]) => {
-          const classes = entry.data['classes'];
-          return entry.kind === 'spell' && Array.isArray(classes) ? [[id, classes.filter((c): c is string => typeof c === 'string')] as const] : [];
-        }),
-      ),
-    );
-    const spells = new Map(
-      ours.flatMap((pack) =>
-        Object.entries(pack.entries).flatMap(([id, entry]) => {
-          const level = entry.data['level'];
-          if (entry.kind !== 'spell' || typeof level !== 'number') return [];
-          const facts: SpellFacts = { level, ritual: entry.data['ritual'] === true, concentration: entry.data['concentration'] === true };
-          return [[id, facts] as const];
-        }),
-      ),
-    );
-    const attuned = new Set(
-      ours.flatMap((pack) => Object.entries(pack.entries).flatMap(([id, entry]) => (entry.kind === 'item' && entry.data['attunement'] === true ? [id] : []))),
-    );
+    const { hitDice, spells, spellClasses, attuned } = indexFacts(ours, index);
     // Read from the engine's entries, so that data given by another pack's `extends` counts.
     const inspiration = new Map(
       [...index.values()].flatMap((entry) => {
@@ -166,6 +141,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
     const filled = new Set([...index.values()].flatMap((entry) => (entry.data?.['fills'] === 'play' ? countersOf(entry.id, entry.effects) : [])));
     const incapacitating = new Set([...index.values()].flatMap((entry) => (entry.kind === 'condition' && entry.data?.['incapacitates'] === true ? [entry.id] : [])));
     const resolve = (id: string): string | null => ids.resolve(id);
+    const counter = counterIds(ours, resolve);
     const modes: ModeIndex = indexModes([...index.values()], resolve, (entry) => countersOf(entry.id, index.get(entry.id)?.effects ?? []));
     const spellOf = (id: string): string | null => {
       const live = ids.resolve(id);
@@ -176,7 +152,8 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       engine: VERSION,
       // Every entry of every pack, whether or not the engine computes it: a character may use a text-only entry.
       ids: new Set(ours.flatMap((pack) => Object.keys(pack.entries))),
-      resolve: (id: string) => ids.resolve(id),
+      resolve,
+      counter,
       hitDie: (id: string) => hitDice.get(ids.resolve(id) ?? '') ?? null,
       attunement: (id: string) => attuned.has(ids.resolve(id) ?? ''),
       spellClasses: (id: string) => spellClasses.get(ids.resolve(id) ?? '') ?? [],
@@ -184,7 +161,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       heroicInspiration: (id: string) => inspiration.get(ids.resolve(id) ?? '') ?? null,
       modes: (id: string) => modes.modes.get(ids.resolve(id) ?? '') ?? null,
       optionOf: (id: string) => modes.parents.get(ids.resolve(id) ?? '') ?? null,
-      livesWith: (resource: string) => modes.counters.get(resource) ?? null,
+      livesWith: (resource: string) => modes.counters.get(counter(resource)) ?? null,
       incapacitates: (id: string) => incapacitating.has(ids.resolve(id) ?? ''),
       withSpell: (id: string) => casting.withSpell.has(ids.resolve(id) ?? ''),
     });
@@ -196,26 +173,18 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
   });
 }
 
-/** The character with every content id resolved through aliases; an id no loaded pack resolves is refused. */
+/** The character with every content id resolved through aliases; one that no loaded pack has stays, with a warning. */
 function resolveCharacter(character: RulesCharacter, packs: RulesPacks): RulesCharacter {
-  const live = (id: string, what: string): string => {
-    const resolved = packs.resolve(id);
-    if (resolved === null) throw new RulesError('unknown-content', `${what} ${id} is in no loaded pack`);
-    return resolved;
-  };
+  const live = (id: string): string => packs.resolve(id) ?? id;
   return {
     ...character,
-    species: live(character.species, 'species'),
-    background: character.background === null ? null : live(character.background, 'background'),
-    classes: character.classes.map((cl) => ({
-      ...cl,
-      class: live(cl.class, 'class'),
-      subclass: cl.subclass === null ? null : live(cl.subclass, 'subclass'),
-    })),
+    species: live(character.species),
+    background: character.background === null ? null : live(character.background),
+    classes: character.classes.map((cl) => ({ ...cl, class: live(cl.class), subclass: cl.subclass === null ? null : live(cl.subclass) })),
     // A spell that no pack holds stays as it is: the engine warns that it is off the list.
     ...(character.spells && { spells: resolveSpells(character.spells, packs) }),
     ...(character.choices && { choices: resolveChoices(character.choices, packs) }),
-    ...(character.overrides && { overrides: resolveOverrides(character.overrides, (id) => packs.resolve(id)) }),
+    ...(character.overrides && { overrides: resolveOverrides(character.overrides, packs) }),
   };
 }
 
@@ -226,19 +195,20 @@ function resolveCharacter(character: RulesCharacter, packs: RulesPacks): RulesCh
  */
 function resolveChoices(choices: Readonly<Record<string, unknown>>, packs: RulesPacks): Record<string, unknown> {
   const live = (value: unknown): unknown => (typeof value === 'string' ? (packs.resolve(value) ?? value) : value);
-  const keyOf = (key: string): string => {
-    const cut = key.lastIndexOf('/');
-    const source = cut < 0 ? null : packs.resolve(key.slice(0, cut));
-    return source === null ? key : `${source}${key.slice(cut)}`;
-  };
-  return Object.fromEntries(Object.entries(choices).map(([key, value]) => [keyOf(key), Array.isArray(value) ? value.map(live) : value]));
+  const picks = Object.fromEntries(Object.entries(choices).map(([key, value]) => [key, Array.isArray(value) ? value.map(live) : value]));
+  return byLiveKey(picks, (key) => liveChoiceKey(key, (id) => packs.resolve(id)));
 }
 
+/** The lists by live class and spell, sorted; a class or a spell saved under an old id and a live one counts once. */
 function resolveSpells(spells: NonNullable<RulesCharacter['spells']>, packs: RulesPacks): NonNullable<RulesCharacter['spells']> {
-  const live = (ids: readonly string[]): string[] => ids.map((id) => packs.resolve(id) ?? id);
-  return Object.fromEntries(
-    Object.entries(spells).map(([cls, s]) => [packs.resolve(cls) ?? cls, { cantrips: live(s.cantrips), known: live(s.known), prepared: live(s.prepared) }]),
-  );
+  const live = (id: string): string => packs.resolve(id) ?? id;
+  const merged = new Map<string, NonNullable<RulesCharacter['spells']>[string]>();
+  for (const [cls, s] of Object.entries(spells)) {
+    const before = merged.get(live(cls));
+    const list = (name: 'cantrips' | 'known' | 'prepared'): string[] => [...new Set([...(before?.[name] ?? []), ...s[name].map(live)])].toSorted();
+    merged.set(live(cls), { cantrips: list('cantrips'), known: list('known'), prepared: list('prepared') });
+  }
+  return Object.fromEntries(merged);
 }
 
 function checkCharacter(character: RulesCharacter): void {
@@ -313,10 +283,11 @@ function toEngineChange(change: RulesChange): CustomEffect['effects'][number] {
 }
 
 /**
- * What is in effect, in the engine's play state. Spells and items in effect count their own effects; a feature is
- * already held, so only Rage is switched on. Weapons carry Magic Weapon themselves (see `toInventory`).
+ * What is granted and what is in effect, in the engine's play state. A granted entry counts as held. One in effect counts
+ * its own effects, unless the character holds it: of those, only Rage is switched on. Weapons carry Magic Weapon
+ * themselves (see `toInventory`).
  */
-function toPlay(character: RulesCharacter, packs: RulesPacks, index: PackIndex): PlayState {
+function toPlay(character: RulesCharacter, packs: RulesPacks, held: ReadonlySet<string>): PlayState {
   const spells = new Set<string>();
   const custom: CustomEffect[] = [];
   let raging = false;
@@ -333,7 +304,7 @@ function toPlay(character: RulesCharacter, packs: RulesPacks, index: PackIndex):
     if (SHILLELAGH.test(id)) shillelagh = item;
     else if (SACRED_WEAPON.test(id)) sacredWeapon = item;
     else if (RAGE.test(id)) raging = true;
-    else if (index.get(id)?.kind !== 'feature') spells.add(id);
+    else if (!held.has(id)) spells.add(id);
   }
   const exhaustion = character.exhaustion ?? 0;
   return {
@@ -423,10 +394,18 @@ function toEngine(character: RulesCharacter, inventory: InventoryItem[], play: P
   };
 }
 
+interface Prepared {
+  readonly resolved: RulesCharacter;
+  readonly index: PackIndex;
+  /** The entries the character has without what is in effect. */
+  readonly held: ReadonlySet<string>;
+  readonly standIns: Completed['standIns'];
+}
+
 /** The character as the engine takes it: with or without what is in effect, and with the overrides it forces. */
-function engineCharacter(character: RulesCharacter, packs: RulesPacks, index: PackIndex, withActive: boolean, forceFlowing: boolean): Character {
+function engineCharacter({ resolved: character, index, held }: Prepared, packs: RulesPacks, withActive: boolean, forceFlowing: boolean): Character {
   const active = withActive ? (character.active ?? []) : [];
-  const play = toPlay({ ...character, active }, packs, index);
+  const play = toPlay({ ...character, active }, packs, held);
   const forced = forceFlowing
     ? Object.fromEntries(Object.entries(character.overrides ?? {}).flatMap(([key, o]) => (Object.hasOwn(FLOWING, key) ? [[FLOWING[key] as string, o.value]] : [])))
     : {};
@@ -455,7 +434,7 @@ function withRage(sheet: Raged, facts: EngineSheet['facts']): Raged {
 }
 
 /** Our sheet from the engine's. */
-function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
+function toSheet(sheet: EngineSheet, character: Character, { index, standIns }: Prepared, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
   const combat: Raged = {
     attacks: allAttacks(sheet).map(attackOf),
     defenses: {
@@ -473,7 +452,7 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
   return {
     level: sheet.level,
     proficiencyBonus: sheet.proficiencyBonus,
-    hitPoints: { max: sheet.hitPoints.max, hitDice: { ...sheet.hitPoints.hitDice } },
+    hitPoints: { max: sheet.hitPoints.max, hitDice: knownHitDice(sheet.hitPoints.hitDice, standIns) },
     abilities: byAbility((k) => ({ score: sheet.abilities[k].score, modifier: sheet.abilities[k].modifier })),
     abilityModifiers: byAbility((k) => sheet.abilities[k].modifier),
     saves: byAbility((k) => ({ bonus: sheet.saves[k].bonus, proficient: sheet.saves[k].proficient })),
@@ -522,6 +501,7 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
     improvements: improvementsOf(sheet, index),
     subclassDue: subclassDueOf(character, index),
     warnings: [
+      ...missingClassWarnings(packs, standIns),
       ...sheet.warnings.filter((w) => w.code !== 'attunementTooMany' && !textOnly(w, packs)).map((w) => ({ code: w.code, params: { ...w.params } })),
       ...attunementOver(items, sheet.attunement.max),
     ],
@@ -601,22 +581,29 @@ function casterOf(c: SpellcastingResult): SpellcastingSheet {
   };
 }
 
-function prepared(character: RulesCharacter, packs: RulesPacks): { resolved: RulesCharacter, index: PackIndex } {
-  const index = indexes.get(packs);
-  if (!index) throw new RulesError('bad-pack', 'packs not loaded by this engine');
+function prepared(character: RulesCharacter, packs: RulesPacks): Prepared {
+  const loaded = indexes.get(packs);
+  if (!loaded) throw new RulesError('bad-pack', 'packs not loaded by this engine');
   const resolved = resolveCharacter(character, packs);
   checkCharacter(resolved);
-  return { resolved, index };
+  const { index, standIns } = withMissingClasses(resolved, packs, loaded);
+  const bare: Prepared = { resolved, index, held: new Set(), standIns };
+  const on = (resolved.active ?? []).flatMap((a) => (a.kind === 'entry' ? (packs.resolve(a.entry) ?? []) : []));
+  // Nobody holds a spell, so with only spells in effect there is nothing to ask.
+  if (on.every((id) => index.get(id)?.kind === 'spell')) return bare;
+  const held = inEngine(() => new Set(deriveSheet(engineCharacter(bare, packs, false, true), index).held));
+  return { ...bare, held, index: withLent(index, on.filter((id) => !held.has(id))) };
 }
 
 function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
-  const { resolved, index } = prepared(character, packs);
+  const ready = prepared(character, packs);
+  const { resolved, index } = ready;
   return inEngine(() => {
     const items = character.inventory ?? [];
     const sheetOf = (withActive: boolean, forceFlowing: boolean): { sheet: Omit<DerivedSheet, 'overridden'>, armor: () => number } => {
-      const engineChar = engineCharacter(resolved, packs, index, withActive, forceFlowing);
+      const engineChar = engineCharacter(ready, packs, withActive, forceFlowing);
       const engineSheet = deriveSheet(engineChar, index);
-      return { sheet: toSheet(engineSheet, engineChar, index, packs, items), armor: () => armorBonus(engineSheet, index) };
+      return { sheet: toSheet(engineSheet, engineChar, ready, packs, items), armor: () => armorBonus(engineSheet, index) };
     };
     const full = sheetOf(true, true);
     const overrides = Object.entries(resolved.overrides ?? {});
@@ -736,12 +723,13 @@ function levelParts(parts: Parts, ours: DerivedSheet, target: ExplainTarget): Pa
 }
 
 function explain(character: RulesCharacter, packs: RulesPacks, target: ExplainTarget): Explained | null {
-  const { resolved, index } = prepared(character, packs);
+  const ready = prepared(character, packs);
+  const { index } = ready;
   const live = resolveTarget(target, packs);
   if (live === null) return null;
   const ours = derive(character, packs);
   return inEngine(() => {
-    const engineChar = engineCharacter(resolved, packs, index, true, true);
+    const engineChar = engineCharacter(ready, packs, true, true);
     const engineSheet = deriveSheet(engineChar, index);
     const engineTarget = toEngineTarget(live);
     const parts =

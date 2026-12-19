@@ -12,12 +12,16 @@ const MAX_LEVEL = 20;
 
 export function LevelControl({ character, send, disabled }: { readonly character: Character, readonly send: Send | undefined, readonly disabled?: boolean | undefined }) {
   const { t, locale } = useI18n();
-  const { idsOfKind, nameOf } = useContent();
+  const { idsOfKind, nameOf, rules } = useContent();
   const mode = useRepairMode();
   const [open, setOpen] = useState(false);
-  const [cls, setCls] = useState(character.classes[0]?.class ?? '');
+  const live = (id: string): string => rules.resolve(id) ?? id;
+  const held = character.classes.map((c) => live(c.class));
+  // A class no pack has any more stays in the list, so that its levels can be taken away.
+  const classes = [...new Set([...idsOfKind('class'), ...held])];
+  const [cls, setCls] = useState(held[0] ?? '');
   const total = character.classes.reduce((sum, c) => sum + c.levels, 0);
-  const has = character.classes.some((c) => c.class === cls);
+  const has = held.includes(cls);
   const add = t(mode === 'ask' ? 'player.askLevel' : 'dm.chars.addLevel');
   const change = (type: 'gainLevel' | 'removeLevel'): void => {
     send?.(type, { character: character.id, class: cls });
@@ -36,7 +40,7 @@ export function LevelControl({ character, send, disabled }: { readonly character
           <label className="m-0">
             {t('dm.chars.class')}
             <select value={cls} onChange={(e) => setCls(e.target.value)}>
-              {idsOfKind('class').map((id) => (
+              {classes.map((id) => (
                 <option key={id} value={id}>
                   {nameOf(id, locale)}
                 </option>

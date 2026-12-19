@@ -61,8 +61,8 @@ function through(play: PlayCounters, max: number, change: (p: PlayState) => Play
 }
 
 function restoredOnShortRest(sheet: DerivedSheet): { all: string[], partial: { id: string, count: number }[] } {
-  const all = sheet.resources.filter((r) => r.recovery === 'short').map((r) => r.id);
-  const partial = sheet.resources.flatMap((r) => (r.recovery === 'long' && r.shortRegain ? [{ id: r.id, count: r.shortRegain }] : []));
+  const all = sheet.resources.filter((r) => r.recovery === 'short').map((r) => r.stored ?? r.id);
+  const partial = sheet.resources.flatMap((r) => (r.recovery === 'long' && r.shortRegain ? [{ id: r.stored ?? r.id, count: r.shortRegain }] : []));
   return { all, partial };
 }
 

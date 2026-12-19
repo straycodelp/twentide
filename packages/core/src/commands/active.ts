@@ -281,12 +281,11 @@ export function activeHandlers(engine: RulesEngine, packs: RulesPacks, players?:
     if (!isOverrideKey(a.key)) return refuse('invalidArgs');
     const c = own(state.characters, a.character);
     if (!c) return refuse('noCharacter');
-    const resolve = (id: string): string | null => packs.resolve(id);
-    const key = resolveKey(a.key, resolve);
+    const key = resolveKey(a.key, packs);
     const path = ['characters', c.id, 'overrides', key];
     const before = own(c.overrides, key);
     // Keys stored under an id since retired by an alias force the same number: they go with this change.
-    const aliased = Object.entries(c.overrides).flatMap(([k, o]) => (k !== key && resolveKey(k, resolve) === key ? [drop(['characters', c.id, 'overrides', k], o)] : []));
+    const aliased = Object.entries(c.overrides).flatMap(([k, o]) => (k !== key && resolveKey(k, packs) === key ? [drop(['characters', c.id, 'overrides', k], o)] : []));
     if (a.value === null) return done(...aliased, ...(before ? [drop(path, before)] : []));
     if (isWholeCastingKey(key)) return refuse('invalidArgs');
     const range = overrideRange(key);

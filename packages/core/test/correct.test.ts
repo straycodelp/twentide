@@ -278,13 +278,12 @@ describe('override keys through aliases', () => {
       entries: {}, aliases: { [RETIRED]: PERCEPTION },
     },
   ]);
-  const resolve = (id: string): string | null => aliased.resolve(id);
-
-  it('resolves the content id of a key, not a resource or the unarmed strike', () => {
-    expect(resolveKey(`skill.${RETIRED}`, resolve)).toBe(`skill.${PERCEPTION}`);
-    expect(resolveKey(overrideKeys.attackBonus(null), resolve)).toBe('attackBonus.unarmed');
-    expect(resolveKey('resource.uses:x', resolve)).toBe('resource.uses:x');
-    expect(resolveKey('ac', resolve)).toBe('ac');
+  it('resolves the ids of a key, a counter included, not the unarmed strike', () => {
+    expect(resolveKey(`skill.${RETIRED}`, aliased)).toBe(`skill.${PERCEPTION}`);
+    expect(resolveKey(overrideKeys.attackBonus(null), aliased)).toBe('attackBonus.unarmed');
+    expect(resolveKey('resource.uses:x', aliased)).toBe('resource.uses:x');
+    expect(resolveKey(`resource.uses:${RETIRED}`, aliased)).toBe(`resource.uses:${PERCEPTION}`);
+    expect(resolveKey('ac', aliased)).toBe('ac');
   });
 
   it('a key saved under a retired id still forces its number, and a live key wins over it', () => {

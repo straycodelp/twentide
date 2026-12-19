@@ -1,5 +1,6 @@
 // The DM's overrides on a derived sheet: a fixed value replaces what the derivation gives without active
 // effects, and the active effects still add on top. Every number the sheet shows has a key.
+import { byLiveKey } from './stored-ids.ts';
 import type { AbilityKey, AttackSheet, ContentId, DamageSheet, DerivedSheet, ProficiencyLevel, RulesWarning, SpellcastingSheet } from './types.ts';
 
 const ABILITIES: readonly string[] = ['str', 'dex', 'con', 'int', 'wis', 'cha'];
@@ -64,24 +65,26 @@ export function isOverrideKey(key: string): boolean {
   return ID_KINDS.includes(kind) && rest.length > 0 && rest.length <= MAX_ID;
 }
 
-/** Kinds whose id is a content id; a resource's is the engine's own. */
+/** What reads the ids in a key through the packs' aliases. */
+export interface KeyIds {
+  resolve(id: ContentId): ContentId | null;
+  counter(id: string): string;
+}
+
+/** Kinds whose id is a content id; a resource's is a counter's. */
 const CONTENT_KINDS: readonly string[] = ['skill', 'skillLevel', 'spellDc', 'spellAttack', 'attackBonus', 'attackDamage'];
 
 /** The key with its content id resolved through the packs' aliases; unchanged when nothing resolves it. */
-export function resolveKey(key: string, resolve: (id: ContentId) => ContentId | null): string {
+export function resolveKey(key: string, ids: KeyIds): string {
   const [kind, rest] = partsOf(key);
+  if (kind === 'resource' && rest !== null) return overrideKeys.resource(ids.counter(rest));
   if (rest === null || rest === UNARMED || !CONTENT_KINDS.includes(kind)) return key;
-  const live = resolve(rest);
+  const live = ids.resolve(rest);
   return live === null ? key : `${kind}.${live}`;
 }
 
 /** The overrides by resolved key; where an old key and a live one meet, the live one wins. */
-export function resolveOverrides<T>(overrides: Readonly<Record<string, T>>, resolve: (id: ContentId) => ContentId | null): Record<string, T> {
-  const entries = Object.entries(overrides);
-  const moved = entries.flatMap(([key, o]): [string, T][] => (resolveKey(key, resolve) === key ? [] : [[resolveKey(key, resolve), o]]));
-  const kept = entries.filter(([key]) => resolveKey(key, resolve) === key);
-  return Object.fromEntries([...moved, ...kept]);
-}
+export const resolveOverrides = <T>(overrides: Readonly<Record<string, T>>, ids: KeyIds): Record<string, T> => byLiveKey(overrides, (key) => resolveKey(key, ids));
 
 interface Range {
   readonly min: number
