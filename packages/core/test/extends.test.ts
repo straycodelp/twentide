@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { srdEngine, parsePack, RulesError, toEnginePacks, type TwentidePack, type RulesCharacter } from '../src/index.ts';
 
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.9.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.10.twentide.json', import.meta.url), 'utf8'));
 
 const base = (over: Record<string, unknown>): Record<string, unknown> => ({
   format: 1,

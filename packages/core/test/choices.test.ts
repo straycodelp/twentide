@@ -139,6 +139,9 @@ describe('the choices the SRD describes only in its text (vendor/srd-rules-engin
     expect(choice(rogueSheet, 'srd52:feature/rogue-thieves-cant/language')).toMatchObject({ grants: 'language', choose: 1 });
     expect(values(choice(rogueSheet, 'srd52:feature/rogue-thieves-cant/language'))).not.toContain('thieves-cant');
     expect(choice(derive(level('ranger', 2)), 'srd52:feature/ranger-deft-explorer/languages')).toMatchObject({ grants: 'language', choose: 2 });
+    const druidic = { value: 'druidic', entry: 'srd52:language/druidic', met: true };
+    expect(choice(rogueSheet, 'srd52:feature/rogue-thieves-cant/language').options).toContainEqual(druidic);
+    expect(choice(derive(level('ranger', 2)), 'srd52:feature/ranger-deft-explorer/languages').options).toContainEqual(druidic);
   });
 });
 

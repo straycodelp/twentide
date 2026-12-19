@@ -5,7 +5,7 @@ import { srdEngine, RulesError, type RulesCharacter } from '../src/index.ts';
 
 // The SRD pack in our format, as the app loads it (packs/srd).
 const rawPacks: unknown[] = [
-  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.9.twentide.json', import.meta.url), 'utf8')) as unknown,
+  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.10.twentide.json', import.meta.url), 'utf8')) as unknown,
 ];
 
 const deepFreeze = <T>(value: T): T => {

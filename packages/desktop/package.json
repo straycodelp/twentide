@@ -44,8 +44,8 @@
         "to": "app"
       },
       {
-        "from": "../../packs/srd/srd52-5.2.1-twentide.9.twentide.json",
-        "to": "packs/srd52-5.2.1-twentide.9.twentide.json"
+        "from": "../../packs/srd/srd52-5.2.1-twentide.10.twentide.json",
+        "to": "packs/srd52-5.2.1-twentide.10.twentide.json"
       },
       {
         "from": "../../vendor/srd-rules-engine/LICENSE",
