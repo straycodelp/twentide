@@ -1,4 +1,4 @@
-// HTTP: the app's files and the table's WebSocket at /table.
+// HTTP for the LAN: the app's files and the table's WebSocket at /table.
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -15,6 +15,7 @@ const TYPES: Readonly<Record<string, string>> = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
+  '.md': 'text/plain; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.webp': 'image/webp',
@@ -38,6 +39,15 @@ export interface HttpOptions {
   readonly onConnection: (connection: Connection) => void
 }
 
+/** The path a request asks for, or null when its address cannot be read: anyone on the network can send one. */
+function pathOf(request: IncomingMessage): string | null {
+  try {
+    return new URL(request.url ?? '/', 'http://table').pathname;
+  } catch {
+    return null;
+  }
+}
+
 /** The file under `root` that `pathname` names, or null when it would leave `root`. */
 export function fileUnder(root: string, pathname: string): string | null {
   let decoded: string;
@@ -53,8 +63,8 @@ export function fileUnder(root: string, pathname: string): string | null {
 }
 
 async function serveFile(appDir: string, request: IncomingMessage, response: ServerResponse): Promise<void> {
-  const pathname = new URL(request.url ?? '/', 'http://table').pathname;
-  let file = fileUnder(appDir, pathname);
+  const pathname = pathOf(request);
+  let file = pathname === null ? null : fileUnder(appDir, pathname);
   if (!file) {
     response.writeHead(400, SECURITY_HEADERS).end();
     return;
@@ -63,7 +73,8 @@ async function serveFile(appDir: string, request: IncomingMessage, response: Ser
   // Paths without a file are the app's own routes.
   if (!info?.isFile()) file = join(appDir, 'index.html');
   const type = TYPES[extname(file)] ?? 'application/octet-stream';
-  const cache = file.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable';
+  // The build names the files in assets/ after their content.
+  const cache = file.startsWith(join(resolve(appDir), 'assets') + sep) ? 'public, max-age=31536000, immutable' : 'no-cache';
   const stream = createReadStream(file);
   stream.once('error', () => response.headersSent ? response.destroy() : response.writeHead(404, SECURITY_HEADERS).end());
   stream.once('open', () => {
@@ -97,7 +108,11 @@ export function createHttpServer(options: HttpOptions): Server {
     serveFile(options.appDir, request, response).catch(() => response.destroy());
   });
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-    const pathname = new URL(request.url ?? '/', 'http://table').pathname;
+    const pathname = pathOf(request);
+    if (pathname === null) {
+      socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+      return;
+    }
     if (pathname !== TABLE_PATH || !sameOrigin(request)) {
       socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
       return;
