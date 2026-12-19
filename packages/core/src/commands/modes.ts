@@ -1,12 +1,12 @@
 // The modes a feature has on: which ones, what another would cost, and the counters that live with them.
 import { applyEffects } from '../log/effects.ts';
 import type { Effect, RuleId } from '../log/types.ts';
-import type { Handler } from '../pipeline/types.ts';
+import type { Handler, HandlerResult } from '../pipeline/types.ts';
 import type { ContentId, DerivedSheet, ModesFacts, ResourceSheet, RulesPacks } from '../rules/types.ts';
 import type { ActiveEffect, CampaignState, Character, CharacterId, EffectId } from '../state/types.ts';
 import { isEffectPath } from './active.ts';
-import { usesLeft } from './counters.ts';
-import { add, own } from './effects.ts';
+import { leaveUses, usesLeft } from './counters.ts';
+import { add, own, refuse } from './effects.ts';
 
 /** One effect of a feature in play: the feature's own (`option` is the feature) or one of its modes. */
 export interface ModeOn {
@@ -39,7 +39,7 @@ export interface ModeChange {
   readonly due: boolean
 }
 
-const holdsEntry = (sheet: DerivedSheet, id: ContentId): boolean => [...sheet.features, ...sheet.traits, ...sheet.feats].includes(id);
+export const holdsEntry = (sheet: DerivedSheet, id: ContentId): boolean => [...sheet.features, ...sheet.traits, ...sheet.feats].includes(id);
 
 /**
  * What putting `option` on changes, or null when several modes are on, none is free, and which one ends is not said.
@@ -75,6 +75,16 @@ export function costOf(c: Character, sheet: DerivedSheet, feature: ContentId): C
   const price: Cost[] = from ? [{ resource: from, amount: spend.cost }] : [];
   if (spend.own === 'first' && mine.some((m) => usesLeft(c, m.resource) > 0)) return mine;
   return spend.own === 'too' ? [...price, ...mine] : price;
+}
+
+/** The effects that take `costs`, those on one counter together, or the refusal when a counter does not hold enough. */
+export function takeCosts(c: Character, costs: readonly Cost[]): HandlerResult {
+  const totals = new Map<string, Cost>();
+  for (const { resource, amount } of costs) totals.set(resource.id, { resource, amount: amount + (totals.get(resource.id)?.amount ?? 0) });
+  const due = [...totals.values()];
+  const short = due.find((cost) => usesLeft(c, cost.resource) < cost.amount);
+  if (short) return refuse('noUsesLeft', { left: usesLeft(c, short.resource) });
+  return { effects: due.flatMap(({ resource, amount }) => leaveUses(c, resource, usesLeft(c, resource) - amount)) };
 }
 
 /** The rules a mode put on by hand breaks, with `addEffect`: one more than allowed, and a cost nobody took. */

@@ -123,6 +123,8 @@ export interface ResourceSheet {
   readonly shortRegain?: number;
   /** A use that casts this spell without a slot (a feat, a trait, an item). */
   readonly spell?: ContentId;
+  /** Spells one use of this casts without a slot, whichever is chosen (`data.casts`); absent when there are none. */
+  readonly casts?: readonly ContentId[];
   /** What is counted (`rage`, `focus`); `feature` for the uses of one entry. */
   readonly kind: string;
   /** The entry the uses belong to, when they are one entry's. */
@@ -306,6 +308,8 @@ export interface RulesPacks {
   optionOf(id: ContentId): ContentId | null;
   /** The feature whose modes a counter lives with: it is emptied when the last of them ends. */
   livesWith(resource: string): ContentId | null;
+  /** Whether a feature is used in the casting of a spell, with its cost (`data.withSpell`). */
+  withSpell(id: ContentId): boolean;
 }
 
 /** The modes of a feature: its `option` entries, put on as active effects. */

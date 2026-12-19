@@ -7,7 +7,7 @@ import { commandKey, srdEngine, TableClient, type OutboxEntry } from '@twentide/
 import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile, type PackProblem } from '../src/index.ts';
 import { addedPacks, checkPackFile, keepPack, satisfies } from '../src/packs.ts';
 
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.5.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.6.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const builtIn: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
 const dir = mkdtempSync(join(tmpdir(), 'twentide-packs-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));

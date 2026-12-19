@@ -52,7 +52,7 @@ const entries = {
   [trait('idle')]: entry('trait', []),
 };
 
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.5.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.6.twentide.json', import.meta.url), 'utf8'));
 const packWith = (over: Record<string, unknown> = {}) => ({
   format: 1, id: 'table', version: '1.0.0', title: { en: 'Test' }, licence: 'private', visibility: 'players', languages: ['en'],
   engine: { name: 'srd-rules-engine', format: '1' }, requires: [{ id: 'srd52', version: '1.0.0' }], entries: { ...entries, ...over },

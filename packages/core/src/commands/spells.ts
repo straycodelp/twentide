@@ -2,17 +2,19 @@
 import * as v from 'valibot';
 import type { Effect, Path, RuleId } from '../log/types.ts';
 import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
-import type { DerivedSheet, RulesEngine, RulesPacks, SpellcastingSheet, SpellFacts } from '../rules/types.ts';
+import type { DerivedSheet, ResourceSheet, RulesEngine, RulesPacks, SpellcastingSheet, SpellFacts } from '../rules/types.ts';
 import type { ActiveEffect, CampaignState, Character, SpellSection } from '../state/types.ts';
 import { concentrationDrops, concentrationId, durationSchema, effectId, integer, lastsSchema, placed } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
-import { leaveUses, usesLeft } from './counters.ts';
+import { usesLeft } from './counters.ts';
 import { add, done, drop, own, put, refuse, set } from './effects.ts';
 import { coinAmount, coinEffects, COINS } from './inventory.ts';
+import { costOf, holdsEntry, takeCosts, type Cost } from './modes.ts';
 import { counterLimit, playSheet } from './play.ts';
 
 const MAX_PREPARED_CHANGES = 50;
+const MAX_WITH = 10;
 
 type List = 'cantrips' | 'known' | 'prepared';
 
@@ -39,6 +41,8 @@ const castSchema = v.strictObject({
   effect: v.nullable(v.strictObject({ targets: v.record(characterId, effectId), duration: durationSchema, lasts: lastsSchema })),
   coins: v.nullable(v.strictObject({ cp: coinAmount, sp: coinAmount, ep: coinAmount, gp: coinAmount, pp: coinAmount })),
   combat: v.nullable(v.pipe(v.string(), v.maxLength(100))),
+  /** Features used in this casting (Metamagic); `pay: false` uses one and spends nothing. */
+  with: v.optional(v.pipe(v.array(v.strictObject({ feature: contentId, pay: v.boolean() })), v.maxLength(MAX_WITH)), []),
 });
 
 type Cast = v.InferOutput<typeof castSchema>;
@@ -68,33 +72,58 @@ function usesList(caster: SpellcastingSheet, list: List): boolean {
 
 interface Payment {
   readonly effects: readonly Effect[]
+  /** The use of a counter, taken together with what the features used with the spell cost. */
+  readonly costs: readonly Cost[]
   readonly level: number
 }
 
+const castBy = (r: ResourceSheet, spell: string): boolean => r.spell === spell || r.casts?.includes(spell) === true;
+
 /** What paying for the spell spends, and the level it is cast at; a reason when it cannot be paid. */
 function payFor(c: Character, sheet: DerivedSheet, spell: string, facts: SpellFacts, paid: Cast['pay']): Payment | string {
-  if (paid === null) return facts.level === 0 ? { effects: [], level: 0 } : 'invalidArgs';
+  if (paid === null) return facts.level === 0 ? { effects: [], costs: [], level: 0 } : 'invalidArgs';
   if (facts.level === 0) return 'invalidArgs';
-  if ('ritual' in paid) return facts.ritual ? { effects: [], level: facts.level } : 'notRitual';
+  if ('ritual' in paid) return facts.ritual ? { effects: [], costs: [], level: facts.level } : 'notRitual';
   if ('slot' in paid) {
     const used = own(c.slots.used, String(paid.slot)) ?? 0;
     if (paid.slot < facts.level || used >= (sheet.spellSlots[paid.slot - 1] ?? 0)) return 'noSlot';
-    return { effects: [add(['characters', c.id, 'slots', 'used', String(paid.slot)], 1)], level: paid.slot };
+    return { effects: [add(['characters', c.id, 'slots', 'used', String(paid.slot)], 1)], costs: [], level: paid.slot };
   }
   if ('pact' in paid) {
     const pact = sheet.pactSlots;
     if (!pact || pact.level < facts.level || c.slots.pactUsed >= pact.count) return 'noSlot';
-    return { effects: [add(['characters', c.id, 'slots', 'pactUsed'], 1)], level: pact.level };
+    return { effects: [add(['characters', c.id, 'slots', 'pactUsed'], 1)], costs: [], level: pact.level };
   }
-  const resource = sheet.resources.find((r) => r.id === paid.use && r.spell === spell);
-  const left = resource ? usesLeft(c, resource) : 0;
-  if (!resource || left < 1) return 'noUse';
-  return { effects: leaveUses(c, resource, left - 1), level: facts.level };
+  const resource = sheet.resources.find((r) => r.id === paid.use && castBy(r, spell));
+  if (!resource || usesLeft(c, resource) < 1) return 'noUse';
+  return { effects: [], costs: [{ resource, amount: 1 }], level: facts.level };
+}
+
+interface Beside {
+  readonly costs: readonly Cost[]
+  readonly broken: readonly RuleId[]
+}
+
+/** What the features used with the spell cost, or why one cannot be. */
+function besideOf(c: Character, sheet: DerivedSheet, packs: RulesPacks, used: Cast['with']): Beside | string {
+  const features = used.map((u) => packs.resolve(u.feature));
+  if (new Set(features).size !== features.length) return 'invalidArgs';
+  const each = used.map(({ pay: paid }, i): Beside | string => {
+    const feature = features[i] ?? null;
+    if (feature === null || !holdsEntry(sheet, feature)) return 'noFeature';
+    if (!packs.withSpell(feature)) return 'notWithSpell';
+    const costs = costOf(c, sheet, feature);
+    return paid ? { costs, broken: [] } : { costs: [], broken: costs.length > 0 ? ['featureNotPaid'] : [] };
+  });
+  const refused = each.find((b) => typeof b === 'string');
+  if (refused !== undefined) return refused;
+  const beside = each.filter((b) => typeof b !== 'string');
+  return { costs: beside.flatMap((b) => b.costs), broken: [...new Set(beside.flatMap((b) => b.broken))] };
 }
 
 /** Whether the spell is ready: on the class's ready list, or, when no class is named, given by the sheet or cast by a use of it. */
 function isReady(sheet: DerivedSheet, caster: SpellcastingSheet | null, spell: string, paid: Cast['pay']): boolean {
-  if (caster === null) return sheet.resources.some((r) => r.spell === spell);
+  if (caster === null) return sheet.resources.some((r) => castBy(r, spell));
   // A spellbook's rituals are cast from the book, prepared or not.
   const fromBook = paid !== null && 'ritual' in paid && caster.preparation === 'spellbook' && caster.known?.chosen.includes(spell) === true;
   return fromBook || caster.ready.includes(spell);
@@ -168,6 +197,10 @@ export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: 
 
     const payment = payFor(c, sheet, spell.id, spell.facts, a.pay);
     if (typeof payment === 'string') return refuse(payment);
+    const beside = besideOf(c, sheet, packs, a.with);
+    if (typeof beside === 'string') return refuse(beside);
+    const taken = takeCosts(c, [...payment.costs, ...beside.costs]);
+    if ('reject' in taken) return taken;
     if (spell.facts.concentration !== (a.concentration !== null)) return refuse(spell.facts.concentration ? 'invalidArgs' : 'notConcentration');
     if (a.concentration !== null && c.concentration?.id === a.concentration) return refuse('exists');
     if (a.coins && COINS.some((coin) => (a.coins?.[coin] ?? 0) > c.coins[coin])) return refuse('notEnoughCoins');
@@ -180,8 +213,8 @@ export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: 
       a.concentration === null
         ? []
         : [...(c.concentration ? concentrationDrops(state, c.concentration.id) : []), set(['characters', c.id, 'concentration'], { spell: spell.id, id: a.concentration }, c.concentration)];
-    const broken: RuleId[] = isReady(sheet, caster, spell.id, a.pay) ? [] : ['spellNotReady'];
-    return { effects: [...payment.effects, ...concentration, ...targets, ...(a.coins ? coinEffects(c, a.coins, -1) : [])], broken };
+    const broken: RuleId[] = [...(isReady(sheet, caster, spell.id, a.pay) ? [] : ['spellNotReady']), ...beside.broken];
+    return { effects: [...payment.effects, ...taken.effects, ...concentration, ...targets, ...(a.coins ? coinEffects(c, a.coins, -1) : [])], broken };
   };
 
   return {

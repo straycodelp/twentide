@@ -78,7 +78,7 @@ export const CHARACTER_FIELDS = {
   'slots.pactUsed': { by: ['spendSlot', 'restoreSlot'] },
   'resources.*.used': { correct: 'resourceUsed' },
   'resources.*.held': { by: ['useResource', 'restoreResource'] },
-  concentration: { by: ['startConcentration', 'endConcentration'] },
+  concentration: { by: ['startConcentration', 'endConcentration', 'concentrationSave'] },
   inspiration: { correct: 'inspiration' },
   'forms.active': { not: 'no command writes it' },
   'inventory.*.entry': { by: ['removeItem', 'addItem'] },

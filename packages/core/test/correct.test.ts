@@ -272,7 +272,7 @@ describe('override keys through aliases', () => {
   const RETIRED = 'homebrew:skill/old-perception';
   const PERCEPTION = 'srd52:skill/perception';
   const aliased = srdEngine.loadPacks([
-    JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.5.twentide.json', import.meta.url), 'utf8')) as unknown,
+    JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.6.twentide.json', import.meta.url), 'utf8')) as unknown,
     {
       format: 1, id: 'homebrew', version: '1.0.0', title: { en: 'Private' }, licence: 'private', visibility: 'players', languages: ['en'],
       entries: {}, aliases: { [RETIRED]: PERCEPTION },

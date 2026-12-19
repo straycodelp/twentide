@@ -68,7 +68,16 @@ function holds(engine: RulesEngine, packs: RulesPacks, cause: Character, entry: 
   const classes = new Set(cause.classes.map((cl) => cl.class));
   if (packs.spellClasses(id).some((cl) => classes.has(cl))) return true;
   const sheet = sheetOf(engine, packs, cause);
-  return sheet !== null && [...sheet.features, ...sheet.traits, ...sheet.feats].includes(id);
+  return sheet !== null && ([...sheet.features, ...sheet.traits, ...sheet.feats].includes(id) || castsIt(sheet, id));
+}
+
+/** Whether the sheet gives the spell outside the lists a person fills: by a subclass, a species, a feat or a counter. */
+function castsIt(sheet: DerivedSheet, spell: string): boolean {
+  return (
+    sheet.spellcasting.some((s) => s.ready.includes(spell)) ||
+    sheet.grantedSpells.some((g) => g.spell === spell) ||
+    sheet.resources.some((r) => r.spell === spell || r.casts?.includes(spell) === true)
+  );
 }
 
 /** Effects put whose cause does not hold their entry (`effectSource`). */

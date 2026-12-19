@@ -5,6 +5,7 @@ import { activeHandlers } from './active.ts';
 import { campaignHandlers, packHandlers } from './campaign.ts';
 import { characterHandlers } from './character.ts';
 import { combatHandlers } from './combat.ts';
+import { concentrationHandlers } from './concentration.ts';
 import { correctHandlers } from './correct.ts';
 import { encounterHandlers } from './encounters.ts';
 import { featureHandlers } from './features.ts';
@@ -18,7 +19,7 @@ export function createHandlers(engine: RulesEngine, packs: RulesPacks, playerPac
   const handlers: Readonly<Record<string, Handler>> = {
     ...campaignHandlers, ...packHandlers(packs), ...characterHandlers(engine, packs, playerPacks), ...playHandlers(engine, packs, playerPacks), ...inventoryHandlers(packs, playerPacks),
     ...activeHandlers(engine, packs, playerPacks), ...combatHandlers(engine, packs), ...encounterHandlers(packs), ...spellHandlers(engine, packs, playerPacks),
-    ...correctHandlers(engine, packs, playerPacks), ...featureHandlers(engine, packs, playerPacks),
+    ...correctHandlers(engine, packs, playerPacks), ...featureHandlers(engine, packs, playerPacks), ...concentrationHandlers(engine, packs),
   };
   const limit = counterLimit(engine, packs);
   return Object.fromEntries(Object.entries(handlers).map(([type, handler]) => [type, emptiesWithModes(handler, packs, limit)]));

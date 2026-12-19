@@ -116,6 +116,7 @@ export { asRequest, cellFor, DEFAULT_PERMISSIONS, matrixPermission, requestsFor,
 export { createHandlers } from './commands/index.ts';
 export { changeOf, costOf, modesOn, type Cost, type ModeChange, type ModeOn } from './commands/modes.ts';
 export { usesLeft } from './commands/counters.ts';
+export { concentrationDc } from './commands/concentration.ts';
 export { CHARACTER_FIELDS, type CorrectField, type FieldRepair } from './commands/correct.ts';
 export { createRulesCheck, createSheetDeriver, sheetOf, toRules } from './rules/check.ts';
 export { isOverrideKey, overrideKeys, overrideRange, PROFICIENCY_LEVELS } from './rules/overrides.ts';

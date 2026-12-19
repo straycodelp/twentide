@@ -26,6 +26,7 @@ import {
 import { toEnginePacks, type EnginePack } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { parsePack } from '../packs/schema.ts';
+import { indexCasting } from './casting.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
 import { srdPlay } from './srd-engine-play.ts';
 import { indexModes, type ModeIndex } from './modes.ts';
@@ -61,6 +62,9 @@ const slugIds = new WeakMap<RulesPacks, ReadonlyMap<string, string>>();
 
 /** The counters that start empty and are filled in play (`data.fills`), by id. */
 const filledInPlay = new WeakMap<RulesPacks, ReadonlySet<string>>();
+
+/** The spells each counter casts (`data.casts`), by the counter's id. */
+const castByCounter = new WeakMap<RulesPacks, ReadonlyMap<string, readonly string[]>>();
 
 /** The ids of the counters the `uses` effects of an entry give, as the engine names them. */
 function countersOf(entry: string, effects: readonly EngineEffect[]): string[] {
@@ -162,6 +166,11 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
     const filled = new Set([...index.values()].flatMap((entry) => (entry.data?.['fills'] === 'play' ? countersOf(entry.id, entry.effects) : [])));
     const resolve = (id: string): string | null => ids.resolve(id);
     const modes: ModeIndex = indexModes([...index.values()], resolve, (entry) => countersOf(entry.id, index.get(entry.id)?.effects ?? []));
+    const spellOf = (id: string): string | null => {
+      const live = ids.resolve(id);
+      return live !== null && spells.has(live) ? live : null;
+    };
+    const casting = indexCasting([...index.values()], spellOf, (entry) => countersOf(entry.id, index.get(entry.id)?.effects ?? []));
     const handle: RulesPacks = Object.freeze({
       engine: VERSION,
       // Every entry of every pack, whether or not the engine computes it: a character may use a text-only entry.
@@ -175,9 +184,11 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       modes: (id: string) => modes.modes.get(ids.resolve(id) ?? '') ?? null,
       optionOf: (id: string) => modes.parents.get(ids.resolve(id) ?? '') ?? null,
       livesWith: (resource: string) => modes.counters.get(resource) ?? null,
+      withSpell: (id: string) => casting.withSpell.has(ids.resolve(id) ?? ''),
     });
     indexes.set(handle, index);
     filledInPlay.set(handle, filled);
+    castByCounter.set(handle, casting.casts);
     slugIds.set(handle, slugIndex(handle.ids));
     return handle;
   });
@@ -492,6 +503,7 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
         ...(filledInPlay.get(packs)?.has(r.id) && { fills: 'play' as const }),
         ...(r.shortRegain !== undefined && { shortRegain: r.shortRegain }),
         ...(r.spell !== undefined && { spell: r.spell }),
+        ...castsOf(packs, r.id),
         kind: r.kind,
         ...(r.entry !== undefined && { entry: r.entry }),
         ...countsOf(sheet, r.covers),
@@ -512,6 +524,11 @@ function toSheet(sheet: EngineSheet, character: Character, index: PackIndex, pac
       ...attunementOver(items, sheet.attunement.max),
     ],
   };
+}
+
+function castsOf(packs: RulesPacks, counter: string): { casts?: readonly string[] } {
+  const casts = castByCounter.get(packs)?.get(counter);
+  return casts ? { casts } : {};
 }
 
 /** The features of the sheet a class counter stands for; the engine names them by a pattern on their slug. */

@@ -1,7 +1,7 @@
 // What a table does to a character most: damage, healing, temporary hit points, rests. Each asks in a dialog.
 import { BedDouble, Coffee, Heart, Shield, Swords, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
-import type { Character } from '@twentide/core';
+import { concentrationDc, type Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Overlay, Warning } from '../ui/kit.tsx';
@@ -10,7 +10,6 @@ import type { Send } from './Play.tsx';
 
 const MAX_AMOUNT = 100_000;
 const STEPS = [1, 5, 10, -1] as const;
-const CONCENTRATION_MIN_DC = 10;
 
 type Mode = 'damage' | 'heal' | 'temp' | 'short' | 'long';
 
@@ -115,7 +114,7 @@ function AmountDialog({ character, max, mode, title, send, onClose }: {
           </label>
         )}
         {mode === 'damage' && character.concentration && (
-          <Warning>{t('qa.concentration', { spell: nameOf(character.concentration.spell, locale), dc: Math.max(CONCENTRATION_MIN_DC, Math.floor(amount / 2)) })}</Warning>
+          <Warning>{t('qa.concentration', { spell: nameOf(character.concentration.spell, locale), dc: concentrationDc(amount) })}</Warning>
         )}
         {mode === 'damage' && character.hp.temp > 0 && <p className="m-0 text-sm text-muted-foreground">{t('qa.tempFirst')}</p>}
         {mode === 'temp' && <p className="m-0 text-sm text-muted-foreground">{t('qa.tempNoStack')}</p>}

@@ -1,15 +1,14 @@
 // Using a feature: its cost, its effect or its mode, and the mode it replaces, in one fact.
 import * as v from 'valibot';
 import type { RuleId } from '../log/types.ts';
-import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
+import type { Author, Handler } from '../pipeline/types.ts';
 import type { ContentId, RulesEngine, RulesPacks } from '../rules/types.ts';
-import type { CampaignState, Character } from '../state/types.ts';
+import type { CampaignState } from '../state/types.ts';
 import { durationSchema, effectId, lastsSchema, placed, type Placed } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
-import { leaveUses, usesLeft } from './counters.ts';
 import { drop, own, refuse } from './effects.ts';
-import { changeOf, costOf, modesOn, type Cost, type ModeChange, type ModeOn } from './modes.ts';
+import { changeOf, costOf, holdsEntry, modesOn, takeCosts, type ModeChange, type ModeOn } from './modes.ts';
 import { counterLimit, playSheet } from './play.ts';
 
 const schema = v.strictObject({
@@ -37,13 +36,6 @@ const putAgain = (on: readonly ModeOn[], effect: Placed | null): ModeChange => (
   due: true,
 });
 
-/** The effects that take `costs`, or the refusal when a counter does not hold enough. */
-function take(c: Character, costs: readonly Cost[]): HandlerResult {
-  const short = costs.find((cost) => usesLeft(c, cost.resource) < cost.amount);
-  if (short) return refuse('noUsesLeft', { left: usesLeft(c, short.resource) });
-  return { effects: costs.flatMap(({ resource, amount }) => leaveUses(c, resource, usesLeft(c, resource) - amount)) };
-}
-
 export function featureHandlers(engine: RulesEngine, packs: RulesPacks, players?: PlayerPacks): Readonly<Record<string, Handler>> {
   /** The live option of `feature` the command names, null when the feature has no modes, or the refusal's code. */
   const optionOf = (a: Use, feature: ContentId, by: Author): { option: ContentId | null } | string => {
@@ -62,7 +54,7 @@ export function featureHandlers(engine: RulesEngine, packs: RulesPacks, players?
     const sheet = playSheet(engine, packs, c);
     if (!sheet) return refuse('badCharacter');
     const feature = packs.resolve(a.feature);
-    if (feature === null || ![...sheet.features, ...sheet.traits, ...sheet.feats].includes(feature)) return refuse('noFeature');
+    if (feature === null || !holdsEntry(sheet, feature)) return refuse('noFeature');
     if (a.combat !== null && state.combat?.id !== a.combat) return refuse('staleCombat');
     const picked = optionOf(a, feature, by);
     if (typeof picked === 'string') return refuse(picked);
@@ -73,7 +65,7 @@ export function featureHandlers(engine: RulesEngine, packs: RulesPacks, players?
     if (change === null) return refuse('modesFull');
     const costs = change.due ? costOf(c, sheet, feature) : [];
     if (costs.length === 0 && a.effect === null) return refuse('nothingToUse');
-    const paid = a.pay ? take(c, costs) : { effects: [] };
+    const paid = a.pay ? takeCosts(c, costs) : { effects: [] };
     if ('reject' in paid) return paid;
 
     // A change that costs nothing goes on until the mode it replaces would have ended, or it would never end.
