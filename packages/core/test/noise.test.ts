@@ -92,7 +92,7 @@ describe('official IK vectors', () => {
 
 // ---------- the join of a device ----------
 
-const PROLOGUE = utf8Encode('twentide/1campaign-123');
+const PROLOGUE = utf8Encode('table/1campaign-123');
 const root = signingKeyFromSeed(seed());
 const table = signingKeyFromSeed(seed());
 const device = signingKeyFromSeed(seed());
@@ -155,7 +155,7 @@ describe('joining a table', () => {
   });
 
   it('another campaign (prologue) fails', () => {
-    expect(() => join({ clientSeed: device.secretKey, cert: certify(device.publicKey), prologue: utf8Encode('twentide/1other') })).toThrow(NoiseError);
+    expect(() => join({ clientSeed: device.secretKey, cert: certify(device.publicKey), prologue: utf8Encode('table/1other') })).toThrow(NoiseError);
   });
 
   it('every single-byte change of message 1 is detected', () => {

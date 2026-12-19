@@ -95,6 +95,7 @@ export function convertSrd(source: SrdSource, options: SrdOptions): ContentPack 
   }
 
   return parseContentPack({
+    kind: 'pack',
     format: 2,
     id: first.manifest.id,
     version: options.version,

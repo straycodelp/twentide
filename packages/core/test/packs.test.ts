@@ -11,10 +11,11 @@ import {
   toBase64Url,
   toEnginePack,
   utf8Decode,
-  type TwentidePack,
+  type PackV1,
 } from '../src/index.ts';
 
 const pack = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  kind: 'pack',
   format: 1,
   id: 'demo',
   version: '1.0.0',
@@ -47,6 +48,8 @@ describe('parsePack', () => {
     const bad: [string, unknown][] = [
       ['not an object', 'pack'],
       ['another format', pack({ format: 2 })],
+      ['a file that does not say what it is', pack({ kind: undefined })],
+      ['a file of another kind', pack({ kind: 'export' })],
       ['an unknown field', pack({ extra: true })],
       ['an invalid id', pack({ id: 'Demo' })],
       ['a version that is not semver', pack({ version: 'latest' })],
@@ -101,7 +104,7 @@ describe('the pack file and its hash', () => {
 
   it('changes with any change of content', () => {
     const parsed = parsePack(pack());
-    const edited: TwentidePack = { ...parsed, version: '1.0.1' };
+    const edited: PackV1 = { ...parsed, version: '1.0.1' };
     expect(packHash(edited)).not.toBe(packHash(parsed));
   });
 });

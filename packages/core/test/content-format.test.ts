@@ -5,7 +5,7 @@ import { addingProblems, parseContentPack, parsePack, toEngineEntry, type Conten
 
 type Fields = Record<string, unknown>;
 const text = { en: { name: 'Test' } };
-const base = { format: 2, version: '1.0.0', title: { en: 'Test' }, licence: 'private', visibility: 'players', languages: ['en'] };
+const base = { kind: 'pack', format: 2, version: '1.0.0', title: { en: 'Test' }, licence: 'private', visibility: 'players', languages: ['en'] };
 const pack = (id: string, entries: Fields, more: Fields = {}) => ({ ...base, id, entries, ...more });
 const trait = (effects: unknown[], more: Fields = {}) => ({ kind: 'trait', text, data: {}, effects, ...more });
 const withEffects = (...effects: unknown[]) => pack('a', { 'a:trait/x': trait(effects) });

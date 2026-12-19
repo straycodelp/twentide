@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { campaignWithCharacter, either, expect, openPlayer, openSection, test } from './app.ts';
 
 const pack = {
+  kind: 'pack',
   format: 1,
   id: 'table',
   version: '1.0.0',
@@ -73,7 +74,7 @@ test('packs: the DM adds one from a file, and the phones receive it', async ({ p
 test('packs: what an update of one takes from another is listed for the DM', async ({ program }) => {
   const { app, page: dm } = program;
   await campaignWithCharacter(program);
-  const head = { format: 2, licence: 'private', visibility: 'players', languages: ['en'] };
+  const head = { kind: 'pack', format: 2, licence: 'private', visibility: 'players', languages: ['en'] };
   const trait = (effects: readonly object[]) => ({ kind: 'trait', text: { en: { name: 'Deep lungs' } }, data: {}, effects });
   const tide = (version: string, effects: readonly object[]) => ({ ...head, id: 'tide', version, title: { en: 'Tide' }, entries: { 'tide:trait/lungs': trait(effects) } });
   const diver = {

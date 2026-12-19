@@ -113,6 +113,7 @@ const uses = (over: Record<string, unknown>) => ({ type: 'uses', term: 3, rechar
 const filled = (name: string, over: Record<string, unknown> = {}) => ({ kind: 'trait', text: { en: { name } }, data: { fills: 'play' }, rules: { effects: [uses(over)] } });
 const granted = ['tide', 'breath', 'stars'].map((slug) => `table:trait/${slug}`);
 const tablePack = {
+  kind: 'pack',
   format: 1,
   id: 'table',
   version: '1.0.0',
@@ -134,7 +135,7 @@ const BREATH = 'uses:table:trait/breath';
 const STARS = 'reserve:stars';
 
 describe('a counter filled in play', () => {
-  const packs = srdEngine.loadPacks([JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.10.twentide.json', import.meta.url), 'utf8')), tablePack]);
+  const packs = srdEngine.loadPacks([JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.11.twentide.json', import.meta.url), 'utf8')), tablePack]);
   const table = createHandlers(srdEngine, packs);
   const diver = (): Session => {
     const s = campaign(table, createRulesCheck(srdEngine, packs));

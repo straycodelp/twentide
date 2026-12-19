@@ -181,7 +181,7 @@ export class TableClient {
     const { campaign, table } = this.#state;
     const noise = new IKHandshake({
       initiator: true,
-      prologue: utf8Encode(`twentide/1${campaign}`),
+      prologue: utf8Encode(`table/1${campaign}`),
       staticKey: noiseKeyPairFromSeed(key.secretKey),
       remoteStatic: noisePublicKey(fromBase64Url(table)),
       ephemeralSecret: await random.bytes(32),

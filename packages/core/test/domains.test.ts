@@ -52,7 +52,7 @@ const start: UnsignedFact = {
 
 describe('labels', () => {
   it('are the label in ASCII, a zero byte, then the data', () => {
-    expect(labelled('twentide/x/1', Uint8Array.of(7, 8))).toEqual(Uint8Array.of(...utf8Encode('twentide/x/1'), 0, 7, 8));
+    expect(labelled('x/1', Uint8Array.of(7, 8))).toEqual(Uint8Array.of(...utf8Encode('x/1'), 0, 7, 8));
   });
 
   it('are all distinct, and none is a prefix of another', () => {
@@ -62,7 +62,7 @@ describe('labels', () => {
   });
 
   it('refuses a label that is not plain lowercase ASCII', () => {
-    for (const bad of ['', 'Twentide/x', 'twentide/x\u0000', 'twentide/é', 'twentide x']) expect(() => labelled(bad, new Uint8Array())).toThrow();
+    for (const bad of ['', 'Fact/x', 'fact/x\u0000', 'fact/é', 'fact x', 'fact']) expect(() => labelled(bad, new Uint8Array())).toThrow();
     expect(() => signedBodyDomain('Grant')).toThrow();
   });
 });

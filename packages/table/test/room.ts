@@ -45,7 +45,7 @@ import { GENESIS_HASH, nonceOf, render, tableKey } from './support.ts';
 export { tableKey };
 
 const packs = srdEngine.loadPacks([
-  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.10.twentide.json', import.meta.url), 'utf8')) as unknown,
+  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.11.twentide.json', import.meta.url), 'utf8')) as unknown,
 ]);
 export const handlers = createHandlers(srdEngine, packs);
 export const rules = createRulesCheck(srdEngine, packs);
@@ -212,7 +212,7 @@ export async function rawHello(r: Room, device: SigningKeyPair, secret?: string,
   const connection = await r.transport.connect();
   const noise = new IKHandshake({
     initiator: true,
-    prologue: utf8Encode(`twentide/1${CAMPAIGN}`),
+    prologue: utf8Encode(`table/1${CAMPAIGN}`),
     staticKey: noiseKeyPairFromSeed(device.secretKey),
     remoteStatic: noisePublicKey(tableKey.publicKey),
     ephemeralSecret,

@@ -704,7 +704,7 @@ export const en = {
   'dm.packs.skipped.given': '“{what}” is already in the entry, which keeps its own',
   'dm.packs.problem.file': 'The file could not be read.',
   'dm.packs.problem.tooBig': 'The file is too large.',
-  'dm.packs.problem.notPack': 'This is not a pack this program can read. Choose a file ending in .twentide.json; if it is one, it has a mistake, or it was written for a later version of the program:',
+  'dm.packs.problem.notPack': 'This is not a pack this program can read. Packs usually end in .twentide.json; if this is one, it has a mistake, or it was written for another version of the program:',
   'dm.packs.problem.builtIn': 'The program already includes this pack.',
   'dm.packs.problem.same': 'This pack is already in the campaign.',
   'dm.packs.problem.required': 'Another pack needs it.',

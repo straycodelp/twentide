@@ -2,11 +2,12 @@
 // also on an entry of a pack that declares no engine.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { srdEngine, parsePack, RulesError, toEnginePacks, type TwentidePack, type RulesCharacter } from '../src/index.ts';
+import { srdEngine, parsePack, RulesError, toEnginePacks, type PackV1, type RulesCharacter } from '../src/index.ts';
 
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.10.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.11.twentide.json', import.meta.url), 'utf8'));
 
 const base = (over: Record<string, unknown>): Record<string, unknown> => ({
+  kind: 'pack',
   format: 1,
   version: '1.0.0',
   title: { en: 'Test' },
@@ -54,7 +55,7 @@ const hero = (species: string): RulesCharacter => ({
 });
 
 // `engine: undefined` in an override stands for a pack that declares none.
-const parsed = (...packs: Record<string, unknown>[]): TwentidePack[] =>
+const parsed = (...packs: Record<string, unknown>[]): PackV1[] =>
   packs.map((p) => parsePack(Object.fromEntries(Object.entries(p).filter(([, value]) => value !== undefined))));
 
 const load = (...packs: Record<string, unknown>[]) => () => toEnginePacks(parsed(...packs));

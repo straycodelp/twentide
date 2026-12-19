@@ -1,5 +1,5 @@
 // The vendor's entries as a format 1 pack, which carries the engine's own format: what the content format is compared with.
-import { LANGS, parsePack, type ContentPack, type TwentidePack } from '@twentide/core/packs';
+import { LANGS, parsePack, type ContentPack, type PackV1 } from '@twentide/core/packs';
 import type { SrdEntry, SrdSource } from '../src/convert.ts';
 
 export const sourceEntries = (source: SrdSource): SrdEntry[] => Object.values(source.files).flatMap((file) => file.entries);
@@ -12,7 +12,7 @@ export function sourceText(source: SrdSource, file: string, entry: SrdEntry): Re
   return { en: of('en'), it: of('it') };
 }
 
-export function formatOne(source: SrdSource, like: ContentPack): TwentidePack {
+export function formatOne(source: SrdSource, like: ContentPack): PackV1 {
   const { format: _format, entries, extends: _none, aliases: _aliases, ...head } = like;
   return parsePack({
     ...head,

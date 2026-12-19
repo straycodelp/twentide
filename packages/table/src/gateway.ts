@@ -272,7 +272,7 @@ export class Gateway {
     if (!first) return null;
     const noise = new IKHandshake({
       initiator: false,
-      prologue: utf8Encode(`twentide/1${campaign}`),
+      prologue: utf8Encode(`table/1${campaign}`),
       staticKey: noiseKeyPairFromSeed(key.secretKey),
       ephemeralSecret: await random.bytes(32),
     });

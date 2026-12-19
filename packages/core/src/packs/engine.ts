@@ -8,7 +8,7 @@ import type { AnyPack } from './any.ts';
 import { PackError } from './errors.ts';
 import { indexIds } from './ids.ts';
 import { playOfData, type CounterFacts, type PlayFacts } from './play-facts.ts';
-import { kindOf, type TwentidePack } from './schema.ts';
+import { kindOf, type PackV1 } from './schema.ts';
 import type { Effect } from './v2/effects.ts';
 import { lostNames } from './v2/references.ts';
 import { isComputed, type ContentExtension, type ContentPack, type Use } from './v2/schema.ts';
@@ -155,7 +155,7 @@ function addedPart(pack: AnyPack, key: string, id: string, read: ReadPart): Part
     const extension = pack.extends?.[key];
     return extension && isComputed(extension) ? read(pack, id, extension) : null;
   }
-  const extension: NonNullable<TwentidePack['extends']>[string] | undefined = pack.extends?.[key];
+  const extension: NonNullable<PackV1['extends']>[string] | undefined = pack.extends?.[key];
   if (extension === undefined || (extension.data === undefined && extension.rules === undefined)) return null;
   const where = `${pack.id} extends ${key}`;
   if (pack.engine === undefined) throw new PackError('format', `${where}: data and rules need a pack that declares an engine`);

@@ -1,7 +1,7 @@
 // Pack files: format, validation, hash, and the mapping to the engine. Imports nothing platform-specific and
 // not the rules engine, so build scripts can use it as `@twentide/core/packs`.
 export { PackError, type PackErrorCode } from './errors.ts';
-export { LANGS, parsePack, type Lang, type TwentideEntry, type TwentidePack } from './schema.ts';
+export { LANGS, parsePack, type Lang, type PackV1Entry, type PackV1 } from './schema.ts';
 export { packBytes, packHash, packHashOfBytes } from './file.ts';
 export { parseAnyPack, type AnyPack } from './any.ts';
 export { toEnginePack, toEnginePacks, type EngineEntry, type EnginePack, type Skipped } from './engine.ts';

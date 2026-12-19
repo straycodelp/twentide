@@ -4,7 +4,7 @@ import type { CampaignId, EpochId, Key, LogPoint } from '../log/types.ts';
 export interface Signed<B> {
   readonly body: B
   readonly by: Key
-  /** Over `twentide/<body.kind>/sig/1` || 0 || canonical JSON of body. */
+  /** Over `<body.kind>/sig/1` || 0 || canonical JSON of body. */
   readonly sig: string
 }
 

@@ -153,7 +153,7 @@ export class NoiseTransport {
 
 export interface IKOptions {
   readonly initiator: boolean;
-  /** "twentide/1" followed by the campaign id; both sides must agree. */
+  /** "table/1" followed by the campaign id; both sides must agree. */
   readonly prologue?: Uint8Array;
   readonly staticKey: NoiseKeyPair;
   /** The responder's static key: the client knows the table's key from the QR, the link or a past join. */

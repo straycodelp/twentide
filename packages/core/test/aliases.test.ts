@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { srdEngine, indexIds, PackError, parsePack, type RulesCharacter } from '../src/index.ts';
 
 const base = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  kind: 'pack',
   format: 1,
   id: 'homebrew',
   version: '1.0.0',
@@ -90,7 +91,7 @@ const wizard = (cls: string, species: string): RulesCharacter => ({
 });
 
 describe('a pack of our own entries loads beside the SRD', () => {
-  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.10.twentide.json', import.meta.url), 'utf8'));
+  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.11.twentide.json', import.meta.url), 'utf8'));
   // No `engine` field: text and data of our own, in kinds and shapes the engine does not know.
   const ours = {
     ...base({ requires: [{ id: 'srd52', version: '5.2.1' }], languages: ['it'] }),
@@ -122,7 +123,7 @@ describe('a pack of our own entries loads beside the SRD', () => {
 });
 
 describe('the rules engine reads retired ids', () => {
-  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.10.twentide.json', import.meta.url), 'utf8'));
+  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.11.twentide.json', import.meta.url), 'utf8'));
   const retiring = {
     ...base({ aliases: { 'homebrew:class/old-wizard': 'srd52:class/wizard', 'homebrew:species/old-human': 'srd52:species/human' } }),
     entries: {},

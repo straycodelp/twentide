@@ -59,6 +59,8 @@ const extensionSchema = v.strictObject({
 
 /** What a pack says of itself, in every format. */
 export const headFields = {
+  /** What the file is, so that its name does not matter. */
+  kind: v.literal('pack'),
   version: v.pipe(v.string(), v.regex(SEMVER, 'not a semantic version')),
   title: plainRecord(lang, v.string()),
   licence: v.pipe(v.string(), v.minLength(1)),
@@ -123,8 +125,8 @@ const packSchema = v.pipe(
   }),
 );
 
-export type TwentidePack = v.InferOutput<typeof packSchema>;
-export type TwentideEntry = TwentidePack['entries'][string];
+export type PackV1 = v.InferOutput<typeof packSchema>;
+export type PackV1Entry = PackV1['entries'][string];
 
 /** The path and the message of each problem valibot found. */
 export const describeIssues = (issues: readonly v.BaseIssue<unknown>[]): string[] =>
@@ -149,6 +151,6 @@ export function parseWith<T>(schema: v.GenericSchema<unknown, T>, input: unknown
 }
 
 /** Validates untrusted pack JSON. Throws PackError naming the first problems. */
-export function parsePack(input: unknown): TwentidePack {
+export function parsePack(input: unknown): PackV1 {
   return parseWith(packSchema, input);
 }

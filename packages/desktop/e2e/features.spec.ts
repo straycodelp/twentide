@@ -10,7 +10,7 @@ const option = (name: string, ac: number) => ({
 
 /** Invented: a species whose trait has two forms, one on at a time. */
 const pack = {
-  format: 1, id: 'table', version: '1.0.0', title: { en: 'Table pack' }, licence: 'private', visibility: 'players', languages: ['en'],
+  kind: 'pack', format: 1, id: 'table', version: '1.0.0', title: { en: 'Table pack' }, licence: 'private', visibility: 'players', languages: ['en'],
   engine: { name: 'srd-rules-engine', format: '1' }, requires: [{ id: 'srd52', version: '5.2.1' }],
   entries: {
     'table:species/shaper': { kind: 'species', text: { en: { name: 'Shaper' } }, data: { size: 'medium', speed: 30 }, rules: { effects: [{ type: 'trait', id: 'table:trait/forms' }] } },

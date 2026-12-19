@@ -693,7 +693,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'dm.packs.skipped.given': '“{what}” è già nella voce, che tiene il suo',
   'dm.packs.problem.file': 'Non è stato possibile leggere il file.',
   'dm.packs.problem.tooBig': 'Il file è troppo grande.',
-  'dm.packs.problem.notPack': 'Questo programma non riesce a leggere il file come pacchetto. Scegli un file che finisce in .twentide.json; se lo è già, contiene un errore o è scritto per una versione più recente del programma:',
+  'dm.packs.problem.notPack': 'Questo programma non riesce a leggere il file come pacchetto. Di solito i pacchetti finiscono in .twentide.json; se questo lo è, contiene un errore o è scritto per un’altra versione del programma:',
   'dm.packs.problem.builtIn': 'Il programma include già questo pacchetto.',
   'dm.packs.problem.same': 'Questo pacchetto è già nella campagna.',
   'dm.packs.problem.required': 'Un altro pacchetto ne ha bisogno.',

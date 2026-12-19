@@ -23,10 +23,10 @@ describe('SHA-256', () => {
     expect(toHex(sha256(new Uint8Array()))).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
   });
   it('hashJson hashes the labelled canonical bytes, so key order does not matter', () => {
-    const label = 'twentide/test/hash/1';
+    const label = 'test/hash/1';
     expect(hashJson(label, { b: 1, a: [true, null] })).toEqual(sha256(labelled(label, utf8Encode('{"a":[true,null],"b":1}'))));
     expect(hashJson(label, { a: [true, null], b: 1 })).toEqual(hashJson(label, { b: 1, a: [true, null] }));
-    expect(hashJson(label, { a: 1 })).not.toEqual(hashJson('twentide/other/hash/1', { a: 1 }));
+    expect(hashJson(label, { a: 1 })).not.toEqual(hashJson('other/hash/1', { a: 1 }));
   });
 });
 
@@ -46,7 +46,7 @@ describe('Ed25519: RFC 8032 section 7.1', () => {
 
 describe('Ed25519: verification is strict and never throws', () => {
   const key = signingKeyFromSeed(new Uint8Array(32).fill(7));
-  const message = utf8Encode('twentide');
+  const message = utf8Encode('homebrew');
   const signature = sign(message, key.secretKey);
 
   it('accepts its own signature', () => {
@@ -54,7 +54,7 @@ describe('Ed25519: verification is strict and never throws', () => {
   });
 
   it('refuses another message, another key, a changed signature', () => {
-    expect(verify(signature, utf8Encode('twentide!'), key.publicKey)).toBe(false);
+    expect(verify(signature, utf8Encode('homebrew!'), key.publicKey)).toBe(false);
     expect(verify(signature, message, signingKeyFromSeed(new Uint8Array(32).fill(8)).publicKey)).toBe(false);
     for (let i = 0; i < 64; i++) {
       const bad = signature.slice();

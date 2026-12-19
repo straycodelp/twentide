@@ -93,7 +93,7 @@ function checkNames(pack: AnyPack, others: readonly PackFile[]): void {
   if (all.length > 0) throw new AddPackError('mistakes', all.slice(0, SHOWN_MISTAKES).join('; '));
 }
 
-const TWENTIDE_BUILD = /^twentide\.(\d+)$/;
+const OUR_BUILD = /^twentide\.(\d+)$/;
 
 /** `x.y.z-suffix` as its numbers and its suffix, empty when it has none. */
 function parts(version: string): [number[], string] {
@@ -111,8 +111,8 @@ export function satisfies(have: string, want: string): boolean {
   const at = a.findIndex((n, i) => n !== b[i]);
   if (at >= 0) return (a[at] ?? 0) > (b[at] ?? 0);
   if (y === '' || x === y) return true;
-  const build = TWENTIDE_BUILD.exec(y);
-  if (build) return Number(TWENTIDE_BUILD.exec(x)?.[1] ?? 0) >= Number(build[1]);
+  const build = OUR_BUILD.exec(y);
+  if (build) return Number(OUR_BUILD.exec(x)?.[1] ?? 0) >= Number(build[1]);
   return x === '';
 }
 

@@ -1,7 +1,7 @@
 {
   "name": "@twentide/srd",
   "private": true,
-  "version": "5.2.1-twentide.10",
+  "version": "5.2.1-twentide.11",
   "description": "The SRD 5.2.1 content pack in our format (CC BY 4.0), built from the pinned engine's data",
   "license": "CC-BY-4.0",
   "type": "module",

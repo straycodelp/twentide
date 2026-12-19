@@ -8,13 +8,14 @@ import { packBytes, packHashOfBytes, parseAnyPack } from '@twentide/core/packs';
 import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile, type PackProblem } from '../src/index.ts';
 import { addedPacks, checkPackFile, keepPack, satisfies } from '../src/packs.ts';
 
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.10.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.11.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const builtIn: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
 const dir = mkdtempSync(join(tmpdir(), 'twentide-packs-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 const species = (slug: string): object => ({ kind: 'species', text: { it: { name: slug } }, data: {} });
 const homebrew = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
+  kind: 'pack',
   format: 1,
   id: 'table',
   version: '1.0.0',
@@ -83,6 +84,7 @@ describe('a pack from a file', () => {
     await refused(homebrew({ engine: ENGINE, extends: { 'srd52:species/elf': { data: { speed: 90 } } } }), 'mistakes');
     await refused(homebrew({ engine: ENGINE, extends: { 'srd52:species/nobody': { data: { speed: 90 } } } }), 'mistakes');
     await refused(homebrew({ format: 3 }), 'unsupported');
+    await refused(homebrew({ kind: 'export', format: 3 }), 'notPack');
     // Format 2: a field nobody knows, and a name that leads nowhere.
     const trait = (effect: object): object => homebrew({ format: 2, entries: { 'table:trait/x': { kind: 'trait', text: {}, data: {}, effects: [effect] } } });
     await refused(trait({ type: 'modifier', target: 'ac', value: 1, wen: 'heavyArmor' }), 'notPack');
@@ -152,7 +154,7 @@ describe('a pack from a file', () => {
     expect(satisfies('5.2.1-twentide.4', '5.2.1')).toBe(true);
     expect(satisfies('5.2.1-twentide.4', '5.2.1-twentide.2')).toBe(true);
     expect(satisfies('5.2.1', '5.2.1-twentide.2')).toBe(false);
-    expect(satisfies('5.2.1-twentide.10', '5.2.1-twentide.10')).toBe(true);
+    expect(satisfies('5.2.1-twentide.11', '5.2.1-twentide.11')).toBe(true);
     expect(satisfies('1.10.0', '1.9.0')).toBe(true);
     expect(satisfies('1.0.0', '1.0.1')).toBe(false);
   });

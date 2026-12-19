@@ -5,21 +5,21 @@
 import { EncodingError } from '../errors.ts';
 import { utf8Encode } from '../encoding/utf8.ts';
 
-const LABEL = /^twentide(\/[a-z0-9-]+)+$/;
+const LABEL = /^[a-z0-9-]+(\/[a-z0-9-]+)+$/;
 
 /** Labels of what core signs and hashes today. From the first release on, never change one: add a new version instead. */
 export const DOMAINS = Object.freeze({
-  commandSig: 'twentide/command/sig/1',
-  factHash: 'twentide/fact/hash/1',
-  factSig: 'twentide/fact/sig/1',
-  genesisHash: 'twentide/genesis/hash/1',
-  packHash: 'twentide/pack/hash/1',
-  stateHash: 'twentide/state/hash/1',
-  dice: 'twentide/dice/1',
-  authority: 'twentide/authority/derive/1',
-  joinCode: 'twentide/join-code/1',
-  personRoot: 'twentide/person-root/derive/1',
-  recoveryCheck: 'twentide/recovery/check/1',
+  commandSig: 'command/sig/1',
+  factHash: 'fact/hash/1',
+  factSig: 'fact/sig/1',
+  genesisHash: 'genesis/hash/1',
+  packHash: 'pack/hash/1',
+  stateHash: 'state/hash/1',
+  dice: 'dice/1',
+  authority: 'authority/derive/1',
+  joinCode: 'join-code/1',
+  personRoot: 'person-root/derive/1',
+  recoveryCheck: 'recovery/check/1',
 } as const);
 
 /**
@@ -28,7 +28,7 @@ export const DOMAINS = Object.freeze({
  */
 export function signedBodyDomain(kind: string): string {
   if (!/^[a-z]+$/.test(kind)) throw new EncodingError('bad-key', `not a kind: ${kind}`);
-  return `twentide/${kind}/sig/1`;
+  return `${kind}/sig/1`;
 }
 
 /** `label` in ASCII, a zero byte, then `data`: what is actually hashed or signed. */

@@ -2,7 +2,7 @@ import type { SrdOptions } from './convert.ts';
 
 /** What the SRD pack says about itself. Changing the version changes the file name and the pack's hash. */
 export const SRD_OPTIONS: SrdOptions = {
-  version: '5.2.1-twentide.10',
+  version: '5.2.1-twentide.11',
   title: { en: 'System Reference Document 5.2.1', it: 'System Reference Document 5.2.1' },
   notice:
     'The structured data is derived from 5e-bits/5e-srd-api (MIT License) through Heroquill by Mystikal91 ' +
