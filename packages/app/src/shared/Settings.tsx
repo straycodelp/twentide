@@ -4,6 +4,9 @@ import { THEME_IDS } from '../theme/themes.ts';
 import { PageHeader, Panel, PanelHeader, Segmented } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 
+/** The program's own window opens no other page: there the licences are in the program's folder. */
+const LICENCES_SERVED = typeof location !== 'undefined' && location.protocol.startsWith('http');
+
 /** What a device chooses for itself: the language, the units of distance and how the screens look. */
 export function Settings() {
   const { locale, setLocale, unit, setUnit, t } = useI18n();
@@ -28,9 +31,15 @@ export function Settings() {
       <Panel>
         <PanelHeader title={t('credits.title')} />
         <div className="flex flex-col gap-3 p-5 text-sm leading-relaxed text-muted-foreground">
+          <p className="m-0">{t('credits.program')}</p>
           {attribution.map((line) => (
             <p key={line} className="m-0 whitespace-pre-line wrap-anywhere">{line}</p>
           ))}
+          {LICENCES_SERVED && (
+            <a href="licenses.md" target="_blank" rel="noreferrer" className="self-start underline">
+              {t('credits.libraries')}
+            </a>
+          )}
         </div>
       </Panel>
     </section>

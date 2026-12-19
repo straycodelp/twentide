@@ -139,6 +139,8 @@ export const en = {
   'spells.grantedNumbers': 'DC {dc} · attack {attack} · {ability}',
   'ui.dismiss': 'Dismiss',
   'credits.title': 'Credits and licences',
+  'credits.program': 'Twentide. Copyright (C) 2026 straycodelp. Free software under the GNU Affero General Public License, version 3, with no warranty.',
+  'credits.libraries': 'Licences of the libraries',
   'common.unitsHint': 'Used on this device only. Distances are kept in feet.',
   'edit.title': 'Edit',
   'edit.name': 'Name',
@@ -572,7 +574,7 @@ export const en = {
   'dm.new.dmName': 'Your name',
   'dm.new.create': 'Create',
   'dm.code.title': 'Your recovery code',
-  'dm.code.body': 'Write it down and keep it safe. It is the only way to recover the campaign, and it is shown only once.',
+  'dm.code.body': 'Write it down and keep it safe: it is shown only once. No screen asks for it yet, so it does not replace backups: to get a campaign back you need one, on this PC.',
   'dm.code.done': 'I wrote it down',
 
   'dm.tab.join': 'Players',

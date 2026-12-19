@@ -18,9 +18,9 @@ const buildName = (): Plugin => ({
 
 const LICENCES = 'licenses.md';
 
-/** Vite lists the packages of the scripts and the fonts; these two reach the page only as styles. */
-const styleLicences = (): Plugin => ({
-  name: 'twentide-style-licences',
+/** Vite lists the packages of the scripts and the fonts; it misses the styles, the rules engine and its data. */
+const otherLicences = (): Plugin => ({
+  name: 'twentide-other-licences',
   apply: 'build',
   closeBundle() {
     for (const name of ['tailwindcss', 'tw-animate-css']) {
@@ -28,13 +28,17 @@ const styleLicences = (): Plugin => ({
       const { version, license } = JSON.parse(read('package.json')) as { version: string; license: string };
       appendFileSync(new URL(`dist/${LICENCES}`, import.meta.url), `\n## ${name} - ${version} (${license})\n\n${read('LICENSE').trim()}\n`);
     }
+    for (const [name, file] of [['srd-rules-engine', 'LICENSE'], ['5e-database', 'licenses/5e-database.txt']] as const) {
+      const text = readFileSync(new URL(`../../vendor/srd-rules-engine/${file}`, import.meta.url), 'utf8');
+      appendFileSync(new URL(`dist/${LICENCES}`, import.meta.url), `\n## ${name} (MIT)\n\n${text.trim()}\n`);
+    }
   },
 });
 
 // Relative asset paths: the same build is served over HTTP to phones and loaded from disk by the PC program.
 export default defineConfig({
   base: './',
-  plugins: [react(), tailwindcss(), buildName(), styleLicences()],
+  plugins: [react(), tailwindcss(), buildName(), otherLicences()],
   // A font is a file of its own: the page's policy allows no data: URL for one.
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 4000, assetsInlineLimit: 0, license: { fileName: LICENCES } },
 });
