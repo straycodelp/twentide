@@ -1,0 +1,414 @@
+# Pack format
+
+A pack is one JSON file (UTF-8, at most 32 MiB) that adds content to a campaign: spells, items, monsters, classes, rules.
+This is format 2. The schemas are in [`packages/core/src/packs/v2`](../packages/core/src/packs/v2); where this page and
+the code differ, the code is right.
+
+The program reads the content of the file, not its name. By convention it is `<id>-<version>.twentide.json`.
+
+## Example
+
+```json
+{
+  "kind": "pack",
+  "format": 2,
+  "id": "example",
+  "version": "1.0.0",
+  "title": { "en": "Example pack" },
+  "licence": "CC-BY-4.0",
+  "visibility": "players",
+  "languages": ["en"],
+  "requires": [{ "id": "srd52", "version": "5.2.1" }],
+  "entries": {
+    "example:spell/ember-dart": {
+      "kind": "spell",
+      "text": { "en": { "name": "Ember Dart", "desc": "A dart of embers flies at one creature.", "range": "60 feet" } },
+      "data": {
+        "level": 1,
+        "school": "evocation",
+        "classes": ["srd52:class/wizard"],
+        "attackType": "ranged",
+        "damage": [{ "damageType": { "index": "fire" }, "damageAtSlotLevel": { "1": "2d8", "2": "3d8" } }]
+      }
+    },
+    "example:feat/stone-skin": {
+      "kind": "feat",
+      "text": { "en": { "name": "Stone Skin", "desc": "You are hard to hurt." } },
+      "data": { "category": "general", "requires": { "all": [{ "level": 4 }, { "ability": { "ability": "con", "score": 13 } }] } },
+      "effects": [
+        { "type": "modifier", "target": "ac", "value": 1, "when": "unarmored" },
+        { "type": "when", "requires": { "level": 10 }, "effects": [{ "type": "defense", "kind": "resistance", "damage": "cold" }] }
+      ]
+    }
+  },
+  "extends": {
+    "srd52:species/dwarf": { "effects": [{ "type": "proficiency", "category": "tool", "target": "smiths-tools" }] }
+  }
+}
+```
+
+## The file
+
+| Field | | Value |
+|---|---|---|
+| `kind` | required | `"pack"` |
+| `format` | required | `2` |
+| `id` | required | lowercase letters and digits, no hyphens. Unique among the packs of a campaign: choose one nobody else would, because a file with the same id updates the pack |
+| `version` | required | `x.y.z`, or `x.y.z-suffix`, which `requires` accepts as `x.y.z` |
+| `title` | required | text by language |
+| `licence` | required | an SPDX identifier, or `private`. Not checked |
+| `attribution` | | the notice the licence asks for |
+| `visibility` | required | `players`, or `dm`: the pack is never sent to players |
+| `languages` | required | `en`, `it`: those its texts are in |
+| `requires` | | other packs, each `{ id, version }`, at that version or later |
+| `entries` | required | entries by id |
+| `extends` | | additions to entries of other packs, by id |
+| `aliases` | | retired ids of this pack, each with the id that replaces it |
+
+**Ids** are `pack:kind/slug`, such as `srd52:spell/fireball`: the id of the pack, the entry's `kind`, and a slug of lowercase
+letters, digits and hyphens. Those of the SRD are in [`srd/ids.snapshot.txt`](srd/ids.snapshot.txt), and
+[its pack](srd/srd52-5.2.1-twentide.12.twentide.json) has an example of nearly everything: look for an entry like yours.
+
+**Unknown fields are errors**, everywhere but in the keys of `text`.
+
+## Entries
+
+| Field | | Value |
+|---|---|---|
+| `kind` | required | one of the [kinds](#kinds) |
+| `text` | required | by language, then by key. May be `{}`: the slug is shown as the name |
+| `parent` | | the id it belongs to: the class of a subclass, the feature of an option |
+| `visibility` | | `dm`: players are not offered it. In a `players` pack it still reaches their devices, so it is no secret |
+| `data` | | the facts of its [kind](#kinds) |
+| `effects` | | what it changes on whoever has it ([effects](#effects)) |
+| `use` | | how it is used in play ([use](#use)) |
+| `media` | | file names. Reserved: nothing reads it yet |
+
+An entry with none of `data`, `effects` and `use` is shown and not computed.
+
+Text keys are flat. `name` and `desc` are used by every kind; a spell also has `castingTime`, `range`, `duration`, `material`
+and `higherLevel`, a feat `prerequisite`, a monster `alignment`, `languages`, `immunities` and the texts of its
+[actions](#monsters). The program shows `name` and `desc`, from another language when theirs is missing; the other keys are kept and
+not shown yet.
+
+### Extending another pack's entry
+
+`extends` takes the fields of an entry, all optional, under the id of the other pack's entry. The other pack must be in
+`requires`. An extension only adds: what the other pack says, its texts included, cannot be corrected.
+
+- `data` and `use`: only keys the entry does not have yet. `classes` of an SRD spell cannot be extended, for example: offer the spell
+  with a [`spellList`](#effects) effect instead. The whole must be valid once put together.
+- `effects`: added after the entry's own.
+- `parent` and `kind`, when given, must be those of the entry.
+- `text`, `visibility` and `media` are accepted and have no effect yet.
+
+### Retiring an id
+
+Characters keep the ids they were saved with. A new version of a pack must keep every id of the one before, as an entry or as
+an alias: `"aliases": { "example:spell/old-name": "example:spell/new-name" }`. An alias keeps the kind. If it points inside the
+pack, it points to an entry and not to another alias.
+
+The `id` of a `choice` and the `key` of a monster's action must not change either: what a player picked is saved under them. The program
+does not check this. Two choices of one entry need different ids.
+
+## Kinds
+
+Fields followed by `?` are optional; the others are required, as `[]` when there is nothing to say. *Ability* is `str`, `dex`, `con`, `int`, `wis` or `cha`; *rest* is `short` or `long`;
+*dice* is `2d6+3`; *size* is `tiny`, `small`, `medium`, `large`, `huge` or `gargantuan`; *damage type* is one of the thirteen, in
+lowercase; *proficiency* is `skill:`, `save:`, `weapon:`, `armor:` or `tool:` and a slug (`skill:stealth`).
+
+| Kind | `data` |
+|---|---|
+| `spell` | all optional: `level` (0-9), `school` (slug), `classes` (ids), `ritual`, `concentration`, `components` (`V`, `S`, `M`), `attackType` (`ranged`, `melee`), `damage`, `dc`, `areaOfEffect`, `healAtSlotLevel` |
+| `item` | all optional: `category`, `cost` `{ amount, unit }`, `weight` (pounds), `attunement`, `rarity`, `slot`, and one of `gear`, `tool`, `poison`, `vehicle`, `weapon`, `armor` |
+| `class` | [below](#classes): `hitDie`, `primaryAbility`, `startingChoices`, `multiclassing`, `spellcasting?`, `levels` `[{ level, abilityScoreImprovements, features, cantripsKnown?, spellsKnown?, spellSlots?, classSpecific }]` |
+| `subclass` | `levels` `[{ level, features }]`; `spells` always prepared `[{ classLevel, spell }]`; `expanded`, ids of spells added to the list the class chooses from |
+| `feature` | `level?`, `class?`, `subclass?`, `activation?` (`action`, `bonus`, `reaction`), `requires?` (a [condition](#conditions), checked when the feature is an option of a choice, not when a class gives it), `replaces?` (ids of features; not used yet). Give `class` or `subclass` to a feature that one of them gives: `minLevel` and `table` read the levels of that class, or else of the character |
+| `trait` | `class?`, `activation?`, `traitSpecific?` (a breath weapon) |
+| `option` | `{}`. A choice within its `parent` feature |
+| `feat` | `category` (`origin`, `general`, `fighting-style`, `epic-boon`), `requires?` (a [condition](#conditions)), `builtIn?` (`true`: never offered for an ability score improvement), `featureNamed?` (the English name of a feature the character must have), `variantOf?` (id of the feat it is a version of) |
+| `species` | `size?`, `speed` (feet) |
+| `subspecies` | `{}`. Nobody can pick one yet: offer lineages as a `choice` of traits of the species |
+| `background` | `abilityScores?`, `startingChoices?`: neither is used yet. The ability increases are `effects` ([example](#backgrounds)) |
+| `monster` | see [monsters](#monsters) |
+| `condition` | `incapacitates?`: `true` when it leaves a creature Incapacitated |
+| `reserve` | a pool of points several entries share: `recharge` (rest), `fills?` (`rest`, the default, or `play`: it starts empty) |
+| `skill` | `ability`. The sheet lists only the skills of the SRD |
+| `language` | `type` (`standard`, `exotic`, `secret`) |
+| `proficiency` | `category` (`skill`, `save`, `weapon`, `armor`, `tool`), `target` (slug) |
+| `property` | of a weapon: `mastery?` |
+| `ability`, `alignment`, `school` | `{}` |
+| `deity`, `damage`, `component`, `resource`, `rule`, `sound`, `scene` | none: text only |
+
+The exact shapes of the other nested fields are in [`data.ts`](../packages/core/src/packs/v2/data.ts).
+
+### Spells
+
+The effects of a spell count while it is in effect on a character, not for who knows it. These shapes are not those of a monster's
+actions:
+
+```
+"damage": [{ "damageType": { "index": "fire" }, "damageAtSlotLevel": { "3": "8d6" } }]     or "damageAtCharacterLevel" for a cantrip
+"dc": { "dcType": { "index": "dex" }, "dcSuccess": "half" }                                or "none", "other"
+"areaOfEffect": { "size": 20, "type": "sphere" }                                           or cube, emanation, line, cone, cylinder
+"healAtSlotLevel": { "1": "2d8 + MOD" }
+```
+
+### Items
+
+`category` is `adventuring-gear`, `magic-items`, `mounts-and-vehicles`, `tools`, `weapon` or `armor`; `rarity` is `common`,
+`uncommon`, `rare`, `very-rare`, `legendary` or `artifact`; `slot` is `body`, `oneHand`, `twoHands`, `neck`, `shield`, `waist`, `feet`,
+`arms`, `shoulders`, `head`, `hands` or `ring`; the `unit` of a cost is `cp`, `sp` or `gp`. The effects of an item count while it is equipped, and also attuned when `attunement` is
+`true`. A `weapon` and an `armor` need `category` and `cost`:
+
+```json
+{
+  "example:item/ring-of-calm": {
+    "kind": "item",
+    "text": { "en": { "name": "Ring of Calm", "desc": "Nothing startles you." } },
+    "data": { "category": "magic-items", "rarity": "uncommon", "slot": "ring", "attunement": true },
+    "effects": [{ "type": "modifier", "target": "initiative", "value": 1 }]
+  },
+  "example:item/reed-blade": {
+    "kind": "item",
+    "text": { "en": { "name": "Reed Blade" } },
+    "data": {
+      "category": "weapon", "cost": { "amount": 20, "unit": "gp" }, "weight": 3,
+      "weapon": {
+        "category": "martial", "kind": "melee", "damage": { "dice": "1d8", "type": "slashing" }, "range": { "normal": 5 },
+        "properties": ["srd52:property/finesse"], "mastery": "srd52:property/mastery-sap", "proficiency": ["weapon:martial-weapons"]
+      }
+    }
+  },
+  "example:item/reed-coat": {
+    "kind": "item",
+    "text": { "en": { "name": "Reed Coat" } },
+    "data": {
+      "category": "armor", "cost": { "amount": 60, "unit": "gp" }, "weight": 15,
+      "armor": {
+        "category": "light", "base": 12, "dexBonus": true, "stealthDisadvantage": false, "strengthMinimum": 0,
+        "proficiency": ["armor:light-armor", "armor:all-armor"]
+      }
+    }
+  }
+}
+```
+
+Any one of the proficiencies listed is enough. An `attack` or `damage` modifier on a weapon counts for every attack: there is no bonus
+for one weapon only yet. The charges of an item are a counter on the sheet, spent by hand or by the spells in `casts`.
+
+### Classes
+
+```json
+{
+  "example:class/warden": {
+    "kind": "class",
+    "text": { "en": { "name": "Warden", "desc": "You keep watch." } },
+    "data": {
+      "hitDie": 8, "primaryAbility": ["wis"], "startingChoices": [],
+      "multiclassing": { "prerequisites": [{ "ability": "wis", "minimum": 13 }], "proficiencies": ["armor:light-armor"] },
+      "spellcasting": { "ability": "wis", "startsAtLevel": 1, "preparation": { "type": "prepared", "levelDivisor": 1, "fromTable": true } },
+      "levels": [
+        {
+          "level": 1, "abilityScoreImprovements": 0, "features": ["example:feature/watch"],
+          "cantripsKnown": 2, "spellsKnown": 4, "spellSlots": [2, 0, 0, 0, 0, 0, 0, 0, 0], "classSpecific": { "watches": 2 }
+        }
+      ]
+    },
+    "effects": [
+      { "type": "proficiency", "category": "save", "target": "wis" },
+      { "type": "proficiency", "category": "armor", "target": "light-armor" },
+      { "type": "choice", "id": "skills", "choose": 2, "grants": "proficiency", "from": ["skill:insight", "skill:perception", "skill:stealth"] }
+    ]
+  },
+  "example:feature/watch": {
+    "kind": "feature",
+    "text": { "en": { "name": "Watch", "desc": "Nobody surprises you." } },
+    "data": { "level": 1, "class": "example:class/warden" },
+    "effects": [{ "type": "uses", "term": { "table": "watches" }, "recharge": "long" }]
+  }
+}
+```
+
+`levels` needs a row for each level from 1 to 20, which the program does not check. `features` are those gained at that level; every
+other number is the total at that level. `classSpecific` holds the other columns of the class's table, by name. Saving throws,
+armor, weapons and skills are effects of the class.
+
+`preparation` is `{ "type": "known" }`, `{ "type": "prepared", "levelDivisor": 1 }` or
+`{ "type": "spellbook", "initial": 6, "perLevel": 2 }` (spells in the book at level 1 and at each level after it). With
+`"fromTable": true`, `spellsKnown` is how many are prepared.
+
+### Backgrounds
+
+```json
+{
+  "example:background/lamplighter": {
+    "kind": "background",
+    "text": { "en": { "name": "Lamplighter", "desc": "You kept the lamps of a harbour." } },
+    "data": {},
+    "effects": [
+      { "type": "choice", "id": "plus-2", "choose": 1, "grants": "abilityBonus", "value": 2, "from": ["str", "con", "wis"] },
+      { "type": "choice", "id": "plus-1", "choose": 1, "grants": "abilityBonus", "value": 1, "from": ["str", "con", "wis"] },
+      { "type": "proficiency", "category": "skill", "target": "perception" }
+    ]
+  }
+}
+```
+
+### Monsters
+
+The shape of a monster's data is checked, not whether its numbers agree; a fight does not use them yet, except its hit points.
+
+Required: `type`, `size` (also `medium or small`), `armorClass` `[{ value, armor? }]`, `hitPoints`, `hitDice`, `hitPointsRoll`, `speed` (`walk`, and `climb`,
+`swim`, `fly`, `burrow`, `hover`), `abilities`, `senses`, `passivePerception`, `challenge` (a number: `0.25`), `xp`,
+`proficiencyBonus`, `conditionImmunities`. `senses` gives feet by name: `{ "darkvision": 60 }`.
+
+Optional: `swarm`, `saves`, `skills`, `initiative` `{ bonus, score }`, `legendaryUses` `{ uses, inLair? }`, `damageImmunities`,
+`damageResistances`, `damageVulnerabilities`, `forms` (ids of monsters), and the lists of actions `special`, `actions`,
+`bonusActions`, `reactions`, `legendary`. A missing `initiative` or `legendaryUses` means "not known", not zero.
+
+An action has a `key`, a slug unique in its list, and may have `attackBonus`, `damage` `[{ dice, type }]`, `dc`
+`{ ability, onSave, value? }`, `usage` and `spellcasting`; one in `actions` may also have `multiattack`. Its texts are
+`<list>.<key>.name` and `<list>.<key>.desc`, such as `actions.bite.desc`. The shapes are in
+[`monster.ts`](../packages/core/src/packs/v2/monster.ts).
+
+```
+"usage": { "type": "recharge on roll", "dice": "1d6", "minValue": 5 }
+         { "type": "per day", "times": 3 }
+         { "type": "recharge after rest", "restTypes": ["short", "long"] }
+"multiattack": [{ "action": "bite", "count": 2 }]
+```
+
+## Conditions
+
+What a feat, an option of a choice or a [`when`](#effects) asks for:
+
+| Condition | Holds when |
+|---|---|
+| `{ "all": [...] }`, `{ "any": [...] }`, `{ "not": ... }` | all, at least one, or not |
+| `{ "level": 4 }` | the character has that level |
+| `{ "classLevel": { "class": id, "level": 3 } }` | the character has that level in the class |
+| `{ "ability": { "ability": "con", "score": 13 } }` | the score is at least that. Not in a `when`, where it never holds |
+| `{ "has": id }` | the character has that class, subclass, background, feature, trait or feat, or has equipped that item and the item has effects |
+| `{ "flag": "name" }` | a `flag` effect with that name is in force |
+
+## Effects
+
+Each effect has a `type`. `minLevel` is the level from which it applies: of the class that gives it, or of the character.
+`when`, on an effect that has it, is what is worn or held: `wearingArmor`, `heavyArmor`, `unarmored`, `noHeavyArmor`,
+`lightOrNoArmor`, `unarmoredNoShield`, `noShield`, `wearingShield`, `ranged`, `melee`, `dueling`.
+
+A *term* is a number, or `{ text }`, `{ of: "proficiency" | "level" }`, `{ mod: ability }`, `{ score: ability }`,
+`{ classLevel: id }`, `{ table: column }` (a column of `classSpecific`).
+
+The ranges the numbers must be in are in [`effects.ts`](../packages/core/src/packs/v2/effects.ts).
+
+These are accepted and not applied or shown yet, so say in `desc` what they do: `carryingCapacity`, `d20Floor`, `rollDie`, `extraDamage`,
+`damageReduction`, `spellDamage`, `spellHealing`, `selfHeal`, `checkBoost`.
+
+**Numbers of the sheet**
+
+| Type | Fields | What it does |
+|---|---|---|
+| `modifier` | `target`, `value`, `plus?`, `skill?`, `when?`, `minLevel?`, `min?` | adds `value`, and with `plus` an ability modifier or the proficiency bonus, to `ac`, `speed`, `initiative`, `attack`, `damage`, `hpPerLevel`, `hp`, `save`, `skill`, `spellAttack` or `spellDc`; at least `min` |
+| `abilityBonus` | `ability`, `value`, `max?` | raises a score, up to `max` (20) |
+| `abilityFloor` | `ability`, `value` | the score is at least `value` |
+| `unarmoredDefense` | `base`, `add`, `shield`, `noDex?` | armor class without armor: `base`, Dexterity unless `noDex`, and the abilities in `add`; `shield` says whether one is allowed |
+| `armorClassFloor` | `value` | the armor class is at least `value`, before other bonuses |
+| `movement` | `mode`, `feet`, `when?` | a speed (`climb`, `swim`, `fly`, `burrow`) in feet, or `"walk"` for the walking speed |
+| `speedMultiplier` | `value` | multiplies every speed |
+| `sense` | `sense`, `range`, `when?` | `darkvision`, `blindsight`, `tremorsense` or `truesight`, in feet. The longest counts |
+| `attunementMax` | `value` | how many items can be attuned |
+| `carryingCapacity` | `value` | multiplies the carrying capacity |
+| `halfProficiency` | `round`, `abilities?`, `skillsOnly?` | half the proficiency bonus on checks that do not use it |
+| `d20Floor` | `value`, `on` | a lower die counts as `value`; `on` is `proficientSkills` |
+| `rollDie` | `die`, `on`, `once?` | a die added to `check`, `attack` or `save`; `once`: it is spent by the first roll |
+
+**Attack and defence**
+
+| Type | Fields | What it does |
+|---|---|---|
+| `extraAttack` | `attacks`, `minLevel?` | attacks in one Attack action, in all: `2` for two. The most counts |
+| `extraDamage` | `damageType`, `steps`, `note` | dice added to attacks, from `steps` `[{ minLevel, dice }]`; `note` is `oncePerTurn` |
+| `unarmedStrike` | `dice`, `damageType` | what the unarmed strike deals |
+| `critRange` | `min` | the lowest die that is a critical hit |
+| `defense` | `kind`, `damage`, `when?` | `resistance`, `immunity` or `vulnerability` to a damage type |
+| `damageReduction` | `value`, `plus?`, `damage?`, `when?`, `note?` | an amount off each hit |
+| `conditionImmunity` | `condition` | the slug of a condition |
+
+**What a character gains**
+
+| Type | Fields | What it does |
+|---|---|---|
+| `proficiency` | `category`, `target` | a proficiency, or a language with `category: "language"`. A species whose own effects give a language loses the usual Common and two of choice: give those too, or put the language on a trait |
+| `trait` | `id`, `minLevel?` | another entry: a trait, feature, feat or option |
+| `choice` | `id`, `choose`, `grants`, `from`, and [more](#choices) | lets the player choose |
+| `flag` | `id` | a name that conditions can ask for |
+| `featureValue` | `name`, `term`, `minLevel?`, `bonus?` | a number shown with the feature. Terms of one `name` add up; of those with the same `bonus` only the highest counts |
+
+**Spells**
+
+| Type | Fields | What it does |
+|---|---|---|
+| `grantSpell` | `spell`, `minLevel?`, `free?`, `rest?`, `atWill?` | gives a spell; `free`: once per `rest` (long) without a slot; `atWill`: always without one |
+| `spellAbility` | `ability` | the ability the spells of this entry are cast with |
+| `spellList` | `spells`, `classes?`, `fromClasses?`, `noCantrips?` | spells added to the list to choose from, for `classes` or for all |
+| `spellbookSchool` | `school`, `count`, `level?` | free spells of a school in the spellbook |
+| `spellDamage` | `plus`, `spell?`, `school?`, `damageType?`, `once?` | an ability modifier added to the damage of spells |
+| `spellHealing` | `plusSlotLevel?`, `maxDice?`, `selfPlusSlotLevel?` | changes the healing of spells |
+
+**Counters**
+
+| Type | Fields | What it does |
+|---|---|---|
+| `uses` | `term`, `recharge`, `minLevel?`, `pool?`, `min?`, `shortRegain?`, `fills?`, `livesWith?`, `casts?`, `reserve?` | a counter of `term` uses that a rest gives back, or points added to a `reserve` (then without `recharge`, `shortRegain`, `fills` and `livesWith`). `pool`: an amount instead of single uses. `shortRegain`: uses a short rest gives back too. `fills: "play"`: it starts empty. `livesWith`: it empties when the last mode of that feature ends. `casts`: spells one use casts without a slot. Several `uses` of one entry add up into one counter: give them the same `recharge` |
+| `spends` | one of `pool`, `reserve`, `entry`; `cost?`, `own?` | what using the entry costs (1): from a class's pool (`focus`, `channelDivinity`, `bardicInspiration`, `sorceryPoints`, `wildShape`), a reserve, or another entry's counter. `own: "first"`: its own uses first; `"too"`: one of them as well |
+| `selfHeal` | `dice?`, `perLevel?`, `martialArts?`, `plus?`, `minimum?` | hit points regained by using it |
+| `checkBoost` | `dice`, `spends` | dice added to a failed check, for a use of the entry `spends` |
+
+**Under a condition**: `{ "type": "when", "requires": condition, "effects": [...] }`. Its effects apply while the
+[condition](#conditions) holds.
+
+### Choices
+
+`grants` says what is chosen, and `from` lists what is offered:
+
+| `grants` | `from` |
+|---|---|
+| `proficiency` | proficiencies |
+| `language`, `expertise` | slugs of languages, of skills. Empty with `language`: every one that is not secret |
+| `spell` | ids of spells |
+| `trait`, `feat` | ids of traits, features, feats or options. Empty with `feat`: every feat |
+| `mastery` | ids of items |
+| `abilityBonus`, `spellAbility` | abilities |
+| `size` | sizes |
+
+Optional fields: `value` (the bonus of each `abilityBonus`); `chooseBy` (a column of `classSpecific` that gives the number, instead
+of `choose`); `featCategory` (feats of this category from other packs are offered too). For spells: `spellLevel`, `spellUpTo`,
+`spellClass`, `spellClasses` and `ritual` say what is offered when `from` is empty, and one of the first two is needed (`spellLevel` is that level, `spellUpTo` that level and below); `free`, `rest` and `atWill` are those of
+`grantSpell`; `countsAsKnown` counts the picks among the spells the class knows.
+
+## Use
+
+| Field | Value |
+|---|---|
+| `modes` | the entry's `option` children can be switched on: `max?` at once (1), `duration?` `{ rounds, at: "start" \| "end" }`, `lasts?` until `shortRest`, `longRest` (the default) or `removed`, `pays?`, `freeChangeWith?` |
+| `withSpell` | `true`: used while casting a spell, with its cost. Not together with `modes` |
+| `inspiration` | gives Heroic Inspiration at a `longRest` or at `turnStart` |
+
+`pays` says when the cost is due: `always` (the default), `start` (changing mode is free) or `change` (only changing is paid).
+With `freeChangeWith`, changing is free for a character that has that entry.
+
+## When a pack is refused
+
+Adding a pack to a campaign checks it whole, and the first mistakes are shown. Besides the rules above, it is refused when:
+
+- a name leads nowhere: an id, a proficiency, a flag, a column, or a slug of a skill, language, condition or school;
+- it uses a name of a pack that is not in `requires`;
+- a `players` pack requires a `dm` one;
+- a class has the same slug as a class already loaded;
+- it has the id of a pack that comes with the program.
+
+Once accepted, a pack keeps loading even if another pack changes: what no longer leads anywhere is skipped and listed for the DM.
+The campaign records the hash of each pack: SHA-256 of `pack/hash/1`, a zero byte and the file as canonical JSON
+([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)), in base64url.

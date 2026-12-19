@@ -158,6 +158,9 @@ const plainSchema = v.variant('type', [
   v.strictObject({ type: v.literal('d20Floor'), value: integer(2, 20), on: v.literal('proficientSkills') }),
 ]);
 
+/** The fields of each type of effect but `when`. */
+export const EFFECT_FIELDS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(plainSchema.options.map((o) => [o.entries.type.literal, Object.keys(o.entries)]));
+
 export type PlainEffect = v.InferOutput<typeof plainSchema>;
 export interface WhenEffect {
   readonly type: 'when';

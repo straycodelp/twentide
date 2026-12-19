@@ -40,13 +40,12 @@ const classFields = {
     strict({
       ability,
       startsAtLevel: level,
-      preparation: strict({
-        type: v.picklist(['prepared', 'spellbook', 'known']),
-        fromTable: maybe(v.boolean()),
-        levelDivisor: maybe(natural),
-        initial: maybe(natural),
-        perLevel: maybe(natural),
-      }),
+      // What each type needs to be counted: without it the engine can derive no character of the class.
+      preparation: v.variant('type', [
+        v.strictObject({ type: v.literal('known') }),
+        v.strictObject({ type: v.literal('prepared'), levelDivisor: level, fromTable: maybe(v.boolean()) }),
+        v.strictObject({ type: v.literal('spellbook'), initial: natural, perLevel: natural, fromTable: maybe(v.boolean()) }),
+      ]),
     }),
   ),
   levels: v.array(
@@ -117,7 +116,7 @@ const vehicle = strict({
 
 const itemFields = {
   category: maybe(v.picklist(['adventuring-gear', 'magic-items', 'mounts-and-vehicles', 'tools', 'weapon', 'armor'])),
-  cost: maybe(strict({ amount, unit: v.picklist(['cp', 'sp', 'ep', 'gp', 'pp']) })),
+  cost: maybe(strict({ amount, unit: v.picklist(['cp', 'sp', 'gp']) })),
   weight: maybe(amount),
   attunement: maybe(v.boolean()),
   rarity: maybe(v.picklist(['common', 'uncommon', 'rare', 'very-rare', 'legendary', 'artifact'])),
@@ -165,7 +164,7 @@ const FIELDS = {
   subclass: {
     levels: v.array(strict({ level, features: v.array(idOf('feature')) })),
     spells: v.array(strict({ classLevel: level, spell: idOf('spell') })),
-    expanded: v.array(strict({ classLevel: maybe(level), spell: idOf('spell') })),
+    expanded: v.array(idOf('spell')),
   },
   subspecies: {},
   trait: {
@@ -181,6 +180,9 @@ const FIELDS = {
 export const DATA_KINDS: readonly string[] = Object.keys(FIELDS);
 export const TEXT_KINDS: readonly string[] = ['deity', 'damage', 'component', 'resource', 'rule', 'sound', 'scene'];
 
+/** The fields of each kind, by name. */
+export const DATA_FIELDS: Readonly<Record<string, readonly string[]>> = Object.fromEntries(Object.entries(FIELDS).map(([kind, fields]) => [kind, Object.keys(fields)]));
+
 const fieldsOf = Object.entries(FIELDS) as [string, v.ObjectEntries][];
 const whole = new Map<string, v.GenericSchema>(fieldsOf.map(([kind, fields]) => [kind, v.strictObject(fields)]));
 const part = new Map<string, v.GenericSchema>(fieldsOf.map(([kind, fields]) => [kind, v.partial(v.strictObject(fields))]));
@@ -190,5 +192,8 @@ export function dataProblems(kind: string, data: Readonly<Record<string, unknown
   const schema = (partial ? part : whole).get(kind);
   if (!schema) return [`data: a ${kind} has none`];
   const result = v.safeParse(schema, data);
-  return result.success ? [] : describeIssues(result.issues).map((problem) => `data.${problem}`);
+  if (!result.success) return describeIssues(result.issues).map((problem) => `data.${problem}`);
+  // The engine does not see a weapon or an armor without these.
+  const worn = kind === 'item' && !partial && (data['weapon'] !== undefined || data['armor'] !== undefined);
+  return worn ? ['category', 'cost'].filter((field) => data[field] === undefined).map((field) => `data.${field}: a weapon or an armor needs it`) : [];
 }
