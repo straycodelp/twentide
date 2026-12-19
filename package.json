@@ -12,6 +12,7 @@
     "vendor/*"
   ],
   "scripts": {
+    "preinstall": "node scripts/check-engine.mjs",
     "typecheck": "npm run build -w srd-rules-engine && npm run typecheck -w @twentide/core -w @twentide/table -w @twentide/server -w @twentide/desktop -w @twentide/app -w @twentide/srd",
     "lint": "oxlint",
     "test": "node scripts/test.ts",

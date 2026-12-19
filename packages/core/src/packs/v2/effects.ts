@@ -1,5 +1,5 @@
 // The effects of the content format: a near copy of the engine's, only those the format supports. What each does is in
-// packs/FORMAT.md and, for the engine's part, in its own schema.
+// packs/FORMAT.md and, for the engine's part, in vendor/srd-rules-engine/src/data/schema.ts.
 import * as v from 'valibot';
 import { conditionSchema, type Condition } from './conditions.ts';
 import { ability, contentId, damageType, dice, idOf, integer, isProficiency, level, rest, size, slug, strict, words } from './vocabulary.ts';

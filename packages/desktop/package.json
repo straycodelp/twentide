@@ -50,6 +50,10 @@
       {
         "from": "../../vendor/srd-rules-engine/LICENSE",
         "to": "licenses/srd-rules-engine.txt"
+      },
+      {
+        "from": "../../vendor/srd-rules-engine/licenses",
+        "to": "licenses"
       }
     ],
     "win": {

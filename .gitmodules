@@ -1,0 +1,4 @@
+[submodule "vendor/srd-rules-engine"]
+	path = vendor/srd-rules-engine
+	url = https://github.com/straycodelp/srd-rules-engine.git
+	branch = main
