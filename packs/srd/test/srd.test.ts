@@ -24,7 +24,7 @@ describe('the committed pack', () => {
   });
 
   it('carries the attribution CC BY 4.0 asks for', () => {
-    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.13', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
+    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.14', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
     // The statement is on the first page of the official PDF.
     expect(committed.attribution).toContain('This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.');
     expect(committed.attribution).toContain('The material was modified');

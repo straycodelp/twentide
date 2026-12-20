@@ -168,6 +168,28 @@ describe('a monster is refused', () => {
     expect(() => parseContentPack(monster([{ key: 'bite' }], { 'actions.claw.name': 'Claw' }))).toThrow(/claw/);
     expect(() => parseContentPack(monster([{ key: 'multiattack', multiattack: [{ action: 'claw', count: 2 }] }]))).toThrow(/claw/);
   });
+
+  const bite = { key: 'bite', attack: { bonus: 4, reach: 5, damage: [{ dice: '1d6+2', type: 'piercing' }], conditions: [{ condition: 'prone', maxSize: 'medium' }] } };
+
+  it.each<[string, unknown, RegExp]>([
+    ['an attack with no bonus', { key: 'bite', attack: { reach: 5 } }, /bonus/],
+    ['a long range with no range', { key: 'bow', attack: { bonus: 4, longRange: 320 } }, /longRange/],
+    ['a save with no DC', { key: 'roar', save: { ability: 'wis' } }, /dc/],
+    ['an unknown area', { key: 'breath', save: { ability: 'dex', dc: 12, area: { shape: 'blob', size: 15 } } }, /shape/],
+    ['a misspelt field of a condition', { ...bite, attack: { ...bite.attack, conditions: [{ condition: 'prone', saveEnd: true }] } }, /saveEnd/],
+  ])('for %s', (_, action, message) => {
+    expect(() => parseContentPack(monster([bite]))).not.toThrow();
+    expect(() => parseContentPack(monster([action]))).toThrow(message);
+  });
+
+  it('when added, for a condition nothing is called', () => {
+    expect(addingProblems(parseContentPack(monster([{ ...bite, attack: { ...bite.attack, conditions: [{ condition: 'pron' }] } }])), []).join()).toMatch(/condition pron/);
+  });
+
+  it('but not for the numbers earlier packs wrote', () => {
+    const old = { key: 'bite', attackBonus: 4, damage: [{ dice: '1d6+2', type: 'piercing' }], dc: { ability: 'con', onSave: 'half', value: 11 } };
+    expect(() => parseContentPack(monster([old]))).not.toThrow();
+  });
 });
 
 describe('a pack added to others is refused', () => {

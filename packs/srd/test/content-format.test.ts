@@ -57,7 +57,8 @@ describe('the SRD in the content format', () => {
   });
 });
 
-const strip = ({ key: _key, multiattack: _m, ...rest }: Record<string, unknown>) => rest;
+// The attacks and saves are read from the texts: `activities.test.ts` compares them with the engine's numbers.
+const strip = ({ key: _key, multiattack: _m, attack: _attack, save: _save, attackBonus: _bonus, damage: _damage, dc: _dc, ...rest }: Record<string, unknown>) => rest;
 type Action = { readonly key: string } & Readonly<Record<string, unknown>>;
 
 describe('a monster in the content format', () => {

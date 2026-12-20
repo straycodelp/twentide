@@ -135,7 +135,7 @@ const BREATH = 'uses:table:trait/breath';
 const STARS = 'reserve:stars';
 
 describe('a counter filled in play', () => {
-  const packs = srdEngine.loadPacks([JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.13.twentide.json', import.meta.url), 'utf8')), tablePack]);
+  const packs = srdEngine.loadPacks([JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.14.twentide.json', import.meta.url), 'utf8')), tablePack]);
   const table = createHandlers(srdEngine, packs);
   const diver = (): Session => {
     const s = campaign(table, createRulesCheck(srdEngine, packs));

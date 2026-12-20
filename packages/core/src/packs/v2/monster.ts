@@ -26,13 +26,52 @@ const spellcasting = strict({
   spells: v.array(strict({ level: integer(0, 9), spell: idOf('spell'), usage: maybe(usage) })),
 });
 
+const damage = { dice, type: damageType };
+
+/** What a hit or a failed save does at once. What it does later, or in no words of these, is in the text alone. */
+const outcome = {
+  /** `conditional`: dealt only when what the text says holds, on top of the rest or in place of the first. */
+  damage: maybe(v.array(strict({ ...damage, conditional: maybe(v.picklist(['extra', 'instead'])) }))),
+  conditions: maybe(
+    v.array(
+      strict({
+        condition: slug,
+        /** The DC to escape the grapple. */
+        escape: maybe(natural),
+        /** The largest target it works on. */
+        maxSize: maybe(size),
+        until: maybe(strict({ turnOf: v.picklist(['target', 'monster']), at: v.picklist(['start', 'end']) })),
+        minutes: maybe(integer(1, MAX)),
+        /** The save is repeated at the end of the target's turns. */
+        saveEnds: maybe(v.literal(true)),
+        conditional: maybe(v.literal(true)),
+      }),
+    ),
+  ),
+};
+
+/** Distances are in feet. */
+const attack = v.pipe(
+  strict({ bonus, reach: maybe(natural), range: maybe(natural), longRange: maybe(natural), ...outcome }),
+  v.check((a) => a.longRange === undefined || a.range !== undefined, 'longRange goes with range'),
+);
+
+const area = strict({ shape: v.picklist(['cone', 'cube', 'cylinder', 'emanation', 'line', 'sphere']), size: natural, width: maybe(natural), height: maybe(natural) });
+
+/** `half`: a success halves the damage; without it a success takes none. */
+const save = strict({ ability, dc: natural, range: maybe(natural), area: maybe(area), half: maybe(v.literal(true)), ...outcome });
+
 const action = {
   key: slug,
-  attackBonus: maybe(bonus),
-  damage: maybe(v.array(strict({ dice, type: damageType }))),
-  dc: maybe(strict({ ability, onSave: v.picklist(['none', 'half']), value: maybe(natural) })),
+  /** Both, when the attack's text goes on to ask for a save. */
+  attack: maybe(attack),
+  save: maybe(save),
   usage: maybe(usage),
   spellcasting: maybe(spellcasting),
+  /** Written by earlier packs and read by nothing: they do not tell conditional damage, or an escape DC, from the rest. */
+  attackBonus: maybe(bonus),
+  damage: maybe(v.array(strict(damage))),
+  dc: maybe(strict({ ability, onSave: v.picklist(['none', 'half']), value: maybe(natural) })),
 };
 
 /** `action` is a key of `actions`, `name` what is no action of its own. A count may be in words ("Number of Heads"). */
@@ -79,12 +118,22 @@ export const monsterFields = {
   legendary: maybe(list),
 };
 
+interface Inflicting {
+  readonly conditions?: readonly { readonly condition: string }[] | undefined;
+}
+
 interface Keyed {
   readonly key: string;
+  readonly attack?: Inflicting | undefined;
+  readonly save?: Inflicting | undefined;
   readonly multiattack?: readonly { readonly action?: string | undefined }[] | undefined;
 }
 
 const keyedOf = (data: Readonly<Record<string, unknown>>, name: string): readonly Keyed[] => (data[name] as readonly Keyed[] | undefined) ?? [];
+
+/** The conditions its attacks and saves put on a target. `data` fits the schema. */
+export const conditionsInflicted = (data: Readonly<Record<string, unknown>>): string[] =>
+  ACTION_LISTS.flatMap((name) => keyedOf(data, name).flatMap((a) => [a.attack, a.save].flatMap((x) => (x?.conditions ?? []).map((c) => c.condition))));
 
 /** Keys given twice, and names of actions or of their texts that the monster does not have. `data` fits the schema. */
 export function actionProblems(data: Readonly<Record<string, unknown>>, textKeys: readonly string[]): string[] {

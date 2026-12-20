@@ -5,6 +5,7 @@ import type { AnyPack } from '../any.ts';
 import { conditionsIn, type Condition } from './conditions.ts';
 import { dataProblems } from './data.ts';
 import { effectsIn, type Effect } from './effects.ts';
+import { conditionsInflicted } from './monster.ts';
 import type { ContentExtension, ContentPack } from './schema.ts';
 import { isContentId, isProficiency } from './vocabulary.ts';
 
@@ -60,7 +61,7 @@ function namesOfEffect(e: Effect): Name[] {
 
 function namesOfData(kind: string, data: Facts): Name[] {
   if (kind === 'spell') return slugs('school', strings(data['school']));
-  if (kind === 'monster') return [...slugs('condition', strings(data['conditionImmunities'])), ...slugs('skill', Object.keys(data['skills'] ?? {}))];
+  if (kind === 'monster') return [...slugs('condition', [...strings(data['conditionImmunities']), ...conditionsInflicted(data)]), ...slugs('skill', Object.keys(data['skills'] ?? {}))];
   return (kind === 'feat' || kind === 'feature') && data['requires'] !== undefined ? flagsIn(data['requires'] as Condition) : [];
 }
 

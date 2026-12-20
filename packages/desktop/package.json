@@ -46,8 +46,8 @@
         "to": "app"
       },
       {
-        "from": "../../packs/srd/srd52-5.2.1-twentide.13.twentide.json",
-        "to": "packs/srd52-5.2.1-twentide.13.twentide.json"
+        "from": "../../packs/srd/srd52-5.2.1-twentide.14.twentide.json",
+        "to": "packs/srd52-5.2.1-twentide.14.twentide.json"
       },
       {
         "from": "../../LICENSE",

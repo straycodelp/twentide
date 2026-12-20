@@ -67,7 +67,7 @@ The program reads the content of the file, not its name. By convention it is `<i
 
 **Ids** are `pack:kind/slug`, such as `srd52:spell/fireball`: the id of the pack, the entry's `kind`, and a slug of lowercase
 letters, digits and hyphens. Those of the SRD are in [`srd/ids.snapshot.txt`](srd/ids.snapshot.txt), and
-[its pack](srd/srd52-5.2.1-twentide.13.twentide.json) has an example of nearly everything: look for an entry like yours.
+[its pack](srd/srd52-5.2.1-twentide.14.twentide.json) has an example of nearly everything: look for an entry like yours.
 
 **Unknown fields are errors**, everywhere but in the keys of `text`.
 
@@ -267,12 +267,35 @@ Optional: `swarm`, `saves`, `skills`, `initiative` `{ bonus, score }`, `legendar
 `damageResistances`, `damageVulnerabilities`, `forms` (ids of monsters), and the lists of actions `special`, `actions`,
 `bonusActions`, `reactions`, `legendary`. A missing `initiative` or `legendaryUses` means "not known", not zero.
 
-An action has a `key`, a slug unique in its list, and may have `attackBonus`, `damage` `[{ dice, type }]`, `dc`
-`{ ability, onSave, value? }`, `usage` and `spellcasting`; one in `actions` may also have `multiattack`. Its texts are
-`<list>.<key>.name` and `<list>.<key>.desc`, such as `actions.bite.desc`. The shapes are in
-[`monster.ts`](../packages/core/src/packs/v2/monster.ts).
+An action has a `key`, a slug unique in its list, and may have `attack`, `save`, `usage` and `spellcasting`; one in `actions`
+may also have `multiattack`. Its texts are `<list>.<key>.name` and `<list>.<key>.desc`, such as `actions.bite.desc`. The
+shapes are in [`monster.ts`](../packages/core/src/packs/v2/monster.ts).
+
+`attack` and `save` say in numbers what the text says in words, and an action without them is only text. An action whose hit
+asks for a save has both. Distances are in feet.
+
+| Field | Contents |
+|---|---|
+| `attack` | `bonus`, `reach?`, `range?`, `longRange?`, and what a hit does |
+| `save` | `ability`, `dc`, `range?`, `area?` `{ shape, size, width?, height? }` (`cone`, `cube`, `cylinder`, `emanation`, `line`, `sphere`), `half?` (`true`: a success halves the damage; without it a success takes none), and what a failure does |
+
+What a hit or a failure does at once; what happens in later turns stays in the text:
+
+- `damage?`: a list of `{ dice, type, conditional? }`. `conditional` is for damage dealt only when something in the text holds: `extra`
+  is added to the rest, `instead` takes the place of the first of the list.
+- `conditions?`: a list of `{ condition, escape?, maxSize?, until?, minutes?, saveEnds?, conditional? }`. `escape` is the DC to escape a
+  grapple, `maxSize` the largest target it works on, `saveEnds` a save repeated at the end of the target's turns,
+  `conditional` (`true`) a condition given only when something in the text holds. With no `until`, `minutes` or `saveEnds`,
+  the text says when it ends.
+
+`attackBonus`, `damage` and `dc` on the action itself, as earlier packs have them, are accepted and read by nothing.
 
 ```
+"attack": { "bonus": 4, "reach": 5, "damage": [{ "dice": "1d6+2", "type": "piercing" }],
+            "conditions": [{ "condition": "prone", "maxSize": "medium" }] }
+"save": { "ability": "dex", "dc": 21, "area": { "shape": "cone", "size": 60 }, "half": true,
+          "damage": [{ "dice": "17d6", "type": "fire" }] }
+"conditions": [{ "condition": "stunned", "until": { "turnOf": "monster", "at": "end" } }]
 "usage": { "type": "recharge on roll", "dice": "1d6", "minValue": 5 }
          { "type": "per day", "times": 3 }
          { "type": "recharge after rest", "restTypes": ["short", "long"] }
