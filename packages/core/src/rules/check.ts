@@ -5,7 +5,7 @@ import type { Effect, Reason, RuleId } from '../log/types.ts';
 import type { RulesCheck } from '../pipeline/types.ts';
 import type { ActiveEffect, CampaignState, Character, CharacterId } from '../state/types.ts';
 import { counterAmong, keysFor } from './stored-ids.ts';
-import { RulesError, type DerivedSheet, type RulesActive, type RulesCharacter, type RulesEngine, type RulesPacks, type RulesWarning } from './types.ts';
+import { RulesError, type DerivedSheet, type Given, type RulesActive, type RulesCharacter, type RulesEngine, type RulesPacks, type RulesWarning } from './types.ts';
 
 /** The engine's warning codes that carry another name in our rules; the others keep theirs. */
 const RULE_IDS: Readonly<Record<string, RuleId>> = {
@@ -33,14 +33,14 @@ function activeOf(c: Character): RulesActive[] {
   return Object.keys(c.effects)
     .toSorted()
     .flatMap((id): RulesActive[] => {
-      const source = (c.effects[id] as ActiveEffect).source;
+      const { source, given } = c.effects[id] as ActiveEffect;
       if (source.kind === 'die') return [];
       if (source.kind === 'custom') {
         const changes = source.changes.flatMap((ch) => (ch.kind === 'die' ? [] : [ch]));
         return changes.length > 0 ? [{ kind: 'custom', id, changes }] : [];
       }
       const instance = source.instance === undefined || !Object.hasOwn(c.inventory, source.instance) ? undefined : c.inventory[source.instance];
-      return [{ kind: 'entry', entry: source.entry, level: source.level ?? null, item: instance?.entry ?? null }];
+      return [{ kind: 'entry', entry: source.entry, level: source.level ?? null, item: instance?.entry ?? null, ...(given !== undefined && { given }) }];
     });
 }
 
@@ -162,6 +162,17 @@ export function sheetOf(engine: RulesEngine, packs: RulesPacks, character: Chara
   } catch (error) {
     if (!(error instanceof RulesError)) throw error;
     return null;
+  }
+}
+
+/** The numbers of `giver` to keep on an effect of `entry` put on somebody else, as `ActiveEffect.given`. */
+export function givenOf(engine: RulesEngine, packs: RulesPacks, entry: string, giver: Character | null): { readonly given?: Given | null } {
+  try {
+    const given = engine.given(entry, giver && toRules(giver), packs);
+    return given === undefined ? {} : { given };
+  } catch (error) {
+    if (!(error instanceof RulesError)) throw error;
+    return { given: null };
   }
 }
 

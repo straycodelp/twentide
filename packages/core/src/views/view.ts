@@ -57,7 +57,7 @@ const OWN_CHARACTER: Listed<Character> = {
 };
 const OWN_ITEM: Listed<ItemInstance> = { entry: true, shownAs: true, quantity: true, charges: true, equipped: true, attuned: true };
 const OWN_EFFECT: Listed<ActiveEffect> = {
-  source: true, cause: true, addedBy: true, group: true, concentration: true, duration: true, ends: true, lasts: true,
+  source: true, cause: true, addedBy: true, group: true, concentration: true, duration: true, ends: true, lasts: true, given: true,
 };
 
 const only = <T extends object>(value: T, listed: Listed<T>): T =>

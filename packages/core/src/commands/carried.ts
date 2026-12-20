@@ -16,7 +16,11 @@ const MAX_LEVEL = 20;
 const MAX_DIE = 12;
 const MAX_NUMBER = 1_000_000;
 
+/** As far as the number of who gives an effect may go: a DM may force it. */
+const MAX_GIVEN = 100;
+
 const counter = integer(0, MAX_NUMBER);
+const given = integer(-MAX_GIVEN, MAX_GIVEN);
 const id = v.pipe(contentId, v.regex(/^[a-z0-9-]+:[a-z]+\/[a-z0-9-]+$/));
 const ids = v.record(id, v.strictObject({}));
 /** A key of a choice, a counter or a forced number: no bare name of an object's own, such as `__proto__`. */
@@ -40,6 +44,16 @@ const effect = v.strictObject({
   duration: durationSchema,
   ends: v.null(),
   lasts: lastsSchema,
+  given: v.exactOptional(
+    v.nullable(
+      v.strictObject({
+        level: v.exactOptional(integer(0, MAX_LEVEL)),
+        classLevels: v.exactOptional(v.record(id, integer(0, MAX_LEVEL))),
+        proficiency: v.exactOptional(integer(-MAX_GIVEN, MAX_GIVEN)),
+        modifiers: v.exactOptional(v.partial(v.strictObject({ str: given, dex: given, con: given, int: given, wis: given, cha: given }))),
+      }),
+    ),
+  ),
 });
 
 const carried = v.strictObject({

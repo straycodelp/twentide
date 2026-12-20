@@ -27,7 +27,7 @@ import { parseAnyPack } from '../packs/any.ts';
 import { composePacks, type Composed, type Skipped } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { indexCasting } from './casting.ts';
-import { withLent } from './srd-engine-active.ts';
+import { givenBy, withLent } from './srd-engine-active.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
 import { knownHitDice, missingClassWarnings, withMissingClasses, type Completed } from './srd-engine-missing.ts';
 import { srdPlay } from './srd-engine-play.ts';
@@ -43,6 +43,7 @@ import {
   type DerivedSheet,
   type Explained,
   type ExplainTarget,
+  type Given,
   type GrantedSpellSheet,
   type ProficiencyLevel,
   type RulesActive,
@@ -589,11 +590,15 @@ function prepared(character: RulesCharacter, packs: RulesPacks): Prepared {
   checkCharacter(resolved);
   const { index, standIns } = withMissingClasses(resolved, packs, loaded);
   const bare: Prepared = { resolved, index, held: new Set(), standIns };
-  const on = (resolved.active ?? []).flatMap((a) => (a.kind === 'entry' ? (packs.resolve(a.entry) ?? []) : []));
+  const on = (resolved.active ?? []).flatMap((a) => {
+    const id = a.kind === 'entry' ? packs.resolve(a.entry) : null;
+    return id === null || a.kind !== 'entry' ? [] : [{ id, given: a.given }];
+  });
+  const lend = (held: ReadonlySet<string>): PackIndex => withLent(index, on.filter(({ id }) => !held.has(id)), (id) => packs.resolve(id));
   // Nobody holds a spell, so with only spells in effect there is nothing to ask.
-  if (on.every((id) => index.get(id)?.kind === 'spell')) return bare;
+  if (on.every(({ id }) => index.get(id)?.kind === 'spell')) return { ...bare, index: lend(bare.held) };
   const held = inEngine(() => new Set(deriveSheet(engineCharacter(bare, packs, false, true), index).held));
-  return { ...bare, held, index: withLent(index, on.filter((id) => !held.has(id))) };
+  return { ...bare, held, index: lend(held) };
 }
 
 function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
@@ -614,6 +619,13 @@ function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
     const unforced = overrides.some(([key]) => Object.hasOwn(FLOWING, key)) ? sheetOf(false, false) : plain;
     return withOverrides(full.sheet, plain.sheet, unforced.sheet, overrides, full.armor() - plain.armor());
   });
+}
+
+function given(entry: string, giver: RulesCharacter | null, packs: RulesPacks): Given | null | undefined {
+  const index = indexes.get(packs);
+  if (!index) throw new RulesError('bad-pack', 'packs not loaded by this engine');
+  const id = packs.resolve(entry);
+  return id === null ? undefined : givenBy(index, (x) => packs.resolve(x), id, giver && (() => ({ character: giver, sheet: derive(giver, packs) })));
 }
 
 type CastingTarget = Extract<ExplainTarget, { readonly class: string }>;
@@ -743,4 +755,4 @@ function explain(character: RulesCharacter, packs: RulesPacks, target: ExplainTa
   });
 }
 
-export const srdEngine: RulesEngine = Object.freeze({ version: VERSION, loadPacks, derive, explain, play: srdPlay });
+export const srdEngine: RulesEngine = Object.freeze({ version: VERSION, loadPacks, derive, given, explain, play: srdPlay });

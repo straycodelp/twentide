@@ -62,6 +62,7 @@ export {
   type ResourceSheet,
   type SpellcastingSheet,
   type ChoiceGrant,
+  type Given,
   type ChoiceOption,
   type ChoiceSheet,
   type ImprovementsSheet,

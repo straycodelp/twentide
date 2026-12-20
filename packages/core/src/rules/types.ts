@@ -44,10 +44,21 @@ export interface RulesSpells {
   readonly prepared: readonly ContentId[];
 }
 
+/**
+ * The numbers of who gives an effect to somebody else, only those its entry reads: the ally's device has no sheet of the
+ * giver. `classLevels` is by class.
+ */
+export interface Given {
+  readonly level?: number;
+  readonly classLevels?: Readonly<Record<ContentId, number>>;
+  readonly proficiency?: number;
+  readonly modifiers?: Readonly<Partial<Record<AbilityKey, number>>>;
+}
+
 /** An active effect as the engine counts it. Dice are not counted: they are rolled. */
 export type RulesActive =
-  /** An entry of the packs in effect; `item` is the entry of the weapon a spell is on. */
-  | { readonly kind: 'entry', readonly entry: ContentId, readonly level: number | null, readonly item: ContentId | null }
+  /** An entry of the packs in effect; `item` is the entry of the weapon a spell is on, `given` as in the state's effect. */
+  | { readonly kind: 'entry', readonly entry: ContentId, readonly level: number | null, readonly item: ContentId | null, readonly given?: Given | null }
   | { readonly kind: 'custom', readonly id: string, readonly changes: readonly RulesChange[] };
 
 export type RulesChange =
@@ -383,6 +394,11 @@ export interface RulesEngine {
   loadPacks(packs: readonly unknown[]): RulesPacks;
   /** The derived sheet. Pure: no clock, no randomness, inputs untouched. */
   derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet;
+  /**
+   * The numbers of `giver` that the effects of `entry` read on somebody else: null when no character gives it, undefined
+   * when they read none.
+   */
+  given(entry: ContentId, giver: RulesCharacter | null, packs: RulesPacks): Given | null | undefined;
   /** A number of the derived sheet taken apart; null when the sheet has no such number. */
   explain(character: RulesCharacter, packs: RulesPacks, target: ExplainTarget): Explained | null;
   readonly play: PlayRules;

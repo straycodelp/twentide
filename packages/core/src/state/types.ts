@@ -2,7 +2,7 @@
 import type { Arms } from './arms.ts';
 import type { Json } from '../encoding/json.ts';
 import type { CampaignId, Command, CommandKey, DeviceId, LogPoint, RuleId } from '../log/types.ts';
-import type { AbilityKey, ContentId } from '../rules/types.ts';
+import type { AbilityKey, ContentId, Given } from '../rules/types.ts';
 
 export type PersonId = string;
 export type CharacterId = string;
@@ -140,6 +140,12 @@ export interface ActiveEffect {
   /** Where the duration ends, once anchored in a fight; `turn` is null in a player's view when it is hidden. */
   readonly ends: { readonly combat: CombatId, readonly round: number, readonly turn: CombatantId | null, readonly at: TurnEdge } | null
   readonly lasts: 'shortRest' | 'longRest' | 'removed'
+  /**
+   * The giver's numbers the entry reads, set by the table on an effect on somebody else; null when no character gives it.
+   * Absent when the entry reads none, on who gives it, and on an effect older than this field: the numbers are then
+   * those of who has it.
+   */
+  readonly given?: Given | null
 }
 
 /** A value the DM forced, with what the derivation gave without active effects when it was set. */

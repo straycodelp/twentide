@@ -4,6 +4,7 @@ import type { RuleId } from '../log/types.ts';
 import type { Author, Handler } from '../pipeline/types.ts';
 import type { ContentId, RulesEngine, RulesPacks } from '../rules/types.ts';
 import type { CampaignState } from '../state/types.ts';
+import { givenOf } from '../rules/check.ts';
 import { durationSchema, effectId, lastsSchema, placed, type Placed } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
@@ -71,7 +72,8 @@ export function featureHandlers(engine: RulesEngine, packs: RulesPacks, players?
     // A change that costs nothing goes on until the mode it replaces would have ended, or it would never end.
     const going = change.due ? null : change.replaced?.effect;
     const effect: Placed | null = a.effect && going ? { ...a.effect, duration: going.duration, lasts: going.lasts } : a.effect;
-    const puts = effect === null ? [] : placed(state, c, by, { kind: 'entry', entry: picked.option ?? feature }, effect, null, going ? going.ends : undefined);
+    const entry = picked.option ?? feature;
+    const puts = effect === null ? [] : placed(state, c, by, { kind: 'entry', entry }, effect, null, givenOf(engine, packs, entry, c), going ? going.ends : undefined);
     if (typeof puts === 'string') return refuse(puts);
     const broken: RuleId[] = [...(!a.pay && costs.length > 0 ? ['featureNotPaid'] : []), ...(change.over ? ['modeLimit'] : [])];
     return { effects: [...paid.effects, ...change.ended.map(dropOf), ...puts], broken };

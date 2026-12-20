@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import type { Effect } from '../log/types.ts';
 import { kindOf } from '../packs/schema.ts';
 import type { Author, Handler } from '../pipeline/types.ts';
-import { sheetOf } from '../rules/check.ts';
+import { givenOf, sheetOf } from '../rules/check.ts';
 import { isOverrideKey, isWholeCastingKey, keyOn, overrideRange, resolveKey } from '../rules/overrides.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
 import {
@@ -164,6 +164,7 @@ export function placed(
   from: ActiveEffect['source'],
   effect: Placed,
   concentration: string | null,
+  given: Pick<ActiveEffect, 'given'>,
   ends?: ActiveEffect['ends'],
 ): Effect[] | string {
   const targets = Object.entries(effect.targets).toSorted(([x], [y]) => (x < y ? -1 : 1));
@@ -185,7 +186,7 @@ export function placed(
     const target = own(state.characters, character);
     if (!target) return 'noCharacter';
     if (own(target.effects, id)) return 'exists';
-    effects.push(put(['characters', character, 'effects', id], value, undefined));
+    effects.push(put(['characters', character, 'effects', id], character === causer.id ? value : { ...value, ...given }, undefined));
   }
   return effects;
 }
@@ -266,12 +267,14 @@ export function activeHandlers(engine: RulesEngine, packs: RulesPacks, players?:
     const sheet = causer && src.kind === 'entry' && packs.optionOf(src.entry) !== null ? sheetOf(engine, packs, causer) : null;
     const broken = causer && sheet && src.kind === 'entry' ? optionRules(state, packs, causer, sheet, src.entry) : [];
 
+    const given = src.kind === 'entry' ? givenOf(engine, packs, src.entry, causer ?? null) : {};
+
     const effects: Effect[] = [];
     for (const [character, id] of targets) {
       const c = own(state.characters, character);
       if (!c) return refuse('noCharacter');
       if (own(c.effects, id)) return refuse('exists');
-      effects.push(put(['characters', character, 'effects', id], value, undefined));
+      effects.push(put(['characters', character, 'effects', id], character === causer?.id ? value : { ...value, ...given }, undefined));
     }
     return { effects, broken };
   };

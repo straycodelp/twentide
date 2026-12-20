@@ -298,6 +298,15 @@ Each effect has a `type`. `minLevel` is the level from which it applies: of the 
 `when`, on an effect that has it, is what is worn or held: `wearingArmor`, `heavyArmor`, `unarmored`, `noHeavyArmor`,
 `lightOrNoArmor`, `unarmoredNoShield`, `noShield`, `wearingShield`, `ranged`, `melee`, `dueling`.
 
+Write an effect that is put on somebody else (an aura, a spell) in the words of who gives it, as the rules do. On an ally:
+
+- `plus` of `modifier` and `damageReduction`, `minLevel`, and a `when` that asks only for `level` or `classLevel` read **who gives it**, as
+  they were when it was put. With no character behind it they count as zero, so `min` still holds;
+- a `when` that asks for anything else gives nothing, and neither do the `uses`, `spends` and `choice` of a feature, a trait or a feat;
+- the rest reads **who has it**: what is worn, the abilities of `unarmoredDefense`, the terms of `featureValue`.
+
+The same entry from two givers counts once, with the highest number. Who holds the entry keeps their own.
+
 A *term* is a number, or `{ text }`, `{ of: "proficiency" | "level" }`, `{ mod: ability }`, `{ score: ability }`,
 `{ classLevel: id }`, `{ table: column }` (a column of `classSpecific`).
 

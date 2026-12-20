@@ -2,6 +2,7 @@
 import * as v from 'valibot';
 import type { Effect, Path, RuleId } from '../log/types.ts';
 import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
+import { givenOf } from '../rules/check.ts';
 import type { DerivedSheet, ResourceSheet, RulesEngine, RulesPacks, SpellcastingSheet, SpellFacts } from '../rules/types.ts';
 import { counterAmong, keysFor } from '../rules/stored-ids.ts';
 import type { ActiveEffect, CampaignState, Character, SpellSection } from '../state/types.ts';
@@ -214,7 +215,7 @@ export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: 
     if (a.coins && COINS.some((coin) => (a.coins?.[coin] ?? 0) > c.coins[coin])) return refuse('notEnoughCoins');
 
     const source: ActiveEffect['source'] = { kind: 'entry', entry: spell.id, ...(payment.level > 0 && { level: payment.level }) };
-    const targets = a.effect === null ? [] : placed(state, c, by, source, a.effect, a.concentration);
+    const targets = a.effect === null ? [] : placed(state, c, by, source, a.effect, a.concentration, givenOf(engine, packs, spell.id, c));
     if (typeof targets === 'string') return refuse(targets);
 
     const concentration =
