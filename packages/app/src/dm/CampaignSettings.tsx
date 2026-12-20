@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/index.ts';
 import { PageHeader, Tabs } from '../ui/kit.tsx';
 import { Backups } from './Backups.tsx';
 import type { Run } from './desk.ts';
+import { MonsterSetting } from './MonsterSetting.tsx';
 import { Packs } from './Packs.tsx';
 import { Permissions } from './Permissions.tsx';
 
@@ -29,7 +30,12 @@ export function CampaignSettings({ name, state, run, bridge, backup, packs, unre
     <section className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <PageHeader title={t('dm.tab.campaign')} sub={name} />
       <Tabs<Part> value={part} onChange={setPart} tabs={[{ id: 'permissions', label: t('dm.tab.permissions') }, { id: 'content', label: t('dm.tab.content') }, { id: 'backup', label: t('dm.tab.backup') }]} />
-      {part === 'permissions' && <Permissions state={state} run={run} />}
+      {part === 'permissions' && (
+        <>
+          <Permissions state={state} run={run} />
+          <MonsterSetting state={state} run={run} />
+        </>
+      )}
       {part === 'content' && <Packs bridge={bridge} state={state} packs={packs} unreadable={unreadable} skipped={skipped} />}
       {part === 'backup' && <Backups bridge={bridge} status={backup} />}
     </section>

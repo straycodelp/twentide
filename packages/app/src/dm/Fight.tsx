@@ -1,19 +1,17 @@
 // The DM's fight: starting it, adding to it, and the order.
 import { useState } from 'react';
-import { encounterOf, type Combat, type DmView } from '@twentide/core';
+import { bandOf, encounterOf, type Combat, type CombatantId, type DmView } from '@twentide/core';
 import { combatantId, combatId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, PageHeader, Panel, PanelHeader } from '../ui/kit.tsx';
 import { CombatPanel, type Fight, type Fighter } from '../shared/Combat.tsx';
-import { useContent } from '../shared/content-context.ts';
-import { EntryPicker } from '../shared/EntryPicker.tsx';
+import { AddMonster } from './AddMonster.tsx';
 import type { Run } from './desk.ts';
 import { PickCharacters, usePickedCharacters } from './PickCharacters.tsx';
+import { MonsterEdit } from './MonsterEdit.tsx';
+import { Targets } from './Targets.tsx';
 
-const MAX_INITIATIVE = 99;
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
-const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
-const CHECK = 'm-0 flex min-h-11 flex-row items-center gap-2 text-base text-foreground';
 
 /** The DM's fight in the shape the panel shows. */
 function fightOf(view: DmView, combat: Combat): Fight {
@@ -21,7 +19,8 @@ function fightOf(view: DmView, combat: Combat): Fight {
     const c = combat.combatants[id];
     if (!c) return [];
     if (c.kind === 'character') return [{ id, name: view.state.characters[c.character]?.name ?? '?', arms: view.state.characters[c.character]?.arms, initiative: c.initiative, character: c.character, mine: true }];
-    return [{ id, name: c.name, initiative: c.initiative, character: null, reveal: c.reveal, mine: true }];
+    const hp = c.maxHp === null ? null : { left: Math.max(0, c.maxHp - c.damage), max: c.maxHp };
+    return [{ id, name: c.name, initiative: c.initiative, character: null, reveal: c.reveal, mine: true, ac: c.ac, hp, down: hp?.left === 0, conditions: Object.keys(c.conditions), ...(hp ? { band: bandOf(hp.left, hp.max) } : {}) }];
   });
   const encounter = combat.encounter === undefined ? null : encounterOf(view.state, combat.encounter);
   return { id: combat.id, name: encounter?.name, round: combat.round, turn: combat.turn, fighters };
@@ -49,30 +48,10 @@ function StartFight({ view, run }: { readonly view: DmView, readonly run: Run })
 }
 
 function AddFighter({ view, combat, run }: { readonly view: DmView, readonly combat: Combat, readonly run: Run }) {
-  const { t, locale } = useI18n();
-  const { nameOf } = useContent();
+  const { t } = useI18n();
   const fighting = new Set(Object.values(combat.combatants).flatMap((c) => (c.kind === 'character' ? [c.character] : [])));
   const outside = Object.values(view.state.characters).filter((c) => !c.archived && !fighting.has(c.id));
   const [character, setCharacter] = useState('');
-  const [name, setName] = useState('');
-  const [fromBook, setFromBook] = useState(false);
-  const [entry, setEntry] = useState('');
-  const [initiative, setInitiative] = useState('');
-  const [hidden, setHidden] = useState(false);
-  const typed = Number(initiative);
-  const value = initiative.trim() === '' ? null : Number.isInteger(typed) && Math.abs(typed) <= MAX_INITIATIVE ? typed : undefined;
-  const monsterName = name.trim() || (fromBook && entry ? nameOf(entry, locale) : '');
-
-  const addMonster = (): void => {
-    void run('addCombatant', {
-      combat: combat.id,
-      combatant: { kind: 'monster', id: combatantId(), name: monsterName, monster: fromBook && entry ? entry : null, reveal: hidden ? 'hidden' : 'name' },
-      initiative: value ?? null,
-    });
-    setName('');
-    setInitiative('');
-  };
-
   return (
     <Panel>
       <PanelHeader title={t('fight.add')} />
@@ -99,34 +78,7 @@ function AddFighter({ view, combat, run }: { readonly view: DmView, readonly com
             </Btn>
           </div>
         )}
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            addMonster();
-          }}
-        >
-          <label className={LABEL}>
-            {t('fight.monsterName')}
-            <input className={FIELD} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder={fromBook && entry ? nameOf(entry, locale) : ''} />
-          </label>
-          <label className={CHECK}>
-            <input type="checkbox" className="size-5 min-h-0 accent-primary" checked={fromBook} onChange={(e) => setFromBook(e.target.checked)} />
-            {t('fight.fromBook')}
-          </label>
-          {fromBook && <EntryPicker label={t('fight.searchMonster')} kinds={['monster']} value={entry} onChange={setEntry} />}
-          <label className={LABEL}>
-            {t('fight.initiative')}
-            <input className={`${FIELD} w-28 tabular-nums`} type="number" min={-MAX_INITIATIVE} max={MAX_INITIATIVE} value={initiative} onChange={(e) => setInitiative(e.target.value)} />
-          </label>
-          <label className={CHECK}>
-            <input type="checkbox" className="size-5 min-h-0 accent-primary" checked={hidden} onChange={(e) => setHidden(e.target.checked)} />
-            {t('fight.hiddenHint')}
-          </label>
-          <Btn type="submit" variant="outline" className="self-start" disabled={monsterName === '' || value === undefined}>
-            {t('fight.addMonster')}
-          </Btn>
-        </form>
+        <AddMonster view={view} combat={combat} run={run} />
       </div>
     </Panel>
   );
@@ -136,10 +88,19 @@ export function FightTab({ view, run }: { readonly view: DmView, readonly run: R
   const combat = view.state.combat;
   if (!combat) return <StartFight view={view} run={run} />;
   const send = (type: string, args: Record<string, unknown>): void => void run(type, args);
+  return <Running view={view} combat={combat} run={run} send={send} />;
+}
+
+function Running({ view, combat, run, send }: { readonly view: DmView, readonly combat: Combat, readonly run: Run, readonly send: (type: string, args: Record<string, unknown>) => void }) {
+  const [picked, setPicked] = useState<ReadonlySet<CombatantId>>(new Set());
+  const pick = (id: CombatantId, on: boolean): void => setPicked((now) => new Set(on ? [...now, id] : [...now].filter((x) => x !== id)));
   return (
     <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <CombatPanel fight={fightOf(view, combat)} isDm send={send} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
-      <AddFighter key={combat.id} view={view} combat={combat} run={run} />
+      <CombatPanel fight={fightOf(view, combat)} isDm send={send} picked={picked} onPick={pick} rowTools={(f) => (f.character === null ? <MonsterEdit combat={combat} id={f.id} run={run} /> : null)} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
+      <div className="flex flex-col gap-4">
+        <Targets key={combat.id} view={view} combat={combat} picked={picked} run={run} onDone={() => setPicked(new Set())} />
+        <AddFighter key={combat.id} view={view} combat={combat} run={run} />
+      </div>
     </section>
   );
 }

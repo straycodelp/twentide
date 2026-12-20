@@ -1,8 +1,9 @@
 // The initiative order and its turns, as the DM and the players see it.
-import { useState, type ComponentProps, type CSSProperties } from 'react';
-import type { Arms, CharacterId, CombatantId, Initiative, Reveal } from '@twentide/core';
+import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { bandOf, type Arms, type Band, type CharacterId, type CombatantId, type Initiative, type Reveal } from '@twentide/core';
 import { ChevronRight, Eye, EyeOff, GripVertical, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n/index.ts';
+import { useContent } from './content-context.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, Btn, IconBtn, Panel, PanelHeader } from '../ui/kit.tsx';
 import { Mark } from '../ui/mark.tsx';
@@ -23,6 +24,13 @@ export interface Fighter {
   readonly reveal?: Reveal | undefined
   /** The viewer may set its initiative and end its turn. */
   readonly mine: boolean
+  /** A monster's, as far as the viewer may see: the band from `band` up, down and conditions from `name` up. */
+  readonly band?: Band | undefined
+  readonly down?: boolean | undefined
+  readonly conditions?: readonly string[] | undefined
+  /** The DM's only: armor class and hit points left of the maximum, null where not known. */
+  readonly ac?: number | null | undefined
+  readonly hp?: { readonly left: number, readonly max: number } | null | undefined
 }
 
 export interface Fight {
@@ -43,6 +51,11 @@ interface Props {
   readonly disabled?: boolean | undefined
   /** The DM's: moves a combatant before another, or to the end. */
   readonly onMove?: ((combatant: CombatantId, before: CombatantId | null) => Promise<unknown>) | undefined
+  /** The DM's: the combatants picked as targets, and how a row is picked. */
+  readonly picked?: ReadonlySet<CombatantId> | undefined
+  readonly onPick?: ((combatant: CombatantId, on: boolean) => void) | undefined
+  /** The DM's: more tools at the end of a row. */
+  readonly rowTools?: ((fighter: Fighter) => ReactNode) | undefined
 }
 
 /** Whose turn it is, for a notice; null when it is nobody's the viewer plays. */
@@ -101,6 +114,28 @@ function InitiativeInput({ fight, fighter, send, disabled }: { readonly fight: F
   );
 }
 
+const BAND_TONE = { unhurt: 'success', hurt: 'neutral', bloodied: 'pending', down: 'error' } as const;
+
+/** What the viewer sees of a combatant's state: the DM's numbers, a player's band, down, and the conditions. */
+function Vitals({ fighter }: { readonly fighter: Fighter }) {
+  const { t, locale } = useI18n();
+  const { nameOf } = useContent();
+  const { ac, hp, band, down, conditions } = fighter;
+  const shown = band ?? (down === true ? 'down' : undefined);
+  return (
+    <span className="vitals flex flex-wrap items-center gap-1.5 text-sm">
+      {ac !== undefined && ac !== null && <Badge>{t('fight.acShort', { n: ac })}</Badge>}
+      {hp && <Badge tone={BAND_TONE[bandOf(hp.left, hp.max)]}>{t('fight.hpShort', { left: hp.left, max: hp.max })}</Badge>}
+      {!hp && shown && <Badge tone={BAND_TONE[shown]}>{t(`fight.band.${shown}`)}</Badge>}
+      {(conditions ?? []).map((id) => (
+        <Badge key={id} tone="accent">
+          {nameOf(id, locale)}
+        </Badge>
+      ))}
+    </span>
+  );
+}
+
 function DmTools({ fight, fighter, send, disabled }: { readonly fight: Fight, readonly fighter: Fighter, readonly send: Send, readonly disabled: boolean | undefined }) {
   const { t } = useI18n();
   const at = { combat: fight.id, combatant: fighter.id };
@@ -122,7 +157,7 @@ function DmTools({ fight, fighter, send, disabled }: { readonly fight: Fight, re
 const STEPS: Readonly<Record<Step, `fight.${Step}`>> = { picked: 'fight.picked', moved: 'fight.moved', dropped: 'fight.dropped', cancelled: 'fight.cancelled' };
 
 /** The order; the DM drags a row, or picks it up from the keyboard, to settle it. */
-function Order({ fight, isDm, send, disabled, onMove }: Props) {
+function Order({ fight, isDm, send, disabled, onMove, picked, onPick, rowTools }: Props) {
   const { t } = useI18n();
   const [said, setSaid] = useState('');
   const byId = new Map(fight.fighters.map((f) => [f.id, f]));
@@ -148,16 +183,27 @@ function Order({ fight, isDm, send, disabled, onMove }: Props) {
               aria-current={active ? 'step' : undefined}
             >
               {sortable && <Grip name={f.name} held={held === f.id} disabled={disabled || order.length < 2} {...handleProps(f.id)} />}
+              {onPick && (
+                <input
+                  type="checkbox"
+                  className="size-5 min-h-0 shrink-0 accent-primary"
+                  aria-label={t('fight.pick', { name: f.name })}
+                  checked={picked?.has(f.id) ?? false}
+                  onChange={(e) => onPick(f.id, e.target.checked)}
+                />
+              )}
               <span className="flex min-w-40 flex-1 flex-wrap items-center gap-2 font-medium">
                 {f.arms && <Mark arms={f.arms} />}
                 {f.name}
                 {f.reveal === 'hidden' && <Badge tone="pending">{t('fight.hidden')}</Badge>}
+                <Vitals fighter={f} />
               </span>
               {isDm || f.mine ? (
                 <InitiativeInput key={`${f.id}:${f.initiative ?? ''}`} fight={fight} fighter={f} send={send} disabled={disabled} />
               ) : (
                 <span className="order-3 w-full text-right font-serif text-2xl font-semibold tabular-nums @2xl:order-none @2xl:w-72">{f.initiative ?? '—'}</span>
               )}
+              {isDm && rowTools?.(f)}
               {isDm && <DmTools fight={fight} fighter={f} send={send} disabled={disabled} />}
             </li>
           );
@@ -189,7 +235,7 @@ function Grip({ name, held, ...props }: { readonly name: string, readonly held: 
   );
 }
 
-export function CombatPanel({ fight, isDm, send, disabled, onMove }: Props) {
+export function CombatPanel({ fight, isDm, send, disabled, onMove, picked, onPick, rowTools }: Props) {
   const { t } = useI18n();
   const current = fight.fighters.find((f) => f.id === fight.turn);
   const mine = isDm ? null : myTurn(fight);
@@ -229,7 +275,7 @@ export function CombatPanel({ fight, isDm, send, disabled, onMove }: Props) {
       <Panel>
         <PanelHeader title={t('fight.initiative')} />
         {fight.fighters.length === 0 && <p className="m-0 p-4 text-muted-foreground">{t('fight.empty')}</p>}
-        <Order fight={fight} isDm={isDm} send={send} disabled={disabled} onMove={onMove} />
+        <Order fight={fight} isDm={isDm} send={send} disabled={disabled} onMove={onMove} picked={picked} onPick={onPick} rowTools={rowTools} />
       </Panel>
     </div>
   );

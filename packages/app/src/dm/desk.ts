@@ -1,5 +1,6 @@
 // The program's state, pushed from the main process, and commands that report their outcome.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CampaignState } from '@twentide/core';
 import type { DeskBridge, DeskSnapshot, OutboxItem } from '@twentide/desktop/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { commandLabel, NOTIFIED, reasonText, REMOVALS } from '../shared/outcome.ts';
@@ -17,6 +18,29 @@ export type Run = (type: string, args: Record<string, unknown>) => Promise<boole
 /** A `deny` is recorded as the refusal of the request: that is the command doing its job. */
 const succeeded = (item: OutboxItem): boolean =>
   item.status === 'accepted' || (item.command !== '' && item.reasons?.some((r) => r.code === 'denied' || r.code === 'withdrawn') === true);
+
+/** The names of the combatants of the fight: a monster's own, a character's. */
+function namesOf(state: CampaignState): Readonly<Record<string, { readonly name: string }>> {
+  return Object.fromEntries(
+    Object.entries(state.combat?.combatants ?? {}).map(([id, c]) => [id, { name: c.kind === 'monster' ? c.name : (state.characters[c.character]?.name ?? '?') }]),
+  );
+}
+
+/** Who a command touched, for its notice: one character, or the targets of a command on several. */
+function targetNames(state: CampaignState | null, args: Record<string, unknown>): string[] {
+  if (state === null) return [];
+  const combatants = namesOf(state);
+  const characters = state.characters;
+  if (typeof args['character'] === 'string') return [characters[args['character']]?.name ?? []].flat();
+  const listed = Array.isArray(args['targets']) ? args['targets'] : Array.isArray(args['levels']) ? args['levels'] : [];
+  return listed.flatMap((entry: unknown) => {
+    const at = (entry ?? {}) as Record<string, unknown>;
+    const target = (at['target'] ?? at) as Record<string, unknown>;
+    const character = typeof target['character'] === 'string' ? characters[target['character']]?.name : undefined;
+    const combatant = typeof target['combatant'] === 'string' ? combatants[target['combatant']]?.name : undefined;
+    return character ?? combatant ?? [];
+  });
+}
 
 export function useDesk(bridge: DeskBridge) {
   const { t } = useI18n();
@@ -49,9 +73,8 @@ export function useDesk(bridge: DeskBridge) {
   /** Says what was done to a character, with a way back where the history has one. */
   const report = useCallback(
     async (key: string, type: string, args: Record<string, unknown>) => {
-      const characters = latest.current?.view?.kind === 'dm' ? latest.current.view.state.characters : {};
-      const ids = typeof args['character'] === 'string' ? [args['character']] : Object.keys((args['targets'] as Record<string, unknown> | undefined) ?? {});
-      const names = ids.flatMap((id) => characters[id]?.name ?? []);
+      const state = latest.current?.view?.kind === 'dm' ? latest.current.view.state : null;
+      const names = targetNames(state, args);
       if (!NOTIFIED.has(type)) return;
       const entry = (await bridge.history()).find((e) => e.command === key);
       const undo = (): void => void again.current?.('undo', { command: key });
@@ -76,7 +99,11 @@ export function useDesk(bridge: DeskBridge) {
           void report(key, type, args).catch((failure: unknown) => console.warn(failure));
           return true;
         }
-        push({ id: key, tone: 'error', text: commandLabel(t, type), detail: reasonText(t, item.reasons?.[0]?.code ?? item.dropped ?? 'notPossible') });
+        const view = latest.current?.view;
+        const state = view?.kind === 'dm' ? view.state : null;
+        const names = { characters: state?.characters ?? {}, combatants: state?.combat?.combatants ? namesOf(state) : {} };
+        const first = item.reasons?.[0];
+        push({ id: key, tone: 'error', text: commandLabel(t, type), detail: reasonText(t, first?.code ?? item.dropped ?? 'notPossible', first?.params, names) });
       } catch (failure) {
         push({ id: type, tone: 'error', text: commandLabel(t, type), detail: failure instanceof Error ? failure.message : String(failure) });
       }

@@ -40,3 +40,15 @@ describe('an id retired by an alias', () => {
     expect(content.nameOf('lore:item/unknown', 'en')).toBe('unknown');
   });
 });
+
+describe('the numbers a monster entry proposes', () => {
+  it('are its armor class and average hit points, and null for an entry without them', () => {
+    const content = loadContent([srd]);
+    const [goblin] = content.idsOfKind('monster').filter((id) => content.nameOf(id, 'en') === 'Goblin Warrior');
+    expect(goblin).toBeDefined();
+    const numbers = content.monsterNumbers(goblin ?? '');
+    expect(numbers.ac).toBeGreaterThan(0);
+    expect(numbers.maxHp).toBeGreaterThan(0);
+    expect(content.monsterNumbers('lore:item/unknown')).toEqual({ ac: null, maxHp: null });
+  });
+});

@@ -12,6 +12,7 @@ import { Sheet } from '../shared/Sheet.tsx';
 import { Fold } from '../ui/Fold.tsx';
 import { Btn, EmptyState, Overlay, PageHeader, Panel } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { GainLevels } from './GainLevels.tsx';
 import { ImportCharacters } from './ImportCharacters.tsx';
 import { PartyCard } from './PartyCard.tsx';
 
@@ -206,6 +207,7 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
         sub={t('dm.chars.count', { count: characters.length })}
         action={
           <div className="flex flex-wrap gap-2">
+            <GainLevels characters={characters} run={run} />
             <ImportCharacters run={run} />
             <Btn variant="primary" onClick={() => setCreating(true)}>
               <Plus className="size-4" /> {t('dm.chars.new')}

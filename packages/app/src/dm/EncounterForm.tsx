@@ -7,11 +7,34 @@ import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { EntryPicker } from '../shared/EntryPicker.tsx';
 import { Btn, IconBtn, Stepper } from '../ui/kit.tsx';
+import { typedNumber } from './AddMonster.tsx';
 import type { Run } from './desk.ts';
 
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
 const MAX_NAME = 100;
+
+/** A number the DM may leave empty: not known, so nothing is computed from it. */
+function NumberInput({ label, value, min, max, onChange }: { readonly label: string, readonly value: number | null, readonly min: number, readonly max: number, readonly onChange: (n: number | null) => void }) {
+  const [text, setText] = useState(value === null ? '' : String(value));
+  return (
+    <label className="m-0 flex flex-row items-center gap-1 text-sm text-muted-foreground">
+      {label}
+      <input
+        className={`${FIELD} w-20 tabular-nums`}
+        type="number"
+        min={min}
+        max={max}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          const n = typedNumber(e.target.value, min, max);
+          if (n !== undefined) onChange(n);
+        }}
+      />
+    </label>
+  );
+}
 
 function MonsterRow({ monster, room, onChange, onRemove }: {
   readonly monster: EncounterMonster
@@ -25,6 +48,8 @@ function MonsterRow({ monster, room, onChange, onRemove }: {
   return (
     <li className="flex flex-wrap items-center gap-2 border-b border-border py-2 last:border-b-0">
       <span className="min-w-32 flex-1 font-medium">{monster.name}</span>
+      <NumberInput label={t('fight.ac')} value={monster.ac} max={1000} min={0} onChange={(ac) => onChange({ ...monster, ac })} />
+      <NumberInput label={t('fight.hp')} value={monster.maxHp} max={100000} min={1} onChange={(maxHp) => onChange({ ...monster, maxHp })} />
       <Stepper value={monster.count} min={1} max={Math.min(MAX_MONSTER_COPIES, monster.count + room)} onChange={(count) => onChange({ ...monster, count })} label={t('enc.copies', { name: monster.name })} />
       <IconBtn label={t('enc.hide', { name: monster.name })} aria-pressed={hidden} onClick={() => onChange({ ...monster, reveal: hidden ? 'name' : 'hidden' })}>
         {hidden ? <EyeOff className="size-5 text-pending" /> : <Eye className="size-5" />}
@@ -38,7 +63,8 @@ function MonsterRow({ monster, room, onChange, onRemove }: {
 
 function AddMonster({ disabled, onAdd }: { readonly disabled: boolean, readonly onAdd: (monster: EncounterMonster) => void }) {
   const { t, locale } = useI18n();
-  const { nameOf } = useContent();
+  const content = useContent();
+  const { nameOf } = content;
   const [name, setName] = useState('');
   const [entry, setEntry] = useState('');
   // A new key empties the search of the manual after a monster is added.
@@ -46,7 +72,7 @@ function AddMonster({ disabled, onAdd }: { readonly disabled: boolean, readonly 
   const own = name.trim();
   const final = own || (entry ? nameOf(entry, locale) : '');
   const add = (): void => {
-    onAdd({ name: final.slice(0, MAX_NAME), monster: entry || null, count: 1, ac: null, maxHp: null, reveal: 'name' });
+    onAdd({ name: final.slice(0, MAX_NAME), monster: entry || null, count: 1, ...(entry ? content.monsterNumbers(entry) : { ac: null, maxHp: null }), reveal: 'name' });
     setName('');
     setEntry('');
     setAdded(added + 1);

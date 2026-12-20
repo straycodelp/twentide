@@ -14,13 +14,22 @@ export function slugText(t: Translate, prefix: string, slug: string): string {
   return has(key) ? t(key) : slug;
 }
 
-export function reasonText(t: Translate, code: string): string {
+/** Who a refused target is: the character or combatant a reason names, by its name. */
+export interface Names {
+  readonly characters: Readonly<Record<string, { readonly name: string }>>
+  readonly combatants: Readonly<Record<string, { readonly name: string }>>
+}
+
+/** The text of a reason; with `names`, a refused target of a command on several is named. */
+export function reasonText(t: Translate, code: string, params?: Readonly<Record<string, string | number>>, names?: Names): string {
   const key = `reason.${code}`;
-  return has(key) ? t(key) : t('reason.other', { code });
+  const text = has(key) ? t(key) : t('reason.other', { code });
+  const who = names === undefined ? undefined : names.characters[String(params?.['character'])]?.name ?? names.combatants[String(params?.['combatant'])]?.name;
+  return who === undefined ? text : t('reason.named', { reason: text, name: who });
 }
 
 /** What takes something away: done at once or after a question, and offered back. */
 export const REMOVALS: readonly string[] = ['removeItem', 'forgetSpell', 'endEffect', 'removeCondition', 'removeCombatant', 'endCombat', 'removeEncounter'];
 
 /** What deserves a notice: what takes much away, gives much back, or changes something off the screen. */
-export const NOTIFIED: ReadonlySet<string> = new Set(['applyDamage', 'heal', 'setTempHp', 'shortRest', 'longRest', 'gainLevel', 'removeLevel', 'castSpell', ...REMOVALS]);
+export const NOTIFIED: ReadonlySet<string> = new Set(['applyDamage', 'heal', 'setTempHp', 'shortRest', 'longRest', 'gainLevel', 'gainLevels', 'damageTargets', 'healTargets', 'removeLevel', 'castSpell', ...REMOVALS]);

@@ -1,6 +1,6 @@
 import { Check, Inbox, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { keyId, type CampaignState, type HistoryEntry, type LogPoint, type Pending } from '@twentide/core';
+import { keyId, type CampaignState, type HistoryEntry, type HistoryTarget, type LogPoint, type Pending } from '@twentide/core';
 import type { DeskBridge } from '@twentide/desktop/bridge';
 import type { Content } from '../content.ts';
 import { useI18n, type Translate } from '../i18n/index.ts';
@@ -52,6 +52,22 @@ function about(t: Translate, content: Content, state: CampaignState, args: Reado
   const level = typeof args['level'] === 'number' ? t('sheet.slotLevel', { level: String(args['level']) }) : undefined;
   const numbers = ['amount', 'die', 'roll'].flatMap((k) => (typeof args[k] === 'number' || typeof args[k] === 'string' ? [String(args[k])] : []));
   return [character ?? name, cls, subclass, entry, condition, level, item, quantity, coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
+}
+
+/** The targets of a command on several creatures, each with its amount; one gone from the fight is a question mark. */
+export function targetsText(state: CampaignState, targets: readonly HistoryTarget[] | undefined): string | undefined {
+  if (targets === undefined) return undefined;
+  return targets
+    .map(({ target, amount }) => {
+      const name = 'character' in target ? state.characters[target.character]?.name : monsterName(state, target.combatant);
+      return `${name ?? '?'} ${amount}`;
+    })
+    .join(', ');
+}
+
+function monsterName(state: CampaignState, combatant: string): string | undefined {
+  const c = state.combat !== null && Object.hasOwn(state.combat.combatants, combatant) ? state.combat.combatants[combatant] : undefined;
+  return c?.kind === 'monster' ? c.name : undefined;
 }
 
 export function Requests({ state, run }: { readonly state: CampaignState, readonly run: Run }) {
@@ -116,12 +132,12 @@ export function HistoryList({ bridge, state, at, run }: {
                   <span className="w-24 shrink-0 text-sm whitespace-nowrap text-muted-foreground tabular-nums">{new Date(e.time).toLocaleTimeString(locale)}</span>
                   <span className="min-w-40 flex-1">
                     <span className="font-medium">{commandLabel(t, e.type)}</span>
-                    <span className="text-sm text-muted-foreground"> {[of, about(t, content, state, e.summary, locale)].filter(Boolean).join(' · ')}</span>
+                    <span className="text-sm text-muted-foreground"> {[of, about(t, content, state, e.summary, locale), targetsText(state, e.targets)].filter(Boolean).join(' · ')}</span>
                   </span>
                   {e.status !== 'accepted' && <Badge tone={e.status === 'rejected' ? 'error' : 'pending'}>{t(`status.${e.status}`)}</Badge>}
                   {/* Offered on what changed a character; the campaign's own commands have their screens. */}
-                  {command !== undefined && typeof e.summary['character'] === 'string' && (
-                    <ConfirmButton label={t('history.undo')} question={t('history.confirmUndo', { what: [commandLabel(t, e.type), about(t, content, state, e.summary, locale)].filter(Boolean).join(' · ') })} onConfirm={() => void run('undo', { command })}>
+                  {command !== undefined && (typeof e.summary['character'] === 'string' || (e.targets?.length ?? 0) > 0) && (
+                    <ConfirmButton label={t('history.undo')} question={t('history.confirmUndo', { what: [commandLabel(t, e.type), about(t, content, state, e.summary, locale), targetsText(state, e.targets)].filter(Boolean).join(' · ') })} onConfirm={() => void run('undo', { command })}>
                       <Undo2 className="size-4" aria-hidden /> {t('history.undo')}
                     </ConfirmButton>
                   )}

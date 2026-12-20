@@ -4,6 +4,7 @@ import {
   createHandlers,
   createRulesCheck,
   srdEngine,
+  monsterNumbers,
   predict,
   sheetOf,
   toRules,
@@ -12,6 +13,7 @@ import {
   type Explained,
   type ExplainTarget,
   type Handler,
+  type MonsterNumbers,
   type Predictor,
   type RulesCheck,
   type RulesPacks,
@@ -29,7 +31,7 @@ interface PackEntry {
   /** The class of a subclass, the species of a lineage. */
   readonly parent?: string
   readonly visibility?: 'dm'
-  readonly data?: { readonly class?: string, readonly level?: number, readonly builtIn?: boolean }
+  readonly data?: { readonly class?: string, readonly level?: number, readonly builtIn?: boolean } & Readonly<Record<string, unknown>>
   readonly text: { readonly en?: EntryText, readonly it?: EntryText }
 }
 
@@ -53,6 +55,8 @@ export interface Content {
   readonly attunement: (id: string) => boolean
   /** The level, ritual tag and concentration of a spell; null for anything else. */
   readonly spell: (id: string) => SpellFacts | null
+  /** The armor class and average hit points a monster entry proposes; null for each the entry does not give. */
+  readonly monsterNumbers: (id: string) => MonsterNumbers
   readonly derive: (character: Character) => DerivedSheet | null
   /** The loaded packs, for the rules a screen shares with the table. */
   readonly rules: RulesPacks
@@ -99,6 +103,7 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
     builtIn: (id) => entryOf(id)?.data?.builtIn === true,
     attunement: (id) => loaded.attunement(id),
     spell: (id) => loaded.spell(id),
+    monsterNumbers: (id) => monsterNumbers(entryOf(id)?.data),
     derive: (character) => sheetOf(srdEngine, loaded, character),
     rules: loaded,
     explain: (character, target) => {

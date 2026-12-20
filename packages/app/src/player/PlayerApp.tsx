@@ -211,7 +211,7 @@ function fightOf(view: PlayerView): Fight | null {
   const fighters = combat.order.flatMap((id): Fighter[] => {
     const c = combat.combatants[id];
     if (!c) return [];
-    if (c.kind === 'monster') return [{ id, name: c.name, initiative: c.initiative, character: null, mine: false }];
+    if (c.kind === 'monster') return [{ id, name: c.name, initiative: c.initiative, character: null, mine: false, band: c.band, down: c.down, conditions: c.conditions }];
     const known = view.characters[c.character];
     return [{ id, name: known?.name ?? '?', arms: known?.arms, initiative: c.initiative, character: c.character, mine: view.me.characters.includes(c.character) }];
   });
@@ -412,7 +412,7 @@ function Requests({ session }: { readonly session: PlayerSession }) {
                     <span className="block font-medium">{commandLabel(t, e.command.type)}</span>
                     {e.result?.reasons?.map((r) => (
                       <span className="block text-sm text-muted-foreground" key={r.code}>
-                        {reasonText(t, r.code)}
+                        {reasonText(t, r.code, r.params)}
                       </span>
                     ))}
                   </span>
