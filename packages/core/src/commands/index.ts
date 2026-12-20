@@ -11,6 +11,7 @@ import { correctHandlers } from './correct.ts';
 import { own } from './effects.ts';
 import { encounterHandlers } from './encounters.ts';
 import { featureHandlers } from './features.ts';
+import { grantedHandlers } from './granted.ts';
 import { importHandlers } from './import.ts';
 import { inventoryHandlers } from './inventory.ts';
 import { emptiesWithModes, type SheetFor } from './modes.ts';
@@ -23,6 +24,7 @@ export function createHandlers(engine: RulesEngine, packs: RulesPacks, playerPac
     ...campaignHandlers, ...packHandlers(packs), ...characterHandlers(engine, packs, playerPacks), ...playHandlers(engine, packs, playerPacks), ...inventoryHandlers(packs, playerPacks), ...importHandlers(packs, playerPacks),
     ...activeHandlers(engine, packs, playerPacks), ...combatHandlers(engine, packs), ...encounterHandlers(packs), ...spellHandlers(engine, packs, playerPacks),
     ...correctHandlers(engine, packs, playerPacks), ...featureHandlers(engine, packs, playerPacks), ...concentrationHandlers(engine, packs),
+    ...grantedHandlers(engine, packs, playerPacks),
   };
   const limit = counterLimit(engine, packs);
   const sheetFor: SheetFor = (state, id) => {

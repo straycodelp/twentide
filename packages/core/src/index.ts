@@ -115,6 +115,7 @@ export { MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, undoTarget, resolv
 export { DECIDE_TYPES, isUndoOf } from './pipeline/decide.ts';
 export { asRequest, cellFor, DEFAULT_PERMISSIONS, matrixPermission, requestsFor, requestsOf } from './permissions/matrix.ts';
 export { createHandlers } from './commands/index.ts';
+export { GRANTED_KINDS } from './commands/granted.ts';
 export { changeOf, costOf, modesOn, type Cost, type ModeChange, type ModeOn } from './commands/modes.ts';
 export { usesLeft, usesRecord } from './commands/counters.ts';
 export { concentrationDc } from './commands/concentration.ts';

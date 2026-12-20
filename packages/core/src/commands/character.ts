@@ -92,6 +92,7 @@ function createCharacter(packs: RulesPacks, players: PlayerPacks): Handler['reso
       abilities: a.abilities,
       classes: [{ class: cls, subclass: null, levels: 1, hpRolls: [points.value] }],
       choices: {},
+      granted: {},
       spells: {},
       text: emptyText,
       arms: freeArms(party.map((c) => c.arms)),

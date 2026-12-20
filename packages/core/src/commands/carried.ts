@@ -64,6 +64,7 @@ const carried = v.strictObject({
   abilities,
   classes: v.pipe(v.array(characterClass), v.minLength(1), v.maxLength(MAX_LEVEL), v.check((all) => new Set(all.map((c) => c.class)).size === all.length, 'a class is there once')),
   choices: v.record(word, v.union([v.array(text), v.array(v.array(abilityKey))])),
+  granted: v.record(id, v.strictObject({ note: v.exactOptional(v.pipe(v.string(), v.maxLength(500))) })),
   spells: v.record(id, v.strictObject({ cantrips: ids, known: ids, prepared: ids })),
   text: v.strictObject({ backstory: freeText, notes: freeText, appearance: freeText }),
   arms: v.strictObject({ colour: v.picklist(COLOURS), second: v.picklist(SECOND_COLOURS), pattern: v.picklist(PATTERNS) }),

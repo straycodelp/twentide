@@ -29,6 +29,7 @@ interface PackEntry {
   /** The class of a subclass, the species of a lineage. */
   readonly parent?: string
   readonly visibility?: 'dm'
+  readonly data?: { readonly class?: string, readonly level?: number, readonly builtIn?: boolean }
   readonly text: { readonly en?: EntryText, readonly it?: EntryText }
 }
 
@@ -44,6 +45,10 @@ export interface Content {
   /** The entries offered in pickers; a player is never offered a DM-only one. */
   readonly idsOfKind: (kind: string) => string[]
   readonly parentOf: (id: string) => string | null
+  /** The class and level that give a class feature; null for anything else. */
+  readonly featureOrigin: (id: string) => { readonly class: string, readonly level: number } | null
+  /** Whether an entry is the rules' own plumbing, never offered by itself. */
+  readonly builtIn: (id: string) => boolean
   /** Whether an item asks for attunement. */
   readonly attunement: (id: string) => boolean
   /** The level, ritual tag and concentration of a spell; null for anything else. */
@@ -86,6 +91,12 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
     idsOfKind: (kind) =>
       Object.keys(entries).filter((id) => entries[id]?.kind === kind && !(options.player === true && entries[id]?.visibility === 'dm')),
     parentOf: (id) => entryOf(id)?.parent ?? null,
+    featureOrigin: (id) => {
+      const entry = entryOf(id);
+      const { class: cls, level } = entry?.data ?? {};
+      return entry?.kind === 'feature' && cls !== undefined && level !== undefined ? { class: cls, level } : null;
+    },
+    builtIn: (id) => entryOf(id)?.data?.builtIn === true,
     attunement: (id) => loaded.attunement(id),
     spell: (id) => loaded.spell(id),
     derive: (character) => sheetOf(srdEngine, loaded, character),

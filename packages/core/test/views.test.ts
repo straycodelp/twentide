@@ -89,6 +89,7 @@ function character(id: string, owner: string | null, secret: string): Character 
     abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
     classes: [{ class: 'srd52:class/wizard', subclass: null, levels: 1, hpRolls: [6] }],
     choices: { [`x/${secret}`]: [secret] },
+    granted: { [`srd52:feat/${secret}`]: { note: secret } },
     spells: { 'srd52:class/wizard': { cantrips: {}, known: { [secret]: {} }, prepared: {} } },
     arms: { colour: 'blue', second: 'white', pattern: 'bend' },
     text: { backstory: secret, notes: secret, appearance: secret },

@@ -8,6 +8,7 @@ import { characterId, parseArgs } from './args.ts';
 import { readCarried, renamed, type CarriedCharacter } from './carried.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
 import { done, own, put, refuse } from './effects.ts';
+import { GRANTED_KINDS } from './granted.ts';
 
 const importSchema = v.strictObject({ id: characterId, sv: v.pipe(v.number(), v.integer(), v.minValue(1)), character: v.record(v.string(), v.unknown()) });
 
@@ -41,6 +42,7 @@ function importCharacter(packs: RulesPacks, players: PlayerPacks): Handler['reso
     if (missing.length > 0) return refuse('missingContent', { ids: missing.join(', ') });
     const known = knownTo(packs, players, by);
     if (placed(read).some(([id, kind]) => known(id, kind) === null)) return refuse('badFile');
+    if (Object.keys(read.granted).some((id) => GRANTED_KINDS.every((kind) => known(id, kind) === null))) return refuse('badFile');
     if (read.classes.some((cl) => cl.hpRolls.some((roll) => roll > (packs.hitDie(cl.class) ?? 0)))) return refuse('invalidHp');
     const character: Character = { ...renamed(read, a.id, by.person), owner: by.isDm ? null : by.person, rev: {} };
     return done(put(['characters', a.id], character, undefined));

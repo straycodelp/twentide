@@ -12,11 +12,13 @@ import { ClassCorrections } from './ClassCorrections.tsx';
 import { Explain } from './Explain.tsx';
 import { EditingContext } from './editing-context.ts';
 import { RepairContext } from './repair-context.ts';
+import { GrantButton } from './Grant.tsx';
 import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
 import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, State, Warnings, signed } from './SheetParts.tsx';
 import { SpellsSection } from './Spellbook.tsx';
 import { useFeatureUse } from './UseFeature.tsx';
+import { useGranted } from './useGranted.tsx';
 import { InspirationToggle } from './InspirationToggle.tsx';
 import { QuickActions } from './QuickActions.tsx';
 import { ArmsPicker } from './ArmsPicker.tsx';
@@ -84,6 +86,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
   const shown: Tab = tabs.some((x) => x.id === tab) ? tab : fallback;
   const spellParty = party.length > 0 ? party : [{ id: character.id, name: character.name, mine: true }];
   const { use, dialog } = useFeatureUse({ character, sheet, send, disabled, party: spellParty, combat });
+  const granted = useGranted({ character, send: canForce ? force : undefined, use });
 
   const overview = (
     <div className="flex flex-col gap-6">
@@ -106,9 +109,10 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
       {shown === 'inventory' && <Inventory character={character} sheet={sheet} send={send} force={force} disabled={disabled} />}
       {shown === 'features' && sheet && (
         <>
-          <Entries title={t('sheet.features')} ids={sheet.features} sheet={sheet} action={use} />
-          <Entries title={t('sheet.traits')} ids={sheet.traits} sheet={sheet} action={use} />
-          <Entries title={t('sheet.feats')} ids={sheet.feats} sheet={sheet} action={use} />
+          {canForce && send && <GrantButton character={character} sheet={sheet} send={send} disabled={disabled} />}
+          <Entries title={t('sheet.features')} ids={sheet.features} sheet={sheet} {...granted} />
+          <Entries title={t('sheet.traits')} ids={sheet.traits} sheet={sheet} {...granted} />
+          <Entries title={t('sheet.feats')} ids={sheet.feats} sheet={sheet} {...granted} />
           {dialog}
         </>
       )}

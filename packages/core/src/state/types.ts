@@ -177,6 +177,8 @@ export interface Character {
   readonly abilities: Readonly<Record<AbilityKey, number>>
   readonly classes: readonly CharacterClass[]
   readonly choices: Readonly<Record<string, Json>>
+  /** What the DM granted besides: feats, features and traits, with why when a note was given. */
+  readonly granted: Readonly<Record<ContentId, { readonly note?: string }>>
   /** By class. */
   readonly spells: Readonly<Record<ContentId, SpellSection>>
   readonly text: { readonly backstory: string, readonly notes: string, readonly appearance: string }

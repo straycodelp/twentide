@@ -54,7 +54,7 @@ describe('state formats', () => {
     const now = migrateState(state, sv);
     const today = withHero().state.characters[HERO];
     expect(keysOf(now.characters['chr_a'])).toEqual(keysOf(today));
-    expect(now.characters['chr_a']).toMatchObject({ name: 'chr_a', hp: { damage: 3 }, spells: {}, effects: {}, overrides: {}, inventory: { itm_1: { equipped: false, quantity: 1 } } });
+    expect(now.characters['chr_a']).toMatchObject({ name: 'chr_a', hp: { damage: 3 }, spells: {}, effects: {}, overrides: {}, granted: {}, inventory: { itm_1: { equipped: false, quantity: 1 } } });
     expect(now.characters['chr_a']?.arms.colour).not.toBe(now.characters['chr_b']?.arms.colour);
   });
 

@@ -26,6 +26,7 @@ import {
 import { parseAnyPack } from '../packs/any.ts';
 import { composePacks, type Composed, type Skipped } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
+import { kindOf } from '../packs/schema.ts';
 import { indexCasting } from './casting.ts';
 import { givenBy, withLent } from './srd-engine-active.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
@@ -171,6 +172,7 @@ function resolveCharacter(character: RulesCharacter, packs: RulesPacks): RulesCh
     // A spell that no pack holds stays as it is: the engine warns that it is off the list.
     ...(character.spells && { spells: resolveSpells(character.spells, packs) }),
     ...(character.choices && { choices: resolveChoices(character.choices, packs) }),
+    ...(character.granted && { granted: [...new Set(character.granted.map(live))] }),
     ...(character.overrides && { overrides: resolveOverrides(character.overrides, packs) }),
   };
 }
@@ -276,7 +278,9 @@ function toEngineChange(change: RulesChange): CustomEffect['effects'][number] {
  */
 function toPlay(character: RulesCharacter, packs: RulesPacks, held: ReadonlySet<string>): PlayState {
   const spells = new Set<string>();
-  const custom: CustomEffect[] = [];
+  const granted = (character.granted ?? []).map((id) => ({ type: 'trait' as const, id }));
+  // No effect of the state has this id: theirs start with `eff_`.
+  const custom: CustomEffect[] = granted.length > 0 ? [{ id: 'granted', name: 'granted', effects: granted }] : [];
   let raging = false;
   let shillelagh: string | undefined;
   let sacredWeapon: string | undefined;
@@ -434,6 +438,18 @@ function withRage(sheet: Raged, facts: EngineSheet['facts']): Raged {
   };
 }
 
+/**
+ * What the character holds, each granted entry in the list of its kind: the engine has those it has no entry for, and
+ * features, among the traits. One no pack has is in no list; a warning names it.
+ */
+function withGranted(sheet: EngineSheet, granted: readonly string[], packs: RulesPacks): Pick<DerivedSheet, 'features' | 'traits' | 'feats'> {
+  const ids = new Set(granted);
+  const list = (held: readonly string[], kind: string): string[] => [
+    ...new Set([...held.filter((id) => !ids.has(id)), ...granted.filter((id) => kindOf(id) === kind && packs.resolve(id) !== null)]),
+  ];
+  return { features: list(sheet.features, 'feature'), traits: list(sheet.traits, 'trait'), feats: list(sheet.feats, 'feat') };
+}
+
 /** Our sheet from the engine's. */
 function toSheet(sheet: EngineSheet, character: Character, { resolved, index, standIns }: Prepared, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
   const combat: Raged = {
@@ -469,9 +485,7 @@ function toSheet(sheet: EngineSheet, character: Character, { resolved, index, st
     armorClass: sheet.armorClass.value,
     attacksPerAction: sheet.attacksPerAction,
     attunement: { used: items.filter((i) => i.attuned).length, max: sheet.attunement.max },
-    features: [...sheet.features],
-    traits: [...sheet.traits],
-    feats: [...sheet.feats],
+    ...withGranted(sheet, resolved.granted ?? [], packs),
     conditionImmunities: [...sheet.conditionImmunities],
     spellSlots: [...sheet.spellSlots],
     pactSlots: sheet.pactSlots ? { ...sheet.pactSlots } : null,

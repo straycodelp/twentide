@@ -48,9 +48,10 @@ function about(t: Translate, content: Content, state: CampaignState, args: Reado
   const subclass = typeof args['subclass'] === 'string' && args['field'] === undefined ? content.nameOf(args['subclass'], locale) : undefined;
   const name = typeof args['name'] === 'string' ? args['name'] : undefined;
   const condition = typeof args['condition'] === 'string' ? content.nameOf(args['condition'], locale) : undefined;
+  const entry = typeof args['entry'] === 'string' ? content.nameOf(args['entry'], locale) : undefined;
   const level = typeof args['level'] === 'number' ? t('sheet.slotLevel', { level: String(args['level']) }) : undefined;
   const numbers = ['amount', 'die', 'roll'].flatMap((k) => (typeof args[k] === 'number' || typeof args[k] === 'string' ? [String(args[k])] : []));
-  return [character ?? name, cls, subclass, condition, level, item, quantity, coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
+  return [character ?? name, cls, subclass, entry, condition, level, item, quantity, coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
 }
 
 export function Requests({ state, run }: { readonly state: CampaignState, readonly run: Run }) {

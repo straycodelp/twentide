@@ -64,6 +64,7 @@ export const CHARACTER_FIELDS = {
   'classes.*.levels': { by: ['gainLevel', 'removeLevel'] },
   'classes.*.hpRolls': { correct: 'hpRoll' },
   choices: { by: ['chooseFeature'] },
+  granted: { by: ['grantEntry', 'revokeEntry'] },
   spells: { by: ['learnSpell', 'forgetSpell', 'prepareSpells'] },
   text: { by: ['setText'] },
   arms: { by: ['setArms'] },

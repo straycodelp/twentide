@@ -11,16 +11,19 @@ interface Props {
   readonly onChange: (id: string) => void
   /** What the search looks for, when it is one kind of thing. */
   readonly label?: string
+  /** Narrows what is offered. */
+  readonly accepts?: (id: string) => boolean
+  readonly labelOf?: (id: string) => string
 }
 
 /** An entry of the packs found by typing part of its name. */
-export function EntryPicker({ kinds, value, onChange, label }: Props) {
+export function EntryPicker({ kinds, value, onChange, label, accepts, labelOf }: Props) {
   const { t, locale } = useI18n();
   const search = label ?? t('fx.search');
   const { idsOfKind, nameOf } = useContent();
   const [query, setQuery] = useState('');
   const words = query.trim().toLocaleLowerCase(locale);
-  const matches = words.length < MIN_QUERY ? [] : kinds.flatMap((k) => idsOfKind(k)).filter((id) => nameOf(id, locale).toLocaleLowerCase(locale).includes(words)).slice(0, SHOWN_MATCHES);
+  const matches = words.length < MIN_QUERY ? [] : kinds.flatMap((k) => idsOfKind(k)).filter((id) => nameOf(id, locale).toLocaleLowerCase(locale).includes(words) && (accepts === undefined || accepts(id))).slice(0, SHOWN_MATCHES);
   const shown = matches.includes(value) ? value : (matches[0] ?? '');
   // The first match stands as chosen until the person picks another.
   useEffect(() => {
@@ -34,7 +37,7 @@ export function EntryPicker({ kinds, value, onChange, label }: Props) {
         <select value={shown} onChange={(e) => onChange(e.target.value)}>
           {matches.map((id) => (
             <option key={id} value={id}>
-              {nameOf(id, locale)}
+              {labelOf ? labelOf(id) : nameOf(id, locale)}
             </option>
           ))}
         </select>

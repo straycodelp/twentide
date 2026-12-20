@@ -25,6 +25,8 @@ export interface RulesCharacter {
    * and `asi` (one list of abilities per ability score improvement).
    */
   readonly choices?: Readonly<Record<string, unknown>>;
+  /** Feats, features and traits the character has from nothing it chose. */
+  readonly granted?: readonly ContentId[];
   /** What the character carries. Only what is equipped, and attuned when the item asks for it, takes effect. */
   readonly inventory?: readonly RulesItem[];
   /** Levels of exhaustion, 0 to 6. */

@@ -281,12 +281,14 @@ export function Lines({ lines }: { readonly lines: readonly (readonly [string, s
 }
 
 /** Entries by name; each opens on its text. */
-export function Entries({ title, ids, sheet, action }: {
+export function Entries({ title, ids, sheet, action, mark }: {
   readonly title: string
   readonly ids: readonly string[]
   readonly sheet: DerivedSheet
   /** A control beside an entry's name. */
   readonly action?: ((id: string) => ReactNode) | undefined
+  /** A badge beside an entry's name. */
+  readonly mark?: ((id: string) => ReactNode) | undefined
 }) {
   const { t, locale } = useI18n();
   const { nameOf, descOf } = useContent();
@@ -304,7 +306,12 @@ export function Entries({ title, ids, sheet, action }: {
             ...(sheet.featureValues[id] ?? []).map((v) => `${slugText(t, 'value', v.name)} ${v.value}`),
             ...(spend && pool ? [t(spend.own === 'first' ? 'sheet.costsAfterUses' : spend.own === 'too' ? 'sheet.costsWithUse' : 'sheet.costs', { n: spend.cost, pool: resourceName(t, (x) => nameOf(x, locale), pool) })] : []),
           ];
-          const badges = numbers.map((n) => <Badge key={n}>{n}</Badge>);
+          const badges = (
+            <>
+              {mark?.(id)}
+              {numbers.map((n) => <Badge key={n}>{n}</Badge>)}
+            </>
+          );
           const control = action?.(id);
           return (
             <li key={id} className="rounded-md border border-border">

@@ -37,6 +37,7 @@ exports[`a change of shape needs a new format > a new character and a new campai
     ".effects",
     ".exhaustion",
     ".forms.active",
+    ".granted",
     ".hitDice.used",
     ".hp.bonusMax",
     ".hp.damage",
@@ -57,7 +58,7 @@ exports[`a change of shape needs a new format > a new character and a new campai
     ".text.backstory",
     ".text.notes",
   ],
-  "format": 2,
+  "format": 3,
   "playerView": [
     ".at",
     ".campaign.id",

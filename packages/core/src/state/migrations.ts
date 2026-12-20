@@ -58,8 +58,11 @@ function toFormat2(state: Tree): Tree {
   return { ...state, characters: mapTree(treeOf(state['characters']), character) };
 }
 
+/** 3 gives every character the record of what the DM granted it. */
+const toFormat3 = (state: Tree): Tree => ({ ...state, characters: mapTree(treeOf(state['characters']), (c) => ({ granted: {}, ...c })) });
+
 /** `STEPS[0]` goes from format 1 to 2, and so on. */
-const STEPS: readonly Step[] = [toFormat2];
+const STEPS: readonly Step[] = [toFormat2, toFormat3];
 
 /** The format facts are written against today. A change of the state's shape needs a new step. */
 export const STATE_SCHEMA_VERSION = STEPS.length + 1;

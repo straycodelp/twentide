@@ -53,6 +53,7 @@ export function toRules(c: Character): RulesCharacter {
     abilities: c.abilities,
     classes: c.classes,
     choices: c.choices,
+    granted: Object.keys(c.granted).toSorted(),
     inventory,
     exhaustion: c.exhaustion,
     active: activeOf(c),
