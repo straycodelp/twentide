@@ -20,7 +20,7 @@ import {
 } from '@twentide/core';
 import { createCampaign, Host, openDm, restoreBackup, writeBackup, socketConnection, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type JoinPayload, type KeySealer, type PackFile } from '../src/index.ts';
 
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.12.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.13.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const packs: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
 const dir = mkdtempSync(join(tmpdir(), 'twentide-host-'));
 const appDir = join(dir, 'app');

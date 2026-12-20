@@ -38,7 +38,7 @@ const MIN_SENTENCE = 40;
 /** How many lines after a stat block's title hold its armor class and hit points. */
 const STAT_HEADER_LINES = 7;
 
-const normalise = (text: string): string =>
+export const normalise = (text: string): string =>
   text
     .normalize('NFKC')
     .replace(/[’‘]/g, "'")

@@ -1,0 +1,2179 @@
+{
+  "srd52:monster/aboleth": {
+    "initiative": {
+      "bonus": 7,
+      "score": 17
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/adult-black-dragon": {
+    "initiative": {
+      "bonus": 12,
+      "score": 22
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/adult-blue-dragon": {
+    "initiative": {
+      "bonus": 10,
+      "score": 20
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/adult-brass-dragon": {
+    "initiative": {
+      "bonus": 10,
+      "score": 20
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/adult-bronze-dragon": {
+    "initiative": {
+      "bonus": 10,
+      "score": 20
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/adult-copper-dragon": {
+    "initiative": {
+      "bonus": 11,
+      "score": 21
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/adult-gold-dragon": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/adult-green-dragon": {
+    "initiative": {
+      "bonus": 11,
+      "score": 21
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/adult-red-dragon": {
+    "initiative": {
+      "bonus": 12,
+      "score": 22
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/adult-silver-dragon": {
+    "initiative": {
+      "bonus": 10,
+      "score": 20
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/adult-white-dragon": {
+    "initiative": {
+      "bonus": 10,
+      "score": 20
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/air-elemental": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/allosaurus": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/ancient-black-dragon": {
+    "initiative": {
+      "bonus": 16,
+      "score": 26
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/ancient-blue-dragon": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/ancient-brass-dragon": {
+    "initiative": {
+      "bonus": 12,
+      "score": 22
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/ancient-bronze-dragon": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/ancient-copper-dragon": {
+    "initiative": {
+      "bonus": 15,
+      "score": 25
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/ancient-gold-dragon": {
+    "initiative": {
+      "bonus": 16,
+      "score": 26
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/ancient-green-dragon": {
+    "initiative": {
+      "bonus": 15,
+      "score": 25
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/ancient-red-dragon": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/ancient-silver-dragon": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/ancient-white-dragon": {
+    "initiative": {
+      "bonus": 12,
+      "score": 22
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/animated-armor": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/animated-flying-sword": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/animated-rug-of-smothering": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/ankheg": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/ankylosaurus": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/ape": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/archelon": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/archmage": {
+    "initiative": {
+      "bonus": 7,
+      "score": 17
+    }
+  },
+  "srd52:monster/assassin": {
+    "initiative": {
+      "bonus": 10,
+      "score": 20
+    }
+  },
+  "srd52:monster/awakened-shrub": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/awakened-tree": {
+    "initiative": {
+      "bonus": -2,
+      "score": 8
+    }
+  },
+  "srd52:monster/axe-beak": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/azer-sentinel": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/baboon": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/badger": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/balor": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    }
+  },
+  "srd52:monster/bandit": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/bandit-captain": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/barbed-devil": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/basilisk": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/bat": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/bearded-devil": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/behir": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/berserker": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/black-bear": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/black-dragon-wyrmling": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/black-pudding": {
+    "initiative": {
+      "bonus": -3,
+      "score": 7
+    }
+  },
+  "srd52:monster/blink-dog": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/blood-hawk": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/blue-dragon-wyrmling": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/boar": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/bone-devil": {
+    "initiative": {
+      "bonus": 7,
+      "score": 17
+    }
+  },
+  "srd52:monster/brass-dragon-wyrmling": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/bronze-dragon-wyrmling": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/brown-bear": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/bugbear-stalker": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/bugbear-warrior": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/bulette": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/camel": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/cat": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/centaur-trooper": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/chain-devil": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/chimera": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/chuul": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/clay-golem": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/cloaker": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/cloud-giant": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/cockatrice": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/commoner": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/constrictor-snake": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/copper-dragon-wyrmling": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/couatl": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/crab": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/crocodile": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/cultist": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/cultist-fanatic": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/darkmantle": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/death-dog": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/deer": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/deva": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/dire-wolf": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/djinni": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/doppelganger": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/draft-horse": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/dragon-turtle": {
+    "initiative": {
+      "bonus": 6,
+      "score": 16
+    }
+  },
+  "srd52:monster/dretch": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/drider": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/druid": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/dryad": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/dust-mephit": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/eagle": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/earth-elemental": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/efreeti": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/elephant": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/elk": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/erinyes": {
+    "initiative": {
+      "bonus": 7,
+      "score": 17
+    }
+  },
+  "srd52:monster/ettercap": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/ettin": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/fire-elemental": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/fire-giant": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/flesh-golem": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/flying-snake": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/frog": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/frost-giant": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/gargoyle": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/gelatinous-cube": {
+    "initiative": {
+      "bonus": -4,
+      "score": 6
+    }
+  },
+  "srd52:monster/ghast": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/ghost": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/ghoul": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/giant-ape": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/giant-badger": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/giant-bat": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/giant-boar": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/giant-centipede": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/giant-constrictor-snake": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/giant-crab": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/giant-crocodile": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/giant-eagle": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/giant-elk": {
+    "initiative": {
+      "bonus": 6,
+      "score": 16
+    }
+  },
+  "srd52:monster/giant-fire-beetle": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/giant-frog": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/giant-goat": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/giant-hyena": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/giant-lizard": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/giant-octopus": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/giant-owl": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/giant-rat": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/giant-scorpion": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/giant-seahorse": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/giant-shark": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/giant-spider": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/giant-toad": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/giant-venomous-snake": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/giant-vulture": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/giant-wasp": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/giant-weasel": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/giant-wolf-spider": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/gibbering-mouther": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/glabrezu": {
+    "initiative": {
+      "bonus": 6,
+      "score": 16
+    }
+  },
+  "srd52:monster/gladiator": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/gnoll-warrior": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/goat": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/goblin-boss": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/goblin-minion": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/goblin-warrior": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/gold-dragon-wyrmling": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/gorgon": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/gray-ooze": {
+    "initiative": {
+      "bonus": -2,
+      "score": 13
+    }
+  },
+  "srd52:monster/green-dragon-wyrmling": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/green-hag": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/grick": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/griffon": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/grimlock": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/guard": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/guard-captain": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/guardian-naga": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/half-dragon": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/harpy": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/hawk": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/hell-hound": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/hezrou": {
+    "initiative": {
+      "bonus": 6,
+      "score": 16
+    }
+  },
+  "srd52:monster/hill-giant": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/hippogriff": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/hippopotamus": {
+    "initiative": {
+      "bonus": -2,
+      "score": 8
+    }
+  },
+  "srd52:monster/hobgoblin-captain": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/hobgoblin-warrior": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/homunculus": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/horned-devil": {
+    "initiative": {
+      "bonus": 7,
+      "score": 17
+    }
+  },
+  "srd52:monster/hunter-shark": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/hydra": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/hyena": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/ice-devil": {
+    "initiative": {
+      "bonus": 7,
+      "score": 17
+    }
+  },
+  "srd52:monster/ice-mephit": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/imp": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/incubus": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/invisible-stalker": {
+    "initiative": {
+      "bonus": 7,
+      "score": 22
+    }
+  },
+  "srd52:monster/iron-golem": {
+    "initiative": {
+      "bonus": 9,
+      "score": 19
+    }
+  },
+  "srd52:monster/jackal": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/killer-whale": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/knight": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/kobold-warrior": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/kraken": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/lamia": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/lemure": {
+    "initiative": {
+      "bonus": -3,
+      "score": 7
+    }
+  },
+  "srd52:monster/lich": {
+    "initiative": {
+      "bonus": 17,
+      "score": 27
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/lion": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/lizard": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/mage": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/magma-mephit": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/magmin": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/mammoth": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/manticore": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/marilith": {
+    "initiative": {
+      "bonus": 10,
+      "score": 20
+    }
+  },
+  "srd52:monster/mastiff": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/medusa": {
+    "initiative": {
+      "bonus": 6,
+      "score": 16
+    }
+  },
+  "srd52:monster/merfolk-skirmisher": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/merrow": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/mimic": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/minotaur-of-baphomet": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/minotaur-skeleton": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/mule": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/mummy": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/mummy-lord": {
+    "initiative": {
+      "bonus": 10,
+      "score": 20
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/nalfeshnee": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/night-hag": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/nightmare": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/noble": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/ochre-jelly": {
+    "initiative": {
+      "bonus": -2,
+      "score": 8
+    }
+  },
+  "srd52:monster/octopus": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/ogre": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/ogre-zombie": {
+    "initiative": {
+      "bonus": -2,
+      "score": 8
+    }
+  },
+  "srd52:monster/oni": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/otyugh": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/owl": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/owlbear": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/panther": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/pegasus": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/phase-spider": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/piranha": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/pirate": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/pirate-captain": {
+    "initiative": {
+      "bonus": 7,
+      "score": 17
+    }
+  },
+  "srd52:monster/pit-fiend": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    }
+  },
+  "srd52:monster/planetar": {
+    "initiative": {
+      "bonus": 10,
+      "score": 20
+    }
+  },
+  "srd52:monster/plesiosaurus": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/polar-bear": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/pony": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/priest": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/priest-acolyte": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/pseudodragon": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/pteranodon": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/purple-worm": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/quasit": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/rakshasa": {
+    "initiative": {
+      "bonus": 8,
+      "score": 18
+    }
+  },
+  "srd52:monster/rat": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/raven": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/red-dragon-wyrmling": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/reef-shark": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/remorhaz": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/rhinoceros": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/riding-horse": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/roc": {
+    "initiative": {
+      "bonus": 8,
+      "score": 18
+    }
+  },
+  "srd52:monster/roper": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/rust-monster": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/saber-toothed-tiger": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/sahuagin-warrior": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/salamander": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/satyr": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/scorpion": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/scout": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/sea-hag": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/seahorse": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/shadow": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/shambling-mound": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/shield-guardian": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/shrieker-fungus": {
+    "initiative": {
+      "bonus": -5,
+      "score": 5
+    }
+  },
+  "srd52:monster/silver-dragon-wyrmling": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/skeleton": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/solar": {
+    "initiative": {
+      "bonus": 20,
+      "score": 30
+    },
+    "legendaryUses": {
+      "uses": 3
+    }
+  },
+  "srd52:monster/specter": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/sphinx-of-lore": {
+    "initiative": {
+      "bonus": 10,
+      "score": 20
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/sphinx-of-valor": {
+    "initiative": {
+      "bonus": 12,
+      "score": 22
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/sphinx-of-wonder": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/spider": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/spirit-naga": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/sprite": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/spy": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/steam-mephit": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/stirge": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/stone-giant": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/stone-golem": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/storm-giant": {
+    "initiative": {
+      "bonus": 7,
+      "score": 17
+    }
+  },
+  "srd52:monster/succubus": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/swarm-of-bats": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/swarm-of-crawling-claws": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/swarm-of-insects": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/swarm-of-piranhas": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/swarm-of-rats": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/swarm-of-ravens": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/swarm-of-venomous-snakes": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/tarrasque": {
+    "initiative": {
+      "bonus": 18,
+      "score": 28
+    },
+    "legendaryUses": {
+      "uses": 3
+    }
+  },
+  "srd52:monster/tiger": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/tough": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/tough-boss": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/treant": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/triceratops": {
+    "initiative": {
+      "bonus": -1,
+      "score": 9
+    }
+  },
+  "srd52:monster/troll": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/troll-limb": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/tyrannosaurus-rex": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/unicorn": {
+    "initiative": {
+      "bonus": 8,
+      "score": 18
+    },
+    "legendaryUses": {
+      "uses": 3
+    }
+  },
+  "srd52:monster/vampire-bat": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/vampire-familiar": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/vampire-mist": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/vampire-spawn": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/vampire-vampire": {
+    "initiative": {
+      "bonus": 14,
+      "score": 24
+    },
+    "legendaryUses": {
+      "uses": 3,
+      "inLair": 4
+    }
+  },
+  "srd52:monster/venomous-snake": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/violet-fungus": {
+    "initiative": {
+      "bonus": -5,
+      "score": 5
+    }
+  },
+  "srd52:monster/vrock": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/vulture": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/warhorse": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/warhorse-skeleton": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/warrior-infantry": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/warrior-veteran": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/water-elemental": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/weasel": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/werebear-bear": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/werebear-human": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/werebear-hybrid": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/wereboar-boar": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/wereboar-human": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/wereboar-hybrid": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/wererat-human": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/wererat-hybrid": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/wererat-rat": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/weretiger-human": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/weretiger-hybrid": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/weretiger-tiger": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/werewolf-human": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/werewolf-hybrid": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/werewolf-wolf": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/white-dragon-wyrmling": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/wight": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/will-o-wisp": {
+    "initiative": {
+      "bonus": 9,
+      "score": 19
+    }
+  },
+  "srd52:monster/winter-wolf": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/wolf": {
+    "initiative": {
+      "bonus": 2,
+      "score": 12
+    }
+  },
+  "srd52:monster/worg": {
+    "initiative": {
+      "bonus": 1,
+      "score": 11
+    }
+  },
+  "srd52:monster/wraith": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/wyvern": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/xorn": {
+    "initiative": {
+      "bonus": 0,
+      "score": 10
+    }
+  },
+  "srd52:monster/young-black-dragon": {
+    "initiative": {
+      "bonus": 5,
+      "score": 15
+    }
+  },
+  "srd52:monster/young-blue-dragon": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/young-brass-dragon": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/young-bronze-dragon": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/young-copper-dragon": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/young-gold-dragon": {
+    "initiative": {
+      "bonus": 6,
+      "score": 16
+    }
+  },
+  "srd52:monster/young-green-dragon": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/young-red-dragon": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/young-silver-dragon": {
+    "initiative": {
+      "bonus": 4,
+      "score": 14
+    }
+  },
+  "srd52:monster/young-white-dragon": {
+    "initiative": {
+      "bonus": 3,
+      "score": 13
+    }
+  },
+  "srd52:monster/zombie": {
+    "initiative": {
+      "bonus": -2,
+      "score": 8
+    }
+  }
+}

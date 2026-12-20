@@ -5,7 +5,7 @@ import { srdEngine, type RulesCharacter } from '../src/index.ts';
 import { addingProblems, parseAnyPack, parseContentPack } from '../src/packs/index.ts';
 
 type Fields = Record<string, unknown>;
-const srd = parseAnyPack(JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.12.twentide.json', import.meta.url), 'utf8')));
+const srd = parseAnyPack(JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.13.twentide.json', import.meta.url), 'utf8')));
 const doc = readFileSync(new URL('../../../packs/FORMAT.md', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 const [example, ...recipes] = [...doc.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => JSON.parse(m[1] ?? '') as Fields);
 

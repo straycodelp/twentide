@@ -67,7 +67,9 @@ describe('a monster in the content format', () => {
     expect(monsters.length).toBe(342);
     for (const [id, e] of monsters) {
       const data = pack.entries[id]?.data ?? {};
-      expect(Object.keys(data).toSorted(), id).toEqual(Object.keys(e.data).toSorted());
+      // `initiative` and `legendaryUses` come from the official PDF, not from the engine.
+      const ours = Object.keys(data).filter((name) => !['initiative', 'legendaryUses'].includes(name) || name in e.data);
+      expect(ours.toSorted(), id).toEqual(Object.keys(e.data).toSorted());
       for (const [name, value] of Object.entries(e.data)) {
         if (!(ACTION_LISTS as readonly string[]).includes(name)) expect(data[name], `${id} ${name}`).toEqual(value);
         else {
@@ -81,7 +83,7 @@ describe('a monster in the content format', () => {
     const dragon = pack.entries['srd52:monster/adult-red-dragon'];
     const actions = dragon?.data?.['actions'] as Action[];
     expect(actions.map((a) => a.key)).toEqual(['multiattack', 'rend', 'fire-breath', 'spellcasting']);
-    expect(actions[0]?.['multiattack']).toEqual([{ action: 'rend', count: 2 }]);
+    expect(actions[0]?.['multiattack']).toEqual([{ action: 'rend', count: 3 }]);
     expect(dragon?.text.it?.['actions.fire-breath.name']).toBe(source.texts.it['monsters']?.['adult-red-dragon.actions.3.name']);
     expect(dragon?.text.it?.['actions.fire-breath.name']).toBeTypeOf('string');
   });

@@ -24,7 +24,7 @@ describe('the committed pack', () => {
   });
 
   it('carries the attribution CC BY 4.0 asks for', () => {
-    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.12', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
+    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.13', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
     // The statement is on the first page of the official PDF.
     expect(committed.attribution).toContain('This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.');
     expect(committed.attribution).toContain('The material was modified');
@@ -59,6 +59,35 @@ describe('nothing is lost from the source', () => {
   it('keeps the texts as they are', () => {
     expect(committed.entries['srd52:spell/acid-arrow']?.text.it?.['name']).toBe('Freccia acida');
     expect(committed.entries['srd52:class/wizard']?.text.en?.['spellcasting.1.name']).toBeTypeOf('string');
+  });
+
+  it('gives every monster its initiative, and the 32 with legendary actions their uses', () => {
+    const monsters = Object.entries(committed.entries).filter(([, e]) => e.kind === 'monster');
+    for (const [id, entry] of monsters) {
+      const data = entry.data as { initiative?: { bonus: number; score: number }; legendaryUses?: unknown; legendary?: unknown };
+      expect(data.initiative, id).toBeDefined();
+      expect(data.legendaryUses !== undefined, id).toBe(data.legendary !== undefined);
+    }
+    expect(monsters.filter(([, e]) => (e.data as { legendaryUses?: unknown }).legendaryUses !== undefined)).toHaveLength(32);
+  });
+
+  it("keeps what the PDF prints, even where its initiative is not 10 plus the bonus", () => {
+    const odd = Object.entries(committed.entries).flatMap(([id, e]) => {
+      const initiative = (e.data as { initiative?: { bonus: number; score: number } } | undefined)?.initiative;
+      return initiative && initiative.score !== 10 + initiative.bonus ? [id] : [];
+    });
+    expect(odd).toEqual(['srd52:monster/gray-ooze', 'srd52:monster/invisible-stalker']);
+  });
+
+  it('counts the attacks that its first sentence names, the replaceable one and a listed claw included', () => {
+    const counted = (name: string): unknown => {
+      const data = committed.entries[`srd52:monster/${name}`]?.data as { actions: { multiattack?: unknown }[] } | undefined;
+      return (data?.actions ?? []).find((a) => a.multiattack !== undefined)?.multiattack;
+    };
+    expect(counted('adult-red-dragon')).toEqual([{ action: 'rend', count: 3 }]);
+    expect(counted('young-brass-dragon')).toEqual([{ action: 'rend', count: 3 }]);
+    expect(counted('chimera')).toEqual([{ action: 'ram', count: 1 }, { action: 'bite', count: 1 }, { action: 'claw', count: 1 }]);
+    expect(counted('behir')).toEqual([{ action: 'bite', count: 1 }, { action: 'constrict', count: 1 }]);
   });
 
   it('makes monsters DM-only and nothing else', () => {

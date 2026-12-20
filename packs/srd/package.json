@@ -1,7 +1,7 @@
 {
   "name": "@twentide/srd",
   "private": true,
-  "version": "5.2.1-twentide.12",
+  "version": "5.2.1-twentide.13",
   "description": "The SRD 5.2.1 content pack in our format (CC BY 4.0), built from the pinned engine's data",
   "license": "CC-BY-4.0",
   "type": "module",
@@ -9,7 +9,8 @@
     "build": "node scripts/build.ts",
     "ids:update": "node scripts/update-ids.ts",
     "typecheck": "tsc -p tsconfig.json",
-    "check:pdf": "node scripts/check-pdf.ts"
+    "check:pdf": "node scripts/check-pdf.ts",
+    "facts:pdf": "node scripts/monster-facts.ts"
   },
   "dependencies": {
     "@twentide/core": "*"
