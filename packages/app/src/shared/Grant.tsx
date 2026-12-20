@@ -1,10 +1,12 @@
-// What the DM grants a character besides what it chose: finding a feat, a feature or a trait, with a note.
+// What a character is granted besides what it chose: finding a feat, a feature or a trait, with a note. The DM grants it;
+// a player asks for it.
 import { useState } from 'react';
 import { GRANTED_KINDS, type Character, type DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, Overlay } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 import { EntryPicker } from './EntryPicker.tsx';
+import { useRepairMode } from './repair-context.ts';
 import type { Send } from './Play.tsx';
 
 const MAX_NOTE = 500;
@@ -17,6 +19,7 @@ export function GrantButton({ character, sheet, send, disabled }: {
 }) {
   const { t, locale } = useI18n();
   const { builtIn, featureOrigin, nameOf } = useContent();
+  const asking = useRepairMode() === 'ask';
   const [open, setOpen] = useState(false);
   const [entry, setEntry] = useState('');
   const [note, setNote] = useState('');
@@ -38,15 +41,15 @@ export function GrantButton({ character, sheet, send, disabled }: {
   return (
     <>
       <Btn size="sm" variant="outline" className="mb-3" disabled={disabled} onClick={() => setOpen(true)}>
-        {t('grant.button')}
+        {t(asking ? 'grant.askButton' : 'grant.button')}
       </Btn>
-      <Overlay open={open} onClose={close} title={t('grant.title', { name: character.name })}>
+      <Overlay open={open} onClose={close} title={t(asking ? 'grant.askTitle' : 'grant.title', { name: character.name })}>
         <div className="mx-auto flex max-w-md flex-col gap-3">
-          <p className="m-0 text-sm text-muted-foreground">{t('grant.hint')}</p>
+          <p className="m-0 text-sm text-muted-foreground">{t(asking ? 'grant.askHint' : 'grant.hint')}</p>
           <EntryPicker label={t('grant.search')} kinds={GRANTED_KINDS} value={entry} onChange={setEntry} accepts={(id) => !held.has(id) && !builtIn(id)} labelOf={label} />
           <input type="text" maxLength={MAX_NOTE} className="w-full" aria-label={t('explain.note')} placeholder={t('explain.note')} value={note} onChange={(e) => setNote(e.target.value)} />
           <Btn variant="primary" disabled={disabled || entry === ''} onClick={grant}>
-            {t('grant.confirm')}
+            {t(asking ? 'grant.askConfirm' : 'grant.confirm')}
           </Btn>
         </div>
       </Overlay>

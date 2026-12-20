@@ -1,0 +1,114 @@
+// A spell cast from a counter shared by several spells, with a feature used beside it, then the save that keeps it.
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { campaignWithCharacter, either, expect, openPlayer, openSection, test } from './app.ts';
+
+const trait = (name: string, effects: readonly unknown[], data: Record<string, unknown>) => ({ kind: 'trait', text: { en: { name } }, data, rules: { effects } });
+
+/** Invented: one counter that casts two spells, and a trait used with a spell that spends from it. */
+const pack = {
+  kind: 'pack', format: 1, id: 'table', version: '1.0.0', title: { en: 'Table pack' }, licence: 'private', visibility: 'players', languages: ['en'],
+  engine: { name: 'srd-rules-engine', format: '1' }, requires: [{ id: 'srd52', version: '5.2.1' }],
+  entries: {
+    'table:species/comet': {
+      kind: 'species', text: { en: { name: 'Comet' } }, data: { size: 'medium', speed: 30 },
+      rules: { effects: [{ type: 'trait', id: 'table:trait/orbit' }, { type: 'trait', id: 'table:trait/surge' }] },
+    },
+    'table:trait/orbit': trait('Orbit', [{ type: 'uses', term: 3, recharge: 'long' }], { casts: ['srd52:spell/bless'] }),
+    'table:trait/surge': trait('Surge', [{ type: 'spends', entry: 'table:trait/orbit', cost: 1 }], { withSpell: true }),
+  },
+};
+
+test('casting: a shared counter, a feature beside the spell, and the concentration save', async ({ program }) => {
+  const { app, page } = program;
+  await campaignWithCharacter(program);
+  const file = join(tmpdir(), `twentide-e2e-casting-${process.pid}.twentide.json`);
+  writeFileSync(file, JSON.stringify(pack));
+  await app.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog;
+  }, file);
+  await openSection(page, /^(Campaign settings|Impostazioni campagna|Campaign|Campagna)/);
+  await page.getByRole('tab', { name: either('Content', 'Contenuti') }).click();
+  await page.getByRole('button', { name: either('Add a pack…', 'Aggiungi un pacchetto…') }).click();
+  await page.getByRole('button', { name: either('Add', 'Aggiungi') }).click();
+  await expect(page.locator('li', { hasText: 'Table pack' })).toBeVisible();
+
+  await openSection(page, either('Characters', 'Personaggi'));
+  await page.getByRole('button', { name: /Nuovo|New/ }).first().click();
+  const create = page.getByRole('dialog');
+  await create.locator('input').first().fill('Ivo');
+  await create.locator('select').filter({ has: page.locator('option[value="table:species/comet"]') }).selectOption('table:species/comet');
+  await create.locator('button[type=submit]').click();
+  await expect(page.locator('.sheet-head')).toContainText('Ivo');
+
+  await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
+  await page.getByRole('button', { name: /^(Cast|Lancia)$/ }).click();
+  const panel = page.locator('.cast-panel');
+  await panel.getByRole('checkbox', { name: 'Surge' }).check();
+  await program.shot('casting-with-feature');
+  await panel.getByRole('button', { name: either('Cast', 'Lancia') }).click();
+  await expect(panel).toHaveCount(0);
+
+  // One use paid for the spell and one for the feature.
+  await expect(page.getByRole('group', { name: 'Orbit' }).first()).toContainText('1/ 3');
+
+  const dialog = page.getByRole('dialog');
+  const save = page.getByRole('button', { name: either('Make a save', 'Tira il salvezza') });
+  await save.click();
+  await dialog.getByLabel(/d20 (rolled by hand|tirato a mano)/).fill('20');
+  await program.shot('concentration-save');
+  await dialog.getByRole('button', { name: /^(Record roll|Registra il tiro)$/ }).click();
+  await expect(save).toBeVisible();
+
+  // A hit asks for the save by itself; a low roll ends the spell.
+  await page.getByRole('button', { name: either('Damage', 'Danno') }).first().click();
+  await dialog.getByLabel(either('Amount', 'Quantità')).fill('2');
+  await dialog.getByRole('button', { name: either('Apply', 'Applica') }).click();
+  await expect(dialog.getByLabel(either('DC', 'CD'))).toHaveValue('10');
+  await dialog.getByLabel(/d20 (rolled by hand|tirato a mano)/).fill('1');
+  await dialog.getByRole('button', { name: /^(Record roll|Registra il tiro)$/ }).click();
+  await expect(save).toHaveCount(0);
+
+  await page.getByRole('tab', { name: either('Features', 'Privilegi') }).click();
+  await page.getByRole('button', { name: either('Grant a feat or feature…', 'Concedi un talento o privilegio…') }).click();
+  await dialog.getByRole('searchbox').fill('Alert');
+  await dialog.locator('input[type=text]').fill('for the watch');
+  await program.shot('grant');
+  await dialog.getByRole('button', { name: /^(Grant|Concedi)$/ }).click();
+  await expect(page.getByText(/(Granted|Concesso): for the watch/)).toBeVisible();
+  await program.shot('granted');
+  await page.getByRole('button', { name: either('Take back Alert', 'Ritira Allerta') }).click();
+  await expect(page.getByText(/(Granted|Concesso): for the watch/)).toHaveCount(0);
+});
+
+test('grant: a player asks for a feat and the DM approves', async ({ program }) => {
+  const { page: dm } = program;
+  await campaignWithCharacter(program, 'Vex');
+  await dm.locator('.menu-item', { hasText: /Giocatori|Players/ }).click();
+  const url = await dm.locator('img.qr').getAttribute('data-url');
+  const player = await openPlayer(program, url ?? '');
+  await player.getByLabel(/Il tuo nome|Your name/).fill('Alice');
+  await player.getByRole('button', { name: /Chiedi di entrare|Ask to join/ }).click();
+  await dm.getByRole('button', { name: /Ammetti|Admit/ }).click();
+  await dm.locator('.menu-item', { hasText: /Personaggi|Characters/ }).click();
+  await dm.locator('button', { hasText: 'Vex' }).first().click();
+  await dm.getByRole('tab', { name: /Dettagli|Details/ }).click();
+  await dm.getByLabel(/Giocato da|Played by/).selectOption({ label: 'Alice' });
+  await expect(player.locator('.sheet-head')).toContainText('Vex');
+
+  await player.getByRole('tab', { name: either('Features', 'Privilegi') }).click();
+  await player.getByRole('button', { name: either('Ask for a feat or feature…', 'Chiedi un talento o privilegio…') }).click();
+  const dialog = player.getByRole('dialog');
+  await dialog.getByRole('searchbox').fill('Alert');
+  await dialog.locator('input[type=text]').fill('taught by the druid');
+  await program.shot('grant-ask', player);
+  await dialog.getByRole('button', { name: either('Ask the DM', 'Chiedi al DM') }).click();
+
+  await dm.locator('.menu-item', { hasText: /Richieste|Requests/ }).click();
+  await expect(dm.getByText(/taught by the druid/)).toBeVisible();
+  await program.shot('grant-request');
+  await dm.getByRole('button', { name: /^(Approva|Approve)/ }).click();
+  await expect(player.getByText(/(Granted|Concesso): taught by the druid/)).toBeVisible();
+  await expect(player.getByRole('button', { name: either('Ask to remove Alert', 'Chiedi di ritirare Allerta') })).toBeVisible();
+});

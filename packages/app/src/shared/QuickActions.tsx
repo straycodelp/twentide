@@ -5,6 +5,7 @@ import { concentrationDc, type Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Overlay, Warning } from '../ui/kit.tsx';
+import { SaveDialog } from './Concentration.tsx';
 import { useContent } from './content-context.ts';
 import type { Send } from './Play.tsx';
 
@@ -34,6 +35,8 @@ interface Props {
 export function QuickActions({ character, max, send, disabled }: Props) {
   const { t } = useI18n();
   const [mode, setMode] = useState<Mode | null>(null);
+  // The damage that asks for a concentration save, until it is made or set aside.
+  const [hit, setHit] = useState<number | null>(null);
   const label = (id: Mode): string => t(id === 'temp' ? 'qa.temp' : id === 'damage' ? 'play.damage' : id === 'heal' ? 'play.heal' : id === 'short' ? 'play.shortRest' : 'play.longRest');
   const close = (): void => setMode(null);
   return (
@@ -53,20 +56,23 @@ export function QuickActions({ character, max, send, disabled }: Props) {
         ))}
       </div>
       {(mode === 'damage' || mode === 'heal' || mode === 'temp') && (
-        <AmountDialog character={character} max={max} mode={mode} title={label(mode)} send={send} onClose={close} />
+        <AmountDialog character={character} max={max} mode={mode} title={label(mode)} send={send} onClose={close} onHit={setHit} />
       )}
+      {hit !== null && <SaveDialog character={character} damage={hit} send={send} disabled={disabled} onClose={() => setHit(null)} />}
       {(mode === 'short' || mode === 'long') && <RestDialog character={character} mode={mode} title={label(mode)} send={send} onClose={close} />}
     </>
   );
 }
 
-function AmountDialog({ character, max, mode, title, send, onClose }: {
+function AmountDialog({ character, max, mode, title, send, onClose, onHit }: {
   readonly character: Character
   readonly max: number | null
   readonly mode: 'damage' | 'heal' | 'temp'
   readonly title: string
   readonly send: Send
   readonly onClose: () => void
+  /** Damage that leaves a concentrating character standing. */
+  readonly onHit: (amount: number) => void
 }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
@@ -77,6 +83,7 @@ function AmountDialog({ character, max, mode, title, send, onClose }: {
   const falls = current !== null && amount > 0 && amount >= current + character.hp.temp;
   const apply = (): void => {
     if (amount > 0) send(COMMANDS[mode], { character: character.id, amount, ...(down && critical && { critical: true }) });
+    if (mode === 'damage' && amount > 0 && character.concentration && !falls) onHit(amount);
     onClose();
   };
   return (

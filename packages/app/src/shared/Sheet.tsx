@@ -75,7 +75,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
   const edit = editing !== false && editOn && send !== undefined;
   // The DM corrects; a player asks, and the request waits for the DM.
   const force = !disabled ? send : undefined;
-  const hasSpells = (sheet?.spellcasting.length ?? 0) + (sheet?.grantedSpells.length ?? 0) > 0;
+  const hasSpells = (sheet?.spellcasting.length ?? 0) + (sheet?.grantedSpells.length ?? 0) > 0 || (sheet?.resources.some((r) => r.spell !== undefined || r.casts !== undefined) ?? false);
   const all = TABS.filter((id) => (id === 'spells' ? hasSpells : sheet !== null || id === 'inventory' || id === 'details' || id === 'overview')).map((id) => ({
     id,
     label: t(`tab.${id}`),
@@ -86,7 +86,6 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
   const shown: Tab = tabs.some((x) => x.id === tab) ? tab : fallback;
   const spellParty = party.length > 0 ? party : [{ id: character.id, name: character.name, mine: true }];
   const { use, dialog } = useFeatureUse({ character, sheet, send, disabled, party: spellParty, combat });
-  const granted = useGranted({ character, send: canForce ? force : undefined, use });
 
   const overview = (
     <div className="flex flex-col gap-6">
@@ -109,10 +108,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
       {shown === 'inventory' && <Inventory character={character} sheet={sheet} send={send} force={force} disabled={disabled} />}
       {shown === 'features' && sheet && (
         <>
-          {canForce && send && <GrantButton character={character} sheet={sheet} send={send} disabled={disabled} />}
-          <Entries title={t('sheet.features')} ids={sheet.features} sheet={sheet} {...granted} />
-          <Entries title={t('sheet.traits')} ids={sheet.traits} sheet={sheet} {...granted} />
-          <Entries title={t('sheet.feats')} ids={sheet.feats} sheet={sheet} {...granted} />
+          <FeaturesTab character={character} sheet={sheet} send={send} disabled={disabled} use={use} />
           {dialog}
         </>
       )}
@@ -155,6 +151,26 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
     </EditingContext>
     </AskedContext>
     </RepairContext>
+  );
+}
+
+/** Features, traits and feats, with what is granted among them. */
+function FeaturesTab({ character, sheet, send, disabled, use }: {
+  readonly character: Character
+  readonly sheet: DerivedSheet
+  readonly send: Send | undefined
+  readonly disabled: boolean | undefined
+  readonly use: ((id: string) => ReactNode) | undefined
+}) {
+  const { t } = useI18n();
+  const granted = useGranted({ character, send: disabled ? undefined : send, use });
+  return (
+    <>
+      {send && <GrantButton character={character} sheet={sheet} send={send} disabled={disabled} />}
+      <Entries title={t('sheet.features')} ids={sheet.features} sheet={sheet} {...granted} />
+      <Entries title={t('sheet.traits')} ids={sheet.traits} sheet={sheet} {...granted} />
+      <Entries title={t('sheet.feats')} ids={sheet.feats} sheet={sheet} {...granted} />
+    </>
   );
 }
 

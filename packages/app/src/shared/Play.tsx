@@ -7,6 +7,7 @@ import { cn } from '../ui/cn.ts';
 import { Badge, Btn, IconBtn, Pips, SectionTitle, Stepper } from '../ui/kit.tsx';
 import { Popover } from '../ui/Popover.tsx';
 import { ClassNumbers } from './class-numbers.tsx';
+import { Concentration } from './Concentration.tsx';
 import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
 import { Counters } from './Counters.tsx';
@@ -38,6 +39,7 @@ export function typed(value: string, min: number, max: number): number | null {
 export function PlayControls(props: PlayProps) {
   return (
     <div className="flex flex-col gap-6">
+      <Concentration character={props.character} send={props.send} disabled={props.disabled} />
       <DeathSaves {...props} />
       <HitDice {...props} />
       <Conditions {...props} />

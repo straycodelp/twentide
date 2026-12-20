@@ -152,7 +152,7 @@ function FeatureSpells({ character, sheet, send, disabled, party, combat }: Omit
   const { t, locale } = useI18n();
   const { nameOf, spell } = useContent();
   const [casting, setCasting] = useState<string | null>(null);
-  const spells = [...new Set(sheet.resources.flatMap((r) => (r.spell === undefined ? [] : [r.spell])))];
+  const spells = [...new Set(sheet.resources.flatMap((r) => [...(r.spell === undefined ? [] : [r.spell]), ...(r.casts ?? [])]))];
   if (spells.length === 0 || !send) return null;
   return (
     <>

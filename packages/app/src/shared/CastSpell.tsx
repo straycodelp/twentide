@@ -1,7 +1,7 @@
 // Casting one spell: what pays for it, whether it holds concentration, an effect on the party, a costly component.
 import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
-import type { Character, DerivedSheet } from '@twentide/core';
+import { type Character, type DerivedSheet } from '@twentide/core';
 import { concentrationId, effectId } from '../ids.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Overlay, Switch, Warning } from '../ui/kit.tsx';
@@ -10,6 +10,7 @@ import { resourceName } from './class-numbers.tsx';
 import { EffectFields, FIELD, MAX_ROUNDS, whole, type Lasts } from './EffectFields.tsx';
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
+import { SpellFeatures, useSpellFeatures } from './SpellFeatures.tsx';
 import type { Send } from './Play.tsx';
 
 const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'] as const;
@@ -40,6 +41,7 @@ export function CastSpell({ character, sheet, spell, caster, send, disabled, par
   const { t, locale } = useI18n();
   const { nameOf, descOf, spell: factsOf } = useContent();
   const facts = factsOf(spell);
+  const beside = useSpellFeatures(character, sheet);
   const ways = facts === null ? [] : waysToCast(character, sheet, spell, facts, t, (id) => nameOf(id, locale));
   const [pick, setPick] = useState('');
   const [concentrate, setConcentrate] = useState(true);
@@ -54,7 +56,8 @@ export function CastSpell({ character, sheet, spell, caster, send, disabled, par
   const duration = whole(rounds, 1, MAX_ROUNDS, null);
   const spend = Object.fromEntries(COINS.map((c) => [c, whole(coins[c], 0, MAX_COINS, 0)]));
   const spendsCoins = COINS.some((c) => (spend[c] ?? 0) > 0);
-  const valid = way !== undefined && (rounds.trim() === '' || duration !== null) && COINS.every((c) => spend[c] !== null) && (!withEffect || targets.length > 0);
+  const use = way?.pay && 'use' in way.pay ? String(way.pay['use']) : null;
+  const valid = way !== undefined && !beside.short(use) && (rounds.trim() === '' || duration !== null) && COINS.every((c) => spend[c] !== null) && (!withEffect || targets.length > 0);
 
   const cast = (): void => {
     if (!way) return;
@@ -67,6 +70,7 @@ export function CastSpell({ character, sheet, spell, caster, send, disabled, par
       effect: withEffect ? { targets: Object.fromEntries(targets.map((id) => [id, effectId()])), duration: duration === null ? null : { rounds: duration, at: 'start' }, lasts } : null,
       coins: spendsCoins ? spend : null,
       combat,
+      with: beside.chosen,
     });
     onDone();
   };
@@ -89,6 +93,8 @@ export function CastSpell({ character, sheet, spell, caster, send, disabled, par
             ))}
           </fieldset>
         )}
+        <SpellFeatures character={character} beside={beside} />
+        {beside.short(use) && <Warning>{t('use.short')}</Warning>}
         {facts.concentration && <Switch checked={concentrate} onChange={setConcentrate} label={t('cast.concentrate')} />}
         {endsConcentration && character.concentration && <Warning>{t('cast.endsConcentration', { spell: nameOf(character.concentration.spell, locale) })}</Warning>}
         <Switch checked={withEffect} onChange={setWithEffect} label={t('cast.effect')} />
@@ -139,7 +145,7 @@ function waysToCast(
     ways.push({ key: 'pact', label: t('cast.pact', { level: String(pact.level), left: String(pact.count - character.slots.pactUsed) }), pay: { pact: true } });
   }
   for (const resource of sheet.resources) {
-    if (resource.spell === spell) ways.push({ key: `use:${resource.id}`, label: t('cast.use', { name: resourceName(t, nameOf, resource) }), pay: { use: resource.id } });
+    if (resource.spell === spell || resource.casts?.includes(spell) === true) ways.push({ key: `use:${resource.id}`, label: t('cast.use', { name: resourceName(t, nameOf, resource) }), pay: { use: resource.id } });
   }
   if (facts.ritual) ways.push({ key: 'ritual', label: t('cast.ritual'), pay: { ritual: true } });
   return ways;

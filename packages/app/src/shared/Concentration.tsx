@@ -1,0 +1,84 @@
+// What a character concentrates on, and the Constitution save that keeps it.
+import { useState } from 'react';
+import { concentrationDc, type Character } from '@twentide/core';
+import { useI18n } from '../i18n/index.ts';
+import { cn } from '../ui/cn.ts';
+import { Btn, Overlay, SectionTitle, Switch } from '../ui/kit.tsx';
+import { useContent } from './content-context.ts';
+import { typed, type Send } from './Play.tsx';
+
+const MAX_DC = 30;
+const MAX_BONUS = 30;
+const FIELD = 'h-11 w-24 rounded-md border bg-background px-2 text-foreground';
+
+interface Props {
+  readonly character: Character
+  readonly send: Send
+  readonly disabled?: boolean | undefined
+}
+
+export function Concentration({ character, send, disabled }: Props) {
+  const { t, locale } = useI18n();
+  const { nameOf } = useContent();
+  const [saving, setSaving] = useState(false);
+  if (!character.concentration) return null;
+  return (
+    <div>
+      <SectionTitle>{t('conc.title')}</SectionTitle>
+      <div className="flex flex-wrap items-center gap-2">
+        <strong className="flex-1 font-serif text-base font-semibold">{nameOf(character.concentration.spell, locale)}</strong>
+        <Btn size="sm" variant="outline" disabled={disabled} onClick={() => setSaving(true)}>
+          {t('conc.save')}
+        </Btn>
+        <Btn size="sm" variant="outline" disabled={disabled} onClick={() => send('endConcentration', { character: character.id })}>
+          {t('conc.end')}
+        </Btn>
+      </div>
+      {saving && <SaveDialog character={character} send={send} disabled={disabled} onClose={() => setSaving(false)} />}
+    </div>
+  );
+}
+
+/** `damage` sets the DC when the save follows a hit; without it the DC is typed. */
+export function SaveDialog({ character, send, disabled, damage, onClose }: Props & { readonly damage?: number, readonly onClose: () => void }) {
+  const { t, locale } = useI18n();
+  const { nameOf } = useContent();
+  const [dc, setDc] = useState(() => String(concentrationDc(damage ?? 0)));
+  const [roll, setRoll] = useState('');
+  const [bonus, setBonus] = useState('');
+  const [advantage, setAdvantage] = useState(false);
+  if (!character.concentration) return null;
+  const difficulty = typed(dc, 1, MAX_DC);
+  const natural = typed(roll, 1, 20);
+  const extra = typed(bonus, -MAX_BONUS, MAX_BONUS);
+  const badRoll = roll.trim() !== '' && natural === null;
+  const badBonus = bonus.trim() !== '' && extra === null;
+  const submit = (): void => {
+    send('concentrationSave', {
+      character: character.id,
+      dc: difficulty,
+      ...(natural !== null && { roll: natural }),
+      ...(natural === null && advantage && { advantage: true }),
+      ...(extra !== null && { bonus: extra }),
+    });
+    onClose();
+  };
+  return (
+    <Overlay open onClose={onClose} title={t('conc.saveTitle', { spell: nameOf(character.concentration.spell, locale) })}>
+      <div className="mx-auto flex max-w-md flex-col gap-3">
+        <label className="m-0 flex flex-row items-center justify-between gap-3 text-base">
+          {t('conc.dc')}
+          <input className={cn(FIELD, difficulty === null ? 'border-error' : 'border-border')} type="number" inputMode="numeric" min={1} max={MAX_DC} value={dc} onChange={(e) => setDc(e.target.value)} />
+        </label>
+        <div className="flex flex-wrap items-center gap-2">
+          <input className={cn(FIELD, badRoll ? 'border-error' : 'border-border')} type="number" inputMode="numeric" min={1} max={20} aria-label={t('death.ownRoll')} title={t('death.ownRoll')} placeholder={t('play.ownRollShort')} value={roll} onChange={(e) => setRoll(e.target.value)} />
+          <input className={cn(FIELD, badBonus ? 'border-error' : 'border-border')} type="number" inputMode="numeric" min={-MAX_BONUS} max={MAX_BONUS} aria-label={t('death.bonus')} title={t('death.bonus')} placeholder={t('death.bonusShort')} value={bonus} onChange={(e) => setBonus(e.target.value)} />
+        </div>
+        {natural === null && <Switch checked={advantage} onChange={setAdvantage} label={t('conc.advantage')} />}
+        <Btn variant="primary" className="min-h-14 text-lg" disabled={disabled || difficulty === null || badRoll || badBonus} onClick={submit}>
+          {t(natural === null ? 'conc.roll' : 'death.record')}
+        </Btn>
+      </div>
+    </Overlay>
+  );
+}
