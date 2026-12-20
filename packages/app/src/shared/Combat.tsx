@@ -5,7 +5,7 @@ import { ChevronRight, Eye, EyeOff, GripVertical, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
 import { cn } from '../ui/cn.ts';
-import { Badge, Btn, IconBtn, Panel, PanelHeader } from '../ui/kit.tsx';
+import { Badge, Btn, IconBtn, Panel } from '../ui/kit.tsx';
 import { Mark } from '../ui/mark.tsx';
 import { useReorder, type Step } from '../ui/useReorder.ts';
 import { ConfirmButton } from '../ui/ConfirmButton.tsx';
@@ -51,9 +51,10 @@ interface Props {
   readonly disabled?: boolean | undefined
   /** The DM's: moves a combatant before another, or to the end. */
   readonly onMove?: ((combatant: CombatantId, before: CombatantId | null) => Promise<unknown>) | undefined
-  /** The DM's: the combatants picked as targets, and how a row is picked. */
+  /** The DM's: the combatants picked as targets, how a row is picked, and how all or none are. */
   readonly picked?: ReadonlySet<CombatantId> | undefined
   readonly onPick?: ((combatant: CombatantId, on: boolean) => void) | undefined
+  readonly onPickAll?: ((combatants: readonly CombatantId[]) => void) | undefined
   /** The DM's: more tools at the end of a row. */
   readonly rowTools?: ((fighter: Fighter) => ReactNode) | undefined
 }
@@ -70,47 +71,52 @@ function turnColour(arms: Arms | undefined, under = 'transparent'): CSSPropertie
 }
 
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground tabular-nums';
+const CELL = 'hidden @2xl:block';
+const ACTIONS = 'col-span-full flex items-center justify-end gap-2 @2xl:contents';
 
-function InitiativeInput({ fight, fighter, send, disabled }: { readonly fight: Fight, readonly fighter: Fighter, readonly send: Send, readonly disabled: boolean | undefined }) {
+/** The grid the header and every row share: the columns that exist, at the width of the order, and the narrow one. */
+interface Grid {
+  readonly sortable: boolean
+  readonly pickable: boolean
+  /** The monster's bonus column, and the column of the roll: while the order is made. */
+  readonly bonus: boolean
+  readonly roll: boolean
+  readonly tools: boolean
+}
+
+function templates({ sortable, pickable, bonus, roll, tools }: Grid): CSSProperties {
+  const lead = [sortable && '2.75rem', pickable && '1.25rem'].filter(Boolean);
+  const wide = [...lead, '5rem', 'minmax(0,1fr)', bonus && '4rem', roll && '4.5rem', tools && '8.25rem'].filter(Boolean).join(' ');
+  return { '--wide': wide, '--narrow': [...lead, '4.5rem', 'minmax(0,1fr)'].join(' ') } as CSSProperties;
+}
+
+const ROW = 'grid-cols-(--narrow) @2xl:grid-cols-(--wide) grid items-center gap-x-3 px-3';
+
+/** The roll arguments of a combatant: a character rolls with its sheet, a monster with the bonus typed for it. */
+function rollArgs(fighter: Fighter, bonus: string | undefined): Record<string, unknown> {
+  const n = Number(bonus ?? '0');
+  return fighter.character === null && Number.isInteger(n) ? { bonus: n } : {};
+}
+
+function InitiativeField({ fight, fighter, send, disabled }: { readonly fight: Fight, readonly fighter: Fighter, readonly send: Send, readonly disabled: boolean | undefined }) {
   const { t } = useI18n();
   const [value, setValue] = useState(fighter.initiative === null ? '' : String(fighter.initiative));
-  const [bonus, setBonus] = useState('0');
   const typed = Number(value);
   const valid = value.trim() !== '' && Number.isInteger(typed) && Math.abs(typed) <= MAX_INITIATIVE;
   const at = { combat: fight.id, combatant: fighter.id };
-  const monsterBonus = Number(bonus);
   return (
-    <span className="initiative order-3 flex w-full flex-nowrap items-center justify-end gap-2 @2xl:order-none @2xl:w-72">
-      <label className="m-0 flex flex-row items-center gap-2 text-sm text-muted-foreground">
-        {/* The panel is headed "Initiative": on every row the word is only for a screen reader. */}
-        <span className="sr-only">{t('fight.initiative')}</span>
-        <input
-          type="number"
-          className={cn(FIELD, 'w-20 text-center font-serif text-xl font-semibold')}
-          min={-MAX_INITIATIVE}
-          max={MAX_INITIATIVE}
-          value={value}
-          disabled={disabled}
-          onChange={(e) => setValue(e.target.value)}
-          onBlur={() => valid && typed !== fighter.initiative && send('setInitiative', { ...at, value: typed })}
-          onKeyDown={(e) => e.key === 'Enter' && valid && send('setInitiative', { ...at, value: typed })}
-        />
-      </label>
-      {fighter.character === null && (
-        <label className="m-0 flex flex-row items-center gap-2 text-sm text-muted-foreground">
-          {t('fight.bonus')}
-          <input type="number" className={cn(FIELD, 'w-16')} min={-50} max={50} value={bonus} onChange={(e) => setBonus(e.target.value)} />
-        </label>
-      )}
-      <Btn
-        size="sm"
-        variant="outline"
-        disabled={disabled}
-        onClick={() => send('setInitiative', { ...at, roll: fighter.character === null && Number.isInteger(monsterBonus) ? { bonus: monsterBonus } : {} })}
-      >
-        {t('fight.roll')}
-      </Btn>
-    </span>
+    <input
+      type="number"
+      className={cn(FIELD, 'w-20 text-center font-serif text-xl font-semibold')}
+      aria-label={t('fight.initiativeOf', { name: fighter.name })}
+      min={-MAX_INITIATIVE}
+      max={MAX_INITIATIVE}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => valid && typed !== fighter.initiative && send('setInitiative', { ...at, value: typed })}
+      onKeyDown={(e) => e.key === 'Enter' && valid && send('setInitiative', { ...at, value: typed })}
+    />
   );
 }
 
@@ -136,12 +142,13 @@ function Vitals({ fighter }: { readonly fighter: Fighter }) {
   );
 }
 
-function DmTools({ fight, fighter, send, disabled }: { readonly fight: Fight, readonly fighter: Fighter, readonly send: Send, readonly disabled: boolean | undefined }) {
+function DmTools({ fight, fighter, send, disabled, extra }: { readonly fight: Fight, readonly fighter: Fighter, readonly send: Send, readonly disabled: boolean | undefined, readonly extra?: ReactNode }) {
   const { t } = useI18n();
   const at = { combat: fight.id, combatant: fighter.id };
   const hidden = fighter.reveal === 'hidden';
   return (
-    <span className="flex items-center gap-1 @2xl:w-24 @2xl:justify-end">
+    <span className="flex items-center justify-end">
+      {extra}
       {fighter.reveal !== undefined && (
         <IconBtn label={t('fight.hiddenHint')} aria-pressed={hidden} disabled={disabled} onClick={() => send('revealMonster', { ...at, reveal: hidden ? 'name' : 'hidden' })}>
           {hidden ? <EyeOff className="size-5 text-pending" /> : <Eye className="size-5" />}
@@ -156,12 +163,87 @@ function DmTools({ fight, fighter, send, disabled }: { readonly fight: Fight, re
 
 const STEPS: Readonly<Record<Step, `fight.${Step}`>> = { picked: 'fight.picked', moved: 'fight.moved', dropped: 'fight.dropped', cancelled: 'fight.cancelled' };
 
-/** The order; the DM drags a row, or picks it up from the keyboard, to settle it. */
-function Order({ fight, isDm, send, disabled, onMove, picked, onPick, rowTools }: Props) {
+interface OrderProps extends Props {
+  readonly grid: Grid
+  readonly bonuses: Readonly<Record<string, string>>
+  readonly onBonus: (id: CombatantId, bonus: string) => void
+}
+
+/** One row: the cells in the order of the columns. */
+function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, readonly active: boolean, readonly held: boolean, readonly grid: Grid, readonly props: OrderProps, readonly grip: ReactNode }) {
   const { t } = useI18n();
+  const { fight, isDm, send, disabled, picked, onPick, rowTools, bonuses, onBonus } = props;
+  const canRoll = fight.turn === null && f.initiative === null && (isDm || f.mine);
+  return (
+    <li
+      data-held={held || undefined}
+      className={cn('fighter gap-y-0 border-b border-l-8 border-b-border bg-card py-2 last:border-b-0', ROW, active ? 'active' : 'border-l-transparent', f.reveal === 'hidden' && !active && 'bg-sunken')}
+      style={{ ...templates(grid), ...(active ? turnColour(f.arms, 'var(--card)') : {}) }}
+      aria-current={active ? 'step' : undefined}
+    >
+      {grip}
+      {onPick && (
+        <input
+          type="checkbox"
+          className="size-5 min-h-0 shrink-0 accent-primary"
+          aria-label={t('fight.pick', { name: f.name })}
+          checked={picked?.has(f.id) ?? false}
+          onChange={(e) => onPick(f.id, e.target.checked)}
+        />
+      )}
+      {isDm || f.mine ? (
+        <InitiativeField key={`${f.id}:${f.initiative ?? ''}`} fight={fight} fighter={f} send={send} disabled={disabled} />
+      ) : (
+        <span className="w-20 text-center font-serif text-2xl font-semibold tabular-nums">{f.initiative ?? '—'}</span>
+      )}
+      <span className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
+        {f.arms && <Mark arms={f.arms} />}
+        {f.name}
+        {f.reveal === 'hidden' && <Badge tone="pending">{t('fight.hidden')}</Badge>}
+        <Vitals fighter={f} />
+      </span>
+      {(grid.bonus || grid.roll || grid.tools) && (
+        <span className={cn(ACTIONS, 'mt-1 @2xl:mt-0')}>
+          {grid.bonus && (
+            <span className={canRoll && f.character === null ? '' : CELL}>
+              {canRoll && f.character === null && (
+                <label className="m-0 flex flex-row items-center gap-2 text-sm text-muted-foreground">
+                  <span className="@2xl:sr-only">{t('fight.bonus')}</span>
+                  <input
+                    type="number"
+                    className={cn(FIELD, 'w-16 px-2')}
+                    aria-label={t('fight.bonusOf', { name: f.name })}
+                    min={-50}
+                    max={50}
+                    value={bonuses[f.id] ?? '0'}
+                    onChange={(e) => onBonus(f.id, e.target.value)}
+                  />
+                </label>
+              )}
+            </span>
+          )}
+          {grid.roll && (
+            <span className={canRoll ? '' : CELL}>
+              {canRoll && (
+                <Btn size="sm" variant="outline" className="w-full" aria-label={t('fight.rollOf', { name: f.name })} disabled={disabled} onClick={() => send('setInitiative', { combat: fight.id, combatant: f.id, roll: rollArgs(f, bonuses[f.id]) })}>
+                  {t('fight.roll')}
+                </Btn>
+              )}
+            </span>
+          )}
+          {grid.tools && <DmTools fight={fight} fighter={f} send={send} disabled={disabled} extra={rowTools?.(f)} />}
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** The order; the DM drags a row, or picks it up from the keyboard, to settle it. */
+function Order(props: OrderProps) {
+  const { t } = useI18n();
+  const { fight, onMove, grid } = props;
   const [said, setSaid] = useState('');
   const byId = new Map(fight.fighters.map((f) => [f.id, f]));
-  const sortable = isDm && onMove !== undefined;
   const { list, order, held, handleProps } = useReorder<CombatantId>({
     ids: fight.fighters.map((f) => f.id),
     onMove: (id, before) => onMove?.(id, before) ?? Promise.resolve(),
@@ -169,47 +251,15 @@ function Order({ fight, isDm, send, disabled, onMove, picked, onPick, rowTools }
   });
   return (
     <>
-      <ol ref={list} className="reorder @container relative m-0 list-none p-0">
+      <ol ref={list} className="reorder relative m-0 list-none p-0">
         {order.map((id) => {
           const f = byId.get(id);
           if (!f) return null;
-          const active = f.id === fight.turn;
-          return (
-            <li
-              key={f.id}
-              data-held={held === f.id || undefined}
-              className={cn('fighter flex flex-wrap items-center gap-3 border-b border-l-8 border-b-border bg-card px-3 py-2 last:border-b-0', active ? 'active' : 'border-l-transparent', f.reveal === 'hidden' && !active && 'bg-sunken')}
-              style={active ? turnColour(f.arms, 'var(--card)') : undefined}
-              aria-current={active ? 'step' : undefined}
-            >
-              {sortable && <Grip name={f.name} held={held === f.id} disabled={disabled || order.length < 2} {...handleProps(f.id)} />}
-              {onPick && (
-                <input
-                  type="checkbox"
-                  className="size-5 min-h-0 shrink-0 accent-primary"
-                  aria-label={t('fight.pick', { name: f.name })}
-                  checked={picked?.has(f.id) ?? false}
-                  onChange={(e) => onPick(f.id, e.target.checked)}
-                />
-              )}
-              <span className="flex min-w-40 flex-1 flex-wrap items-center gap-2 font-medium">
-                {f.arms && <Mark arms={f.arms} />}
-                {f.name}
-                {f.reveal === 'hidden' && <Badge tone="pending">{t('fight.hidden')}</Badge>}
-                <Vitals fighter={f} />
-              </span>
-              {isDm || f.mine ? (
-                <InitiativeInput key={`${f.id}:${f.initiative ?? ''}`} fight={fight} fighter={f} send={send} disabled={disabled} />
-              ) : (
-                <span className="order-3 w-full text-right font-serif text-2xl font-semibold tabular-nums @2xl:order-none @2xl:w-72">{f.initiative ?? '—'}</span>
-              )}
-              {isDm && rowTools?.(f)}
-              {isDm && <DmTools fight={fight} fighter={f} send={send} disabled={disabled} />}
-            </li>
-          );
+          const grip = grid.sortable ? <Grip name={f.name} held={held === f.id} disabled={props.disabled || order.length < 2} {...handleProps(f.id)} /> : null;
+          return <Row key={f.id} f={f} active={f.id === fight.turn} held={held === f.id} grid={grid} props={props} grip={grip} />;
         })}
       </ol>
-      {sortable && (
+      {grid.sortable && (
         <>
           <p id="reorder-help" className="sr-only">{t('fight.reorderHelp')}</p>
           <p className="sr-only" aria-live="polite">{said}</p>
@@ -235,11 +285,58 @@ function Grip({ name, held, ...props }: { readonly name: string, readonly held: 
   );
 }
 
-export function CombatPanel({ fight, isDm, send, disabled, onMove, picked, onPick, rowTools }: Props) {
+const LABEL = 'text-xs font-medium tracking-wide text-muted-foreground uppercase';
+
+/** The names of the columns; above the boxes, all or none. */
+function Head({ grid, fight, picked, onPickAll }: {
+  readonly grid: Grid
+  readonly fight: Fight
+  readonly picked: ReadonlySet<CombatantId> | undefined
+  readonly onPickAll: ((combatants: readonly CombatantId[]) => void) | undefined
+}) {
   const { t } = useI18n();
+  const ids = fight.fighters.map((f) => f.id);
+  const count = ids.filter((id) => picked?.has(id)).length;
+  return (
+    <div className={cn('head rounded-t-lg border-b border-l-8 border-b-border border-l-transparent bg-sunken py-2', ROW)} style={templates(grid)}>
+      {grid.sortable && <span aria-hidden />}
+      {grid.pickable && (
+        <input
+          type="checkbox"
+          className="size-5 min-h-0 shrink-0 accent-primary"
+          aria-label={t('fight.pickAll')}
+          title={t('fight.pickAll')}
+          checked={ids.length > 0 && count === ids.length}
+          ref={(el) => { if (el) el.indeterminate = count > 0 && count < ids.length; }}
+          onChange={(e) => onPickAll?.(e.target.checked ? ids : [])}
+        />
+      )}
+      <span className={cn(LABEL, 'w-20 text-center')}>{t('fight.initiative')}</span>
+      <span className={LABEL}>{t('fight.combatant')}</span>
+      {grid.bonus && <span className={cn(CELL, LABEL)}>{t('fight.bonus')}</span>}
+      {grid.roll && <span className={CELL} />}
+      {grid.tools && <span className={CELL} />}
+    </div>
+  );
+}
+
+export function CombatPanel(props: Props) {
+  const { fight, isDm, send, disabled, onMove, picked, onPick, onPickAll } = props;
+  const { t } = useI18n();
+  const [bonuses, setBonuses] = useState<Readonly<Record<string, string>>>({});
   const current = fight.fighters.find((f) => f.id === fight.turn);
   const mine = isDm ? null : myTurn(fight);
   const rolling = fight.turn === null;
+  const grid: Grid = {
+    sortable: isDm && onMove !== undefined,
+    pickable: isDm && onPick !== undefined,
+    bonus: isDm && rolling,
+    roll: rolling && (isDm || fight.fighters.some((f) => f.mine && f.initiative === null)),
+    tools: isDm,
+  };
+  // Rolls for those picked, or for everyone who has no initiative yet.
+  const toRoll = fight.fighters.filter((f) => (picked && picked.size > 0 ? picked.has(f.id) : f.initiative === null));
+  const rollMany = (): void => toRoll.forEach((f) => send('setInitiative', { combat: fight.id, combatant: f.id, roll: rollArgs(f, bonuses[f.id]) }));
   return (
     <div className="fight flex flex-col gap-4">
       {fight.name && <p className="fight-name m-0 font-serif text-xl font-semibold break-words text-muted-foreground">{fight.name}</p>}
@@ -257,6 +354,11 @@ export function CombatPanel({ fight, isDm, send, disabled, onMove, picked, onPic
         )}
         {isDm && (
           <div className="flex flex-wrap items-center gap-2">
+            {rolling && (
+              <Btn variant="outline" disabled={disabled || toRoll.length === 0} onClick={rollMany}>
+                {t(picked && picked.size > 0 ? 'fight.rollPicked' : 'fight.rollRest', { n: toRoll.length })}
+              </Btn>
+            )}
             <ConfirmButton variant="outline" size="md" className="min-h-14 px-6 text-lg" label={t('fight.end')} question={t('fight.endConfirm')} disabled={disabled} onConfirm={() => send('endCombat', { combat: fight.id })} />
             <Btn variant="primary" className="min-h-14 px-6 text-lg" disabled={disabled || fight.fighters.length === 0} onClick={() => send('nextTurn', { combat: fight.id, from: fight.turn })}>
               {rolling ? t('fight.begin') : t('fight.next')} <ChevronRight className="size-5" aria-hidden />
@@ -272,10 +374,15 @@ export function CombatPanel({ fight, isDm, send, disabled, onMove, picked, onPic
           </Btn>
         </div>
       )}
-      <Panel>
-        <PanelHeader title={t('fight.initiative')} />
-        {fight.fighters.length === 0 && <p className="m-0 p-4 text-muted-foreground">{t('fight.empty')}</p>}
-        <Order fight={fight} isDm={isDm} send={send} disabled={disabled} onMove={onMove} picked={picked} onPick={onPick} rowTools={rowTools} />
+      <Panel className="@container">
+        {fight.fighters.length === 0 ? (
+          <p className="m-0 p-4 text-muted-foreground">{t('fight.empty')}</p>
+        ) : (
+          <>
+            <Head grid={grid} fight={fight} picked={picked} onPickAll={onPickAll} />
+            <Order {...props} grid={grid} bonuses={bonuses} onBonus={(id, b) => setBonuses((now) => ({ ...now, [id]: b }))} />
+          </>
+        )}
       </Panel>
     </div>
   );

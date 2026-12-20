@@ -96,7 +96,7 @@ function Running({ view, combat, run, send }: { readonly view: DmView, readonly 
   const pick = (id: CombatantId, on: boolean): void => setPicked((now) => new Set(on ? [...now, id] : [...now].filter((x) => x !== id)));
   return (
     <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <CombatPanel fight={fightOf(view, combat)} isDm send={send} picked={picked} onPick={pick} rowTools={(f) => (f.character === null ? <MonsterEdit combat={combat} id={f.id} run={run} /> : null)} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
+      <CombatPanel fight={fightOf(view, combat)} isDm send={send} picked={picked} onPick={pick} onPickAll={(ids) => setPicked(new Set(ids))} rowTools={(f) => (f.character === null ? <MonsterEdit combat={combat} id={f.id} run={run} /> : null)} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
       <div className="flex flex-col gap-4">
         <Targets key={combat.id} view={view} combat={combat} picked={picked} run={run} onDone={() => setPicked(new Set())} />
         <AddFighter key={combat.id} view={view} combat={combat} run={run} />

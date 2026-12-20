@@ -17,7 +17,7 @@ test('fight: roll initiative, then pass the turn', async ({ program }) => {
   await page.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
   await page.waitForSelector('.fight');
 
-  await page.getByRole('button', { name: either('Tira', 'Roll') }).first().click();
+  await page.getByRole('button', { name: /Roll initiative for|Tira l’iniziativa di/ }).first().click();
   await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
   await page.getByRole('button', { name: /Aggiungi il mostro|Add the monster/ }).click();
   await expect(page.locator('.fighter')).toHaveCount(2);
@@ -162,7 +162,7 @@ test('turn: the row is in the colour of who plays', async ({ program }) => {
   const { page } = program;
   await page.locator('.menu-item', { hasText: /Battaglia|Combat/ }).click();
   await page.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
-  await page.getByRole('button', { name: either('Tira', 'Roll') }).first().click();
+  await page.getByRole('button', { name: /Roll initiative for|Tira l’iniziativa di/ }).first().click();
   await page.getByRole('button', { name: /Inizia il round 1|Begin round 1/ }).click();
   await expect(page.locator('.fighter.active')).toHaveAttribute('style', /arms-/);
   await program.shot('fight-turn-colour');
