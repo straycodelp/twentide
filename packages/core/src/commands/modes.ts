@@ -5,7 +5,7 @@ import type { Handler, HandlerResult } from '../pipeline/types.ts';
 import type { ContentId, DerivedSheet, ModesFacts, ResourceSheet, RulesPacks } from '../rules/types.ts';
 import type { ActiveEffect, CampaignState, Character, CharacterId, EffectId } from '../state/types.ts';
 import { isEffectPath } from './active.ts';
-import { leaveUses, usesLeft } from './counters.ts';
+import { leaveUses, savedUnder, usesLeft } from './counters.ts';
 import { add, own, refuse } from './effects.ts';
 
 /** One effect of a feature in play: the feature's own (`option` is the feature) or one of its modes. */
@@ -109,8 +109,10 @@ function endedBy(packs: RulesPacks, effects: readonly Effect[]): Map<CharacterId
   return out;
 }
 
+export type SheetFor = (state: CampaignState, character: CharacterId) => DerivedSheet | null;
+
 /** What empties the counters that live with the modes `effects` end, when none of the feature is left on. */
-function emptiedBy(state: CampaignState, packs: RulesPacks, effects: readonly Effect[]): Effect[] {
+function emptiedBy(state: CampaignState, packs: RulesPacks, effects: readonly Effect[], sheetFor: SheetFor): Effect[] {
   const ended = endedBy(packs, effects);
   if (ended.size === 0) return [];
   const next = applyEffects(state as unknown as Record<string, unknown>, effects) as unknown as CampaignState;
@@ -118,8 +120,11 @@ function emptiedBy(state: CampaignState, packs: RulesPacks, effects: readonly Ef
     Object.entries(own(next.characters, id)?.resources ?? {})
       .toSorted(([x], [y]) => (x < y ? -1 : 1))
       .flatMap(([resource, { held }]) => {
-        const feature = packs.livesWith(resource);
-        if (!held || feature === null || !features.has(feature) || modesOn(next, packs, id, feature).length > 0) return [];
+        if (!held) return [];
+        // A counter may be saved under an older name, which only the character's own sheet tells apart.
+        const sheet = packs.livesWith(resource) === null ? sheetFor(state, id) : null;
+        const feature = packs.livesWith((sheet && savedUnder(sheet, resource)?.id) ?? resource);
+        if (feature === null || !features.has(feature) || modesOn(next, packs, id, feature).length > 0) return [];
         return [add(['characters', id, 'resources', resource, 'held'], -held)];
       }),
   );
@@ -129,14 +134,14 @@ function emptiedBy(state: CampaignState, packs: RulesPacks, effects: readonly Ef
  * The handler, with the counters that live with a feature's modes emptied when its effects end the last of them,
  * whatever ends it: a hand, a turn, a rest, the fight. An undo gives the points back, up to the counter's maximum.
  */
-export function emptiesWithModes(handler: Handler, packs: RulesPacks, counter: NonNullable<Handler['limit']>): Handler {
+export function emptiesWithModes(handler: Handler, packs: RulesPacks, counter: NonNullable<Handler['limit']>, sheetFor: SheetFor): Handler {
   return {
     ...handler,
     resolve: (state, args, dice, by, granted) => {
       const result = handler.resolve(state, args, dice, by, granted);
       if ('reject' in result) return result;
       const before = result.follows ?? [];
-      const emptied = emptiedBy(state, packs, [...result.effects, ...before]);
+      const emptied = emptiedBy(state, packs, [...result.effects, ...before], sheetFor);
       return emptied.length > 0 ? { ...result, follows: [...before, ...emptied] } : result;
     },
     limit: handler.limit ?? ((state, path) => (path[2] === 'resources' ? counter(state, path) : null)),

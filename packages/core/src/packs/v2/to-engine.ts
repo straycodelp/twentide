@@ -43,18 +43,18 @@ export function toEngineData(kind: string, data: Facts): Facts {
     return rest;
   }
   if (kind === 'reserve') {
-    const { fills: _ours, ...rest } = data;
+    const { fills: _fills, livesWith: _livesWith, ...rest } = data;
     return rest;
   }
   return data['requires'] === undefined ? data : { ...data, requires: toRequirement(data['requires'] as Condition) };
 }
 
-/** What our play reads of the counters that `effects` give to `entry`; `fills` tells the reserves filled in play. */
-export const countersOf = (entry: string, effects: readonly Effect[], by: string, fills: (reserve: string) => boolean): CounterFacts[] =>
+/** What our play reads of the counters that `effects` give to `entry`; `factsOf` gives the data of a reserve. */
+export const countersOf = (entry: string, effects: readonly Effect[], by: string, factsOf: (reserve: string) => Facts | undefined): CounterFacts[] =>
   effectsIn(effects).flatMap((e) => {
     if (e.type !== 'uses') return [];
-    const inPlay = e.reserve === undefined ? e.fills === 'play' : fills(e.reserve);
-    return [{ id: counterOf(entry, e.reserve), by, ...(inPlay && { fills: 'play' as const }), livesWith: e.livesWith, casts: e.casts }];
+    const { fills, livesWith } = (e.reserve === undefined ? e : (factsOf(e.reserve) ?? {})) as Pick<typeof e, 'fills' | 'livesWith'>;
+    return [{ id: counterOf(entry, e.reserve), by, ...(fills === 'play' && { fills }), livesWith, casts: e.casts }];
   });
 
 /** The engine's entry, or null for one it has nothing to compute of: only text, or a monster. */

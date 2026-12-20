@@ -18,6 +18,7 @@ const pack = (id: string, over: Record<string, unknown>) => ({
 const entry = (kind: string, over: Record<string, unknown> = {}) => ({ kind, text: { en: { name: kind } }, data: {}, ...over });
 
 const FIGHTER = 'srd52:class/fighter';
+const TIDE = 'table:reserve/tide';
 const diver = (traits: readonly string[]) => entry('species', { data: { size: 'medium', speed: 35 }, effects: traits.map((id) => ({ type: 'trait', id })) });
 
 const tableOf = (packs: RulesPacks): Session => campaign(createHandlers(srdEngine, packs), createRulesCheck(srdEngine, packs));
@@ -153,6 +154,24 @@ describe('a reserve', () => {
 });
 
 describe('the use of a format 2 entry', () => {
+  const withTide = pack('table', {
+    entries: {
+      'table:species/diver': diver(['table:trait/forms']),
+      'table:trait/forms': entry('trait', { effects: [{ type: 'uses', term: 3, pool: true, reserve: TIDE }], use: { modes: {} } }),
+      'table:option/scale': entry('option', { parent: 'table:trait/forms' }),
+      [TIDE]: entry('reserve', { data: { recharge: 'short', fills: 'play', livesWith: 'table:trait/forms' } }),
+    },
+  });
+  /** The points of `stored` while a mode is on, after `add` more, and once it ends. */
+  const heldAfterTheMode = (s: Session, stored: string, add = 2): (number | undefined)[] => {
+    const effect = { targets: { [HERO]: 'eff_tide0001' }, duration: null, lasts: 'longRest' };
+    expect(s.dm('useFeature', { character: HERO, feature: 'table:trait/forms', option: 'table:option/scale', effect, pay: true, keep: false, combat: null })).toMatchObject({ status: 'accepted' });
+    if (add > 0) s.dm('restoreResource', { character: HERO, resource: stored, amount: add });
+    const during = hero(s).resources[stored]?.held;
+    expect(s.dm('endEffect', { character: HERO, effect: 'eff_tide0001' })).toMatchObject({ status: 'accepted' });
+    return [during, hero(s).resources[stored]?.held];
+  };
+
   it('its modes, its counters and the spells they cast are played as those of format 1', () => {
     const uses = { type: 'uses', term: 2, recharge: 'long' };
     const table = pack('table', {
@@ -175,5 +194,33 @@ describe('the use of a format 2 entry', () => {
     s.dm('createCharacter', create({ species: 'table:species/diver', class: FIGHTER }));
     expect(counter(s, packs, 'uses:table:trait/breath')).toMatchObject({ fills: 'play' });
     expect(counter(s, packs, 'uses:table:trait/song')).toMatchObject({ casts: ['srd52:spell/bless'] });
+  });
+
+  it('a reserve filled in play is emptied when the last mode it lives with ends', () => {
+    expect(addingProblems(parseContentPack(withTide), [parseContentPack(srd)])).toEqual([]);
+    const packs = srdEngine.loadPacks([srd, withTide]);
+    expect(packs.skipped).toEqual([]);
+    expect(packs.livesWith(`reserve:${TIDE}`)).toBe('table:trait/forms');
+    const s = tableOf(packs);
+    s.dm('createCharacter', create({ species: 'table:species/diver', class: FIGHTER }));
+    expect(heldAfterTheMode(s, `reserve:${TIDE}`)).toEqual([2, 0]);
+  });
+
+  it('and so is one a campaign saved with a format 1 pack, under its older name', () => {
+    const trait = { kind: 'trait', text: {}, data: { fills: 'play', livesWith: 'table:trait/forms', modes: {} }, rules: { effects: [{ type: 'uses', term: 3, pool: true, recharge: 'short', reserve: 'tide' }] } };
+    const species = { kind: 'species', text: {}, data: { size: 'medium', speed: 30 }, rules: { effects: [{ type: 'trait', id: 'table:trait/forms' }] } };
+    const old = {
+      ...pack('table', {}), format: 1, engine: { name: 'srd-rules-engine', format: '1' },
+      entries: { 'table:species/diver': species, 'table:trait/forms': trait, 'table:option/scale': { kind: 'option', parent: 'table:trait/forms', text: {}, data: {} } },
+    };
+    const saved = tableOf(srdEngine.loadPacks([srd, old]));
+    saved.dm('createCharacter', create({ species: 'table:species/diver', class: FIGHTER }));
+    saved.dm('restoreResource', { character: HERO, resource: 'reserve:tide', amount: 2 });
+    expect(hero(saved).resources['reserve:tide']?.held).toBe(2);
+    const packs = srdEngine.loadPacks([srd, withTide]);
+    const next = tableOf(packs);
+    next.state = saved.state;
+    expect(counter(next, packs, `reserve:${TIDE}`)).toMatchObject({ max: 3, fills: 'play', stored: 'reserve:tide' });
+    expect(heldAfterTheMode(next, 'reserve:tide', 0)).toEqual([2, 0]);
   });
 });

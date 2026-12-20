@@ -1,5 +1,6 @@
 // Command handlers. Decisions live in the pipeline.
 import type { Handler } from '../pipeline/types.ts';
+import { sheetOf } from '../rules/check.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
 import { activeHandlers } from './active.ts';
 import { campaignHandlers, packHandlers } from './campaign.ts';
@@ -7,11 +8,12 @@ import { characterHandlers } from './character.ts';
 import { combatHandlers } from './combat.ts';
 import { concentrationHandlers } from './concentration.ts';
 import { correctHandlers } from './correct.ts';
+import { own } from './effects.ts';
 import { encounterHandlers } from './encounters.ts';
 import { featureHandlers } from './features.ts';
 import { importHandlers } from './import.ts';
 import { inventoryHandlers } from './inventory.ts';
-import { emptiesWithModes } from './modes.ts';
+import { emptiesWithModes, type SheetFor } from './modes.ts';
 import { counterLimit, playHandlers } from './play.ts';
 import { spellHandlers } from './spells.ts';
 
@@ -23,5 +25,9 @@ export function createHandlers(engine: RulesEngine, packs: RulesPacks, playerPac
     ...correctHandlers(engine, packs, playerPacks), ...featureHandlers(engine, packs, playerPacks), ...concentrationHandlers(engine, packs),
   };
   const limit = counterLimit(engine, packs);
-  return Object.fromEntries(Object.entries(handlers).map(([type, handler]) => [type, emptiesWithModes(handler, packs, limit)]));
+  const sheetFor: SheetFor = (state, id) => {
+    const character = own(state.characters, id);
+    return character ? sheetOf(engine, packs, character) : null;
+  };
+  return Object.fromEntries(Object.entries(handlers).map(([type, handler]) => [type, emptiesWithModes(handler, packs, limit, sheetFor)]));
 }

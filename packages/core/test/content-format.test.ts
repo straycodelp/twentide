@@ -131,6 +131,7 @@ describe('a pack by itself is refused', () => {
     ['a counter that says nothing of when it comes back', withEffects({ type: 'uses', term: 1 }), /recharge/],
     ['a reserve whose recharge is said twice', withEffects({ type: 'uses', term: 1, recharge: 'long', reserve: 'a:reserve/p' }), /reserve/],
     ['a counter of a mode that a rest fills', withEffects({ type: 'uses', term: 1, recharge: 'long', livesWith: 'a:trait/x' }), /livesWith/],
+    ['a reserve of a mode that a rest fills', pack('a', { 'a:reserve/p': { kind: 'reserve', text, data: { recharge: 'long', livesWith: 'a:trait/x' } } }), /livesWith/],
     ['a cost paid in two ways', withEffects({ type: 'spends', pool: 'focus', entry: 'a:trait/x' }), /exactly one/],
     ['a cost paid in none', withEffects({ type: 'spends' }), /exactly one/],
     ['an unknown fact of a kind', pack('a', { 'a:spell/x': { kind: 'spell', text, data: { levell: 1 } } }), /levell/],

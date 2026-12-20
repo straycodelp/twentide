@@ -132,7 +132,7 @@ lowercase; *proficiency* is `skill:`, `save:`, `weapon:`, `armor:` or `tool:` an
 | `background` | `abilityScores?`, `startingChoices?`: neither is used yet. The ability increases are `effects` ([example](#backgrounds)) |
 | `monster` | see [monsters](#monsters) |
 | `condition` | `incapacitates?`: `true` when it leaves a creature Incapacitated |
-| `reserve` | a pool of points several entries share: `recharge` (rest), `fills?` (`rest`, the default, or `play`: it starts empty) |
+| `reserve` | a pool of points several entries share: `recharge` (rest), `fills?` (`rest`, the default, or `play`: it starts empty), `livesWith?` (with `play`: the id of a feature; it empties when the last mode of that feature ends) |
 | `skill` | `ability`. The sheet lists only the skills of the SRD |
 | `language` | `type` (`standard`, `exotic`, `secret`) |
 | `proficiency` | `category` (`skill`, `save`, `weapon`, `armor`, `tool`), `target` (slug) |

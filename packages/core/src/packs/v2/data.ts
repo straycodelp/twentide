@@ -3,7 +3,7 @@ import * as v from 'valibot';
 import { describeIssues, plainRecord } from '../schema.ts';
 import { conditionSchema } from './conditions.ts';
 import { monsterFields } from './monster.ts';
-import { ability, damageType, dice, idOf, integer, level, proficiency, rest, size, slug, strict, words } from './vocabulary.ts';
+import { ability, contentId, damageType, dice, idOf, integer, level, proficiency, rest, size, slug, strict, words } from './vocabulary.ts';
 
 const maybe = v.optional;
 const MAX = 1_000_000;
@@ -156,7 +156,12 @@ const FIELDS = {
   option: {},
   proficiency: { category: v.picklist(['skill', 'save', 'weapon', 'armor', 'tool']), target: slug },
   property: { mastery: maybe(v.boolean()) },
-  reserve: { recharge: rest, fills: maybe(v.picklist(['rest', 'play'])) },
+  reserve: {
+    recharge: rest,
+    fills: maybe(v.picklist(['rest', 'play'])),
+    /** The feature whose modes a reserve filled in play lives with. */
+    livesWith: maybe(contentId),
+  },
   school: {},
   skill: { ability },
   species: { size: maybe(size), speed: natural },
@@ -193,6 +198,7 @@ export function dataProblems(kind: string, data: Readonly<Record<string, unknown
   if (!schema) return [`data: a ${kind} has none`];
   const result = v.safeParse(schema, data);
   if (!result.success) return describeIssues(result.issues).map((problem) => `data.${problem}`);
+  if (kind === 'reserve' && !partial && data['livesWith'] !== undefined && data['fills'] !== 'play') return ["data.livesWith: is for a reserve that fills in 'play'"];
   // The engine does not see a weapon or an armor without these.
   const worn = kind === 'item' && !partial && (data['weapon'] !== undefined || data['armor'] !== undefined);
   return worn ? ['category', 'cost'].filter((field) => data[field] === undefined).map((field) => `data.${field}: a weapon or an armor needs it`) : [];

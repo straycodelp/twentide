@@ -119,7 +119,7 @@ function partReader(packs: readonly AnyPack[], resolve: Resolve): ReadPart {
       data: toEngineData(kindOf(id), live(e.data ?? {}, resolve)),
       effects: toEngineEffects(effects, recharge),
       use: live(e.use ?? {}, resolve),
-      counters: countersOf(id, effects, pack.id, (reserve) => reserves.get(reserve)?.['fills'] === 'play'),
+      counters: countersOf(id, effects, pack.id, (reserve) => reserves.get(reserve)),
       incapacitates: e.data?.['incapacitates'] === true,
     };
   };
