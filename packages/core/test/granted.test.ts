@@ -2,12 +2,14 @@
 // that counts as the character's own until it is taken back.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { characterFile, commandKey, createHandlers, createRulesCheck, packUses, readCharacterFile, sheetOf, srdEngine, STATE_SCHEMA_VERSION, type Character, type Command, type DerivedSheet, type RulesPacks } from '../src/index.ts';
-import { alice, bob, campaign, create, HERO, withHero, type Session } from './session.ts';
+import { characterFile, commandKey, createHandlers, createRulesCheck, packUses, readCharacterFile, sheetOf, srdEngine, STATE_SCHEMA_VERSION, toRules, type Character, type Command, type DerivedSheet, type RulesPacks } from '../src/index.ts';
+import { alice, bob, campaign, create, HERO, packs, withHero, type Session } from './session.ts';
 
 const ALERT = 'srd52:feat/alert';
 const SKILLED = 'srd52:feat/skilled';
 const BOON = 'srd52:feat/boon-of-fate';
+const SURGE = 'srd52:feature/fighter-action-surge';
+const WARLOCK = 'srd52:class/warlock';
 const STONECUNNING = 'srd52:trait/stonecunning';
 
 const hero = (s: Session, id = HERO): Character => s.state.characters[id] as Character;
@@ -41,14 +43,35 @@ describe('an entry the DM grants', () => {
     expect(s.dm('useResource', { character: HERO, resource: uses, amount: 1 })).toMatchObject({ status: 'accepted' });
   });
 
-  it('is listed with its kind, and a class feature counts the levels of its class', () => {
+  it('of a class the character lacks counts the total level, as an exception, until the class gives it', () => {
     const s = withHero();
-    const SURGE = 'srd52:feature/fighter-action-surge';
-    grant(s, SURGE);
-    const sheet = s.sheet(HERO);
-    expect(sheet.features).toContain(SURGE);
-    expect(sheet.traits).not.toContain(SURGE);
-    expect(sheet.resources.filter((r) => r.entry === SURGE)).toEqual([]);
+    const FIGHTER = 'srd52:class/fighter';
+    const uses = () => s.sheet(HERO).resources.find((r) => r.entry === SURGE)?.max;
+    const outside = () => s.sheet(HERO).warnings.filter((w) => w.code === 'grantedOutsideClass');
+    expect(grant(s, SURGE)).toMatchObject({ status: 'accepted', exceptions: ['grantedOutsideClass'] });
+    expect(s.sheet(HERO).features).toContain(SURGE);
+    expect(s.sheet(HERO).traits).not.toContain(SURGE);
+    expect(uses()).toBeUndefined();
+    expect(s.dm('gainLevel', { character: HERO, class: WARLOCK }).exceptions).toBeUndefined();
+    expect(uses()).toBe(1);
+    for (let level = 3; level <= 17; level++) s.dm('gainLevel', { character: HERO, class: WARLOCK });
+    expect(uses()).toBe(2);
+    expect(outside()).toEqual([{ code: 'grantedOutsideClass', params: { id: SURGE } }]);
+    s.dm('gainLevel', { character: HERO, class: FIGHTER });
+    expect(uses()).toBe(2);
+    s.dm('gainLevel', { character: HERO, class: FIGHTER });
+    expect(uses()).toBe(1);
+    expect(outside()).toEqual([]);
+  });
+
+  it('of a class, put on an ally, gives the numbers of the total level', () => {
+    const s = withHero();
+    const AURA = 'srd52:feature/paladin-aura-of-protection';
+    grant(s, AURA);
+    const rules = toRules(hero(s));
+    const lent = srdEngine.given(AURA, rules, packs);
+    expect(lent?.modifiers).toEqual({ cha: s.sheet(HERO).abilityModifiers.cha });
+    for (const level of Object.values(lent?.classLevels ?? {})) expect(level).toBe(1);
   });
 
   it('still counts when a number is forced, as what was computed', () => {
@@ -71,10 +94,10 @@ describe('an entry the DM grants', () => {
     expect(revoke(s, SKILLED).reasons).toEqual([{ code: 'notGranted' }]);
   });
 
-  it('asks for no prerequisite: who grants it decides', () => {
+  it('whose prerequisites are not met works, as an exception the sheet says', () => {
     const s = withHero();
-    expect(grant(s, BOON)).toMatchObject({ status: 'accepted' });
-    expect(s.sheet(HERO).warnings).toEqual([]);
+    expect(grant(s, BOON)).toMatchObject({ status: 'accepted', exceptions: ['featPrerequisite'] });
+    expect(s.sheet(HERO).warnings).toEqual([{ code: 'grantedPrerequisite', params: { id: BOON } }]);
     expect(s.sheet(HERO).feats).toContain(BOON);
   });
 
@@ -129,8 +152,8 @@ describe('a granted entry of another pack', () => {
     requires: [{ id: 'srd52', version: '1.0.0' }], aliases, entries,
   });
   const feat = (data?: object) => ({ kind: 'feat', text: { en: { name: 'Test' } }, ...(data && { data, effects: [{ type: 'modifier', target: 'initiative', value: 3 }] }) });
-  const at = (...packs: unknown[]): Table => {
-    const loaded = srdEngine.loadPacks([srd, ...packs]);
+  const at = (...added: unknown[]): Table => {
+    const loaded = srdEngine.loadPacks([srd, ...added]);
     const s = campaign(createHandlers(srdEngine, loaded), createRulesCheck(srdEngine, loaded));
     return Object.assign(s, { loaded });
   };

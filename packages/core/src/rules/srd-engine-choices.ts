@@ -44,20 +44,23 @@ type IndexEntry = NonNullable<ReturnType<PackIndex['get']>>;
 const slugOf = (id: string): string => id.slice(id.lastIndexOf('/') + 1);
 const nameSlug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-/**
- * Whether the character can take a feat for an improvement: not the improvement itself, not one taken (unless it
- * repeats), its prerequisites met, and a feature of the name it asks for (`Fighting Style`) held.
- */
-function canTake(entry: IndexEntry, sheet: EngineSheet, held: ReadonlySet<string>, index: PackIndex): boolean {
-  const data = entry.data as { builtIn?: unknown, repeatable?: unknown, featureNamed?: unknown };
-  if (data.builtIn === true) return false;
-  if (sheet.feats.includes(entry.id) && data.repeatable !== true) return false;
+/** Whether the prerequisites of a feat are met, and a feature of the name it asks for (`Fighting Style`) held. */
+export function meetsNeeds(entry: IndexEntry, sheet: EngineSheet, held: ReadonlySet<string>, index: PackIndex): boolean {
+  const data = entry.data as { featureNamed?: unknown };
   if (typeof data.featureNamed === 'string') {
     const wanted = nameSlug(data.featureNamed);
     if (!sheet.features.some((f) => slugOf(f) === wanted || slugOf(f).endsWith(`-${wanted}`))) return false;
   }
   const scores = Object.fromEntries(Object.entries(sheet.abilities).map(([k, a]) => [k, a.score]));
   return checkNeeds(needsOf(entry), { level: sheet.level, held, scores }, (id) => index.has(id)).met;
+}
+
+/** Whether a feat can be taken for an improvement: not the improvement itself, nor one taken, unless it repeats. */
+function canTake(entry: IndexEntry, sheet: EngineSheet, held: ReadonlySet<string>, index: PackIndex): boolean {
+  const data = entry.data as { builtIn?: unknown, repeatable?: unknown };
+  if (data.builtIn === true) return false;
+  if (sheet.feats.includes(entry.id) && data.repeatable !== true) return false;
+  return meetsNeeds(entry, sheet, held, index);
 }
 
 export function improvementsOf(sheet: EngineSheet, index: PackIndex): ImprovementsSheet {

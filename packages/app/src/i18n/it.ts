@@ -281,6 +281,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'warn.heavySmall': '{item} è Pesante: Svantaggio agli attacchi per un personaggio Piccolo.',
   'warn.heavyScore': '{item} è Pesante: Svantaggio agli attacchi sotto 13 in quella caratteristica.',
   'warn.unknownEntry': 'Nessun pacchetto della campagna ha {id}: la scheda è calcolata senza.',
+  'warn.grantedPrerequisite': '{id} è una concessione: i prerequisiti non sono soddisfatti.',
+  'warn.grantedOutsideClass': '{id} è una concessione fuori dalla sua classe: conta il livello totale.',
   'warn.other': 'Nota di regola: {code}.',
   'fight.title': 'Battaglia',
   'fight.none': 'Nessuna battaglia in corso.',

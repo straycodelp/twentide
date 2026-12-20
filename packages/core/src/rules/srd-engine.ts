@@ -26,10 +26,10 @@ import {
 import { parseAnyPack } from '../packs/any.ts';
 import { composePacks, type Composed, type Skipped } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
-import { kindOf } from '../packs/schema.ts';
 import { indexCasting } from './casting.ts';
 import { givenBy, withLent } from './srd-engine-active.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
+import { grantedWarnings, outsideClasses, withGranted, withTotalLevel } from './srd-engine-granted.ts';
 import { knownHitDice, missingClassWarnings, withMissingClasses, type Completed } from './srd-engine-missing.ts';
 import { srdPlay } from './srd-engine-play.ts';
 import { indexModes, type ModeIndex } from './modes.ts';
@@ -391,6 +391,8 @@ interface Prepared {
   /** The entries the character has without what is in effect. */
   readonly held: ReadonlySet<string>;
   readonly standIns: Completed['standIns'];
+  /** What is granted outside the character's classes. */
+  readonly outside: ReadonlySet<string>;
 }
 
 /** The character as the engine takes it: with or without what is in effect, and with the overrides it forces. */
@@ -438,20 +440,8 @@ function withRage(sheet: Raged, facts: EngineSheet['facts']): Raged {
   };
 }
 
-/**
- * What the character holds, each granted entry in the list of its kind: the engine has those it has no entry for, and
- * features, among the traits. One no pack has is in no list; a warning names it.
- */
-function withGranted(sheet: EngineSheet, granted: readonly string[], packs: RulesPacks): Pick<DerivedSheet, 'features' | 'traits' | 'feats'> {
-  const ids = new Set(granted);
-  const list = (held: readonly string[], kind: string): string[] => [
-    ...new Set([...held.filter((id) => !ids.has(id)), ...granted.filter((id) => kindOf(id) === kind && packs.resolve(id) !== null)]),
-  ];
-  return { features: list(sheet.features, 'feature'), traits: list(sheet.traits, 'trait'), feats: list(sheet.feats, 'feat') };
-}
-
 /** Our sheet from the engine's. */
-function toSheet(sheet: EngineSheet, character: Character, { resolved, index, standIns }: Prepared, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
+function toSheet(sheet: EngineSheet, character: Character, { resolved, index, standIns, outside }: Prepared, packs: RulesPacks, items: readonly RulesItem[]): Omit<DerivedSheet, 'overridden'> {
   const combat: Raged = {
     attacks: allAttacks(sheet).map(attackOf),
     defenses: {
@@ -518,6 +508,7 @@ function toSheet(sheet: EngineSheet, character: Character, { resolved, index, st
     subclassDue: subclassDueOf(character, index),
     warnings: [
       ...missingClassWarnings(packs, standIns),
+      ...grantedWarnings(sheet, resolved.granted ?? [], outside, index),
       ...sheet.warnings.filter((w) => w.code !== 'attunementTooMany' && !textOnly(w, packs) && !(w.code === 'unknownEntry' && unnamed.has(String(w.params?.['id'])))).map((w) => ({ code: w.code, params: { ...w.params } })),
       ...attunementOver(items, sheet.attunement.max),
     ],
@@ -602,8 +593,10 @@ function prepared(character: RulesCharacter, packs: RulesPacks): Prepared {
   if (!loaded) throw new RulesError('bad-pack', 'packs not loaded by this engine');
   const resolved = resolveCharacter(character, packs);
   checkCharacter(resolved);
-  const { index, standIns } = withMissingClasses(resolved, packs, loaded);
-  const bare: Prepared = { resolved, index, held: new Set(), standIns };
+  const { index: complete, standIns } = withMissingClasses(resolved, packs, loaded);
+  const outside = outsideClasses(resolved, complete);
+  const index = withTotalLevel(complete, outside);
+  const bare: Prepared = { resolved, index, held: new Set(), standIns, outside };
   const on = (resolved.active ?? []).flatMap((a) => {
     const id = a.kind === 'entry' ? packs.resolve(a.entry) : null;
     return id === null || a.kind !== 'entry' ? [] : [{ id, given: a.given }];
@@ -639,7 +632,7 @@ function given(entry: string, giver: RulesCharacter | null, packs: RulesPacks): 
   const index = indexes.get(packs);
   if (!index) throw new RulesError('bad-pack', 'packs not loaded by this engine');
   const id = packs.resolve(entry);
-  return id === null ? undefined : givenBy(index, (x) => packs.resolve(x), id, giver && (() => ({ character: giver, sheet: derive(giver, packs) })));
+  return id === null ? undefined : givenBy(index, (x) => packs.resolve(x), id, giver && (() => ({ character: giver, sheet: derive(giver, packs), outside: outsideClasses(resolveCharacter(giver, packs), index) })));
 }
 
 type CastingTarget = Extract<ExplainTarget, { readonly class: string }>;

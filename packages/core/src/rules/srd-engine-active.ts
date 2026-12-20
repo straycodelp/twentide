@@ -74,6 +74,8 @@ function collect(effects: readonly EngineEffect[], owner: string | null, levels:
 export interface Giver {
   readonly character: RulesCharacter
   readonly sheet: DerivedSheet
+  /** What they were granted outside their classes: it counts their total level. */
+  readonly outside: ReadonlySet<string>
 }
 
 /**
@@ -89,13 +91,13 @@ export function givenBy(index: PackIndex, resolve: Resolve, id: string, giver: (
   if (!any.gated && !any.level && !any.proficiency && any.classes.size === 0 && any.modifiers.size === 0) return undefined;
   if (giver === null) return null;
 
-  const { character, sheet } = giver();
+  const { character, sheet, outside } = giver();
   const levels = Object.fromEntries(character.classes.map((c) => [resolve(c.class) ?? c.class, c.levels]));
   // What a subclass gives counts the levels of the class it was taken with, as on the giver's own sheet.
   const { subclass } = entry.data;
   const taken = typeof subclass === 'string' ? character.classes.find((c) => c.subclass !== null && resolve(c.subclass) === resolve(subclass)) : undefined;
   const asked = reads(levels);
-  const levelIn = (cls: string): number => (cls === owner ? taken?.levels : undefined) ?? levels[cls] ?? 0;
+  const levelIn = (cls: string): number => (cls === owner && outside.has(id) ? sheet.level : undefined) ?? (cls === owner ? taken?.levels : undefined) ?? levels[cls] ?? 0;
   return {
     ...(asked.level && { level: sheet.level }),
     ...(asked.classes.size > 0 && { classLevels: Object.fromEntries([...asked.classes].toSorted().map((cls) => [cls, levelIn(cls)])) }),

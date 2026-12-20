@@ -283,6 +283,8 @@ export const en = {
   'warn.heavySmall': '{item} is Heavy: Disadvantage on attacks for a Small character.',
   'warn.heavyScore': '{item} is Heavy: Disadvantage on attacks below 13 in that score.',
   'warn.unknownEntry': 'No pack of the campaign has {id}: the sheet is worked out without it.',
+  'warn.grantedPrerequisite': '{id} was granted: its prerequisites are not met.',
+  'warn.grantedOutsideClass': '{id} was granted outside its class: it counts the total level.',
   'warn.other': 'Rule note: {code}.',
   'fight.title': 'Combat',
   'fight.none': 'No fight is on.',

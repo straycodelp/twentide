@@ -346,7 +346,7 @@ export function Warnings({ sheet }: { readonly sheet: DerivedSheet }) {
   return (
     <div className="flex flex-col gap-2">
       {sheet.warnings.map((w, i) => {
-        const params = { speed: distance(10), ...w.params, ...(typeof w.params['item'] === 'string' && { item: nameOf(w.params['item'], locale) }), ...(w.code === 'overrideStale' && staleParams(t, nameOf, w.params, locale)) };
+        const params = { speed: distance(10), ...w.params, ...(typeof w.params['item'] === 'string' && { item: nameOf(w.params['item'], locale) }), ...(w.code.startsWith('granted') && { id: nameOf(String(w.params['id']), locale) }), ...(w.code === 'overrideStale' && staleParams(t, nameOf, w.params, locale)) };
         return <Warning key={`${w.code}-${i}`}>{slugText(t, 'warn', w.code) === w.code ? t('warn.other', { code: w.code }) : t(`warn.${w.code}` as MessageKey, params)}</Warning>;
       })}
     </div>

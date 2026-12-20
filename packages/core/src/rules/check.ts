@@ -10,6 +10,7 @@ import { RulesError, type DerivedSheet, type Given, type RulesActive, type Rules
 /** The engine's warning codes that carry another name in our rules; the others keep theirs. */
 const RULE_IDS: Readonly<Record<string, RuleId>> = {
   featPrerequisiteEither: 'featPrerequisite',
+  grantedPrerequisite: 'featPrerequisite',
   invalidSpell: 'spellNotOnList',
   tooManySpells: 'spellLimit',
   attunementTooMany: 'attunementLimit',
