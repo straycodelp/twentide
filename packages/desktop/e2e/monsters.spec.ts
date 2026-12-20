@@ -31,4 +31,22 @@ test('monsters: copies, damage to two at once, and the band', async ({ program }
   await page.getByLabel(/^(The same for all|Uguale per tutti)$/).fill('4');
   await page.getByRole('button', { name: either('Damage', 'Danno') }).click();
   await expect(page.locator('.fighter', { hasText: 'Goblin 1' })).toContainText(/0\/10/);
+
+  const narrow = async (name: string): Promise<void> => {
+    for (const [width, height] of [[390, 800], [820, 1000]] as const) {
+      await page.setViewportSize({ width, height });
+      const overflow = await page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth);
+      expect(overflow, `the order at ${width} scrolls sideways`).toBeLessThanOrEqual(0);
+      await program.shot(`${name}-${width}`);
+    }
+    await page.setViewportSize({ width: 1280, height: 860 });
+  };
+  await narrow('monsters-rolling');
+
+  await page.getByRole('button', { name: /Roll left|Tira mancanti/ }).click();
+  await expect(page.getByRole('button', { name: /Roll left|Tira mancanti/ })).toBeDisabled();
+  await page.getByRole('button', { name: /Begin round|Inizia il round/ }).click();
+  await page.waitForSelector('.fighter.active');
+  await program.shot('monsters-running');
+  await narrow('monsters-running');
 });

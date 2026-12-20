@@ -43,7 +43,7 @@ test('player: joins, is given a character, and plays their turn', async ({ progr
   await player.locator('.menu-item', { hasText: /Battaglia|Combat/ }).click();
   await player.getByLabel(/Iniziativa|Initiative/).fill('18');
   await player.getByLabel(/Iniziativa|Initiative/).press('Enter');
-  await expect(dm.locator('.initiative input').first()).toHaveValue('18');
+  await expect(dm.getByLabel(/Initiative of|Iniziativa di/).first()).toHaveValue('18');
 
   await dm.getByRole('button', { name: /Inizia il round 1|Begin round 1/ }).click();
   await expect(player.locator('.your-turn')).toContainText('Vex');
