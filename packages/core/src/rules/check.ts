@@ -20,6 +20,11 @@ const RULE_IDS: Readonly<Record<string, RuleId>> = {
  * ability twice), which would sit in the state doing nothing.
  */
 const HARD: ReadonlySet<string> = new Set(['levelTooHigh', 'unknownEntry', 'invalidChoice', 'tooManyChoices', 'asiInvalid']);
+/**
+ * Picks that no longer count. A character comes to have them when a level goes or a pack changes, so one that arrives
+ * from a file may: they are said, and set right by hand, rather than keep it out.
+ */
+const CARRIED: ReadonlySet<string> = new Set(['invalidChoice', 'tooManyChoices', 'asiInvalid']);
 /** Warnings that inform and break no rule: a forced value whose computation changed. */
 const INFORMATIVE: ReadonlySet<string> = new Set(['overrideStale']);
 
@@ -116,18 +121,19 @@ function changed(effects: readonly Effect[]): Set<string> {
 
 export function createRulesCheck(engine: RulesEngine, packs: RulesPacks): RulesCheck {
   const warnings = (c: Character | undefined): readonly RulesWarning[] => (c ? engine.derive(toRules(c), packs).warnings : []);
-  return (state, _command, effects) => {
+  return (state, command, effects) => {
     const ids = changed(effects);
     if (ids.size === 0) return { hard: [], broken: [] };
     const broken = new Set<RuleId>(unheldSources(engine, packs, state, effects) ? ['effectSource'] : []);
     const next = applyEffects(state as unknown as Record<string, unknown>, effects) as unknown as CampaignState;
     const hard: Reason[] = [];
+    const isHard = (code: string): boolean => HARD.has(code) && !(command.type === 'importCharacter' && CARRIED.has(code));
     for (const id of ids) {
       try {
         const before = Object.hasOwn(state.characters, id) ? state.characters[id] : undefined;
         const after = Object.hasOwn(next.characters, id) ? next.characters[id] : undefined;
         for (const w of added(warnings(before), warnings(after))) {
-          if (HARD.has(w.code)) hard.push({ code: w.code, params: w.params });
+          if (isHard(w.code)) hard.push({ code: w.code, params: w.params });
           else if (!INFORMATIVE.has(w.code)) broken.add(RULE_IDS[w.code] ?? w.code);
         }
       } catch (error) {

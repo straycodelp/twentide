@@ -23,7 +23,7 @@ function idsIn(value: unknown): string[] {
  * The ids a character uses. Free text is not content. Counters, and the choices of an entry the character may no longer
  * hold, do nothing without their entry, which is counted where it is held.
  */
-function ofCharacter(character: Character): string[] {
+export function contentIdsOf(character: Omit<Character, 'owner' | 'rev' | 'archived'> & Partial<Pick<Character, 'rev'>>): string[] {
   const { rev: _rev, text: _text, name: _name, resources: _resources, choices, ...held } = character;
   return [...idsIn(held), ...idsIn(Object.values(choices))];
 }
@@ -41,7 +41,7 @@ export function packUses(state: CampaignState, packId: string, resolve: (id: str
     return ids.length === 0 ? [] : [{ kind, name, ids }];
   };
   return [
-    ...Object.values(state.characters).flatMap((c) => use('character', c.name, ofCharacter(c))),
+    ...Object.values(state.characters).flatMap((c) => use('character', c.name, contentIdsOf(c))),
     ...Object.values(state.combat?.combatants ?? {}).flatMap((c) => (c.kind === 'monster' ? use('combat', c.name, ofCombatant(c)) : [])),
     ...encountersOf(state).flatMap((e) => use('encounter', e.name, idsIn(e.monsters.map((m) => m.monster)))),
     ...Object.values(state.pending).flatMap((p) => use('request', p.command.type, idsIn(p.command.args))),

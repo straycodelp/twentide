@@ -37,7 +37,9 @@ function coinsOf(t: Translate, coins: unknown): string | undefined {
 
 /** The character and what else a command names, as words. */
 function about(t: Translate, content: Content, state: CampaignState, args: Readonly<Record<string, unknown>>, locale: 'en' | 'it'): string {
-  const character = typeof args['character'] === 'string' ? state.characters[args['character']]?.name : undefined;
+  // An import carries the whole character, under no id of this campaign.
+  const carried = args['character'] as { readonly name?: unknown } | string | null | undefined;
+  const character = typeof carried === 'string' ? state.characters[carried]?.name : typeof carried?.name === 'string' ? carried.name : undefined;
   const item = itemOf(content, state, args, locale);
   const quantity = typeof args['quantity'] === 'number' && args['quantity'] > 1 ? `×${args['quantity']}` : undefined;
   const coins = coinsOf(t, args['coins']);

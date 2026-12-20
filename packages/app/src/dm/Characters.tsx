@@ -1,16 +1,18 @@
 import { ArrowLeft, Plus, Users } from 'lucide-react';
 import { useState } from 'react';
-import type { CampaignState, Character, DmView } from '@twentide/core';
+import { characterFile, characterFileName, type CampaignState, type Character, type DmView } from '@twentide/core';
 import { characterId } from '../ids.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { classLine } from '../shared/Sheet.tsx';
+import { downloadJson } from '../shared/download.ts';
 import { ContentSelect } from '../shared/ContentSelect.tsx';
 import { PlayControls } from '../shared/Play.tsx';
 import { Sheet } from '../shared/Sheet.tsx';
 import { Fold } from '../ui/Fold.tsx';
 import { Btn, EmptyState, Overlay, PageHeader, Panel } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { ImportCharacters } from './ImportCharacters.tsx';
 import { PartyCard } from './PartyCard.tsx';
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
@@ -115,6 +117,12 @@ function Manage({ character, state, run, onArchived }: { readonly character: Cha
         <OwnerSelect state={state} value={character.owner ?? ''} onChange={(id) => void run('assignCharacter', { character: character.id, person: id || null })} />
       </label>
       <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="m-0 max-w-prose text-sm leading-relaxed text-muted-foreground">{t('dm.chars.exportHint')}</p>
+        <Btn size="sm" variant="outline" onClick={() => downloadJson(characterFileName(character.name), characterFile([character]))}>
+          {t('dm.chars.export')}
+        </Btn>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 max-w-prose text-sm leading-relaxed text-muted-foreground">{t('dm.chars.archiveHint')}</p>
         <Btn size="sm" variant="outline" onClick={() => void run('archiveCharacter', { character: character.id }).then((done) => done && onArchived())}>
           {t('dm.chars.archive')}
@@ -197,9 +205,12 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
         title={t('dm.chars.title')}
         sub={t('dm.chars.count', { count: characters.length })}
         action={
-          <Btn variant="primary" onClick={() => setCreating(true)}>
-            <Plus className="size-4" /> {t('dm.chars.new')}
-          </Btn>
+          <div className="flex flex-wrap gap-2">
+            <ImportCharacters run={run} />
+            <Btn variant="primary" onClick={() => setCreating(true)}>
+              <Plus className="size-4" /> {t('dm.chars.new')}
+            </Btn>
+          </div>
         }
       />
       <Overlay open={creating} onClose={() => setCreating(false)} title={t('dm.chars.new')}>

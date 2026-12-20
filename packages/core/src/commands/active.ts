@@ -40,7 +40,7 @@ const change = v.variant('kind', [
   v.strictObject({ kind: v.literal('die'), die, sign, on: rollKinds }),
 ]);
 
-const source = v.variant('kind', [
+export const effectSource = v.variant('kind', [
   v.strictObject({ kind: v.literal('entry'), entry: contentId, level: v.optional(integer(1, 9)), instance: v.optional(itemInstanceId) }),
   v.strictObject({ kind: v.literal('die'), entry: contentId, die, sign, on: rollKinds, spent: v.boolean() }),
   v.strictObject({
@@ -61,7 +61,7 @@ export const lastsSchema = v.picklist(['shortRest', 'longRest', 'removed']);
 const addSchema = v.strictObject({
   targets: v.record(characterId, effectId),
   effect: v.strictObject({
-    source,
+    source: effectSource,
     cause,
     concentration: v.boolean(),
     duration: durationSchema,

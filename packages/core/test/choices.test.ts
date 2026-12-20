@@ -1,6 +1,6 @@
 // What is still to choose, as the engine lists it, and the picks through the pipeline.
 import { describe, expect, it } from 'vitest';
-import { srdEngine, type ChoiceSheet, type DerivedSheet, type RulesCharacter } from '../src/index.ts';
+import { characterFile, readCharacterFile, srdEngine, STATE_SCHEMA_VERSION, type ChoiceSheet, type DerivedSheet, type RulesCharacter } from '../src/index.ts';
 import { campaign, create, HERO, packs, withHero, alice, type Session } from './session.ts';
 
 const level = (cls: string, levels: number, extra: Partial<RulesCharacter> = {}): RulesCharacter => ({
@@ -263,5 +263,14 @@ describe('every SRD class from level 1 to 20 with no choice left open', () => {
       expect(sheet.improvements.used, `level ${lvl}`).toBe(sheet.improvements.available);
     }
     expect(s.facts.filter((f) => f.status !== 'accepted' || f.exceptions)).toEqual([]);
+
+    // With every choice made, it goes to a file and comes back the same.
+    const character = s.state.characters[HERO];
+    const file = readCharacterFile(JSON.stringify(characterFile(character ? [character] : [])));
+    if (file.problem !== null) throw new Error(file.problem);
+    const back = s.dm('importCharacter', { id: 'chr_back0001', sv: STATE_SCHEMA_VERSION, character: file.characters[0] });
+    expect(back.status).toBe('accepted');
+    expect(back.exceptions).toBeUndefined();
+    expect(s.sheet('chr_back0001')).toEqual(s.sheet(HERO));
   });
 });
