@@ -4,7 +4,7 @@ import * as v from 'valibot';
 import { kindOf } from '../packs/schema.ts';
 import type { Author, Handler, HandlerResult } from '../pipeline/types.ts';
 import type { Dice } from '../rules/dice.ts';
-import type { Roll } from '../log/types.ts';
+import type { Effect, Roll } from '../log/types.ts';
 import { sheetOf } from '../rules/check.ts';
 import { keysFor, liveChoiceKey } from '../rules/stored-ids.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
@@ -178,25 +178,61 @@ export function classIn(c: Character, id: string, packs: RulesPacks): CharacterC
 
 const total = (classes: readonly CharacterClass[]): number => classes.reduce((sum, c) => sum + c.levels, 0);
 
+/**
+ * Where one class of `c` is kept. What changes a class writes only its own fields, so changes to different fields do
+ * not supersede each other's undo: a subclass picked after the party's level leaves that level undoable.
+ */
+export const classPath = (c: Character, cls: CharacterClass): string[] => ['characters', c.id, 'classes', String(c.classes.indexOf(cls))];
+
+/** One level in a class: the class's entry of `classes` changes, or a new class is added. */
+function levelOf(packs: RulesPacks, known: Known, c: Character, a: { class: string, subclass?: string | undefined, hp: 'roll' | 'average' | number }, dice: Dice): HandlerResult {
+  const cls = known(a.class, 'class');
+  const die = cls === null ? null : packs.hitDie(cls);
+  const subclass = a.subclass === undefined ? null : known(a.subclass, 'subclass');
+  if (cls === null || die === null || (a.subclass !== undefined && subclass === null)) return refuse('unknownContent');
+  if (total(c.classes) >= MAX_LEVELS) return refuse('maxLevel');
+  const points = hitPoints(die, false, a.hp, dice);
+  if (!points) return refuse('invalidHp');
+  const old = classIn(c, cls, packs);
+  if (!old) {
+    const added: CharacterClass = { class: cls, subclass, levels: 1, hpRolls: [points.value] };
+    return { effects: [set(['characters', c.id, 'classes'], [...c.classes, added], c.classes)], rolls: points.rolls };
+  }
+  const at = classPath(c, old);
+  const picked = subclass === null || subclass === old.subclass ? [] : [set([...at, 'subclass'], subclass, old.subclass)];
+  return {
+    effects: [set([...at, 'levels'], old.levels + 1, old.levels), set([...at, 'hpRolls'], [...old.hpRolls, points.value], old.hpRolls), ...picked],
+    rolls: points.rolls,
+  };
+}
+
 function gainLevel(packs: RulesPacks, players: PlayerPacks): Handler['resolve'] {
   return (state, args, dice, by) => {
-    const known = knownTo(packs, players, by);
     const a = parseArgs(levelSchema, args);
-    const cls = known(a.class, 'class');
-    const die = cls === null ? null : packs.hitDie(cls);
-    const subclass = a.subclass === undefined ? null : known(a.subclass, 'subclass');
-    if (cls === null || die === null || (a.subclass !== undefined && subclass === null)) return refuse('unknownContent');
-    return withCharacter(state, a.character, (c) => {
-      if (total(c.classes) >= MAX_LEVELS) return refuse('maxLevel');
-      const points = hitPoints(die, false, a.hp, dice);
-      if (!points) return refuse('invalidHp');
-      const old = classIn(c, cls, packs);
-      const next: CharacterClass = old
-        ? { ...old, levels: old.levels + 1, hpRolls: [...old.hpRolls, points.value], subclass: subclass ?? old.subclass }
-        : { class: cls, subclass, levels: 1, hpRolls: [points.value] };
-      const classes = old ? c.classes.map((x) => (x === old ? next : x)) : [...c.classes, next];
-      return { effects: [set(['characters', c.id, 'classes'], classes, c.classes)], rolls: points.rolls };
-    });
+    return withCharacter(state, a.character, (c) => levelOf(packs, knownTo(packs, players, by), c, a, dice));
+  };
+}
+
+const levelsSchema = v.strictObject({
+  levels: v.pipe(v.array(v.strictObject({ character: characterId, class: contentId, hp })), v.minLength(1)),
+});
+
+/** A level for each character named, in one fact; one that would be refused refuses all, naming the character. */
+function gainLevels(packs: RulesPacks, players: PlayerPacks): Handler['resolve'] {
+  return (state, args, dice, by) => {
+    const a = parseArgs(levelsSchema, args);
+    if (new Set(a.levels.map((l) => l.character)).size !== a.levels.length) return refuse('invalidArgs');
+    const known = knownTo(packs, players, by);
+    const effects: Effect[] = [];
+    const rolls: Roll[] = [];
+    for (const level of a.levels) {
+      const c = own(state.characters, level.character);
+      const result = c ? levelOf(packs, known, c, level, dice) : refuse('noCharacter');
+      if ('reject' in result) return { reject: result.reject.map((r) => ({ ...r, params: { ...r.params, character: level.character } })) };
+      effects.push(...result.effects);
+      rolls.push(...(result.rolls ?? []));
+    }
+    return { effects, rolls };
   };
 }
 
@@ -216,7 +252,7 @@ function chooseSubclass(engine: RulesEngine, packs: RulesPacks, players: PlayerP
       const cls = classIn(c, a.class, packs);
       if (!cls) return refuse('noSuchClass');
       if (!(sheetOf(engine, packs, c)?.subclassDue.includes(packs.resolve(cls.class) ?? cls.class) ?? false)) return refuse('notDue');
-      return done(set(['characters', c.id, 'classes'], c.classes.map((x) => (x === cls ? { ...x, subclass } : x)), c.classes));
+      return done(set([...classPath(c, cls), 'subclass'], subclass, cls.subclass));
     });
   };
 }
@@ -272,6 +308,7 @@ export function characterHandlers(engine: RulesEngine, packs: RulesPacks, player
     chooseFeature: build(chooseFeature(packs, players)),
     chooseSubclass: build(chooseSubclass(engine, packs, players)),
     gainLevel: advance(gainLevel(packs, players)),
+    gainLevels: advance(gainLevels(packs, players)),
     removeLevel: advance(removeLevel(packs)),
     setText: { category: 'text', version: 1, resolve: setText },
     setArms: { category: 'text', version: 1, resolve: setArms },

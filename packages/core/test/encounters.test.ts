@@ -34,7 +34,17 @@ describe('encounters', () => {
     const s = prepared();
     expect(encountersOf(s.state).map((e) => [e.id, e.name, e.monsters.length])).toEqual([[CHAPEL, 'SECRET chapel', 0], [MILL, 'SECRET mill', 2]]);
     s.dm('prepareEncounter', { encounter: MILL, name: 'Mill', monsters: [goblins(5)] });
-    expect(encountersOf(s.state).find((e) => e.id === MILL)).toEqual({ id: MILL, name: 'Mill', monsters: [goblins(5)] });
+    expect(encountersOf(s.state).find((e) => e.id === MILL)).toEqual({ id: MILL, name: 'Mill', monsters: [{ ...goblins(5), ac: null, maxHp: null }] });
+  });
+
+  it('keep the armor class and hit points the DM typed, and refuse what cannot be', () => {
+    const s = withHero();
+    const prepare = (monster: object) => s.dm('prepareEncounter', { encounter: MILL, name: 'Mill', monsters: [{ ...goblins(2), ...monster }] });
+    expect(prepare({ ac: 15, maxHp: 10, reveal: 'band' }).status).toBe('accepted');
+    expect(encountersOf(s.state)[0]?.monsters[0]).toMatchObject({ ac: 15, maxHp: 10, reveal: 'band' });
+    expect(prepare({ maxHp: 0 }).reasons).toEqual([{ code: 'invalidArgs' }]);
+    expect(prepare({ ac: -1 }).reasons).toEqual([{ code: 'invalidArgs' }]);
+    expect(prepare({ reveal: 'full' }).reasons).toEqual([{ code: 'invalidArgs' }]);
   });
 
   it('are removed, and an undo brings them back', () => {

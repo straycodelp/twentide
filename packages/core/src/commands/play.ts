@@ -6,8 +6,9 @@ import type { Handler, HandlerResult } from '../pipeline/types.ts';
 import { sheetOf } from '../rules/check.ts';
 import type { DerivedSheet, PlayCounters, RulesEngine, RulesPacks } from '../rules/types.ts';
 import { keysFor } from '../rules/stored-ids.ts';
-import type { CampaignState, Character } from '../state/types.ts';
+import type { CampaignState, Character, Combatant } from '../state/types.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
+import { combatantId, combatId, fightOf, isFight } from './combat.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
 import { concentrationEnd, restDrops } from './active.ts';
 import { counterHandlers, emptied, savedUnder } from './counters.ts';
@@ -29,7 +30,23 @@ const slotSchema = v.union([
 
 type Run = (c: Character, sheet: DerivedSheet) => HandlerResult;
 
-function countersOf(c: Character): PlayCounters {
+/** On a character, or on a monster of the named fight: the DM's, as the fight is the table's. */
+const conditionSchema = v.union([
+  v.strictObject({ character: characterId, condition: contentId }),
+  v.strictObject({ combat: combatId, combatant: combatantId, condition: contentId }),
+]);
+type Monster = Extract<Combatant, { kind: 'monster' }>;
+const isMonster = (x: Monster | HandlerResult): x is Monster => 'kind' in x;
+
+/** A monster of the named fight, as `addCondition` and `removeCondition` reach it. */
+function monsterOf(state: CampaignState, a: { combat: string, combatant: string }): Monster | HandlerResult {
+  const fight = fightOf(state, a.combat);
+  if (!isFight(fight)) return fight;
+  const m = own(fight.combatants, a.combatant);
+  return m?.kind === 'monster' ? m : refuse('noCombatant');
+}
+
+export function countersOf(c: Character): PlayCounters {
   return {
     damage: c.hp.damage,
     temp: c.hp.temp,
@@ -51,7 +68,7 @@ function deltas(base: Path, before: Readonly<Record<string, number>>, after: Rea
   });
 }
 
-function counterEffects(c: Character, before: PlayCounters, after: PlayCounters): Effect[] {
+export function counterEffects(c: Character, before: PlayCounters, after: PlayCounters): Effect[] {
   const at = ['characters', c.id];
   // A resource never used has no record to count in; a rest only lowers the ones there are.
   const resources = Object.fromEntries(Object.entries(after.resourcesUsed).filter(([id]) => own(c.resources, id)));
@@ -155,12 +172,19 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
 
   const conditionKeys = (c: Character, id: string): string[] => keysFor(c.conditions, id, (key) => packs.resolve(key));
 
+  const monsterKeys = (m: Monster, id: string): string[] => keysFor(m.conditions, id, (key) => packs.resolve(key));
+
   const addCondition: Handler['resolve'] = (state, args, _dice, by) => {
-    const a = parseArgs(v.strictObject({ character: characterId, condition: contentId }), args);
+    const a = parseArgs(conditionSchema, args);
     const live = knownTo(packs, players, by)(a.condition, 'condition');
     if (live === null) return refuse('unknownContent');
     // Exhaustion has levels: `setExhaustion` keeps them, and a monster has none.
     if (live.endsWith('/exhaustion')) return refuse('exhaustionLevels');
+    if ('combatant' in a) {
+      const m = monsterOf(state, a);
+      if (!isMonster(m)) return m;
+      return monsterKeys(m, live).length > 0 ? done() : done(put(['combat', 'combatants', a.combatant, 'conditions', live], {}, undefined));
+    }
     const c = own(state.characters, a.character);
     if (!c) return refuse('noCharacter');
     if (conditionKeys(c, live).length > 0) return done();
@@ -168,7 +192,12 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
   };
 
   const removeCondition: Handler['resolve'] = (state, args) => {
-    const a = parseArgs(v.strictObject({ character: characterId, condition: contentId }), args);
+    const a = parseArgs(conditionSchema, args);
+    if ('combatant' in a) {
+      const m = monsterOf(state, a);
+      if (!isMonster(m)) return m;
+      return done(...monsterKeys(m, a.condition).map((key) => drop(['combat', 'combatants', a.combatant, 'conditions', key], m.conditions[key])));
+    }
     const c = own(state.characters, a.character);
     if (!c) return refuse('noCharacter');
     return done(...conditionKeys(c, a.condition).map((key) => drop(['characters', c.id, 'conditions', key], c.conditions[key])));

@@ -12,12 +12,19 @@ export const MAX_MONSTER_COPIES = 20;
 
 export const encounterId = v.pipe(v.string(), v.regex(/^enc_[A-Za-z0-9_-]{4,40}$/));
 
+/** A monster's armor class or hit points; null when not known. Absent in a command of an older build. */
+const monsterNumber = (min: number, max: number) => v.optional(v.nullable(v.pipe(v.number(), v.integer(), v.minValue(min), v.maxValue(max))), null);
+export const monsterAc = monsterNumber(0, 99);
+export const monsterMaxHp = monsterNumber(1, 100_000);
+
 const monsters = v.pipe(
   v.array(v.strictObject({
     name,
     monster: v.nullable(contentId),
     count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_MONSTER_COPIES)),
-    reveal: v.picklist(['hidden', 'name']),
+    ac: monsterAc,
+    maxHp: monsterMaxHp,
+    reveal: v.picklist(['hidden', 'name', 'band']),
   })),
   v.check((list) => list.reduce((sum, m) => sum + m.count, 0) <= MAX_ENCOUNTER_MONSTERS, 'too many monsters'),
 );

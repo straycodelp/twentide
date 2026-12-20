@@ -93,7 +93,6 @@ export interface GatewayOptions {
   readonly playerPacks: ReadonlySet<string>
   /** The bytes of a pack by hash; served only for the packs in a connection's view. */
   readonly packBytes?: (hash: string) => Promise<Uint8Array | null>
-  readonly monsterMax?: (entry: string) => number | null
 }
 
 /** What the DM's window shows about attempts to join. */
@@ -494,11 +493,11 @@ export class Gateway {
 
   /** `closing`: the fact that ends the session, whose view is already the one outside it. */
   #viewOf(session: Session, state: CampaignState, closing = false): View {
-    const { table, playerPacks, monsterMax } = this.#options;
+    const { table, playerPacks } = this.#options;
     const person = this.#personOf(session, state);
     const { isDm } = session;
     const ctx = { at: table.at, time: 0, derived: this.#derived, playerPacks };
-    return view(state, { person, isDm, session: closing || table.closed ? 'closed' : 'open' }, ctx, monsterMax);
+    return view(state, { person, isDm, session: closing || table.closed ? 'closed' : 'open' }, ctx);
   }
 
   /** Whether a session may see the campaign now: the DM, or a member's device still admitted. */

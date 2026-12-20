@@ -2,6 +2,7 @@
 // anything the DM hid; patches rebuild the next view; the DM sees everything.
 import { describe, expect, it } from 'vitest';
 import {
+  bandOf,
   applyFact,
   applyViewPatch,
   canonicalJson,
@@ -125,12 +126,14 @@ const combat = (): Combat => ({
   id: 'fight1',
   round: 1,
   turn: `cmb_${SECRET}hidden`,
-  order: ['cmb_a', `cmb_${SECRET}hidden`, 'cmb_b', 'cmb_c'],
+  order: ['cmb_a', `cmb_${SECRET}hidden`, 'cmb_b', 'cmb_c', 'cmb_d', 'cmb_e'],
   combatants: {
-    cmb_a: { kind: 'monster', monster: 'srd52:monster/goblin', name: 'Goblin', initiative: 12, damage: 3, conditions: {}, reveal: 'name' },
-    [`cmb_${SECRET}hidden`]: { kind: 'monster', monster: `srd52:monster/${SECRET}h`, name: SECRET, initiative: 15, damage: 0, conditions: {}, reveal: 'hidden' },
-    cmb_b: { kind: 'monster', monster: 'srd52:monster/orc', name: 'Orc', initiative: 9, damage: 10, conditions: {}, reveal: 'band' },
-    cmb_c: { kind: 'monster', monster: 'srd52:monster/wolf', name: 'Wolf', initiative: 8, damage: 2, conditions: {}, reveal: 'full' },
+    cmb_a: { kind: 'monster', monster: 'srd52:monster/goblin', name: 'Goblin', initiative: 12, ac: 15, maxHp: 7, damage: 3, conditions: { 'srd52:condition/prone': {} }, reveal: 'name' },
+    [`cmb_${SECRET}hidden`]: { kind: 'monster', monster: `srd52:monster/${SECRET}h`, name: SECRET, initiative: 15, ac: 12, maxHp: 30, damage: 0, conditions: { [`srd52:condition/${SECRET}`]: {} }, reveal: 'hidden' },
+    cmb_b: { kind: 'monster', monster: 'srd52:monster/orc', name: 'Orc', initiative: 9, ac: 13, maxHp: 15, damage: 10, conditions: {}, reveal: 'band' },
+    cmb_c: { kind: 'monster', monster: 'srd52:monster/wolf', name: 'Wolf', initiative: 8, ac: 12, maxHp: 11, damage: 2, conditions: {}, reveal: 'full' },
+    cmb_d: { kind: 'monster', monster: null, name: 'Rat', initiative: 3, ac: 10, maxHp: 2, damage: 2, conditions: {}, reveal: 'name' },
+    cmb_e: { kind: 'monster', monster: null, name: 'Shade', initiative: 2, ac: null, maxHp: null, damage: 40, conditions: {}, reveal: 'band' },
   },
   timers: {},
 });
@@ -166,8 +169,7 @@ const ctx = (at: number): ViewContext => ({
   playerPacks: new Set(['srd52']),
 });
 const PLAYER: Viewer = { person: 'p1', isDm: false, session: 'open' };
-const MONSTER_MAX = (entry: string): number => (entry.includes('wolf') ? 11 : 20);
-const playerView = (state: CampaignState, at = 1, viewer = PLAYER) => view(state, viewer, ctx(at), MONSTER_MAX) as PlayerView;
+const playerView = (state: CampaignState, at = 1, viewer = PLAYER) => view(state, viewer, ctx(at)) as PlayerView;
 
 describe("a player's view", () => {
   it('holds their own character whole, and the others as summaries', () => {
@@ -200,6 +202,12 @@ describe("a player's view", () => {
     expect(Object.keys(playerView(state, 1, { ...PLAYER, session: 'closed' }).characters)).toEqual(['chr_mine']);
   });
 
+  it('bands hit points as the rules count Bloodied: at half or less', () => {
+    const bands = [20, 19, 11, 10, 1, 0].map((left) => bandOf(left, 20));
+    expect(bands).toEqual(['unhurt', 'hurt', 'hurt', 'bloodied', 'bloodied', 'down']);
+    expect([bandOf(4, 7), bandOf(3, 7)]).toEqual(['hurt', 'bloodied']);
+  });
+
   it('shows monsters by their reveal; a hidden one and its id never appear', () => {
     const v = playerView(campaign());
     expect(json(v)).not.toContain('goblin');
@@ -207,11 +215,14 @@ describe("a player's view", () => {
       id: 'fight1',
       round: 1,
       turn: 'hidden',
-      order: ['cmb_a', 'cmb_b', 'cmb_c'],
+      order: ['cmb_a', 'cmb_b', 'cmb_c', 'cmb_d', 'cmb_e'],
       combatants: {
-        cmb_a: { kind: 'monster', name: 'Goblin', initiative: 12 },
-        cmb_b: { kind: 'monster', name: 'Orc', initiative: 9, band: 'bloodied' },
-        cmb_c: { kind: 'monster', name: 'Wolf', initiative: 8, band: 'unhurt', hp: { current: 9, max: 11 }, entry: 'srd52:monster/wolf' },
+        cmb_a: { kind: 'monster', name: 'Goblin', initiative: 12, down: false, conditions: ['srd52:condition/prone'] },
+        cmb_b: { kind: 'monster', name: 'Orc', initiative: 9, down: false, conditions: [], band: 'bloodied' },
+        cmb_c: { kind: 'monster', name: 'Wolf', initiative: 8, down: false, conditions: [], band: 'hurt', hp: { current: 9, max: 11 }, entry: 'srd52:monster/wolf' },
+        // Down is seen from `name` up; a band needs the hit points.
+        cmb_d: { kind: 'monster', name: 'Rat', initiative: 3, down: true, conditions: [] },
+        cmb_e: { kind: 'monster', name: 'Shade', initiative: 2, down: false, conditions: [] },
       },
       timers: {},
     });

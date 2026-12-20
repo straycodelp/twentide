@@ -17,7 +17,7 @@ export function launchArgs(encounter: Encounter, characters: readonly CharacterI
     encounter: encounter.id,
     combatants: [
       ...characters.map((character) => ({ kind: 'character', id: combatantId(), character })),
-      ...copies.map((m, i) => ({ kind: 'monster', id: combatantId(), name: names[i], monster: m.monster, reveal: m.reveal })),
+      ...copies.map((m, i) => ({ kind: 'monster', id: combatantId(), name: names[i], monster: m.monster, ac: m.ac, maxHp: m.maxHp, reveal: m.reveal })),
     ],
   };
 }

@@ -9,7 +9,7 @@ import type { DerivedSheet, RulesEngine, RulesPacks } from '../rules/types.ts';
 import type { CampaignState, Character } from '../state/types.ts';
 import { correctionNote, integer } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
-import { classIn, knownTo, type PlayerPacks } from './character.ts';
+import { classIn, classPath, knownTo, type PlayerPacks } from './character.ts';
 import { add, done, own, put, refuse, set } from './effects.ts';
 import { itemInstanceId, MAX_QUANTITY } from './inventory.ts';
 import { counterLimit, playSheet } from './play.ts';
@@ -59,16 +59,16 @@ export const CHARACTER_FIELDS = {
   species: { by: ['setSpecies'] },
   background: { by: ['setBackground'] },
   abilities: { by: ['setAbilities'] },
-  'classes.*.class': { by: ['gainLevel', 'removeLevel'] },
+  'classes.*.class': { by: ['gainLevel', 'gainLevels', 'removeLevel'] },
   'classes.*.subclass': { correct: 'subclass' },
-  'classes.*.levels': { by: ['gainLevel', 'removeLevel'] },
+  'classes.*.levels': { by: ['gainLevel', 'gainLevels', 'removeLevel'] },
   'classes.*.hpRolls': { correct: 'hpRoll' },
   choices: { by: ['chooseFeature'] },
   granted: { by: ['grantEntry', 'revokeEntry'] },
   spells: { by: ['learnSpell', 'forgetSpell', 'prepareSpells'] },
   text: { by: ['setText'] },
   arms: { by: ['setArms'] },
-  'hp.damage': { by: ['applyDamage', 'heal'] },
+  'hp.damage': { by: ['applyDamage', 'heal', 'damageTargets', 'healTargets'] },
   'hp.temp': { correct: 'tempHp' },
   'hp.bonusMax': { correct: 'bonusMax' },
   'deathSaves.successes': { correct: 'deathSaves' },
@@ -177,7 +177,7 @@ export function correctHandlers(engine: RulesEngine, packs: RulesPacks, players?
     if (a.level > cls.levels || die === null || a.value > die) return refuse('invalidArgs');
     if (cls.hpRolls[a.level - 1] === a.value) return done();
     const hpRolls = cls.hpRolls.map((n, i) => (i === a.level - 1 ? a.value : n));
-    return done(set([...at, 'classes'], c.classes.map((x) => (x === cls ? { ...x, hpRolls } : x)), c.classes));
+    return done(set([...classPath(c, cls), 'hpRolls'], hpRolls, cls.hpRolls));
   };
 
   const subclass = (c: Character, at: Path, a: Extract<Correction, { field: 'subclass' }>, known: ReturnType<typeof knownTo>): HandlerResult => {
@@ -186,7 +186,7 @@ export function correctHandlers(engine: RulesEngine, packs: RulesPacks, players?
     const live = a.subclass === null ? null : known(a.subclass, 'subclass');
     if (a.subclass !== null && live === null) return refuse('unknownContent');
     if (cls.subclass === live || (live !== null && cls.subclass !== null && packs.resolve(cls.subclass) === live)) return done();
-    return done(set([...at, 'classes'], c.classes.map((x) => (x === cls ? { ...x, subclass: live } : x)), c.classes));
+    return done(set([...classPath(c, cls), 'subclass'], live, cls.subclass));
   };
 
   const correct: Handler['resolve'] = (state, args, _dice, by, granted) => {

@@ -20,8 +20,17 @@ function checkPath(path: Path): void {
   }
 }
 
-/** Returns a copy of `tree` with `update` applied to the member at `path`; only the touched branch is copied. */
-function updateAt(tree: Tree, path: Path, depth: number, update: (parent: Record<string, unknown>, key: string) => void): Tree {
+type Update = (parent: Record<string, unknown>, key: string) => void;
+
+/** A position in an array, written as the path writes it: no sign, no leading zero. */
+const INDEX = /^(0|[1-9][0-9]*)$/;
+
+/**
+ * Returns a copy of `tree` with `update` applied to the member at `path`; only the touched branch is copied. A path may
+ * pass through an element of an array by its index, to a member of that element; it never ends on an element, so an
+ * array never grows, shrinks or has an element replaced by an effect.
+ */
+function updateAt(tree: Tree, path: Path, depth: number, update: Update): Tree {
   const key = path[depth] as string;
   const copy: Record<string, unknown> = { ...tree };
   if (depth === path.length - 1) {
@@ -29,8 +38,18 @@ function updateAt(tree: Tree, path: Path, depth: number, update: (parent: Record
     return copy;
   }
   const child = Object.hasOwn(tree, key) ? tree[key] : undefined;
-  if (!isRecord(child)) throw new EffectError(`no object at ${show(path.slice(0, depth + 1))}`);
-  copy[key] = updateAt(child, path, depth + 1, update);
+  if (Array.isArray(child)) copy[key] = updateInArray(child, path, depth + 1, update);
+  else if (isRecord(child)) copy[key] = updateAt(child, path, depth + 1, update);
+  else throw new EffectError(`no object at ${show(path.slice(0, depth + 1))}`);
+  return copy;
+}
+
+function updateInArray(list: readonly unknown[], path: Path, depth: number, update: Update): unknown[] {
+  const segment = path[depth] as string;
+  const element = depth < path.length - 1 && INDEX.test(segment) ? list[Number(segment)] : undefined;
+  if (!isRecord(element)) throw new EffectError(`no object in the array at ${show(path.slice(0, depth + 1))}`);
+  const copy = [...list];
+  copy[Number(segment)] = updateAt(element, path, depth + 1, update);
   return copy;
 }
 

@@ -46,7 +46,7 @@ function AddMonster({ disabled, onAdd }: { readonly disabled: boolean, readonly 
   const own = name.trim();
   const final = own || (entry ? nameOf(entry, locale) : '');
   const add = (): void => {
-    onAdd({ name: final.slice(0, MAX_NAME), monster: entry || null, count: 1, reveal: 'name' });
+    onAdd({ name: final.slice(0, MAX_NAME), monster: entry || null, count: 1, ac: null, maxHp: null, reveal: 'name' });
     setName('');
     setEntry('');
     setAdded(added + 1);

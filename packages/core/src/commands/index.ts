@@ -17,6 +17,7 @@ import { inventoryHandlers } from './inventory.ts';
 import { emptiesWithModes, type SheetFor } from './modes.ts';
 import { counterLimit, playHandlers } from './play.ts';
 import { spellHandlers } from './spells.ts';
+import { targetHandlers } from './targets.ts';
 
 /** `playerPacks`: the ids of the packs players may see; given, players' commands know only their entries. */
 export function createHandlers(engine: RulesEngine, packs: RulesPacks, playerPacks?: ReadonlySet<string>): Readonly<Record<string, Handler>> {
@@ -24,7 +25,7 @@ export function createHandlers(engine: RulesEngine, packs: RulesPacks, playerPac
     ...campaignHandlers, ...packHandlers(packs), ...characterHandlers(engine, packs, playerPacks), ...playHandlers(engine, packs, playerPacks), ...inventoryHandlers(packs, playerPacks), ...importHandlers(packs, playerPacks),
     ...activeHandlers(engine, packs, playerPacks), ...combatHandlers(engine, packs), ...encounterHandlers(packs), ...spellHandlers(engine, packs, playerPacks),
     ...correctHandlers(engine, packs, playerPacks), ...featureHandlers(engine, packs, playerPacks), ...concentrationHandlers(engine, packs),
-    ...grantedHandlers(engine, packs, playerPacks),
+    ...grantedHandlers(engine, packs, playerPacks), ...targetHandlers(engine, packs),
   };
   const limit = counterLimit(engine, packs);
   const sheetFor: SheetFor = (state, id) => {

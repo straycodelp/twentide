@@ -938,6 +938,7 @@ export const en = {
   'reason.staleTurn': 'That turn has already passed.',
   'reason.noCombatant': 'Not in the fight, or not possible on that turn.',
   'reason.capped': 'Done in part: a value stopped at its limit.',
+  'reason.skipped': 'Done in part: some of the targets are no longer in the fight.',
   'reason.other': 'Refused ({code}).',
 } as const;
 

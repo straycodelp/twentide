@@ -242,7 +242,17 @@ describe('effects: applying never clamps and never mutates', () => {
     expect(next).toEqual({ 'srd52:spell/fireball': 1 });
   });
 
-  it('refuses paths through arrays, empty paths and keys that could reach the prototype', () => {
+  it('reaches a member of an object in an array, and never an element itself', () => {
+    const state = { list: [{ n: 1, name: 'a' }, { n: 2 }] };
+    expect(applyEffects(state, [{ op: 'add', path: ['list', '1', 'n'], by: 3 }, { op: 'set', path: ['list', '0', 'name'], value: 'b', prev: 'a' }])).toEqual({ list: [{ n: 1, name: 'b' }, { n: 5 }] });
+    expect(state.list[1]).toEqual({ n: 2 });
+    for (const path of [['list', '0'], ['list', '2', 'n'], ['list', '01', 'n'], ['list', '-1', 'n'], ['list', 'length', 'n']]) {
+      expect(() => applyEffects(state, [{ op: 'add', path, by: 1 }])).toThrow(EffectError);
+    }
+    expect(() => applyEffects({ list: [1] }, [{ op: 'add', path: ['list', '0', 'n'], by: 1 }])).toThrow(EffectError);
+  });
+
+  it('refuses empty paths and keys that could reach the prototype', () => {
     expect(() => applyEffects({ list: [1] }, [{ op: 'add', path: ['list', '0'], by: 1 }])).toThrow(EffectError);
     expect(() => applyEffects({}, [{ op: 'put', path: [], value: 1, prev: null }])).toThrow(EffectError);
     expect(() => applyEffects({}, [{ op: 'put', path: ['__proto__'], value: 1, prev: null }])).toThrow(EffectError);

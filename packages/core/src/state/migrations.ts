@@ -61,8 +61,19 @@ function toFormat2(state: Tree): Tree {
 /** 3 gives every character the record of what the DM granted it. */
 const toFormat3 = (state: Tree): Tree => ({ ...state, characters: mapTree(treeOf(state['characters']), (c) => ({ granted: {}, ...c })) });
 
+/** 4 gives every monster, in the fight and in the prepared encounters, an armor class and hit points not known. */
+function toFormat4(state: Tree): Tree {
+  const unknown = (m: Tree): Tree => ({ ac: null, maxHp: null, ...m });
+  const combatant = (c: Tree): Tree => (c['kind'] === 'monster' ? unknown(c) : c);
+  const combat = isTree(state['combat']) ? { ...state['combat'], combatants: mapTree(treeOf(state['combat']['combatants']), combatant) } : state['combat'];
+  const encounter = (e: unknown, id: string): unknown =>
+    id.startsWith('enc_') && isTree(e) && Array.isArray(e['monsters']) ? { ...e, monsters: e['monsters'].map((m: unknown) => unknown(treeOf(m))) } : e;
+  const world = isTree(state['world']) ? Object.fromEntries(Object.entries(state['world']).map(([id, e]) => [id, encounter(e, id)])) : state['world'];
+  return { ...state, ...(state['combat'] === undefined ? {} : { combat }), ...(state['world'] === undefined ? {} : { world }) };
+}
+
 /** `STEPS[0]` goes from format 1 to 2, and so on. */
-const STEPS: readonly Step[] = [toFormat2, toFormat3];
+const STEPS: readonly Step[] = [toFormat2, toFormat3, toFormat4];
 
 /** The format facts are written against today. A change of the state's shape needs a new step. */
 export const STATE_SCHEMA_VERSION = STEPS.length + 1;

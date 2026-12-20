@@ -77,6 +77,18 @@ describe('state formats', () => {
     expect(() => replay(logStart('cmp_1'), [fact(1, 2, []), fact(2, 1, [])])).toThrow(StateError);
   });
 
+  it('a fight and the prepared encounters of format 3 gain hit points and armor class not known', () => {
+    const goblin = { kind: 'monster', monster: 'srd52:monster/goblin-warrior', name: 'Goblin', initiative: 12, damage: 4, conditions: {}, reveal: 'name' };
+    const hero = { kind: 'character', character: 'chr_a', initiative: 15 };
+    const combat = { id: 'cmb_1', round: 1, turn: null, order: ['cbt_g', 'cbt_h'], combatants: { cbt_g: goblin, cbt_h: hero }, timers: {} };
+    const encounter = { name: 'Mill', monsters: [{ name: 'Goblin', monster: null, count: 2, reveal: 'hidden' }] };
+    const old = { ...emptyState('cmp_1'), combat, world: { enc_mill0001: encounter, note_1: 'a note', list: [1] } } as unknown as Parameters<typeof migrateState>[0];
+    const now = migrateState(old, 3);
+    expect(now.combat?.combatants).toEqual({ cbt_g: { ...goblin, ac: null, maxHp: null }, cbt_h: hero });
+    expect(now.world).toEqual({ enc_mill0001: { name: 'Mill', monsters: [{ ...encounter.monsters[0], ac: null, maxHp: null }] }, note_1: 'a note', list: [1] });
+    expect(migrateState({ ...old, combat: null }, 3).combat).toBeNull();
+  });
+
   it('does not modify the state it converts', () => {
     const { state } = replay(logStart('cmp_1'), [fact(1, 1, [born('chr_a')])]);
     const copy = structuredClone(state);

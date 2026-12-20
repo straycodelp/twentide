@@ -134,10 +134,15 @@ function firstUse(effect: Extract<Effect, { op: 'drop' }>, current: unknown): { 
  * The inverse of `effects` against the current state: counters capped at their floor and their limit; a value changed
  * since is `superseded`.
  */
-function inverseNow(state: CampaignState, effects: readonly Effect[], limit: Limit, floor: Floor): { effects: Effect[], capped: boolean } | 'superseded' {
+function inverseNow(state: CampaignState, effects: readonly Effect[], limit: Limit, floor: Floor): { effects: Effect[], capped: boolean, skipped: number } | 'superseded' {
   let capped = false;
+  let skipped = 0;
   const out: Effect[] = [];
   for (const effect of invertEffects(effects)) {
+    if (insideGone(state, effect.path)) {
+      skipped += 1;
+      continue;
+    }
     const current = valueAt(state, effect.path);
     if (effect.op === 'add') {
       const now = typeof current === 'number' ? current : 0;
@@ -159,7 +164,13 @@ function inverseNow(state: CampaignState, effects: readonly Effect[], limit: Lim
     if (expected === undefined ? current !== undefined : !same(current, expected)) return 'superseded';
     out.push(effect);
   }
-  return { effects: out, capped };
+  return { effects: out, capped, skipped };
+}
+
+/** A change inside a combatant that is no longer in the fight: removed, or its fight ended. */
+function insideGone(state: CampaignState, path: Path): boolean {
+  if (path[0] !== 'combat' || path[1] !== 'combatants' || path.length < 4) return false;
+  return state.combat === null || !Object.hasOwn(state.combat.combatants, path[2] ?? '');
 }
 
 /**
@@ -193,9 +204,14 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   const handler = Object.hasOwn(input.handlers, original.type) ? input.handlers[original.type] : undefined;
   const inverse = inverseNow(input.state, applied.effects, handler?.limit ?? noLimit, handler?.floor ?? zero);
   if (inverse === 'superseded') return no('superseded');
+  // Nothing left to undo: every target is gone.
+  if (inverse.skipped > 0 && inverse.effects.length === 0) return no('superseded');
   const held = heldOnly(input.state, inverse.effects);
-  const capped = inverse.capped || held.capped ? { reasons: [{ code: 'capped' }] } : {};
-  const resolution: Resolution = { status: 'accepted', effects: held.effects, resolves: target, ...capped };
+  const reasons = [
+    ...(inverse.capped || held.capped ? [{ code: 'capped' }] : []),
+    ...(inverse.skipped > 0 ? [{ code: 'skipped' }] : []),
+  ];
+  const resolution: Resolution = { status: 'accepted', effects: held.effects, resolves: target, ...(reasons.length > 0 ? { reasons } : {}) };
   if (author.isDm) return resolution;
 
   // The original command's permission, applied to the inverse effects.

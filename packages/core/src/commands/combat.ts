@@ -8,8 +8,8 @@ import { encounterOf } from '../state/encounters.ts';
 import type { ActiveEffect, CampaignState, CharacterId, Combat, Combatant, CombatantId, Initiative } from '../state/types.ts';
 import { anchor, hasEnded } from './active.ts';
 import { characterId, contentId, name, parseArgs } from './args.ts';
-import { encounterId, monsterEntry } from './encounters.ts';
-import { done, drop, own, put, refuse, set } from './effects.ts';
+import { encounterId, MAX_MONSTER_COPIES, monsterAc, monsterEntry, monsterMaxHp } from './encounters.ts';
+import { add, done, drop, own, put, refuse, set } from './effects.ts';
 
 const MAX_COMBATANTS = 60;
 const MAX_INITIATIVE = 99;
@@ -17,34 +17,62 @@ const MAX_BONUS = 50;
 /** An effect of this many rounds or fewer ends with the fight. */
 const FIGHT_LENGTH = 10;
 
-const combatId = v.pipe(v.string(), v.regex(/^cmb_[A-Za-z0-9_-]{4,40}$/));
-const combatantId = v.pipe(v.string(), v.regex(/^cbt_[A-Za-z0-9_-]{4,40}$/));
+export const combatId = v.pipe(v.string(), v.regex(/^cmb_[A-Za-z0-9_-]{4,40}$/));
+export const combatantId = v.pipe(v.string(), v.regex(/^cbt_[A-Za-z0-9_-]{4,40}$/));
 const initiative = v.pipe(v.number(), v.integer(), v.minValue(-MAX_INITIATIVE), v.maxValue(MAX_INITIATIVE));
 
+const monsterReveal = v.picklist(['hidden', 'name', 'band']);
+
+/** A monster without `reveal` takes the campaign's `monsterReveal`. */
 const entrant = v.variant('kind', [
   v.strictObject({ kind: v.literal('character'), id: combatantId, character: characterId }),
-  v.strictObject({ kind: v.literal('monster'), id: combatantId, name, monster: v.nullable(contentId), reveal: v.picklist(['hidden', 'name']) }),
+  v.strictObject({
+    kind: v.literal('monster'),
+    id: combatantId,
+    name,
+    monster: v.nullable(contentId),
+    ac: monsterAc,
+    maxHp: monsterMaxHp,
+    reveal: v.optional(monsterReveal),
+  }),
 ]);
 type Entrant = v.InferOutput<typeof entrant>;
 
 const onFight = { combat: combatId };
 const startSchema = v.strictObject({ ...onFight, encounter: v.optional(encounterId), combatants: v.pipe(v.array(entrant), v.maxLength(MAX_COMBATANTS)) });
-const addSchema = v.strictObject({ ...onFight, combatant: entrant, initiative: v.nullable(initiative) });
+/** One character, or up to `MAX_MONSTER_COPIES` monsters at once; `combatant` is the form of the first builds. */
+const addSchema = v.union([
+  v.strictObject({ ...onFight, combatant: entrant, initiative: v.nullable(initiative) }),
+  v.strictObject({
+    ...onFight,
+    combatants: v.pipe(
+      v.array(entrant),
+      v.minLength(1),
+      v.maxLength(MAX_MONSTER_COPIES),
+      v.check((list) => list.length === 1 || list.every((e) => e.kind === 'monster'), 'a character enters alone'),
+    ),
+    initiative: v.nullable(initiative),
+  }),
+]);
+const setMonsterSchema = v.pipe(
+  v.strictObject({ ...onFight, combatant: combatantId, name: v.optional(name), ac: v.optional(monsterAc), maxHp: v.optional(monsterMaxHp) }),
+  v.check((a) => a.name !== undefined || a.ac !== undefined || a.maxHp !== undefined, 'nothing to set'),
+);
 const oneSchema = v.strictObject({ ...onFight, combatant: combatantId });
 const initiativeSchema = v.union([
   v.strictObject({ ...onFight, combatant: combatantId, value: initiative }),
   v.strictObject({ ...onFight, combatant: combatantId, roll: v.strictObject({ bonus: v.optional(v.pipe(v.number(), v.integer(), v.minValue(-MAX_BONUS), v.maxValue(MAX_BONUS))) }) }),
 ]);
 const moveSchema = v.strictObject({ ...onFight, combatant: combatantId, before: v.nullable(combatantId) });
-const revealSchema = v.strictObject({ ...onFight, combatant: combatantId, reveal: v.picklist(['hidden', 'name']) });
+const revealSchema = v.strictObject({ ...onFight, combatant: combatantId, reveal: monsterReveal });
 const turnSchema = v.strictObject({ ...onFight, from: v.nullable(combatantId) });
 
 /** The current fight if it is the one named, else the reason to refuse. */
-function fightOf(state: CampaignState, id: string): Combat | HandlerResult {
+export function fightOf(state: CampaignState, id: string): Combat | HandlerResult {
   if (state.combat === null) return refuse('noCombat');
   return state.combat.id === id ? state.combat : refuse('staleCombat');
 }
-const isFight = (x: Combat | HandlerResult): x is Combat => 'order' in x;
+export const isFight = (x: Combat | HandlerResult): x is Combat => 'order' in x;
 
 /**
  * `order` with `id` placed by `value`: after every combatant of equal or higher initiative and before those still
@@ -65,7 +93,8 @@ function combatantOf(state: CampaignState, packs: RulesPacks, e: Entrant, value:
   if (e.kind === 'character') return own(state.characters, e.character) ? { kind: 'character', character: e.character, initiative: value } : null;
   const monster = e.monster === null ? null : monsterEntry(packs, e.monster);
   if (e.monster !== null && monster === null) return null;
-  return { kind: 'monster', monster, name: e.name, initiative: value, damage: 0, conditions: {}, reveal: e.reveal };
+  const reveal = e.reveal ?? state.campaign.settings.monsterReveal ?? 'name';
+  return { kind: 'monster', monster, name: e.name, initiative: value, ac: e.ac, maxHp: e.maxHp, damage: 0, conditions: {}, reveal };
 }
 
 const fights = (combat: Combat, character: CharacterId): boolean =>
@@ -157,6 +186,20 @@ const moveCombatant: Handler['resolve'] = (state, args) => {
   return order.join() === combat.order.join() ? done() : done(set(['combat', 'order'], order, combat.order));
 };
 
+/** A lower maximum cuts the damage taken to it, in the same fact. */
+const setMonster: Handler['resolve'] = (state, args) => {
+  const a = parseArgs(setMonsterSchema, args);
+  const combat = fightOf(state, a.combat);
+  if (!isFight(combat)) return combat;
+  const c = own(combat.combatants, a.combatant);
+  if (c?.kind !== 'monster') return refuse('noCombatant');
+  const at = ['combat', 'combatants', a.combatant];
+  const changed = (field: 'name' | 'ac' | 'maxHp', value: string | number | null | undefined): Effect[] =>
+    value === undefined || value === c[field] ? [] : [set([...at, field], value, c[field])];
+  const cut = a.maxHp !== undefined && a.maxHp !== null && c.damage > a.maxHp ? [add([...at, 'damage'], a.maxHp - c.damage)] : [];
+  return done(...changed('name', a.name), ...changed('ac', a.ac), ...changed('maxHp', a.maxHp), ...cut);
+};
+
 const revealMonster: Handler['resolve'] = (state, args) => {
   const a = parseArgs(revealSchema, args);
   const combat = fightOf(state, a.combat);
@@ -204,17 +247,26 @@ export function combatHandlers(engine: RulesEngine, packs: RulesPacks): Readonly
     return done(set(['combat'], combat, null));
   };
 
+  /** Several monsters come in one fact, in the order named, each placed by the same initiative. */
   const addCombatant: Handler['resolve'] = (state, args) => {
     const a = parseArgs(addSchema, args);
     const combat = fightOf(state, a.combat);
     if (!isFight(combat)) return combat;
-    const e = a.combatant;
-    if (own(combat.combatants, e.id) || (e.kind === 'character' && fights(combat, e.character))) return refuse('exists');
-    if (combat.order.length >= MAX_COMBATANTS) return refuse('invalidArgs');
-    const c = combatantOf(state, packs, e, a.initiative);
-    if (!c) return refuse(e.kind === 'character' ? 'noCharacter' : 'unknownContent');
-    const combatants = { ...combat.combatants, [e.id]: c };
-    return done(put(['combat', 'combatants', e.id], c, undefined), set(['combat', 'order'], placed(combat.order, combatants, e.id, a.initiative), combat.order));
+    const entrants = 'combatants' in a ? a.combatants : [a.combatant];
+    if (new Set(entrants.map((e) => e.id)).size !== entrants.length) return refuse('invalidArgs');
+    if (combat.order.length + entrants.length > MAX_COMBATANTS) return refuse('invalidArgs');
+    let combatants = combat.combatants;
+    let order = combat.order;
+    const puts: Effect[] = [];
+    for (const e of entrants) {
+      if (own(combatants, e.id) || (e.kind === 'character' && fights(combat, e.character))) return refuse('exists');
+      const c = combatantOf(state, packs, e, a.initiative);
+      if (!c) return refuse(e.kind === 'character' ? 'noCharacter' : 'unknownContent');
+      combatants = { ...combatants, [e.id]: c };
+      order = placed(order, combatants, e.id, a.initiative);
+      puts.push(put(['combat', 'combatants', e.id], c, undefined));
+    }
+    return done(...puts, set(['combat', 'order'], order, combat.order));
   };
 
   const setInitiative: Handler['resolve'] = (state, args, dice) => {
@@ -250,6 +302,7 @@ export function combatHandlers(engine: RulesEngine, packs: RulesPacks): Readonly
     removeCombatant: combatHandler(removeCombatant),
     setInitiative: combatHandler(setInitiative, { actingFor: actingFor('combatant') }),
     moveCombatant: combatHandler(moveCombatant),
+    setMonster: combatHandler(setMonster),
     revealMonster: combatHandler(revealMonster),
     nextTurn: combatHandler(turn(false)),
     endMyTurn: combatHandler(turn(true), { actingFor: actingFor('from') }),

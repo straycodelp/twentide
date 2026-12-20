@@ -40,7 +40,11 @@ export interface Visibility {
 export interface CampaignSettings {
   readonly visibility: Visibility
   readonly conflictWinner: 'player' | 'dm' | 'ask'
+  /** The `reveal` of a monster added without one; absent for `name`. The DM's alone. */
+  readonly monsterReveal?: MonsterRevealSetting
 }
+
+export type MonsterRevealSetting = 'hidden' | 'name' | 'band';
 
 export interface CampaignInfo {
   readonly id: CampaignId
@@ -217,8 +221,12 @@ export type Combatant =
       readonly monster: ContentId | null
       readonly name: string
       readonly initiative: Initiative
+      /** Null: not known, and nothing is computed from it. */
+      readonly ac: number | null
+      readonly maxHp: number | null
+      /** Between 0 and `maxHp`; not capped while `maxHp` is null. */
       readonly damage: number
-      readonly conditions: Readonly<Record<ContentId, Json>>
+      readonly conditions: Readonly<Record<ContentId, { readonly source?: CombatantId }>>
       readonly reveal: Reveal
     };
 

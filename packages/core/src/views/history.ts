@@ -4,7 +4,7 @@ import { decidedKey } from '../log/decision.ts';
 import type { Fact, Reason } from '../log/types.ts';
 import { DECIDE_TYPES, FINAL_TYPES, isUndoOf } from '../pipeline/decide.ts';
 import type { CampaignState, Category } from '../state/types.ts';
-import type { CommandResult, HistoryEntry, Viewer } from './types.ts';
+import type { CommandResult, HistoryEntry, HistoryTarget, Viewer } from './types.ts';
 import { authorPerson, inParty, visibilityNow } from './view.ts';
 
 /** Reasons a player may read as they are: none is computed from data the player cannot see. */
@@ -57,6 +57,40 @@ export interface ViewHistoryOptions {
   readonly categoryOf: (type: string) => Category | 'campaign' | undefined
 }
 
+/** The targets a command on several creatures names, as it was sent. */
+function targetsOf(args: Readonly<Record<string, unknown>>): HistoryTarget[] {
+  const list = args['targets'];
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((t: unknown): HistoryTarget[] => {
+    if (t === null || typeof t !== 'object') return [];
+    const { target, amount } = t as Record<string, unknown>;
+    if (typeof amount !== 'number' || target === null || typeof target !== 'object') return [];
+    const ref = target as Record<string, unknown>;
+    if (typeof ref['character'] === 'string') return [{ target: { character: ref['character'] }, amount }];
+    if (typeof ref['combatant'] === 'string') return [{ target: { combatant: ref['combatant'] }, amount }];
+    return [];
+  });
+}
+
+/** What players see happen to a monster: its hit points and its conditions, never the DM's numbers or reveal. */
+const SEEN_ON_MONSTERS: ReadonlySet<string> = new Set(['damage', 'conditions']);
+const onMonster = (e: Fact['effects'][number]): boolean =>
+  e.path[0] === 'combat' && e.path[1] === 'combatants' && e.path[2] !== undefined && SEEN_ON_MONSTERS.has(e.path[3] ?? '');
+
+/** The monsters of the fight whose hit points or conditions a fact changed. */
+const touchedMonsters = (fact: Fact): string[] => [...new Set(fact.effects.flatMap((e) => (onMonster(e) && e.path[2] !== undefined ? [e.path[2]] : [])))];
+
+/** A monster players see now: still in the fight, and not hidden. */
+function shownMonster(state: CampaignState, id: string): boolean {
+  const c = state.combat && Object.hasOwn(state.combat.combatants, id) ? state.combat.combatants[id] : undefined;
+  return c?.kind === 'monster' && c.reveal !== 'hidden';
+}
+
+const withTargets = (kept: readonly HistoryTarget[]): { targets?: readonly HistoryTarget[] } => (kept.length > 0 ? { targets: kept } : {});
+
+const listed = (key: string, ids: readonly string[]): Record<string, string> =>
+  Object.fromEntries(ids.map((id, i) => [i === 0 ? key : `${key}${i + 1}`, id]));
+
 /** One fact as `viewer` sees it in the history, or null when it is not for them. */
 export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, { categoryOf }: ViewHistoryOptions): HistoryEntry | null {
   const at = { epoch: fact.epoch, seq: fact.seq };
@@ -71,23 +105,30 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
   const own = author === viewer.person;
   const undoable = fact.status === 'accepted' && fact.effects.length > 0 && !FINAL_TYPES.has(command.type) && (command.type === 'approve' ? viewer.isDm : !DECIDE_TYPES.has(command.type)) && (viewer.isDm || own);
   const base = { at, time: fact.time, author, type: command.type, status: fact.status, undoable };
-  if (viewer.isDm || own) return { ...base, summary: scalars(command.args) };
+  const targets = targetsOf(command.args);
+  if (viewer.isDm || own) return { ...base, summary: scalars(command.args), ...withTargets(targets) };
   if (fact.status !== 'accepted') return null;
 
   const characters = touched(fact);
   const owned = characters.filter((id) => state.characters[id]?.owner === viewer.person);
-  if (owned.length > 0) return { ...base, summary: Object.fromEntries(owned.map((id, i) => [i === 0 ? 'character' : `character${i + 1}`, id])) };
-
-  // The group's events: a command in plain sight that touched only characters the viewer may see now.
-  const category = categoryOf(command.type);
-  const plain = category !== undefined && PUBLIC_CATEGORIES.has(category);
-  const onlyCharacters = fact.effects.every((e) => e.path[0] === 'characters');
   const party = characters.every((id) => {
     const c = state.characters[id];
-    return c !== undefined && inParty(c, viewer);
+    return c !== undefined && (c.owner === viewer.person || inParty(c, viewer));
   });
-  if (!plain || !onlyCharacters || !party || characters.length === 0 || visibilityNow(state, viewer) === 'none') return null;
-  return { ...base, summary: Object.fromEntries(characters.map((id, i) => [i === 0 ? 'character' : `character${i + 1}`, id])) };
+  const seesParty = party && visibilityNow(state, viewer) !== 'none';
+  const monsters = touchedMonsters(fact).filter((id) => shownMonster(state, id));
+  const sees = (t: HistoryTarget): boolean =>
+    'character' in t.target ? owned.includes(t.target.character) || (seesParty && characters.includes(t.target.character)) : monsters.includes(t.target.combatant);
+  const kept = targets.filter(sees);
+  if (owned.length > 0) return { ...base, summary: listed('character', owned), ...withTargets(kept) };
+
+  // The group's events: a command in plain sight that touched only characters the viewer may see now and monsters of
+  // the fight; what it did to a hidden monster is left out, and an event with nothing left is not shown.
+  const category = categoryOf(command.type);
+  const plain = category !== undefined && PUBLIC_CATEGORIES.has(category);
+  const onCreatures = fact.effects.every((e) => e.path[0] === 'characters' || onMonster(e));
+  if (!plain || !onCreatures || (characters.length > 0 && !seesParty) || characters.length + monsters.length === 0) return null;
+  return { ...base, summary: { ...listed('character', characters), ...listed('combatant', monsters) }, ...withTargets(kept) };
 }
 
 /** The command a decision or an undo is about. */

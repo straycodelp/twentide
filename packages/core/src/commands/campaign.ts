@@ -50,12 +50,20 @@ const settingSchema = v.variant('key', [
   v.strictObject({ key: v.literal('visibility.during'), value: v.picklist(['none', 'summary', 'summary+resources']) }),
   v.strictObject({ key: v.literal('visibility.outside'), value: v.picklist(['none', 'summary']) }),
   v.strictObject({ key: v.literal('conflictWinner'), value: v.picklist(['player', 'dm', 'ask']) }),
+  v.strictObject({ key: v.literal('monsterReveal'), value: v.picklist(['hidden', 'name', 'band']) }),
 ]);
 
 const setSetting = handler((state, args) => {
   const a = parseArgs(settingSchema, args);
   const { settings } = state.campaign;
   if (a.key === 'conflictWinner') return done(set(['campaign', 'settings', 'conflictWinner'], a.value, settings.conflictWinner));
+  if (a.key === 'monsterReveal') {
+    // Absent means `name`, so a campaign that never chose keeps no field.
+    const path = ['campaign', 'settings', 'monsterReveal'];
+    const now = settings.monsterReveal;
+    if ((now ?? 'name') === a.value) return done();
+    return done(a.value === 'name' ? drop(path, now) : put(path, a.value, now));
+  }
   const part = a.key === 'visibility.during' ? 'during' : 'outside';
   return done(set(['campaign', 'settings', 'visibility', part], a.value, settings.visibility[part]));
 });

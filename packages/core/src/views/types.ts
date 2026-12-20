@@ -7,6 +7,7 @@ import type {
   Character,
   CharacterId,
   CombatantId,
+  CreatureRef,
   CombatId,
   Initiative,
   PendingWhy,
@@ -59,11 +60,20 @@ export interface CharacterSummary {
   readonly slots?: Readonly<Record<string, { readonly used: number, readonly max: number }>>
 }
 
+/** How hurt a monster looks, from the hit points left: `hurt` while more than half, `bloodied` at half or less. */
+export type Band = 'unhurt' | 'hurt' | 'bloodied' | 'down';
+
+/**
+ * A monster from `name` up: its name, initiative, conditions (ids alone) and whether it is down. `band` from `band` up,
+ * when its hit points are known; `hp` and `entry` with `full`.
+ */
 export type MonsterView = {
   readonly kind: 'monster'
   readonly name: string
   readonly initiative: Initiative
-  readonly band?: 'unhurt' | 'bloodied' | 'nearDeath'
+  readonly down: boolean
+  readonly conditions: readonly ContentId[]
+  readonly band?: Band
   readonly hp?: { readonly current: number, readonly max: number }
   readonly entry?: ContentId
 };
@@ -125,12 +135,19 @@ export interface CommandResult {
   readonly at: LogPoint
 }
 
+export interface HistoryTarget {
+  readonly target: CreatureRef
+  readonly amount: number
+}
+
 export interface HistoryEntry {
   readonly at: LogPoint
   readonly time: number
   readonly author: PersonId | 'table'
   readonly type: string
   readonly summary: Readonly<Record<string, string | number>>
+  /** The targets of a command on several creatures, each with its amount; only those the viewer sees. */
+  readonly targets?: readonly HistoryTarget[]
   readonly status: 'accepted' | 'rejected' | 'pending'
   readonly undoable: boolean
   /** What `undo` takes for this entry; only when it is undoable. */

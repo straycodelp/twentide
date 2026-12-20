@@ -8,7 +8,10 @@ export interface EncounterMonster {
   /** Null for a monster the packs do not hold. */
   readonly monster: ContentId | null
   readonly count: number
-  readonly reveal: Extract<Reveal, 'hidden' | 'name'>
+  /** Null: not known. Each copy enters the fight with them. */
+  readonly ac: number | null
+  readonly maxHp: number | null
+  readonly reveal: Exclude<Reveal, 'full'>
 }
 
 /** What the world keeps under an encounter's id. */

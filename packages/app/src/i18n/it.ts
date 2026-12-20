@@ -925,5 +925,6 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'reason.staleTurn': 'Quel turno è già passato.',
   'reason.noCombatant': 'Non è nella battaglia, o non si può in quel turno.',
   'reason.capped': 'Fatto in parte: un valore si è fermato al suo limite.',
+  'reason.skipped': 'Fatto in parte: alcuni bersagli non sono più nel combattimento.',
   'reason.other': 'Rifiutata ({code}).',
 };

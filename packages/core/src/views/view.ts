@@ -3,9 +3,9 @@ import { commandKey } from '../log/command.ts';
 import type { Command } from '../log/types.ts';
 import { cellFor, requestsFor } from '../permissions/matrix.ts';
 import type { DerivedSheet } from '../rules/types.ts';
-import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, ItemInstance, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
+import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, Combatant, ItemInstance, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
-import type { CharacterSummary, CombatView, MonsterView, PendingView, PlayerView, View, ViewContext, Viewer } from './types.ts';
+import type { Band, CharacterSummary, CombatView, MonsterView, PendingView, PlayerView, View, ViewContext, Viewer } from './types.ts';
 
 const CATEGORIES: readonly Category[] = ['play', 'inventory', 'acquire', 'override', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'];
 const SCOPES: readonly Scope[] = ['mine', 'others', 'table'];
@@ -128,24 +128,30 @@ export function outsideView(v: PlayerView): PlayerView {
   return { ...v, characters };
 }
 
-function band(damage: number, max: number): MonsterView['band'] {
-  if (damage * 2 < max) return 'unhurt';
-  return damage * 4 < max * 3 ? 'bloodied' : 'nearDeath';
+/** The band of hit points `left` of `max`. */
+export function bandOf(left: number, max: number): Band {
+  if (left <= 0) return 'down';
+  if (left >= max) return 'unhurt';
+  return 2 * left > max ? 'hurt' : 'bloodied';
+}
+
+function monsterView(c: Extract<Combatant, { kind: 'monster' }>): MonsterView {
+  const left = c.maxHp === null ? null : Math.max(0, c.maxHp - c.damage);
+  const named: MonsterView = { kind: 'monster', name: c.name, initiative: c.initiative, down: left === 0, conditions: Object.keys(c.conditions) };
+  if (c.reveal === 'name' || c.maxHp === null || left === null) return named;
+  const banded = { ...named, band: bandOf(left, c.maxHp) };
+  if (c.reveal !== 'full') return banded;
+  return { ...banded, hp: { current: left, max: c.maxHp }, ...(c.monster === null ? {} : { entry: c.monster }) };
 }
 
 /** Combat as a player sees it: hidden monsters absent, the others by their reveal. */
-function combatView(combat: Combat, monsterMax: (entry: string) => number | null): CombatView {
+function combatView(combat: Combat): CombatView {
   const visible = shownCombatants(combat);
   const shown = combat.order.filter((id) => visible.has(id));
   const combatants = Object.fromEntries(
-    shown.map((id) => {
+    shown.flatMap((id) => {
       const c = combat.combatants[id];
-      if (!c || c.kind === 'character') return [id, c];
-      const named: MonsterView = { kind: 'monster', name: c.name, initiative: c.initiative };
-      const max = c.monster === null ? null : monsterMax(c.monster);
-      if (c.reveal === 'name' || c.monster === null || max === null) return [id, named];
-      const banded = { ...named, band: band(c.damage, max) };
-      return [id, c.reveal === 'full' ? { ...banded, hp: { current: Math.max(0, max - c.damage), max }, entry: c.monster } : banded];
+      return c ? [[id, c.kind === 'character' ? c : monsterView(c)] as const] : [];
     }),
   );
   const turn = combat.turn === null ? null : shown.includes(combat.turn) ? combat.turn : 'hidden';
@@ -180,7 +186,7 @@ function others(state: CampaignState, viewer: Viewer, ctx: ViewContext): Record<
   );
 }
 
-function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext, monsterMax: (entry: string) => number | null): PlayerView {
+function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext): PlayerView {
   const mine = Object.values(state.characters).filter((c) => c.owner === viewer.person && !c.archived);
   const pending = Object.keys(state.pending)
     .filter((key) => {
@@ -212,15 +218,13 @@ function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext, mons
     me: { person: viewer.person, role: member?.role ?? 'player', characters: mine.map((c) => c.id) },
     members: Object.fromEntries(Object.entries(state.members).map(([id, m]) => [id, { name: m.name, role: m.role }])),
     characters: { ...others(state, viewer, ctx), ...Object.fromEntries(mine.map((c) => [c.id, ownCharacter(c, shownCombatants(state.combat))])) },
-    combat: state.combat ? combatView(state.combat, monsterMax) : null,
+    combat: state.combat ? combatView(state.combat) : null,
     pending: Object.fromEntries(pending),
   };
 }
 
-/**
- * The view of `viewer`. `monsterMax` gives a monster entry's hit points, for the band and the full reveal.
- */
-export function view(state: CampaignState, viewer: Viewer, ctx: ViewContext, monsterMax: (entry: string) => number | null = () => null): View {
+/** The view of `viewer`. */
+export function view(state: CampaignState, viewer: Viewer, ctx: ViewContext): View {
   if (viewer.isDm) return { kind: 'dm', at: ctx.at, time: ctx.time, state, derived: ctx.derived };
-  return playerView(state, viewer, ctx, monsterMax);
+  return playerView(state, viewer, ctx);
 }
