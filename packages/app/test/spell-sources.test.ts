@@ -1,14 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { toRules, srdEngine, type Character, type DerivedSheet } from '@twentide/core';
-import { spellRows, spellSources } from '../src/shared/spell-sources.ts';
+import { givenSpells, spellSources } from '../src/shared/spell-sources.ts';
 
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.14.twentide.json', import.meta.url), 'utf8')) as unknown;
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8')) as unknown;
 const effect = (type: string, more: object) => ({ type, ...more });
 /** Invented: a circle that always prepares two spells and casts one of them for free, and a species that gives a cantrip. */
 const pack = {
   kind: 'pack', format: 2, id: 'table', version: '1.0.0', title: { en: 'Table pack' }, licence: 'private', visibility: 'players', languages: ['en'],
-  requires: [{ id: 'srd52', version: '5.2.1-twentide.14' }],
+  requires: [{ id: 'srd52', version: '5.2.1-twentide.15' }],
   entries: {
     'table:subclass/lantern': {
       kind: 'subclass', parent: 'srd52:class/druid', text: { en: { name: 'Lantern' } },
@@ -44,14 +44,13 @@ const sheet: DerivedSheet = srdEngine.derive(toRules(character), packs);
 const sources = (slug: string) => spellSources(character, sheet, `srd52:spell/${slug}`, (id) => packs.resolve(id));
 
 describe('one row for each spell', () => {
-  it('leaves out of the features what a class has ready', () => {
-    expect(sheet.spellcasting[0]?.ready).toContain('srd52:spell/guiding-bolt');
-    expect(spellRows(sheet).fromFeatures).toEqual(['srd52:spell/bless']);
+  it('lists outside the classes only what no class has ready, each once', () => {
+    expect(sheet.spellcasting[0]?.ready).toEqual(expect.arrayContaining(['srd52:spell/guiding-bolt', 'srd52:spell/produce-flame']));
+    expect(givenSpells(sheet).map((g) => g.spell).toSorted()).toEqual(['srd52:spell/bless', 'srd52:spell/light', 'srd52:spell/speak-with-animals']);
   });
 
-  it('leaves out of what is given what is ready or cast by a feature', () => {
-    expect(sheet.grantedSpells.map((g) => g.spell)).toEqual(expect.arrayContaining(['srd52:spell/light', 'srd52:spell/produce-flame', 'srd52:spell/bless']));
-    expect(spellRows(sheet).granted.map((g) => g.spell)).toEqual(['srd52:spell/light', 'srd52:spell/speak-with-animals']);
+  it('keeps the numbers of what gives the spell, when it has its own', () => {
+    expect(givenSpells(sheet).find((g) => g.spell === 'srd52:spell/bless')?.casting).toMatchObject({ ability: 'cha' });
   });
 });
 
@@ -73,7 +72,7 @@ describe('where a spell comes from', () => {
   it('says a pick and the trait that gives the same spell with its own numbers', () => {
     expect(sources('produce-flame')).toEqual([
       { kind: 'picked', class: DRUID, list: 'cantrips', counted: true },
-      { kind: 'granted', from: ['table:trait/glow'], casting: expect.objectContaining({ ability: 'cha' }) },
+      { kind: 'granted', from: ['table:trait/glow'], atWill: false, casting: expect.objectContaining({ ability: 'cha' }) },
     ]);
   });
 

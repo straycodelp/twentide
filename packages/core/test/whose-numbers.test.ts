@@ -10,7 +10,7 @@ const OTHER = 'chr_other001';
 const PALADIN = 'srd52:class/paladin';
 const PROTECTION = 'srd52:feature/paladin-aura-of-protection';
 const KEEN = 'table:species/keen';
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.14.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8'));
 const text = { en: { name: 'Test' } };
 const ac = (value: number, more: object = {}) => ({ type: 'modifier', target: 'ac', value, ...more });
 const when = (requires: object, value: number) => ({ type: 'when', requires, effects: [ac(value)] });

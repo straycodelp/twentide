@@ -90,7 +90,7 @@ const castBy = (r: ResourceSheet, spell: string): boolean => r.spell === spell |
 
 /** What paying for the spell spends, and the level it is cast at; a reason when it cannot be paid. */
 function payFor(packs: RulesPacks, c: Character, sheet: DerivedSheet, spell: string, facts: SpellFacts, paid: Cast['pay']): Payment | string {
-  if (paid === null) return facts.level === 0 ? { effects: [], costs: [], level: 0 } : 'invalidArgs';
+  if (paid === null) return facts.level === 0 || sheet.grantedSpells.some((g) => g.spell === spell && g.atWill) ? { effects: [], costs: [], level: facts.level } : 'invalidArgs';
   if (facts.level === 0) return 'invalidArgs';
   if ('ritual' in paid) return facts.ritual ? { effects: [], costs: [], level: facts.level } : 'notRitual';
   if ('slot' in paid) {
@@ -132,7 +132,7 @@ function besideOf(c: Character, sheet: DerivedSheet, packs: RulesPacks, used: Ca
 
 /** Whether the spell is ready: on the class's ready list, or, when no class is named, given by the sheet or cast by a use of it. */
 function isReady(sheet: DerivedSheet, caster: SpellcastingSheet | null, spell: string, paid: Cast['pay']): boolean {
-  if (caster === null) return sheet.resources.some((r) => castBy(r, spell));
+  if (caster === null) return sheet.grantedSpells.some((g) => g.spell === spell) || sheet.resources.some((r) => castBy(r, spell));
   // A spellbook's rituals are cast from the book, prepared or not.
   const fromBook = paid !== null && 'ritual' in paid && caster.preparation === 'spellbook' && caster.known?.chosen.includes(spell) === true;
   return fromBook || caster.ready.includes(spell);

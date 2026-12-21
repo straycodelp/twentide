@@ -24,10 +24,31 @@ describe('the committed pack', () => {
   });
 
   it('carries the attribution CC BY 4.0 asks for', () => {
-    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.14', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
+    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.15', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
     // The statement is on the first page of the official PDF.
     expect(committed.attribution).toContain('This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.');
     expect(committed.attribution).toContain('The material was modified');
+  });
+});
+
+describe('a counter beside a spell its entry gives', () => {
+  type Shape = { readonly type: string, readonly spell?: string, readonly free?: boolean, readonly atWill?: boolean, readonly casts?: readonly string[] };
+  const paired = Object.entries(committed.entries).flatMap(([id, entry]) => {
+    const effects = (entry.effects ?? []) as readonly Shape[];
+    const given = effects.filter((e) => e.type === 'grantSpell' && e.free !== true && e.atWill !== true).map((e) => e.spell);
+    const counters = effects.filter((e) => e.type === 'uses');
+    return given.length > 0 && counters.length > 0 ? [[id, counters.map((c) => c.casts)] as const] : [];
+  });
+
+  it('casts it without a slot, as each text says', () => {
+    expect(Object.fromEntries(paired)).toEqual({
+      'srd52:feature/draconic-sorcery-dragon-companion': [['srd52:spell/summon-dragon']],
+      'srd52:feature/paladin-faithful-steed': [['srd52:spell/find-steed']],
+      'srd52:feature/paladin-paladins-smite': [['srd52:spell/divine-smite']],
+      'srd52:feature/ranger-favored-enemy': Array.from({ length: 5 }, () => ['srd52:spell/hunters-mark']),
+      'srd52:feature/warlock-contact-patron': [['srd52:spell/contact-other-plane']],
+      'srd52:trait/gnomish-lineage-forest-gnome': [['srd52:spell/speak-with-animals']],
+    });
   });
 });
 

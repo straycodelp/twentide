@@ -9,7 +9,7 @@ export type SpellSource =
   /** A use of a feature casts it without a slot. */
   | { readonly kind: 'use', readonly resource: ResourceSheet, readonly left: number }
   /** Entries that give it; none when what gives it cannot be told. */
-  | { readonly kind: 'granted', readonly from: readonly string[], readonly casting: GrantedSpellSheet['casting'] };
+  | { readonly kind: 'granted', readonly from: readonly string[], readonly atWill: boolean, readonly casting: GrantedSpellSheet['casting'] };
 
 type Resolve = (id: string) => string | null;
 
@@ -17,14 +17,12 @@ const LISTS = ['cantrips', 'known', 'prepared'] as const;
 
 const casts = (r: ResourceSheet, spell: string): boolean => r.spell === spell || r.casts?.includes(spell) === true;
 
-/** The spells listed outside the classes: those a class has ready are listed there alone. */
-export function spellRows(sheet: DerivedSheet): { readonly fromFeatures: readonly string[], readonly granted: readonly GrantedSpellSheet[] } {
+/** The spells given outside the classes, each once: one a class has ready is listed there alone. */
+export function givenSpells(sheet: DerivedSheet): readonly Pick<GrantedSpellSheet, 'spell' | 'casting'>[] {
   const ready = new Set(sheet.spellcasting.flatMap((c) => c.ready));
-  const cast = new Set(sheet.resources.flatMap((r) => [...(r.spell === undefined ? [] : [r.spell]), ...(r.casts ?? [])]));
-  return {
-    fromFeatures: [...cast].filter((id) => !ready.has(id)),
-    granted: sheet.grantedSpells.filter((g) => !ready.has(g.spell) && !cast.has(g.spell)),
-  };
+  const cast = sheet.resources.flatMap((r) => [...(r.spell === undefined ? [] : [r.spell]), ...(r.casts ?? [])]);
+  const spells = new Set([...sheet.grantedSpells.map((g) => g.spell), ...cast]);
+  return [...spells].filter((id) => !ready.has(id)).map((spell) => ({ spell, casting: sheet.grantedSpells.find((g) => g.spell === spell)?.casting ?? null }));
 }
 
 function fromClass(character: Character, caster: SpellcastingSheet, spell: string, resolve: Resolve): SpellSource[] {
@@ -47,6 +45,6 @@ export function spellSources(character: Character, sheet: DerivedSheet, spell: s
   return [
     ...sheet.spellcasting.flatMap((caster) => fromClass(character, caster, spell, resolve)),
     ...sheet.resources.filter((r) => casts(r, spell)).map((resource): SpellSource => ({ kind: 'use', resource, left: usesLeft(character, resource) })),
-    ...sheet.grantedSpells.filter((g) => g.spell === spell).map(({ from, casting }): SpellSource => ({ kind: 'granted', from, casting })),
+    ...sheet.grantedSpells.filter((g) => g.spell === spell).map(({ from, atWill, casting }): SpellSource => ({ kind: 'granted', from, atWill, casting })),
   ];
 }

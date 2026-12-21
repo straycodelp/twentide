@@ -9,7 +9,7 @@ import { campaign, create, HERO, type Session } from './session.ts';
 interface Raw {
   readonly entries: Readonly<Record<string, { readonly data?: object }>>
 }
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.14.twentide.json', import.meta.url), 'utf8')) as Raw;
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8')) as Raw;
 
 const pack = (id: string, over: Record<string, unknown>) => ({
   kind: 'pack', format: 2, id, version: '1.0.0', title: { en: id }, licence: 'private', visibility: 'players', languages: ['en'],

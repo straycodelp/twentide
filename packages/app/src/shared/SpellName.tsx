@@ -60,7 +60,8 @@ function useSourceText(sources: readonly SpellSource[]): (source: SpellSource) =
       case 'granted': {
         const given = source.from.length > 0 ? t('spells.fromEntry', { from: source.from.map(name).join(', ') }) : t('spells.fromOther');
         const { casting } = source;
-        return casting === null ? given : `${given} ${t('spells.grantedNumbers', { dc: casting.saveDc, attack: signed(casting.attackBonus), ability: t(`ability.${casting.ability}` as MessageKey) })}`;
+        const will = source.atWill ? `${given} ${t('cast.atWill')}.` : given;
+        return casting === null ? will : `${will} ${t('spells.grantedNumbers', { dc: casting.saveDc, attack: signed(casting.attackBonus), ability: t(`ability.${casting.ability}` as MessageKey) })}`;
       }
     }
   };

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import type { Character, DerivedSheet, SpellcastingSheet, SpellPickSheet } from '@twentide/core';
-import { useI18n } from '../i18n/index.ts';
+import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Fold } from '../ui/Fold.tsx';
 import { Badge, Btn, Overlay, Segmented } from '../ui/kit.tsx';
@@ -11,8 +11,8 @@ import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
 import { LevelMark } from './LevelMark.tsx';
 import type { Send } from './Play.tsx';
-import { GrantedSpells, SpellsTab } from './SheetParts.tsx';
-import { spellRows } from './spell-sources.ts';
+import { signed, SpellsTab } from './SheetParts.tsx';
+import { givenSpells } from './spell-sources.ts';
 import { SpellName } from './SpellName.tsx';
 
 const SHOWN_MATCHES = 40;
@@ -55,8 +55,7 @@ export function SpellsSection({ force, ...props }: Omit<Props, 'caster'> & { rea
         />
       )}
       <SpellsTab character={character} sheet={sheet} force={force} after={(caster) => <ClassSpells {...props} caster={caster} view={view} />} />
-      {ready && <GrantedSpells character={character} sheet={sheet} />}
-      {ready && <FeatureSpells {...props} />}
+      {ready && <GivenSpells {...props} />}
     </>
   );
 }
@@ -151,29 +150,38 @@ function Ready({ character, sheet, caster, casting, onCast, disabled }: {
   );
 }
 
-/** The spells a feature casts without a slot that no class has ready: those are cast from the class's list, which offers the use too. */
-function FeatureSpells({ character, sheet, send, disabled, party, combat }: Omit<Props, 'caster'>) {
-  const { t } = useI18n();
-  const { spell } = useContent();
+/** The spells that species, feats and features give, or cast without a slot, and that no class has ready. */
+function GivenSpells({ character, sheet, send, disabled, party, combat }: Omit<Props, 'caster'>) {
+  const { t, locale } = useI18n();
+  const { nameOf, spell } = useContent();
+  const ordered = useOrdered();
   const [casting, setCasting] = useState<string | null>(null);
-  const spells = spellRows(sheet).fromFeatures;
-  if (spells.length === 0) return null;
+  const given = new Map(givenSpells(sheet).map((g) => [g.spell, g.casting]));
+  if (given.size === 0) return null;
   return (
     <>
-      <h4 className={HEADING}>{t('spells.fromFeature')}</h4>
-      <ul className={LIST}>
-        {spells.map((id) => (
-          <li key={id} className={ROW}>
-            <LevelMark level={spell(id)?.level ?? 0} />
-            <span className="flex-1"><SpellName character={character} sheet={sheet} spell={id} /></span>
-            {send && (
-              <Btn size="sm" variant="accent" disabled={disabled} onClick={() => setCasting(casting === id ? null : id)}>
-                {t('cast.button')}
-              </Btn>
-            )}
-            {send && casting === id && <CastSpell character={character} sheet={sheet} spell={id} caster={null} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
-          </li>
-        ))}
+      <h4 className={HEADING}>{t('spells.granted')}</h4>
+      <ul className={LIST} aria-label={t('spells.granted')}>
+        {ordered([...given.keys()]).map((id) => {
+          const numbers = given.get(id);
+          return (
+            <li key={id} className={ROW}>
+              <LevelMark level={spell(id)?.level ?? 0} />
+              <span className="flex-1"><SpellName character={character} sheet={sheet} spell={id} /></span>
+              {numbers && (
+                <span className="text-sm text-muted-foreground tabular-nums">
+                  {t('spells.grantedNumbers', { dc: numbers.saveDc, attack: signed(numbers.attackBonus), ability: t(`ability.${numbers.ability}` as MessageKey) })}
+                </span>
+              )}
+              {send && (
+                <Btn size="sm" variant="accent" disabled={disabled} aria-expanded={casting === id} aria-label={`${t('cast.button')} ${nameOf(id, locale)}`} onClick={() => setCasting(casting === id ? null : id)}>
+                  {t('cast.button')}
+                </Btn>
+              )}
+              {send && casting === id && <CastSpell character={character} sheet={sheet} spell={id} caster={null} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
+            </li>
+          );
+        })}
       </ul>
     </>
   );

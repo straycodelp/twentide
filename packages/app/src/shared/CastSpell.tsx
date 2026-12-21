@@ -135,7 +135,7 @@ function waysToCast(
   nameOf: (id: string) => string,
 ): Way[] {
   if (facts.level === 0) return [{ key: 'free', label: t('cast.free'), pay: null }];
-  const ways: Way[] = [];
+  const ways: Way[] = sheet.grantedSpells.some((g) => g.spell === spell && g.atWill) ? [{ key: 'free', label: t('cast.atWill'), pay: null }] : [];
   for (let level = facts.level; level <= MAX_LEVEL; level++) {
     const left = (sheet.spellSlots[level - 1] ?? 0) - (character.slots.used[String(level)] ?? 0);
     if (left > 0) ways.push({ key: `slot:${level}`, label: t('cast.slot', { level: String(level), left: String(left) }), pay: { slot: level } });

@@ -32,7 +32,7 @@ import {
 import { nonceOf } from './nonce.ts';
 
 export const packs = srdEngine.loadPacks([
-  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.14.twentide.json', import.meta.url), 'utf8')) as unknown,
+  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8')) as unknown,
 ]);
 export const handlers = createHandlers(srdEngine, packs);
 export const rules = createRulesCheck(srdEngine, packs);

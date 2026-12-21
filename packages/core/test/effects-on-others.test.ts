@@ -8,7 +8,7 @@ import { campaign, create, HERO, type Session } from './session.ts';
 const ALLY = 'chr_ally0001';
 const AURA = 'table:trait/aura';
 const OATH = 'table:feat/oath';
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.14.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8'));
 const text = { en: { name: 'Test' } };
 const bonus = { type: 'modifier', target: 'ac', value: 2 };
 const base = { kind: 'pack', format: 1, version: '1.0.0', title: { en: 'Test' }, licence: 'private', visibility: 'players', languages: ['en'] };

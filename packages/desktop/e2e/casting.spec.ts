@@ -56,7 +56,7 @@ test('casting: a spell two things give has one row, which says where it comes fr
   const bless = page.getByRole('listitem').filter({ hasText: /Bless|Benedizione/ });
   // Not prepared: the counter alone casts it.
   await expect(bless).toHaveCount(1);
-  await expect(page.getByText(either('From features', 'Dai privilegi'))).toBeVisible();
+  await expect(page.getByText(either('From species and features', 'Da specie e privilegi'))).toBeVisible();
 
   await page.getByRole('radio', { name: either('Manage', 'Gestisci') }).click();
   const preparation = page.locator('.cast .fold').last();
@@ -67,7 +67,7 @@ test('casting: a spell two things give has one row, which says where it comes fr
   await page.getByRole('radio', { name: either('Ready', 'Pronti') }).click();
   await expect(page.getByRole('list', { name: either('Ready to cast', 'Pronti da lanciare') })).toContainText(/Bless|Benedizione/);
   await expect(bless).toHaveCount(1);
-  await expect(page.getByText(either('From features', 'Dai privilegi'))).toHaveCount(0);
+  await expect(page.getByText(either('From species and features', 'Da specie e privilegi'))).toHaveCount(0);
 
   await bless.getByRole('button', { name: /2 (sources|provenienze)/ }).click();
   const whence = page.getByRole('list', { name: either('Where it comes from', 'Da dove arriva') });
@@ -76,12 +76,37 @@ test('casting: a spell two things give has one row, which says where it comes fr
   await program.shot('spell-sources');
 });
 
+test('casting: a paladin casts the smite a feature gives, with its free use and then with a slot', async ({ program }) => {
+  const { page } = program;
+  await campaignWithCharacter(program, 'Aldo', /^(Paladin|Paladino)$/);
+  await page.evaluate(async () => {
+    const { twentide } = window as unknown as { twentide: { snapshot(): Promise<{ view: { state: { characters: Record<string, unknown> } } }>, submit(type: string, args: object): Promise<unknown> } };
+    const [character] = Object.keys((await twentide.snapshot()).view.state.characters);
+    await twentide.submit('gainLevel', { character, class: 'srd52:class/paladin', hp: 'average' });
+  });
+  await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
+  await page.getByRole('radio', { name: either('Ready', 'Pronti') }).click();
+  const smite = page.getByRole('button', { name: /^(Cast|Lancia) (Divine Smite|Punizione divina)$/i });
+  const panel = page.locator('.cast-panel');
+  const uses = page.getByRole('group', { name: /^(Paladin.s Smite|Punizione del paladino)$/i }).first();
+
+  await smite.click();
+  await program.shot('casting-given');
+  await panel.getByRole('radio', { name: /^(A use of|Un utilizzo di)/ }).check();
+  await panel.getByRole('button', { name: either('Cast', 'Lancia') }).click();
+  await expect(uses).toContainText('1/ 1');
+  await smite.click();
+  await panel.getByRole('radio', { name: /slot/i }).first().check();
+  await panel.getByRole('button', { name: either('Cast', 'Lancia') }).click();
+  await expect(page.getByRole('group', { name: /(Level|Livello) 1: 1 (of|su) 2/ })).toBeVisible();
+});
+
 test('casting: a shared counter, a feature beside the spell, and the concentration save', async ({ program }) => {
   const { page } = program;
   await openComet(program);
 
   await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
-  await page.getByRole('button', { name: /^(Cast|Lancia)$/ }).click();
+  await page.getByRole('button', { name: /^(Cast|Lancia) / }).click();
   const panel = page.locator('.cast-panel');
   await panel.getByRole('checkbox', { name: 'Surge' }).check();
   await program.shot('casting-with-feature');
@@ -132,7 +157,7 @@ test('casting: a shared counter, a feature beside the spell, and the concentrati
   await page.getByLabel(/Giocato da|Played by/).selectOption({ label: 'Alice' });
   await expect(player.locator('.sheet-head')).toContainText('Ivo');
   await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
-  await page.getByRole('button', { name: /^(Cast|Lancia)$/ }).click();
+  await page.getByRole('button', { name: /^(Cast|Lancia) / }).click();
   await panel.getByRole('button', { name: either('Cast', 'Lancia') }).click();
   await expect(save).toBeVisible();
   await page.getByRole('button', { name: either('Damage', 'Danno') }).first().click();

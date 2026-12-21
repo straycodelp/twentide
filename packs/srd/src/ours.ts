@@ -13,6 +13,24 @@ const INSPIRATION: Readonly<Record<string, 'longRest' | 'turnStart'>> = {
   'srd52:feature/champion-heroic-warrior': 'turnStart',
 };
 
+/** The spell that each use of an entry's counter casts without a slot, by the entry's own text. */
+const CASTS: Readonly<Record<string, string>> = {
+  'srd52:feature/draconic-sorcery-dragon-companion': 'srd52:spell/summon-dragon',
+  'srd52:feature/paladin-faithful-steed': 'srd52:spell/find-steed',
+  'srd52:feature/paladin-paladins-smite': 'srd52:spell/divine-smite',
+  'srd52:feature/ranger-favored-enemy': 'srd52:spell/hunters-mark',
+  'srd52:feature/warlock-contact-patron': 'srd52:spell/contact-other-plane',
+  'srd52:trait/gnomish-lineage-forest-gnome': 'srd52:spell/speak-with-animals',
+};
+
+/** The entry with the spell its uses cast. */
+function withCasts(id: string, draft: Draft): Draft {
+  const spell = CASTS[id];
+  if (spell === undefined) return draft;
+  const effects = (draft.effects ?? []).map((e) => ((e as { readonly type?: string }).type === 'uses' ? { ...(e as object), casts: [spell] } : e));
+  return { ...draft, effects };
+}
+
 /** Whether a condition leaves who has it Incapacitated, by its English text. */
 const incapacitates = (id: string, draft: Draft): boolean =>
   id === INCAPACITATED || /\bYou have the Incapacitated\b/.test(draft.text['en']?.['desc'] ?? '');
@@ -29,5 +47,6 @@ export function withOurs(id: string, draft: Draft): Draft {
   }
   const inspiration = INSPIRATION[id];
   const use = { ...(inspiration === undefined ? {} : { inspiration }), ...(draft.parent === METAMAGIC ? { withSpell: true } : {}) };
-  return Object.keys(use).length === 0 ? draft : { ...draft, use };
+  const cast = withCasts(id, draft);
+  return Object.keys(use).length === 0 ? cast : { ...cast, use };
 }

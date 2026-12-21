@@ -19,6 +19,7 @@ export function grantedOf(sheet: EngineSheet, index: PackIndex): GrantedSpellShe
     return {
       spell,
       from: giversOf(sheet, index, spell),
+      atWill: sheet.atWillSpells.includes(spell),
       casting: casting ? { ability: casting.ability, saveDc: casting.saveDc, attackBonus: casting.attackBonus } : null,
     };
   });

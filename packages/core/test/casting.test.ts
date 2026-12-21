@@ -12,7 +12,7 @@ const trait = (slug: string) => `table:trait/${slug}`;
 const ORBIT = `uses:${trait('orbit')}`;
 
 const entry = (kind: string, effects: readonly unknown[], data: Record<string, unknown> = {}) => ({ kind, text: { en: { name: 'Test' } }, data, rules: { effects } });
-const traits = ['orbit', 'surge', 'echo', 'plain', 'gift'];
+const traits = ['orbit', 'surge', 'echo', 'plain', 'gift', 'gleam', 'breeze'];
 const entries = {
   'table:species/comet': entry('species', traits.map((s) => ({ type: 'trait', id: trait(s) })), { size: 'medium', speed: 30 }),
   // One counter, two spells.
@@ -23,9 +23,13 @@ const entries = {
   [trait('plain')]: entry('trait', [{ type: 'uses', term: 1, recharge: 'long' }]),
   // A spell on no list of the class, cast once between rests.
   [trait('gift')]: entry('trait', [{ type: 'grantSpell', spell: spell('shield-of-faith'), free: true }]),
+  // Always prepared, cast with the character's slots.
+  [trait('gleam')]: entry('trait', [{ type: 'grantSpell', spell: spell('command') }]),
+  // Cast without a slot as often as wanted.
+  [trait('breeze')]: entry('trait', [{ type: 'grantSpell', spell: spell('mage-armor'), atWill: true }]),
 };
 
-const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.14.twentide.json', import.meta.url), 'utf8'));
+const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8'));
 const packWith = (over: Record<string, unknown> = {}) => ({
   kind: 'pack', format: 1, id: 'table', version: '1.0.0', title: { en: 'Test' }, licence: 'private', visibility: 'players', languages: ['en'],
   engine: { name: 'srd-rules-engine', format: '1' }, requires: [{ id: 'srd52', version: '1.0.0' }], entries: { ...entries, ...over },
@@ -101,6 +105,28 @@ describe('a spell a species gives', () => {
     const free = sheet(s).resources.find((r) => r.spell === spell('shield-of-faith'));
     expect(cast(s, bless({ spell: spell('shield-of-faith'), pay: { use: free?.id } }))).toMatchObject(accepted);
     expect(hero(s, ALLY).effects['eff_bless002']).toBeDefined();
+  });
+});
+
+describe('a spell given outside the classes', () => {
+  const given = (slug: string, pay: unknown) => missile({ class: null, spell: spell(slug), pay });
+
+  it('is ready, and a slot casts it without asking the DM', () => {
+    const s = table();
+    expect(cast(s, given('command', { slot: 1 }))).toMatchObject(accepted);
+    expect(hero(s).slots.used).toEqual({ 1: 1 });
+    expect(cast(s, given('command', null)).reasons).toEqual([{ code: 'invalidArgs' }]);
+  });
+
+  it('given at will costs nothing', () => {
+    const s = table();
+    expect(sheet(s).grantedSpells.find((g) => g.spell === spell('mage-armor'))).toMatchObject({ atWill: true });
+    expect(cast(s, given('mage-armor', null))).toMatchObject(accepted);
+    expect(hero(s).slots.used).toEqual({});
+  });
+
+  it('that nothing gives still waits for the DM', () => {
+    expect(cast(table(), given('charm-person', { slot: 1 }))).toMatchObject({ status: 'pending', exceptions: ['spellNotReady'] });
   });
 });
 

@@ -103,7 +103,12 @@ const hero = (of: Partial<RulesCharacter>, cls = 'srd52:class/fighter', levels =
 describe('the sheets from the content format', () => {
   const old = srdEngine.loadPacks([formatOne(source, pack)]);
   const now = srdEngine.loadPacks([pack]);
-  const same = (name: string, character: RulesCharacter) => expect(srdEngine.derive(character, now), name).toEqual(srdEngine.derive(character, old));
+  /** Without the spells a counter casts, which are ours alone. */
+  const sheet = (character: RulesCharacter, packs: typeof now) => {
+    const derived = srdEngine.derive(character, packs);
+    return { ...derived, resources: derived.resources.map(({ casts: _casts, ...rest }) => rest) };
+  };
+  const same = (name: string, character: RulesCharacter) => expect(sheet(character, now), name).toEqual(sheet(character, old));
 
   it.each(ids('class'))('are the same for %s from level 1 to 20', (cls) => {
     for (let level = 1; level <= 20; level++) same(`${cls} ${level}`, hero({}, cls, level));

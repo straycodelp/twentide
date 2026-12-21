@@ -17,7 +17,7 @@ const names = (text: string, field: string): boolean => new RegExp(`\`${field}\\
 describe('packs/FORMAT.md', () => {
   it('has an example that can be added beside the SRD', () => {
     const example = parseAnyPack(JSON.parse(/```json\n([\s\S]*?)```/.exec(doc)?.[1] ?? ''));
-    const srd = parseAnyPack(JSON.parse(read('../../../packs/srd/srd52-5.2.1-twentide.14.twentide.json')));
+    const srd = parseAnyPack(JSON.parse(read('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json')));
     if (example.format !== 2) throw new Error('the example is of format 2');
     expect(addingProblems(example, [srd])).toEqual([]);
     expect(srdEngine.loadPacks([srd, example]).skipped).toEqual([]);

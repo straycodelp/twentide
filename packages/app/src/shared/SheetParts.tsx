@@ -6,15 +6,12 @@ import { useI18n, type MessageKey, type Translate } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, SectionTitle, Warning } from '../ui/kit.tsx';
 import { staleParams } from './key-label.ts';
-import { LevelMark } from './LevelMark.tsx';
 import { resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
 import { ABILITIES, ScoresEdit } from './EditCharacter.tsx';
 import { Explain } from './Explain.tsx';
 import { slugText } from './outcome.ts';
 import type { Send } from './Play.tsx';
-import { spellRows } from './spell-sources.ts';
-import { SpellName } from './SpellName.tsx';
 
 export const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 
@@ -191,34 +188,6 @@ export function SpellsTab({ character, sheet, force, after }: Context & { readon
         </div>
       ))}
     </div>
-  );
-}
-
-/** The spells given outside the classes that nothing else on the sheet lists. */
-export function GrantedSpells({ character, sheet }: { readonly character: Character, readonly sheet: DerivedSheet }) {
-  const { t } = useI18n();
-  const { spell } = useContent();
-  const { granted } = spellRows(sheet);
-  if (granted.length === 0) return null;
-  return (
-    <Part title={t('spells.granted')}>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {granted.map((g) => {
-          const level = spell(g.spell)?.level;
-          return (
-            <li key={g.spell} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border px-3 py-2">
-              {level !== undefined && <LevelMark level={level} />}
-              <span className="flex-1"><SpellName character={character} sheet={sheet} spell={g.spell} /></span>
-              {g.casting && (
-                <span className="text-sm text-muted-foreground tabular-nums">
-                  {t('spells.grantedNumbers', { dc: g.casting.saveDc, attack: signed(g.casting.attackBonus), ability: t(`ability.${g.casting.ability}` as MessageKey) })}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </Part>
   );
 }
 
