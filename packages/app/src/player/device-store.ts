@@ -20,7 +20,8 @@ async function open(): Promise<IDBDatabase> {
 }
 
 export interface DeviceStore extends PackStore {
-  readonly seed: () => Promise<Uint8Array>
+  /** The device's key at a campaign, made the first time: a restored one is another campaign, where the old key is revoked. */
+  readonly seed: (campaign: string) => Promise<Uint8Array>
   readonly invitation: () => Promise<{ invitation: Invitation, name: string } | null>
   readonly saveInvitation: (invitation: Invitation, name: string) => Promise<void>
   readonly client: (campaign: string) => Promise<ClientState | null>
@@ -40,11 +41,12 @@ export async function openDeviceStore(): Promise<DeviceStore> {
     });
   };
   return {
-    seed: async () => {
-      const stored = await get<Uint8Array>('device-seed');
+    seed: async (campaign) => {
+      // A phone that joined when it had one key for everything goes on with it there.
+      const stored = (await get<Uint8Array>(`device-seed:${campaign}`)) ?? ((await get(`client:${campaign}`)) ? await get<Uint8Array>('device-seed') : undefined);
       if (stored) return stored;
       const seed = crypto.getRandomValues(new Uint8Array(32));
-      await put('device-seed', seed);
+      await put(`device-seed:${campaign}`, seed);
       return seed;
     },
     invitation: async () => (await get<{ invitation: Invitation, name: string }>('invitation')) ?? null,

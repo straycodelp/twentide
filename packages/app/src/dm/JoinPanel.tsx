@@ -7,6 +7,7 @@ import { personId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Badge, Btn, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { likelyPlayer } from './likely-player.ts';
 import { PlayerCharacters } from './PlayerCharacters.tsx';
 
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
@@ -60,7 +61,7 @@ function Request({ request, state, run, refuse }: {
 }) {
   const { t } = useI18n();
   const players = Object.entries(state.members).filter(([, m]) => m.role === 'player');
-  const [person, setPerson] = useState(NEW);
+  const [person, setPerson] = useState(() => likelyPlayer(state, request.name) ?? NEW);
   const [name, setName] = useState(request.name);
   const [busy, setBusy] = useState(false);
   const admit = async (): Promise<void> => {

@@ -10,8 +10,8 @@ import {
   BackupError,
   createCampaign,
   inspectBackup,
+  prepareRestore,
   readCampaign,
-  restoreBackup,
   rotateBackups,
   sameVolume,
   savedFormat,
@@ -19,7 +19,6 @@ import {
   systemRandom,
   unsealed,
   writeBackup,
-  type KeySealer,
 } from '../src/index.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'twentide-backup-'));
@@ -47,7 +46,7 @@ describe('backups', () => {
     storage.close();
 
     expect(await inspectBackup(backup, unsealed)).toMatchObject({ name: 'Restore me', lastChange: new Date(1_000).toISOString() });
-    restoreBackup(backup, path);
+    (await prepareRestore(backup, path, null))();
     const restored = new SqliteStorage(path);
     expect((await restored.readFacts(null)).map((f) => f.seq)).toEqual([1]);
     expect((await readCampaign(restored))?.name).toBe('Restore me');
@@ -60,7 +59,7 @@ describe('backups', () => {
     writeBackup(storage, backup);
     storage.close();
     writeFileSync(path, 'not a database');
-    restoreBackup(backup, path);
+    (await prepareRestore(backup, path, null))();
     const restored = new SqliteStorage(path);
     expect((await readCampaign(restored))?.name).toBe('Lost');
     restored.close();
@@ -71,12 +70,6 @@ describe('backups', () => {
     writeFileSync(junk, 'hello');
     await expect(inspectBackup(junk, unsealed)).rejects.toThrow(BackupError);
     await expect(inspectBackup(join(dir, 'missing'), unsealed)).rejects.toThrow(BackupError);
-    const { storage } = await campaign('Foreign keys');
-    const backup = join(dir, 'foreign.twentide-backup');
-    writeBackup(storage, backup);
-    storage.close();
-    const other: KeySealer = { kind: 'other', seal: async (b) => b, open: async (b) => b };
-    await expect(inspectBackup(backup, other)).rejects.toThrow('sealed by "none"');
   });
 
   it('writes automatic backups only when something changed, and keeps the newest', async () => {

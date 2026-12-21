@@ -1,10 +1,10 @@
-// Backups of a campaign: a copy of the whole database, keys sealed as they are,
-// so it restores only on this PC and for this user.
+// Backups of a campaign: a copy of the whole database, keys sealed as they are. Restored where they open, it is the
+// same table; anywhere else the campaign gets new keys and is a new table for the phones.
 import { copyFileSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { STATE_SCHEMA_VERSION, type Fact, type Storage } from '@twentide/core';
-import { openKeys, readCampaign, type CampaignRecord } from './campaign.ts';
+import { openKeys, readCampaign, renewCampaign, type CampaignRecord, type KeyMaking } from './campaign.ts';
 import type { KeySealer } from './sealer.ts';
 import { SCHEMA_VERSION, SqliteStorage } from './storage.ts';
 
@@ -17,6 +17,8 @@ export interface BackupInfo {
   readonly name: string
   /** When the last fact in it was recorded, as ISO 8601; null for a campaign with none. */
   readonly lastChange: string | null
+  /** Whether this program opens its keys: false for a backup of another PC or another user. */
+  readonly keysOpen: boolean
 }
 
 export class BackupError extends Error {
@@ -69,15 +71,18 @@ export async function inspectBackup(path: string, sealer: KeySealer): Promise<Ba
     const version = Number((database.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
     if (check.integrity_check !== 'ok') throw new BackupError('the file is damaged');
     if (version < 1 || version > SCHEMA_VERSION) throw new BackupError('not a campaign backup, or written by a newer program');
+    // Ours has only tables: anything that runs by itself was put there by someone else.
+    const active = database.prepare("SELECT 1 FROM sqlite_schema WHERE type IN ('trigger', 'view') LIMIT 1").get();
+    if (active) throw new BackupError('not a campaign backup');
     const kept = database.prepare("SELECT value FROM kv WHERE key = 'campaign'").get() as { value: string } | undefined;
     if (!kept) throw new BackupError('there is no campaign in this file');
     const record = JSON.parse(kept.value) as CampaignRecord;
-    await openKeys(record, sealer);
+    const keysOpen = await openKeys(record, sealer).then(() => true, () => false);
     const last = database.prepare('SELECT body FROM facts ORDER BY id DESC LIMIT 1').get() as { body: string } | undefined;
     const fact = last ? (JSON.parse(last.body) as Pick<Fact, 'time' | 'sv'>) : null;
     if (fact && fact.sv > STATE_SCHEMA_VERSION) throw new BackupError('written by a newer program');
     const time = fact?.time ?? null;
-    return { campaignId: record.id, name: record.name, lastChange: time === null ? null : new Date(time).toISOString() };
+    return { campaignId: record.id, name: record.name, lastChange: time === null ? null : new Date(time).toISOString(), keysOpen };
   } catch (error) {
     if (error instanceof BackupError) throw error;
     throw new BackupError(`the file cannot be opened: ${error instanceof Error ? error.message : String(error)}`);
@@ -86,12 +91,35 @@ export async function inspectBackup(path: string, sealer: KeySealer): Promise<Ba
   }
 }
 
-/** Puts a copy of the backup at `databasePath`. The database there must be closed; its journal is discarded. */
-export function restoreBackup(backupPath: string, databasePath: string): void {
+const JOURNALS = ['-wal', '-shm'];
+
+const discard = (path: string, suffixes: readonly string[]): void => {
+  for (const suffix of suffixes) rmSync(`${path}${suffix}`, { force: true });
+};
+
+/**
+ * Copies the backup beside `databasePath` and, given `making`, makes the copy a new table with new keys. Nothing is
+ * replaced until the function it returns is called: the database there must be closed by then; its journal is discarded.
+ */
+export async function prepareRestore(backupPath: string, databasePath: string, making: KeyMaking | null): Promise<() => void> {
   const partial = `${databasePath}.restoring`;
+  discard(partial, ['', ...JOURNALS]);
   copyFileSync(backupPath, partial);
-  for (const suffix of ['-wal', '-shm']) rmSync(`${databasePath}${suffix}`, { force: true });
-  renameSync(partial, databasePath);
+  if (making) {
+    const storage = new SqliteStorage(partial);
+    try {
+      await renewCampaign(storage, making);
+    } catch (error) {
+      storage.close();
+      discard(partial, ['', ...JOURNALS]);
+      throw new BackupError(`the campaign in this file cannot be read: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    }
+    storage.close();
+  }
+  return () => {
+    discard(databasePath, JOURNALS);
+    renameSync(partial, databasePath);
+  };
 }
 
 /** Deletes the oldest automatic backups of a campaign beyond `keep`; touches no other file. */

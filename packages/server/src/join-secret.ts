@@ -24,6 +24,8 @@ export async function keepSecret(secret: string, { storage, clock, sealer }: Por
   await storage.put(KEY, { sealer: sealer.kind, sealed, at: await clock.now() });
 }
 
+export const forgetSecret = (storage: Storage): Promise<void> => storage.put(KEY, null);
+
 /** The secret kept a moment ago, once, or a new one. */
 export async function openingSecret({ storage, clock, sealer, random }: Ports & { readonly random: Random }): Promise<string> {
   const kept = (await storage.get(KEY)) as unknown as Kept | null;

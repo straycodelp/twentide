@@ -18,7 +18,7 @@ import {
   type Connection,
   type OutboxEntry,
 } from '@twentide/core';
-import { createCampaign, Host, openDm, restoreBackup, writeBackup, socketConnection, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type JoinPayload, type KeySealer, type PackFile } from '../src/index.ts';
+import { createCampaign, Host, openDm, prepareRestore, writeBackup, socketConnection, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type JoinPayload, type KeySealer, type PackFile } from '../src/index.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const packs: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
@@ -64,9 +64,7 @@ describe('the program on the LAN', () => {
     writeFileSync(join(appDir, 'index.html'), '<!doctype html><title>Twentide</title>');
     const path = join(dir, 'campaign.db');
     const storage = new SqliteStorage(path);
-    const { record, code } = await createCampaign(storage, { name: 'The Keep', random: systemRandom, now: new Date('2026-12-16T20:00:00Z'), sealer: unsealed });
-    expect(code).toMatch(/^([0-9A-Z]{4}-){6}[0-9A-Z]{4}$/);
-    expect(JSON.stringify(record)).not.toContain(code);
+    const record = await createCampaign(storage, { name: 'The Keep', random: systemRandom, now: new Date('2026-12-16T20:00:00Z'), sealer: unsealed });
 
     const host = await open(storage);
     const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
@@ -174,7 +172,7 @@ describe('the program on the LAN', () => {
     await host.stop();
     storage.close();
 
-    restoreBackup(backup, path);
+    (await prepareRestore(backup, path, null))();
     const reopened = new SqliteStorage(path);
     const again = await open(reopened);
     const back = new TableClient(saved as unknown as ClientState, { key: phoneKey, random: systemRandom, clock: systemClock });
@@ -215,7 +213,7 @@ describe('the program on the LAN', () => {
   it('keeps its keys sealed: the database alone does not hold them, and another sealer does not open them', async () => {
     const path = join(dir, 'sealed.db');
     const storage = new SqliteStorage(path);
-    const { record } = await createCampaign(storage, { name: 'Sealed', random: systemRandom, now: new Date(), sealer: reversing });
+    const record = await createCampaign(storage, { name: 'Sealed', random: systemRandom, now: new Date(), sealer: reversing });
     const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer: reversing, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' });
     const seeds = [host.keys.authority.secretKey, host.keys.table.secretKey, host.keys.dm.secretKey].map((k) => toBase64Url(k));
     await host.stop();

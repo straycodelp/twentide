@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { DeskBridge } from '@twentide/desktop/bridge';
 import { loadContent, type Content } from '../content.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
@@ -29,7 +29,7 @@ const RANK: Readonly<Partial<Record<Tab, number>>> = { fight: 0, characters: 1, 
 /** The tab that starts each group of the menu. */
 const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', history: 'nav.world', campaign: 'nav.settings' };
 
-function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, readonly onCreated: (code: string) => void }) {
+function NewCampaign({ bridge }: { readonly bridge: DeskBridge }) {
   const { t } = useI18n();
   const [name, setName] = useState('');
   const [dmName, setDmName] = useState('');
@@ -39,7 +39,7 @@ function NewCampaign({ bridge, onCreated }: { readonly bridge: DeskBridge, reado
     setBusy(true);
     setError(null);
     try {
-      onCreated((await bridge.create({ name, dmName })).code);
+      await bridge.create({ name, dmName });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
       setBusy(false);
@@ -90,7 +90,6 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const { snapshot, run, toasts, dismiss } = useDesk(bridge);
   const [tab, setTab] = useState<Tab>('join');
   const [visit, setVisit] = useState(0);
-  const [code, setCode] = useState<string | null>(null);
   const { content, failed } = useProgramContent(bridge, snapshot?.packs.map((p) => p.hash).join(' ') ?? '');
   const askDue = useCallback<AskDue>(
     async (character) => {
@@ -105,21 +104,17 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
     [bridge],
   );
   useEffect(() => bridge.onOpen(setTab), [bridge]);
+  // A campaign restored under new keys has a new id, and its players are waiting for the QR.
+  const campaign = snapshot?.campaign?.id;
+  const shown = useRef(campaign);
+  useEffect(() => {
+    if (shown.current !== undefined && campaign !== undefined && shown.current !== campaign) setTab('join');
+    shown.current = campaign ?? shown.current;
+  }, [campaign]);
   useEffect(() => void bridge.setLocale(locale), [bridge, locale]);
 
-  if (code) {
-    return (
-      <Gate title={t('dm.code.title')}>
-        <p className="recovery rounded-md bg-sunken px-3 py-3 font-mono text-lg font-bold break-words">{code}</p>
-        <p className="text-muted-foreground">{t('dm.code.body')}</p>
-        <Btn variant="primary" onClick={() => setCode(null)}>
-          {t('dm.code.done')}
-        </Btn>
-      </Gate>
-    );
-  }
   if (!snapshot) return <Status>{t('common.loading')}</Status>;
-  if (snapshot.phase === 'new') return <NewCampaign bridge={bridge} onCreated={setCode} />;
+  if (snapshot.phase === 'new') return <NewCampaign bridge={bridge} />;
   if (snapshot.phase === 'newer') {
     return (
       <Gate title={t('dm.newer.title')}>

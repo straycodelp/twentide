@@ -50,6 +50,7 @@ import { TableError } from './errors.ts';
 import { RateLimiter } from './rate-limit.ts';
 import { SendQueue } from './send-queue.ts';
 import { SerialQueue } from './serial-queue.ts';
+import { takeOverEffects, type TakeOver } from './take-over.ts';
 
 export const WRITE_TIMEOUT_MS = 10_000;
 export const SEND_QUEUE_LIMIT = 256;
@@ -90,6 +91,8 @@ export interface TableOptions {
   readonly protocol?: readonly [number, number]
   /** A lease for the next epoch issued elsewhere (a restore); otherwise the table signs its own. */
   readonly lease?: Lease
+  /** What the state gets when the log was last written by another table: absent, that table's devices stay admitted. */
+  readonly takeOver?: TakeOver
   readonly processor: Processor
   readonly render: Renderer
   readonly sendLimit?: number
@@ -112,11 +115,11 @@ async function recover({ ports, campaign }: TableOptions): Promise<Recovered> {
   return { at: end.at, state: migrateState(end.state, end.sv), sv: STATE_SCHEMA_VERSION, last: await ports.storage.lastFact(), since: facts.length };
 }
 
+/** Ed25519 signatures are deterministic: signing the same fact again gives the same one only with the same key. */
+const signedWith = (fact: Fact, secretKey: Uint8Array): boolean => signFact(fact, secretKey).sig === fact.sig;
+
 /** Whether `fact` belongs to an epoch this table may continue: still open, and signed by its key. */
-function resumes(fact: Fact, secretKey: Uint8Array): boolean {
-  // Ed25519 signatures are deterministic: signing the same fact again gives the same one only with the same key.
-  return fact.system?.type !== 'epochEnd' && signFact(fact, secretKey).sig === fact.sig;
-}
+const resumes = (fact: Fact, secretKey: Uint8Array): boolean => fact.system?.type !== 'epochEnd' && signedWith(fact, secretKey);
 
 const samePacks = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>): boolean =>
   Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([id, hash]) => Object.hasOwn(b, id) && b[id] === hash);
@@ -316,12 +319,16 @@ export class Table {
     const lease = given ?? ownLease(campaign, newEpochId(await ports.random.bytes(ID_BYTES)), parent, key);
     this.#epoch = lease.body.epoch;
     this.#lease = lease;
-    const { packs } = this.#options;
+    const { packs, takeOver } = this.#options;
     const start = { lease, parent, table, engine, packs, protocol: protocol ?? PROTOCOL_RANGE };
     // A campaign follows the packs of the program that opens it: the epoch that pins new ones records the change.
     const pinned = this.#state.campaign.packs;
     const moved = this.#state.campaign.name !== '' && !samePacks(pinned, packs);
-    const effects: Effect[] = moved ? [{ op: 'set', path: ['campaign', 'packs'], value: packs, prev: pinned }] : [];
+    const taken = takeOver && last && !signedWith(last, key.secretKey);
+    const effects: Effect[] = [
+      ...(moved ? [{ op: 'set' as const, path: ['campaign', 'packs'], value: packs, prev: pinned }] : []),
+      ...(taken ? takeOverEffects(this.#state, takeOver) : []),
+    ];
     await this.#record(this.#systemFact(epochStartEvent(start), effects));
   }
 

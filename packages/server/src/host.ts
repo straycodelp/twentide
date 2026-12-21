@@ -162,6 +162,7 @@ export class Host {
       packs: packHashes,
       processor,
       render: NO_RENDER,
+      takeOver: { dm: toBase64Url(keys.dm.publicKey), roomSecret: record.roomSecret },
     });
     const secret = await openingSecret({ storage, clock, random, sealer: options.sealer });
     const gateway = await Gateway.start({
@@ -279,9 +280,9 @@ export class Host {
     return addresses.map((address) => `http://${address}:${this.port}/#j=${fragment}`);
   }
 
-  /** Stops the table once what it is doing is stored. The storage must still be open. */
-  async stop(): Promise<void> {
-    await this.gateway.pause();
+  /** Stops the table once what it is doing is stored. The storage must still be open. `closed`: its phones will not find it again. */
+  async stop(reason: 'paused' | 'closed' = 'paused'): Promise<void> {
+    await this.gateway.pause(reason);
     await this.table.read(() => null);
     // Without it the next opening makes a new secret, and the phones scan the QR again.
     if (!this.table.closed) await this.#keepSecret().catch(() => {});

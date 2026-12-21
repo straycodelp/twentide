@@ -148,6 +148,11 @@ export class SqliteStorage implements Storage {
     this.#sql.putPack.run(hash, bytes);
   }
 
+  /** The next opening reads the whole log. */
+  dropSnapshot(): void {
+    this.#db.exec('DELETE FROM snapshot');
+  }
+
   /** A consistent copy of the whole database in a new file at `path`. */
   copyTo(path: string): void {
     this.#db.prepare('VACUUM INTO ?').run(path);

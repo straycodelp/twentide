@@ -28,7 +28,7 @@ type Start =
   | { readonly step: 'loading' }
   | { readonly step: 'noLink' }
   | { readonly step: 'badLink' }
-  | { readonly step: 'name', readonly invitation: Invitation }
+  | { readonly step: 'name', readonly invitation: Invitation, readonly known: string }
   | { readonly step: 'session', readonly session: PlayerSession };
 
 const TAB_CHANNEL = 'twentide-tab';
@@ -56,7 +56,7 @@ export function PlayerApp() {
       if (hash.kind === 'bad') setStart({ step: 'badLink' });
       else if (hash.kind === 'ok') {
         if (saved && saved.invitation.campaign.id === hash.invitation.campaign.id) await enter(opened, hash.invitation, saved.name);
-        else setStart({ step: 'name', invitation: hash.invitation });
+        else setStart({ step: 'name', invitation: hash.invitation, known: saved?.name ?? '' });
       } else if (saved) setStart({ step: 'session', session: await PlayerSession.open(opened, saved) });
       else setStart({ step: 'noLink' });
     })();
@@ -73,15 +73,16 @@ export function PlayerApp() {
     case 'badLink':
       return <Status>{t('join.badLink')}</Status>;
     case 'name':
-      return <NameForm invitation={start.invitation} onJoin={(name) => store && void enter(store, start.invitation, name)} />;
+      return <NameForm invitation={start.invitation} known={start.known} onJoin={(name) => store && void enter(store, start.invitation, name)} />;
     case 'session':
       return <Table session={start.session} />;
   }
 }
 
-function NameForm({ invitation, onJoin }: { readonly invitation: Invitation, readonly onJoin: (name: string) => void }) {
+/** `known` is the name given at another table from this address. */
+function NameForm({ invitation, known, onJoin }: { readonly invitation: Invitation, readonly known: string, readonly onJoin: (name: string) => void }) {
   const { t } = useI18n();
-  const [name, setName] = useState('');
+  const [name, setName] = useState(known);
   return (
     <Gate
       title={t('join.title')}

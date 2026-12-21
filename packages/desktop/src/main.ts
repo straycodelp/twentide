@@ -18,7 +18,7 @@ import {
   NewerDatabaseError,
   openDm,
   readCampaign,
-  restoreBackup,
+  prepareRestore,
   savedFormat,
   SqliteStorage,
   startCampaign,
@@ -34,7 +34,7 @@ import { NetworkWatch } from './network.ts';
 import { devOrigin, isDevUrl, isProgramUrl } from './origin.ts';
 import { Shell } from './shell.ts';
 import { systemSealer } from './sealer.ts';
-import { CHANNELS, type CreatedCampaign, type DeskSnapshot, type OutboxItem, type LoadedPack, type PickedBackup, type PickedPack } from './bridge.ts';
+import { CHANNELS, type DeskSnapshot, type OutboxItem, type LoadedPack, type PickedBackup, type PickedPack } from './bridge.ts';
 
 const here = import.meta.dirname;
 
@@ -139,7 +139,7 @@ class Program {
   readonly #dir: string;
   readonly #dbPath: string;
   readonly #backups: Backups;
-  #picked: string | null = null;
+  #picked: { readonly path: string, readonly newKeys: boolean } | null = null;
   #pickedPack: CheckedPack | null = null;
   /** The table is closing to open again: nothing is told to the window meanwhile. */
   #reopening = false;
@@ -232,13 +232,13 @@ class Program {
   }
 
   /** Stops the table and lets go of the database. */
-  async #close(): Promise<void> {
-    await this.#closeTable();
+  async #close(reason?: 'closed'): Promise<void> {
+    await this.#closeTable(reason);
     this.#storage?.close();
     this.#storage = null;
   }
 
-  async #closeTable(): Promise<void> {
+  async #closeTable(reason?: 'closed'): Promise<void> {
     if (this.#awake !== null) powerSaveBlocker.stop(this.#awake);
     if (this.#network !== null) clearInterval(this.#network);
     this.#awake = null;
@@ -248,7 +248,7 @@ class Program {
     this.#dm = null;
     this.#host = null;
     await dm?.close().catch(() => {});
-    await host?.stop().catch(() => {});
+    await host?.stop(reason).catch(() => {});
   }
 
   async #pickPack(): Promise<PickedPack | null> {
@@ -328,16 +328,15 @@ class Program {
     });
   }
 
-  async #create(input: unknown): Promise<CreatedCampaign> {
+  async #create(input: unknown): Promise<void> {
     if (this.#host) throw new Error('a campaign is already open');
     const { name, dmName } = (input ?? {}) as { name?: unknown, dmName?: unknown };
     const campaignName = cleanName(name, 'the campaign name');
     const dm = cleanName(dmName, "the DM's name");
-    const { code } = await createCampaign(this.#requireStorage(), { name: campaignName, random: systemRandom, now: new Date(), sealer: this.#sealer });
+    await createCampaign(this.#requireStorage(), { name: campaignName, random: systemRandom, now: new Date(), sealer: this.#sealer });
     const opened = await this.#open();
     await whenView(opened.dm);
     await startCampaign(opened.dm, opened.host, dm);
-    return { code };
   }
 
   /** A network gone or joined: the table moves to an address the PC still has, and the window shows the new QR. */
@@ -394,24 +393,28 @@ class Program {
     });
     const path = picked.filePaths[0];
     if (picked.canceled || !path) return null;
-    const { name, lastChange } = await inspectBackup(path, this.#sealer);
-    this.#picked = path;
-    return { name, lastChange };
+    const { name, lastChange, keysOpen } = await inspectBackup(path, this.#sealer);
+    this.#picked = { path, newKeys: !keysOpen };
+    return { name, lastChange, newKeys: !keysOpen };
   }
 
   /** The database replaced is kept beside it, so a restore can itself be undone. */
   async #restore(): Promise<void> {
     if (!this.#storage && this.#unusable === 'newer') throw new Error('the campaign was saved by a newer program');
-    const path = this.#picked;
-    if (!path) throw new Error('no backup was picked');
-    await inspectBackup(path, this.#sealer);
+    const picked = this.#picked;
+    if (!picked) throw new Error('no backup was picked');
+    const { path, newKeys } = picked;
+    // What the DM confirmed is what is done: new keys send every phone back to the QR.
+    if ((await inspectBackup(path, this.#sealer)).keysOpen === newKeys) throw new Error('the keys of this backup have changed since it was picked: pick it again');
     this.#picked = null;
+    const putInPlace = await prepareRestore(path, this.#dbPath, newKeys ? { random: systemRandom, now: new Date(), sealer: this.#sealer } : null);
     const storage = this.#storage;
     const damaged = !storage;
     if (storage && (await readCampaign(storage))) writeBackup(storage, join(this.#dir, `before-restore_${fileStamp()}${BACKUP_SUFFIX}`));
-    await this.#close();
+    // With new keys the phones do not find this table again by themselves.
+    await this.#close(newKeys ? 'closed' : undefined);
     if (damaged && existsSync(this.#dbPath)) renameSync(this.#dbPath, join(this.#dir, `damaged_${fileStamp()}.db`));
-    restoreBackup(path, this.#dbPath);
+    putInPlace();
     await this.#openDatabase();
     await this.#open();
     this.#push();

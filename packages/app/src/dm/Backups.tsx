@@ -34,7 +34,7 @@ export function Restore({ bridge }: { readonly bridge: DeskBridge }) {
               date: picked.lastChange ? new Date(picked.lastChange).toLocaleString(locale) : t('common.unknown'),
             })}
           </p>
-          <p className="m-0 text-sm text-muted-foreground">{t('dm.backup.undoes')}</p>
+          <p className="m-0 text-sm text-muted-foreground">{t(picked.newKeys ? 'dm.backup.newKeys' : 'dm.backup.undoes')}</p>
           <div className="flex flex-wrap gap-2">
             <Btn variant="danger" disabled={busy} onClick={() => void attempt(async () => bridge.restoreBackup().then(() => setPicked(null)))}>
               {t('dm.backup.restore')}
@@ -70,7 +70,7 @@ export function Backups({ bridge, status }: { readonly bridge: DeskBridge, reado
       <Panel>
         <PanelHeader title={t('dm.backup.auto')} />
         <div className="flex flex-col items-start gap-3 p-4">
-          <p className="m-0 text-sm text-muted-foreground">{t('dm.backup.thisPc')}</p>
+          <p className="m-0 text-sm text-muted-foreground">{t('dm.backup.anyPc')}</p>
           {status.folder ? <p className="m-0 rounded-md bg-sunken px-3 py-2 font-medium break-all">{status.folder}</p> : <Warning>{t('dm.backup.noFolder')}</Warning>}
           {status.failed && <Warning>{t('dm.backup.failed')}</Warning>}
           {status.onSameDisk && <Warning>{t('dm.backup.sameDisk')}</Warning>}

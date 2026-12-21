@@ -25,6 +25,8 @@ export interface BackupStatus {
 export interface PickedBackup {
   readonly name: string
   readonly lastChange: string | null
+  /** Its keys do not open here: the campaign gets new ones, and every phone scans the QR again. */
+  readonly newKeys: boolean
 }
 
 /** A pack the open table has loaded. */
@@ -70,15 +72,10 @@ export interface DeskSnapshot {
   readonly skippedContent: readonly Skipped[]
 }
 
-export interface CreatedCampaign {
-  /** The recovery code, shown once and never stored. */
-  readonly code: string
-}
-
 /** Exposed to the window as `window.twentide`. */
 export interface DeskBridge {
   snapshot(): Promise<DeskSnapshot>
-  create(input: { readonly name: string, readonly dmName: string }): Promise<CreatedCampaign>
+  create(input: { readonly name: string, readonly dmName: string }): Promise<void>
   submit(type: string, args: Readonly<Record<string, unknown>>): Promise<CommandKey>
   refuse(key: string): Promise<void>
   /** Moves the table to another of this PC's addresses: the QR's host. */

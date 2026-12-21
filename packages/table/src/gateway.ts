@@ -291,10 +291,13 @@ export class Gateway {
     for (const s of this.#sessions) this.#drop(s);
   }
 
-  /** Stops a table that will be back, as for an update: every device is told, and keeps what it shows. */
-  async pause(): Promise<void> {
+  /**
+   * Stops the table and tells every device, which keeps what it shows: `paused` when it will be back, as for an update,
+   * `closed` when these devices will not find it again.
+   */
+  async pause(reason: 'paused' | 'closed' = 'paused'): Promise<void> {
     const told = [...this.#sessions].map((session) => {
-      session.send({ t: 'closing', reason: 'paused' });
+      session.send({ t: 'closing', reason });
       return session.queue.finish();
     });
     await Promise.race([Promise.all(told), this.#options.clock.wait(PAUSE_TIMEOUT_MS)]);

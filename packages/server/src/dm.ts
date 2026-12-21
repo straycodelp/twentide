@@ -4,6 +4,9 @@ import type { Host } from './host.ts';
 
 const STATE_KEY = 'dm-client';
 
+/** The DM's device starts afresh, as one that never met the table. */
+export const forgetDm = (storage: Storage): Promise<void> => storage.put(STATE_KEY, null);
+
 export async function openDm(host: Host, ports: { readonly storage: Storage, readonly clock: Clock, readonly random: Random }): Promise<TableClient> {
   const { storage, clock, random } = ports;
   const { keys } = host;

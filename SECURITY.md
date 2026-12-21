@@ -12,6 +12,7 @@ it. Fixes go to the `main` branch.
   ([Noise](https://noiseprotocol.org) IK), and the table checks every command against the permissions.
 - **The players' page is served over plain HTTP.** Whoever can alter the traffic of the network can alter the page before it
   starts, and then nothing above holds. Use a network you trust.
-- **Campaigns and backups are not encrypted** on the DM's PC. Only their keys are, through the operating system:
-  for this reason a backup opens only on the same PC, with the same user.
+- **Campaigns and backups are not encrypted** on the DM's PC. Only their keys are, through the operating system. Whoever
+  has a backup can read the campaign and restore it as a table of their own, but not pass for yours: on another PC it gets new keys,
+  and no device of the old table is admitted.
 - A pack for the players reaches their devices whole, entries marked for the DM included.

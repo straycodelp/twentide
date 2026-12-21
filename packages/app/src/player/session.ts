@@ -76,7 +76,7 @@ export class PlayerSession {
     const saved: ClientState = stored ? { ...stored, table: invitation.table } : newClientState(invitation.campaign.id, invitation.table);
     let session: PlayerSession | null = null;
     const client = new TableClient(saved, {
-      key: signingKeyFromSeed(await store.seed()),
+      key: signingKeyFromSeed(await store.seed(invitation.campaign.id)),
       random: ports.random,
       clock: ports.clock,
       secret: invitation.secret,

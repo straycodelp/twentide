@@ -18,6 +18,12 @@ export interface Program {
   readonly shot: (name: string, window?: Page) => Promise<void>
 }
 
+/** Starts the program on `data`: a data folder of its own is a PC of its own, since the keys at rest are sealed with it. */
+export async function launch(data: string, port = '0'): Promise<ElectronApplication> {
+  const env = { ...process.env, TWENTIDE_PORT: port } as Record<string, string>;
+  return electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: DESKTOP, env });
+}
+
 export const test = base.extend<{ program: Program, emulated: boolean }>({
   // An emulated viewport stays put when the window is resized: a spec about resizing turns it off.
   emulated: [true, { option: true }],
@@ -26,8 +32,7 @@ export const test = base.extend<{ program: Program, emulated: boolean }>({
     const data = await mkdtemp(join(tmpdir(), 'twentide-e2e-'));
     await mkdir(SHOTS, { recursive: true });
     // A free port, so that a program already open does not stop the run.
-    const env = { ...process.env, TWENTIDE_PORT: '0' } as Record<string, string>;
-    const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: DESKTOP, env });
+    const app = await launch(data);
     const page = await app.firstWindow();
     if (emulated) await page.setViewportSize(VIEWPORT);
     const errors: string[] = [];
@@ -52,7 +57,7 @@ const PHONE = { width: 420, height: 820 };
  * A player's phone: a window with no bridge to the program, so it runs the player's app as a browser would, at the
  * address the DM's QR holds.
  */
-export async function openPlayer({ app }: Program, url: string, device = ''): Promise<Page> {
+export async function openPlayer({ app }: Pick<Program, 'app'>, url: string, device = ''): Promise<Page> {
   const [window] = await Promise.all([
     app.waitForEvent('window'),
     // Windows of one partition are one device: a second player needs a partition of their own.
@@ -87,8 +92,6 @@ export async function campaignWithCharacter({ page }: Program, character = 'Vex'
   await inputs.nth(0).fill('La Rocca');
   await inputs.nth(1).fill('Sam');
   await page.locator('button[type=submit]').click();
-  await page.waitForSelector('.recovery');
-  await page.getByRole('button').first().click();
   await page.waitForSelector('.shell');
   await page.locator('.menu-item', { hasText: /Personaggi|Characters/ }).click();
   await page.getByRole('button', { name: /Nuovo|New/ }).first().click();
