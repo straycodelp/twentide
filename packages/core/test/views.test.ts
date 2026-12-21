@@ -11,6 +11,7 @@ import {
   emptyState,
   history,
   keyId,
+  filterReasons,
   resultFor,
   signingKeyFromSeed,
   toBase64Url,
@@ -361,6 +362,13 @@ describe('nothing a player receives holds what they may not see (property)', () 
     expect(entries.some((e) => e.author !== 'p1')).toBe(true);
     const own = facts.find((f) => f.command?.id.dev === DEVICES.p1 && f.status === 'rejected');
     expect(own && resultFor(own, PLAYER)?.reasons).toEqual([{ code: 'notPossible' }]);
+  });
+});
+
+describe('reasons a player reads', () => {
+  it('keeps the dead and the missing combatant with the target they name', () => {
+    const reasons = [{ code: 'dead', params: { character: 'c1' } }, { code: 'noCombatant', params: { combatant: 'm1' } }];
+    expect(filterReasons(reasons, PLAYER)).toEqual(reasons);
   });
 });
 

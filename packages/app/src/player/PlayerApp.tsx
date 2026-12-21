@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { commandKey, type Character, type CharacterSummary, type PlayerView } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
-import { commandLabel, NOTIFIED, reasonText } from '../shared/outcome.ts';
+import { commandLabel, NOTIFIED, reasonText, type Names } from '../shared/outcome.ts';
 import { CombatPanel, myTurn, type Fight, type Fighter } from '../shared/Combat.tsx';
 import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
 import { Settings } from '../shared/Settings.tsx';
@@ -204,6 +204,12 @@ function useKept<T extends string | null>(key: string, initial: T): [T, (value: 
   return [value, keep];
 }
 
+/** Who a refused target is, among the characters and the monsters this phone sees. */
+function namesOf(view: PlayerView): Names {
+  const combatants = Object.entries(view.combat?.combatants ?? {}).map(([id, c]) => [id, { name: c.kind === 'monster' ? c.name : (view.characters[c.character]?.name ?? '?') }] as const);
+  return { characters: view.characters, combatants: Object.fromEntries(combatants) };
+}
+
 /** The fight as a player sees it, in the shape the panel shows. */
 function fightOf(view: PlayerView): Fight | null {
   const combat = view.combat;
@@ -222,7 +228,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const { t, locale } = useI18n();
   const content = useContent();
   const { nameOf } = content;
-  const { toasts, dismiss } = useOutcomes(session);
+  const { toasts, dismiss } = useOutcomes(session, namesOf(view));
   const [section, setSection] = useKept<Section>('twentide-section', 'mine');
   const mine = view.me.characters.flatMap((id) => {
     const c = view.characters[id];
@@ -321,7 +327,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
           </div>
         </section>
       )}
-      {section === 'requests' && <Requests session={session} />}
+      {section === 'requests' && <Requests session={session} names={namesOf(view)} />}
       {section === 'settings' && <Settings />}
     </Shell>
     <Toasts toasts={toasts} onDismiss={dismiss} />
@@ -361,7 +367,7 @@ const TONE_OF: Readonly<Record<Outcome, Tone>> = { sent: 'neutral', accepted: 's
 const statusOf = (e: Sent): Outcome => (e.dropped ? 'dropped' : (e.result?.status ?? 'sent'));
 
 /** A toast when the table answers one of this phone's commands; what was answered before the page opened says nothing. */
-function useOutcomes(session: PlayerSession) {
+function useOutcomes(session: PlayerSession, names: Names) {
   const { t } = useI18n();
   const { toasts, push, dismiss } = useToasts();
   const seen = useRef<ReadonlyMap<string, Outcome> | null>(null);
@@ -385,7 +391,7 @@ function useOutcomes(session: PlayerSession) {
         id: e.command.id.nonce,
         tone: status === 'pending' ? 'pending' : 'error',
         text: commandLabel(t, e.command.type),
-        detail: status === 'rejected' && reason ? reasonText(t, reason) : t(`status.${status}`),
+        detail: status === 'rejected' && reason ? reasonText(t, reason, e.result?.reasons?.[0]?.params, names) : t(`status.${status}`),
       });
     }
   });
@@ -393,7 +399,7 @@ function useOutcomes(session: PlayerSession) {
 }
 
 /** The last commands of this phone and what became of them. */
-function Requests({ session }: { readonly session: PlayerSession }) {
+function Requests({ session, names }: { readonly session: PlayerSession, readonly names: Names }) {
   const { t } = useI18n();
   const entries = session.client.state.outbox.slice(-SHOWN_REQUESTS).toReversed();
   return (
@@ -412,7 +418,7 @@ function Requests({ session }: { readonly session: PlayerSession }) {
                     <span className="block font-medium">{commandLabel(t, e.command.type)}</span>
                     {e.result?.reasons?.map((r) => (
                       <span className="block text-sm text-muted-foreground" key={r.code}>
-                        {reasonText(t, r.code, r.params)}
+                        {reasonText(t, r.code, r.params, names)}
                       </span>
                     ))}
                   </span>

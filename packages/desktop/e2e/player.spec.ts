@@ -70,6 +70,47 @@ test('player: joins, is given a character, and plays their turn', async ({ progr
   await program.shot('player-party', player);
 });
 
+test('player: sees the band of a monster and when it is down', async ({ program }) => {
+  const { page: dm } = program;
+  await campaignWithCharacter(program);
+  await dm.locator('.menu-item', { hasText: /Giocatori|Players/ }).click();
+  const url = await dm.locator('img.qr').getAttribute('data-url');
+  const player = await openPlayer(program, url ?? '');
+  await player.getByLabel(/Il tuo nome|Your name/).fill('Alice');
+  await player.getByRole('button', { name: /Chiedi di entrare|Ask to join/ }).click();
+  await dm.getByRole('button', { name: /Ammetti|Admit/ }).click();
+  await dm.locator('.menu-item', { hasText: /Personaggi|Characters/ }).click();
+  await dm.locator('button', { hasText: 'Vex' }).first().click();
+  await dm.getByRole('tab', { name: /Dettagli|Details/ }).click();
+  await dm.getByLabel(/Giocato da|Played by/).selectOption({ label: 'Alice' });
+
+  await dm.locator('.menu-item', { hasText: /Battaglia|Combat/ }).click();
+  await dm.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
+  await dm.waitForSelector('.fight');
+  await dm.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
+  await dm.getByLabel(/^(Armor class|Classe armatura)$/).fill('15');
+  await dm.getByLabel(/^(Hit points|Punti ferita)$/).fill('10');
+  await dm.getByRole('button', { name: /^(Increase|Aumenta)/ }).first().click();
+  await dm.getByLabel(/Players see|I giocatori vedono/).selectOption('band');
+  await dm.getByRole('button', { name: either('Add the monster', 'Aggiungi il mostro') }).click();
+  await expect(dm.locator('.fighter', { hasText: /Goblin [12]/ })).toHaveCount(2);
+
+  await player.locator('.menu-item', { hasText: /Battaglia|Combat/ }).click();
+  const goblin = (n: number) => player.locator('.fighter', { hasText: `Goblin ${n}` });
+  await expect(goblin(1)).toContainText(/Unhurt|Illes/);
+
+  // Six of ten leaves it hurt; the rest takes it down. Players never read the numbers.
+  for (const [amount, band] of [['4', /Hurt|Ferit/], ['6', /Down|A terra/]] as const) {
+    await dm.getByRole('checkbox', { name: /Goblin 1/ }).check();
+    await dm.getByLabel(/^(The same for all|Uguale per tutti)$/).fill(amount);
+    await dm.getByRole('button', { name: either('Damage', 'Danno') }).click();
+    await expect(goblin(1)).toContainText(band);
+    await expect(goblin(1)).not.toContainText(/\d+\/10/);
+  }
+  await expect(goblin(2)).toContainText(/Unhurt|Illes/);
+  await program.shot('player-monsters', player);
+});
+
 test('looks: the first screens, a new character and a sheet being edited', async ({ program }) => {
   const { page: dm } = program;
   await dm.waitForSelector('form');
