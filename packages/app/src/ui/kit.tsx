@@ -390,7 +390,7 @@ export function Segmented<T extends string>({ options, value, onChange, label, c
   readonly className?: string
 }) {
   return (
-    <div role="radiogroup" aria-label={label} onKeyDown={arrows(options.map((o) => o.id), value, onChange)} className={cn('inline-flex max-w-full flex-wrap gap-0.5 rounded-md border border-border p-0.5', className)}>
+    <div role="radiogroup" aria-label={label} onKeyDown={arrows(options.map((o) => o.id), value, onChange)} className={cn('inline-flex w-fit max-w-full flex-wrap gap-0.5 rounded-md border border-border p-0.5', className)}>
       {options.map((o) => (
         <button
           key={o.id}

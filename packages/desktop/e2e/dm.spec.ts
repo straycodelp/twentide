@@ -212,7 +212,7 @@ test('settings: the DM lets through dice that differ from the rules', async ({ p
   await campaignWithCharacter(program);
   await openSection(page, /Campagna|Campaign/);
   const setting = page.locator('.dice-setting');
-  const trust = setting.getByRole('radio', { name: either('Let them through', 'Lascia passare') });
+  const trust = setting.getByRole('radio', { name: either('Yes', 'Sì') });
   await expect(trust).not.toBeChecked();
   await trust.click();
   await expect(trust).toBeChecked();
