@@ -11,6 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import electronPath from 'electron';
 import type { Encounter, EncounterMonster } from '../packages/core/src/index.ts';
 import type { DeskBridge } from '../packages/desktop/src/bridge.ts';
+import { makeChoices } from './choices.ts';
 
 declare const window: { readonly twentide: DeskBridge };
 
@@ -34,7 +35,7 @@ const sender = (page: Page): Send => async (type, args) => {
   while (Date.now() < until) {
     const item = await page.evaluate(async (k) => (await window.twentide.snapshot()).outbox.find((i) => i.command === k), key);
     if (item?.status === 'accepted') return;
-    if (item && item.status !== 'sent') throw new Error(`${type} was ${item.status}: ${JSON.stringify(item.reasons ?? item.dropped)}`);
+    if (item && item.status !== 'sent') throw new Error(`${type} ${JSON.stringify(args)} was ${item.status}: ${JSON.stringify(item.reasons ?? item.dropped)}`);
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
   throw new Error(`${type} was not answered`);
@@ -84,7 +85,7 @@ const HEROES: readonly Hero[] = [
   },
 ];
 
-async function makeHero(send: Send, hero: Hero, players: ReadonlyMap<string, string>): Promise<string> {
+async function makeHero(page: Page, send: Send, hero: Hero, players: ReadonlyMap<string, string>, top: number): Promise<string> {
   const character = id('chr');
   const cls = ref('class', hero.class);
   const [str, dex, con, int, wis, cha] = hero.abilities;
@@ -92,7 +93,7 @@ async function makeHero(send: Send, hero: Hero, players: ReadonlyMap<string, str
     id: character, name: hero.name, species: ref('species', hero.species), background: ref('background', hero.background),
     abilities: { str, dex, con, int, wis, cha }, class: cls, hp: 'average',
   });
-  for (let level = 2; level <= LEVEL; level++) {
+  for (let level = 2; level <= top; level++) {
     await send('gainLevel', { character, class: cls, hp: 'average', ...(level === 3 && { subclass: ref('subclass', hero.subclass) }) });
   }
   const person = hero.player === null ? undefined : players.get(hero.player);
@@ -106,12 +107,19 @@ async function makeHero(send: Send, hero: Hero, players: ReadonlyMap<string, str
     for (const spell of spells) await send('learnSpell', { character, class: cls, spell: ref('spell', spell), list });
   }
   if (hero.prepared.length > 0) await send('prepareSpells', { character, class: cls, add: hero.prepared.map((s) => ref('spell', s)), remove: [] });
+  await makeChoices(page, send, character);
   return character;
 }
 
 interface Extras {
   readonly packs: readonly string[]
   readonly heroes: readonly Hero[]
+  /** The characters of the file alone, with the encounters ready and no fight started. */
+  readonly only?: boolean
+  /** The level every character reaches; 5 when absent. */
+  readonly level?: number
+  /** An encounter to start with the characters, by its key in ENCOUNTERS. */
+  readonly fight?: keyof typeof ENCOUNTERS
 }
 
 /** Adds one pack file as the DM does, answering the file dialog with it. */
@@ -130,12 +138,12 @@ async function addPack(app: ElectronApplication, page: Page, file: string): Prom
 }
 
 /** Adds the packs of the file given on the command line. Returns the characters that use them. */
-async function addExtras(app: ElectronApplication, page: Page): Promise<readonly Hero[]> {
-  if (EXTRAS_FILE === undefined) return [];
+async function addExtras(app: ElectronApplication, page: Page): Promise<Extras> {
+  if (EXTRAS_FILE === undefined) return { packs: [], heroes: [] };
   const list = resolve(EXTRAS_FILE);
   const extras = JSON.parse(await readFile(list, 'utf8')) as Extras;
   for (const file of extras.packs) await addPack(app, page, join(dirname(list), file));
-  return extras.heroes;
+  return extras;
 }
 
 const monster = (name: string, slug: string | null, count = 1, reveal: EncounterMonster['reveal'] = 'name'): EncounterMonster => ({
@@ -212,8 +220,8 @@ async function makeFights(send: Send, names: ReadonlyMap<string, string>, [vex, 
 }
 
 /** A party some way into the day, with its encounters and a fight on. */
-async function makeCampaign(send: Send, extras: readonly Hero[]): Promise<void> {
-  const party = [...HEROES, ...extras];
+async function makeCampaign(page: Page, send: Send, { heroes: extras, only, level = LEVEL, fight }: Extras): Promise<void> {
+  const party = only === true ? extras : [...HEROES, ...extras];
   const players = new Map<string, string>();
   for (const name of party.flatMap((h) => h.player ?? [])) {
     const person = random();
@@ -221,7 +229,20 @@ async function makeCampaign(send: Send, extras: readonly Hero[]): Promise<void> 
     players.set(name, person);
   }
   const heroes: string[] = [];
-  for (const hero of party) heroes.push(await makeHero(send, hero, players));
+  for (const hero of party) heroes.push(await makeHero(page, send, hero, players, level));
+  if (only === true) {
+    const keys = new Map<string, string>();
+    for (const [name, encounter] of Object.entries(ENCOUNTERS)) {
+      const key = id('enc');
+      await send('prepareEncounter', { encounter: key, name: encounter.name, monsters: encounter.monsters });
+      keys.set(name, key);
+    }
+    const chosen = fight === undefined ? undefined : keys.get(fight);
+    if (fight !== undefined && chosen !== undefined) {
+      await openFight(send, chosen, ENCOUNTERS[fight], new Map(heroes.map((character, i) => [character, party[i]?.name ?? ''])));
+    }
+    return;
+  }
   const [vex, brom, kara, ilse] = heroes;
 
   await send('applyDamage', { character: vex, amount: 9 });
@@ -250,7 +271,7 @@ try {
   await page.waitForSelector('form');
   await page.evaluate(() => window.twentide.create({ name: 'Demo: La Rocca', dmName: 'Sam' }));
   const send = sender(page);
-  await makeCampaign(send, await addExtras(app, page));
+  await makeCampaign(page, send, await addExtras(app, page));
   console.log('The demo is ready. Quit from the tray icon (closing the window only hides it), or press Ctrl+C here.');
   await closed;
   await rm(data, { recursive: true, force: true, maxRetries: 5 });
