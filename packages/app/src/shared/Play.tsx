@@ -143,6 +143,10 @@ function SlotRow({ label, used, total, disabled, onSpend, onRestore, name }: {
     <div className="flex items-center gap-3">
       <span className="w-28 text-muted-foreground">{name}</span>
       <Pips label={label} max={total} used={used} {...(!disabled && { onToggle: toggle })} />
+      <span className="ml-auto flex items-center gap-1">
+        <span className="font-serif text-xl font-semibold tabular-nums">{Math.min(used, total)}</span>
+        <span className="text-muted-foreground">/ {total}</span>
+      </span>
     </div>
   );
 }
@@ -215,7 +219,7 @@ function HitDice({ character, sheet, send, disabled }: PlayProps) {
           return (
             <div key={die} className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border px-3 py-2">
               <span className="text-base">
-                <strong className="font-serif text-xl">{Math.max(0, total - used)}</strong>
+                <strong className="font-serif text-xl">{Math.min(used, total)}</strong>
                 <span className="text-muted-foreground">{` / ${total} ${die}`}</span>
               </span>
               <span className="flex items-center gap-1">

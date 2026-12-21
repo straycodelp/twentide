@@ -72,7 +72,7 @@ test('casting: a spell two things give has one row, which says where it comes fr
   await bless.getByRole('button', { name: /2 (sources|provenienze)/ }).click();
   const whence = page.getByRole('list', { name: either('Where it comes from', 'Da dove arriva') });
   await expect(whence.getByRole('listitem')).toHaveCount(2);
-  await expect(whence).toContainText(/Orbit .*3 (of|usi rimasti su) 3/);
+  await expect(whence).toContainText(/Orbit .*3 (of|utilizzi rimasti su) 3/);
   await program.shot('spell-sources');
 });
 
@@ -89,7 +89,7 @@ test('casting: a shared counter, a feature beside the spell, and the concentrati
   await expect(panel).toHaveCount(0);
 
   // One use paid for the spell and one for the feature.
-  await expect(page.getByRole('group', { name: 'Orbit' }).first()).toContainText('1/ 3');
+  await expect(page.getByRole('group', { name: 'Orbit' }).first()).toContainText('2/ 3');
 
   const dialog = page.getByRole('dialog');
   const save = page.getByRole('button', { name: either('Make a save', 'Tira il salvezza') });

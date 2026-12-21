@@ -76,7 +76,7 @@ test('features: rage is used from the sheet and changes it', async ({ program })
   await campaignWithCharacter(program, 'Brom', /Barbarian|Barbaro/);
   const { page } = program;
   const uses = page.getByRole('group', { name: either('Rage', 'Ira') }).first();
-  await expect(uses).toContainText('2/ 2');
+  await expect(uses).toContainText('0/ 2');
 
   await page.getByRole('tab', { name: either('Features', 'Privilegi') }).click();
   await page.getByRole('button', { name: either('Use Rage', 'Usa Ira') }).click();

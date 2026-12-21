@@ -38,7 +38,7 @@ export function Counters({ character, sheet, send, disabled }: PlayProps) {
                   {name}
                 </Explain>
                 <span className="flex items-center gap-1">
-                  <span className="font-serif text-xl font-semibold tabular-nums">{left}</span>
+                  <span className="font-serif text-xl font-semibold tabular-nums">{r.max - left}</span>
                   <span className="text-muted-foreground">/ {r.max}</span>
                   {!filled && <CorrectValue character={character.id} name={t('play.usesSpent', { name })} field={{ field: 'resourceUsed', resource: r.id }} current={record?.used ?? 0} min={0} max={r.max} send={send} disabled={disabled} />}
                 </span>

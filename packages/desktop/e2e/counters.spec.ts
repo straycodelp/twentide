@@ -9,9 +9,9 @@ test('counters: pips for a few, an amount for a pool', async ({ program }) => {
 
   // Five points at the first level: pips.
   await pool.getByRole('button', { name: /(Lay on Hands|Imposizione delle Mani).* 3:/ }).click();
-  await expect(pool).toContainText('2/ 5');
+  await expect(pool).toContainText('3/ 5');
   await pool.getByRole('button', { name: /(Lay on Hands|Imposizione delle Mani).* 5:/ }).click();
-  await expect(pool).toContainText('5/ 5');
+  await expect(pool).toContainText('0/ 5');
 
   // Forced to twenty, it becomes an amount.
   await pool.locator('button.explain-button').click();
@@ -20,9 +20,9 @@ test('counters: pips for a few, an amount for a pool', async ({ program }) => {
   await panel.getByRole('button', { name: /^(Correct|Correggi)/ }).click();
   await pool.getByRole('spinbutton').fill('7');
   await pool.getByRole('button', { name: either('Spend', 'Spendi') }).click();
-  await expect(pool).toContainText('13/ 20');
+  await expect(pool).toContainText('7/ 20');
   await pool.getByRole('button', { name: either('Give back', 'Recupera') }).click();
-  await expect(pool).toContainText('14/ 20');
+  await expect(pool).toContainText('6/ 20');
   await program.shot('counters');
 });
 
