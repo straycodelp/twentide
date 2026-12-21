@@ -3,6 +3,7 @@ import type { CampaignState, Skipped } from '@twentide/core';
 import type { BackupStatus, DeskBridge, LoadedPack } from '@twentide/desktop/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { PageHeader, Tabs } from '../ui/kit.tsx';
+import { AdvancementSetting } from './AdvancementSetting.tsx';
 import { Backups } from './Backups.tsx';
 import type { Run } from './desk.ts';
 import { DiceSetting } from './DiceSetting.tsx';
@@ -36,6 +37,7 @@ export function CampaignSettings({ name, state, run, bridge, backup, packs, unre
           <Permissions state={state} run={run} />
           <DiceSetting state={state} run={run} />
           <MonsterSetting state={state} run={run} />
+          <AdvancementSetting state={state} run={run} />
         </>
       )}
       {part === 'content' && <Packs bridge={bridge} state={state} packs={packs} unreadable={unreadable} skipped={skipped} />}

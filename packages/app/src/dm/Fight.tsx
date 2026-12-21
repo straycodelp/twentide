@@ -5,6 +5,7 @@ import { combatantId, combatId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, PageHeader, Panel, PanelHeader } from '../ui/kit.tsx';
 import { CombatPanel, type Fight, type Fighter } from '../shared/Combat.tsx';
+import { useContent } from '../shared/content-context.ts';
 import { lingeringOf } from '../shared/lingering.ts';
 import { characterVitals } from '../shared/vitals.ts';
 import { AddMonster } from './AddMonster.tsx';
@@ -16,7 +17,7 @@ import { Targets } from './Targets.tsx';
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 
 /** The DM's fight in the shape the panel shows. */
-function fightOf(view: DmView, combat: Combat): Fight {
+function fightOf(view: DmView, combat: Combat, xpOf: (monster: string) => number | null): Fight {
   const fighters = combat.order.flatMap((id): Fighter[] => {
     const c = combat.combatants[id];
     if (!c) return [];
@@ -25,7 +26,7 @@ function fightOf(view: DmView, combat: Combat): Fight {
       return [{ id, name: character?.name ?? '?', arms: character?.arms, initiative: c.initiative, character: c.character, mine: true, ...(character && characterVitals(character, view.derived[c.character] ?? null)), concentration: character?.concentration?.spell }];
     }
     const hp = c.maxHp === null ? null : { left: Math.max(0, c.maxHp - c.damage), max: c.maxHp };
-    return [{ id, name: c.name, initiative: c.initiative, character: null, reveal: c.reveal, mine: true, ac: c.ac, hp, down: hp?.left === 0, conditions: Object.keys(c.conditions), ...(hp ? { band: bandOf(hp.left, hp.max) } : {}) }];
+    return [{ id, name: c.name, initiative: c.initiative, character: null, reveal: c.reveal, mine: true, ac: c.ac, hp, down: hp?.left === 0, conditions: Object.keys(c.conditions), xp: c.monster === null ? null : xpOf(c.monster), ...(hp ? { band: bandOf(hp.left, hp.max) } : {}) }];
   });
   const encounter = combat.encounter === undefined ? null : encounterOf(view.state, combat.encounter);
   return { id: combat.id, name: encounter?.name, round: combat.round, turn: combat.turn, fighters, ...(combat.turn === null && { lingering: lingeringOf(view.state.characters) }) };
@@ -97,11 +98,12 @@ export function FightTab({ view, run }: { readonly view: DmView, readonly run: R
 }
 
 function Running({ view, combat, run, send }: { readonly view: DmView, readonly combat: Combat, readonly run: Run, readonly send: (type: string, args: Record<string, unknown>) => void }) {
+  const { monsterXp } = useContent();
   const [picked, setPicked] = useState<ReadonlySet<CombatantId>>(new Set());
   const pick = (id: CombatantId, on: boolean): void => setPicked((now) => new Set(on ? [...now, id] : [...now].filter((x) => x !== id)));
   return (
     <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <CombatPanel fight={fightOf(view, combat)} isDm send={send} picked={picked} onPick={pick} onPickAll={(ids) => setPicked(new Set(ids))} rowTools={(f) => (f.character === null ? <MonsterEdit combat={combat} id={f.id} run={run} /> : null)} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
+      <CombatPanel fight={fightOf(view, combat, monsterXp)} isDm experience={view.state.campaign.settings.advancement === 'experience'} send={send} picked={picked} onPick={pick} onPickAll={(ids) => setPicked(new Set(ids))} rowTools={(f) => (f.character === null ? <MonsterEdit combat={combat} id={f.id} run={run} /> : null)} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
       {/* With many rows the order is longer than the screen: the amounts stay in sight while some are picked. */}
       <div className={`flex flex-col gap-4 ${picked.size > 0 ? 'lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto' : ''}`}>
         <Targets key={combat.id} view={view} combat={combat} picked={picked} run={run} onDone={() => setPicked(new Set())} />

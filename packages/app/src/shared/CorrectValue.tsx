@@ -60,7 +60,7 @@ export function CorrectValue({ character, name, field, current, min, max, counte
           <p className="m-0 text-sm text-muted-foreground">{t('correct.now', { value: current })}</p>
           <input type="number" inputMode="numeric" min={min} max={max} className="h-11 rounded-md border border-border bg-background px-3 text-foreground" aria-label={t('explain.value')} placeholder={String(current)} value={typed} onChange={(e) => setTyped(e.target.value)} />
           <input type="text" maxLength={500} className="h-11 rounded-md border border-border bg-background px-3 text-foreground" aria-label={t('explain.note')} placeholder={t('explain.note')} value={note} onChange={(e) => setNote(e.target.value)} />
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Btn variant="primary" disabled={!valid} onClick={() => { submit(); if (mode === 'correct') close(); }}>
               {label}
             </Btn>

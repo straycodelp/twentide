@@ -38,6 +38,8 @@ export interface Fighter {
   readonly life?: Life | undefined
   /** The DM's only: the spell a character concentrates on. */
   readonly concentration?: string | undefined
+  /** The DM's only: the experience points a monster of the packs gives. */
+  readonly xp?: number | null | undefined
 }
 
 export interface Fight {
@@ -66,6 +68,8 @@ interface Props {
   readonly onPickAll?: ((combatants: readonly CombatantId[]) => void) | undefined
   /** The DM's: more tools at the end of a row. */
   readonly rowTools?: ((fighter: Fighter) => ReactNode) | undefined
+  /** The DM's: the campaign counts experience points, so ending the fight proposes the monsters' share. */
+  readonly experience?: boolean | undefined
 }
 
 /** Whose turn it is, for a notice; null when it is nobody's the viewer plays. */
@@ -333,7 +337,7 @@ function Head({ grid, fight, picked, onPickAll }: {
 }
 
 export function CombatPanel(props: Props) {
-  const { fight, isDm, send, disabled, onMove, picked, onPick, onPickAll } = props;
+  const { fight, isDm, send, disabled, onMove, picked, onPick, onPickAll, experience = false } = props;
   const { t } = useI18n();
   const [bonuses, setBonuses] = useState<Readonly<Record<string, string>>>({});
   const current = fight.fighters.find((f) => f.id === fight.turn);
@@ -371,7 +375,7 @@ export function CombatPanel(props: Props) {
                 {t(picked && picked.size > 0 ? 'fight.rollPicked' : 'fight.rollRest', { n: toRoll.length })}
               </Btn>
             )}
-            <EndFight fight={fight} send={send} disabled={disabled} />
+            <EndFight fight={fight} send={send} disabled={disabled} experience={experience} />
             {rolling ? (
               <BeginFight fight={fight} send={send} disabled={disabled === true || fight.fighters.length === 0} />
             ) : (

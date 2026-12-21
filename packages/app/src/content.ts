@@ -68,6 +68,8 @@ export interface Content {
   readonly spell: (id: string) => SpellFacts | null
   /** The armor class and average hit points a monster entry proposes; null for each the entry does not give. */
   readonly monsterNumbers: (id: string) => MonsterNumbers
+  /** The experience points a monster entry gives; null when the entry gives none. */
+  readonly monsterXp: (id: string) => number | null
   readonly derive: (character: Character) => DerivedSheet | null
   /** The loaded packs, for the rules a screen shares with the table. */
   readonly rules: RulesPacks
@@ -130,6 +132,10 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
     reminders: (id, locale, roll) => remindersOf({ en: entryOf(id)?.text.en?.desc, it: entryOf(id)?.text.it?.desc }, locale, roll),
     spell: (id) => loaded.spell(id),
     monsterNumbers: (id) => monsterNumbers(entryOf(id)?.data),
+    monsterXp: (id) => {
+      const xp = entryOf(id)?.data?.['xp'];
+      return typeof xp === 'number' && Number.isSafeInteger(xp) && xp >= 0 ? xp : null;
+    },
     derive: (character) => sheetOf(srdEngine, loaded, character),
     rules: loaded,
     explain: (character, target) => {

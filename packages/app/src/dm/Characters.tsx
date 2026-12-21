@@ -13,6 +13,7 @@ import { Fold } from '../ui/Fold.tsx';
 import { Btn, EmptyState, Overlay, PageHeader, Panel } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 import { GainLevels } from './GainLevels.tsx';
+import { GiveExperience } from './GiveExperience.tsx';
 import { ImportCharacters } from './ImportCharacters.tsx';
 import { PartyCard } from './PartyCard.tsx';
 
@@ -170,6 +171,7 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
   const sheetOf = (c: Character) => view.derived[c.id] ?? derive(c);
   const playerOf = (c: Character): string | null => (c.owner === null ? null : (view.state.members[c.owner]?.name ?? null));
   const send = (type: string, args: Record<string, unknown>): void => void run(type, args);
+  const experience = view.state.campaign.settings.advancement === 'experience';
 
   if (current) {
     const sheet = sheetOf(current);
@@ -189,6 +191,7 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
             send={send}
             editing="build"
             canForce
+            experience={experience}
             waiting={Object.values(view.state.pending).map((p) => p.command)}
             combat={view.state.combat?.id ?? null}
             party={characters.map((c) => ({ id: c.id, name: c.name, mine: true, effects: c.effects }))}
@@ -207,7 +210,8 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
         sub={t('dm.chars.count', { count: characters.length })}
         action={
           <div className="flex flex-wrap gap-2">
-            <GainLevels characters={characters} run={run} />
+            {experience && <GiveExperience characters={characters} run={run} />}
+            <GainLevels characters={characters} run={run} experience={experience} />
             <ImportCharacters run={run} />
             <Btn variant="primary" onClick={() => setCreating(true)}>
               <Plus className="size-4" /> {t('dm.chars.new')}
@@ -223,7 +227,7 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
       ) : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {characters.map((c) => (
-            <PartyCard key={c.id} character={c} sheet={sheetOf(c)} player={playerOf(c)} onOpen={() => setPicked(c.id)} />
+            <PartyCard key={c.id} character={c} sheet={sheetOf(c)} player={playerOf(c)} experience={experience} onOpen={() => setPicked(c.id)} />
           ))}
         </div>
       )}

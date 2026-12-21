@@ -290,7 +290,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
         <section>
           {mine.length === 0 && <Status>{t('player.noCharacter')}</Status>}
           {mine.length > 1 && current && <Segmented className="mb-3" label={t('player.myCharacters')} value={current.id} options={mine.map((c) => ({ id: c.id, label: c.name }))} onChange={setPicked} />}
-          {current && <OwnCharacter key={current.id} character={current} session={session} combat={fight?.id ?? null} waiting={view.pending} party={[...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))]} />}
+          {current && <OwnCharacter key={current.id} character={current} session={session} experience={view.campaign.settings.advancement === 'experience'} combat={fight?.id ?? null} waiting={view.pending} party={[...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))]} />}
         </section>
       )}
       {section === 'party' && (
@@ -351,7 +351,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   );
 }
 
-function OwnCharacter({ character, session, party, combat, waiting }: { readonly character: Character, readonly session: PlayerSession, readonly party: readonly Party[], readonly combat: string | null, readonly waiting: PlayerView['pending'] }) {
+function OwnCharacter({ character, session, party, combat, waiting, experience }: { readonly character: Character, readonly session: PlayerSession, readonly experience: boolean, readonly party: readonly Party[], readonly combat: string | null, readonly waiting: PlayerView['pending'] }) {
   const { derive } = useContent();
   const online = session.accepts;
   const sheet = derive(character);
@@ -364,6 +364,7 @@ function OwnCharacter({ character, session, party, combat, waiting }: { readonly
         send={send}
         disabled={!online}
         editing="text"
+        experience={experience}
         party={party}
         waiting={Object.values(waiting)}
         combat={combat}

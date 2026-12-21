@@ -25,6 +25,7 @@ import { QuickActions } from './QuickActions.tsx';
 import { ArmsPicker } from './ArmsPicker.tsx';
 import { Choices } from './choices/Choices.tsx';
 import { LevelControl } from './choices/LevelControl.tsx';
+import { ExperienceLine } from './ExperienceLine.tsx';
 import { Bar, Btn, Panel, Tabs } from '../ui/kit.tsx';
 import { cn } from '../ui/cn.ts';
 import { useWide } from '../ui/useWide.ts';
@@ -59,6 +60,8 @@ interface SheetProps {
   readonly play?: ReactNode
   /** What only the DM sees: the owner. */
   readonly manage?: ReactNode
+  /** The campaign counts experience points: the head shows the total and the next threshold. */
+  readonly experience?: boolean
   /** The current fight's id, null when none. */
   readonly combat?: string | null
   /** What waits for the DM; the sheet keeps what names this character. */
@@ -68,7 +71,7 @@ interface SheetProps {
 /** The room a sheet needs for two columns: the header and play beside the tabs. */
 const WIDE = 880;
 
-export function Sheet({ character, sheet, send, disabled, editing = false, canForce = false, party = [], play, manage, combat = null, waiting = [] }: SheetProps) {
+export function Sheet({ character, sheet, send, disabled, editing = false, canForce = false, party = [], play, manage, experience = false, combat = null, waiting = [] }: SheetProps) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('overview');
   const [editOn, setEditOn] = useState(false);
@@ -98,7 +101,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
     </div>
   );
   const header = (
-    <Header character={character} sheet={sheet} send={send} disabled={disabled} edit={edit} force={force} onToggle={editing === false || send === undefined ? undefined : () => setEditOn(!editOn)} />
+    <Header character={character} sheet={sheet} send={send} disabled={disabled} edit={edit} force={force} experience={experience} onToggle={editing === false || send === undefined ? undefined : () => setEditOn(!editOn)} />
   );
   const body = (
     <div role="tabpanel" className="p-5">
@@ -192,13 +195,14 @@ function Figure({ label, children, className }: { readonly label: string, readon
 
 const TILE = 'rounded-lg border border-border bg-sunken px-3 py-2 text-center font-normal text-foreground hover:border-primary/60';
 
-function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
+function Header({ character, sheet, send, disabled, edit, force, experience, onToggle }: {
   readonly character: Character
   readonly sheet: DerivedSheet | null
   readonly send: Send | undefined
   readonly disabled: boolean | undefined
   readonly edit: boolean
   readonly force: Send | undefined
+  readonly experience: boolean
   readonly onToggle: (() => void) | undefined
 }) {
   const { t, locale, distance } = useI18n();
@@ -234,6 +238,7 @@ function Header({ character, sheet, send, disabled, edit, force, onToggle }: {
         </div>
       </div>
       <LevelControl character={character} send={send} disabled={disabled} />
+      {experience && <ExperienceLine character={character} send={send} disabled={disabled} />}
       {sheet && max !== null && current !== null && (
         <div className="grid grid-cols-3 gap-2">
           <div className="col-span-3">

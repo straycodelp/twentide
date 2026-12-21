@@ -1,5 +1,5 @@
 import { Sparkles, Star } from 'lucide-react';
-import type { Character, DerivedSheet } from '@twentide/core';
+import { experienceOf, levelsDue, type Character, type DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { cn } from '../ui/cn.ts';
@@ -29,11 +29,13 @@ interface Props {
   readonly character: Character
   readonly sheet: DerivedSheet | null
   readonly player: string | null
+  /** The campaign counts experience points: the total and a level that is due are shown. */
+  readonly experience?: boolean
   readonly onOpen: () => void
 }
 
 /** One character at a glance: hit points, the three numbers a DM looks for, and what is on them. */
-export function PartyCard({ character, sheet, player, onOpen }: Props) {
+export function PartyCard({ character, sheet, player, experience = false, onOpen }: Props) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   const max = sheet ? sheet.hitPoints.max + character.hp.bonusMax : null;
@@ -44,7 +46,8 @@ export function PartyCard({ character, sheet, player, onOpen }: Props) {
   const concentration = character.concentration ? nameOf(character.concentration.spell, locale) : null;
   // What else is on the character: forms of a feature, spells held by someone else, rulings; each name once.
   const on = [...new Set(Object.values(character.effects).map((e) => (e.source.kind === 'custom' ? e.source.name : nameOf(e.source.entry, locale))))].filter((name) => name !== concentration);
-  const line = [character.classes.map((c) => `${nameOf(c.class, locale)} ${c.levels}`).join(' / '), player].filter(Boolean).join(' · ');
+  const due = experience && levelsDue(character) > 0;
+  const line = [character.classes.map((c) => `${nameOf(c.class, locale)} ${c.levels}`).join(' / '), experience ? t('xp.total', { total: experienceOf(character) }) : null, player].filter(Boolean).join(' · ');
   return (
     <button
       type="button"
@@ -78,6 +81,7 @@ export function PartyCard({ character, sheet, player, onOpen }: Props) {
         </dl>
       )}
       <div className="flex flex-wrap gap-1.5">
+        {due && <Badge tone="pending">{t('level.due')}</Badge>}
         {concentration && (
           <Badge tone="accent">
             <Sparkles className="size-3.5 text-mark" aria-hidden /> {concentration}
@@ -94,7 +98,7 @@ export function PartyCard({ character, sheet, player, onOpen }: Props) {
           </Badge>
         ))}
         {character.exhaustion > 0 && <Badge tone="error">{t('party.exhaustion', { n: character.exhaustion })}</Badge>}
-        {!concentration && on.length === 0 && conditions.length === 0 && character.exhaustion === 0 && <span className="text-sm text-muted-foreground">{t('party.none')}</span>}
+        {!due && !concentration && on.length === 0 && conditions.length === 0 && character.exhaustion === 0 && <span className="text-sm text-muted-foreground">{t('party.none')}</span>}
       </div>
     </button>
   );

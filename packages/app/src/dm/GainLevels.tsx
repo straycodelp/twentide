@@ -1,7 +1,7 @@
 // A level for several characters at once, usually the whole party at the end of a session: one command, one undo.
 import { useState } from 'react';
 import { TrendingUp } from 'lucide-react';
-import type { Character } from '@twentide/core';
+import { levelsDue, type Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { Btn, Overlay } from '../ui/kit.tsx';
@@ -13,10 +13,10 @@ const totalLevel = (c: Character): number => c.classes.reduce((sum, k) => sum + 
 /** The characters that can still level up. */
 export const canLevel = (characters: readonly Character[]): Character[] => characters.filter((c) => !c.archived && totalLevel(c) < MAX_LEVEL && c.classes.length > 0);
 
-function Choose({ characters, run, onClose }: { readonly characters: readonly Character[], readonly run: Run, readonly onClose: () => void }) {
+function Choose({ characters, run, onClose, onlyDue }: { readonly characters: readonly Character[], readonly run: Run, readonly onClose: () => void, readonly onlyDue: boolean }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set(onlyDue ? characters.filter((c) => levelsDue(c) === 0).map((c) => c.id) : []));
   // A multiclass character names the class, one by one; the others take the class they have.
   const [classes, setClasses] = useState<Readonly<Record<string, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -70,17 +70,19 @@ function Choose({ characters, run, onClose }: { readonly characters: readonly Ch
   );
 }
 
-export function GainLevels({ characters, run }: { readonly characters: readonly Character[], readonly run: Run }) {
+/** `experience`: the campaign counts points, so the level of those who are due is offered first. */
+export function GainLevels({ characters, run, experience = false }: { readonly characters: readonly Character[], readonly run: Run, readonly experience?: boolean }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const eligible = canLevel(characters);
+  const due = experience && eligible.some((c) => levelsDue(c) > 0);
   return (
     <>
       <Btn variant="outline" disabled={eligible.length === 0} onClick={() => setOpen(true)}>
-        <TrendingUp className="size-4" aria-hidden /> {t('level.party')}
+        <TrendingUp className="size-4" aria-hidden /> {t(due ? 'level.partyDue' : 'level.party')}
       </Btn>
       <Overlay open={open} onClose={() => setOpen(false)} title={t('level.party')}>
-        <Choose characters={eligible} run={run} onClose={() => setOpen(false)} />
+        <Choose characters={eligible} run={run} onClose={() => setOpen(false)} onlyDue={due} />
       </Overlay>
     </>
   );
