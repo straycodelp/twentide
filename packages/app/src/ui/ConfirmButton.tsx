@@ -3,12 +3,14 @@ import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, Overlay, type ButtonVariant } from './kit.tsx';
 
-export function ConfirmButton({ label, question, onConfirm, disabled, className, variant = 'outline', size = 'sm', children, details, onAsk }: {
+export function ConfirmButton({ label, question, onConfirm, disabled, blocked, className, variant = 'outline', size = 'sm', children, details, onAsk }: {
   /** Names the action, on the button and on the one that does it. */
   readonly label: string
   readonly question: string
   readonly onConfirm: () => void
   readonly disabled?: boolean | undefined
+  /** What the dialog asks is not answered yet: only the button that acts waits. */
+  readonly blocked?: boolean | undefined
   readonly className?: string | undefined
   readonly variant?: ButtonVariant
   readonly size?: 'sm' | 'md'
@@ -41,7 +43,7 @@ export function ConfirmButton({ label, question, onConfirm, disabled, className,
               // The dialog gives its focus to this one, so that Enter confirms.
               ref={(button) => button?.setAttribute('autofocus', '')}
               variant="danger"
-              disabled={disabled}
+              disabled={disabled || blocked}
               onClick={() => {
                 close();
                 onConfirm();

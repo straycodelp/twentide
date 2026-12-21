@@ -131,6 +131,7 @@ export { isOverrideKey, overrideKeys, overrideRange, PROFICIENCY_LEVELS } from '
 export type { Band, CharacterSummary, CombatView, CommandResult, DmView, HistoryEntry, HistoryTarget, Life, MonsterView, PendingView, PlayerView, PlayerVisibleSettings, View, ViewContext, Viewer } from './views/types.ts';
 export { authorPerson, bandOf, lifeOf, outsideView, view, visibilityNow } from './views/view.ts';
 export { filterReasons, history, historyEntry, NOT_POSSIBLE, resultFor, type ViewHistoryOptions } from './views/history.ts';
+export { removedMonsters, type RemovedMonster } from './views/removed-monsters.ts';
 export { HISTORY_PAGE, historyPage, inOrder, recentHistory, type HistoryPage } from './views/history-pages.ts';
 export { applyViewPatch, diffViews, type JsonPatchOp } from './views/patch.ts';
 export { predict, type Prediction } from './views/predict.ts';

@@ -14,10 +14,12 @@ import {
   MemoryTransport,
   openTrust,
   processCommand,
+  removedMonsters,
   toBase64Url,
   type Clock,
   type Connection,
   type HistoryEntry,
+  type RemovedMonster,
   type Random,
   type Storage,
 } from '@twentide/core';
@@ -263,6 +265,12 @@ export class Host {
   /** What happened at the table, oldest first. */
   history(): Promise<HistoryEntry[]> {
     return this.#history();
+  }
+
+  /** The monsters taken out of the order of the fight that is on, from the whole log. */
+  async removedMonsters(): Promise<RemovedMonster[]> {
+    const fight = this.table.state.combat;
+    return fight === null ? [] : removedMonsters(await this.#storage.readFacts(null), fight.id);
   }
 
   /** A connection to the table inside this process, for the program's own window: no network in between. */

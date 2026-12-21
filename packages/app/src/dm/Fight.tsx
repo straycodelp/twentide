@@ -7,6 +7,7 @@ import { Btn, PageHeader, Panel, PanelHeader } from '../ui/kit.tsx';
 import { CombatPanel, type Fight, type Fighter } from '../shared/Combat.tsx';
 import { useContent } from '../shared/content-context.ts';
 import { lingeringOf } from '../shared/lingering.ts';
+import type { AskRemoved } from '../shared/EndFight.tsx';
 import { characterVitals } from '../shared/vitals.ts';
 import { AddMonster } from './AddMonster.tsx';
 import type { Run } from './desk.ts';
@@ -90,20 +91,20 @@ function AddFighter({ view, combat, run }: { readonly view: DmView, readonly com
   );
 }
 
-export function FightTab({ view, run }: { readonly view: DmView, readonly run: Run }) {
+export function FightTab({ view, run, removed }: { readonly view: DmView, readonly run: Run, readonly removed: AskRemoved }) {
   const combat = view.state.combat;
   if (!combat) return <StartFight view={view} run={run} />;
   const send = (type: string, args: Record<string, unknown>): void => void run(type, args);
-  return <Running view={view} combat={combat} run={run} send={send} />;
+  return <Running view={view} combat={combat} run={run} send={send} removed={removed} />;
 }
 
-function Running({ view, combat, run, send }: { readonly view: DmView, readonly combat: Combat, readonly run: Run, readonly send: (type: string, args: Record<string, unknown>) => void }) {
+function Running({ view, combat, run, send, removed }: { readonly view: DmView, readonly combat: Combat, readonly run: Run, readonly send: (type: string, args: Record<string, unknown>) => void, readonly removed: AskRemoved }) {
   const { monsterXp } = useContent();
   const [picked, setPicked] = useState<ReadonlySet<CombatantId>>(new Set());
   const pick = (id: CombatantId, on: boolean): void => setPicked((now) => new Set(on ? [...now, id] : [...now].filter((x) => x !== id)));
   return (
     <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <CombatPanel fight={fightOf(view, combat, monsterXp)} isDm experience={view.state.campaign.settings.advancement === 'experience'} send={send} picked={picked} onPick={pick} onPickAll={(ids) => setPicked(new Set(ids))} rowTools={(f) => (f.character === null ? <MonsterEdit combat={combat} id={f.id} run={run} /> : null)} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
+      <CombatPanel fight={fightOf(view, combat, monsterXp)} isDm removed={view.state.campaign.settings.advancement === 'experience' ? removed : undefined} send={send} picked={picked} onPick={pick} onPickAll={(ids) => setPicked(new Set(ids))} rowTools={(f) => (f.character === null ? <MonsterEdit combat={combat} id={f.id} run={run} /> : null)} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
       {/* With many rows the order is longer than the screen: the amounts stay in sight while some are picked. */}
       <div className={`flex flex-col gap-4 ${picked.size > 0 ? 'lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto' : ''}`}>
         <Targets key={combat.id} view={view} combat={combat} picked={picked} run={run} onDone={() => setPicked(new Set())} />

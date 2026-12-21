@@ -1,7 +1,7 @@
 // Experience points: the setting, awards to several characters, the level that is due, corrections and undo.
 import { describe, expect, it } from 'vitest';
-import { characterFile, commandKey, EXPERIENCE_BY_LEVEL, experienceOf, history, levelsDue, MAX_EXPERIENCE, nextLevelAt, readCharacterFile, type Character, type Fact } from '../src/index.ts';
-import { ALICE, alice, aliceView, bob, BOB, create, handlers, HERO, withHero, type Session } from './session.ts';
+import { characterFile, commandKey, EXPERIENCE_BY_LEVEL, experienceOf, history, levelsDue, MAX_EXPERIENCE, nextLevelAt, predict, readCharacterFile, type Character, type Fact } from '../src/index.ts';
+import { ALICE, alice, aliceView, bob, BOB, create, handlers, HERO, rules, withHero, type Session } from './session.ts';
 
 const CLERIC = 'chr_cleric01';
 const WARLOCK = 'srd52:class/warlock';
@@ -112,10 +112,10 @@ describe('gainExperience', () => {
     expect(of(s).experience).toBe(MAX_EXPERIENCE);
   });
 
-  it("waits for the DM when a player asks, and is refused on another's character", () => {
+  it("waits for the DM when a player asks, for themselves or for another", () => {
     const s = party();
     expect(s.send(alice, 'gainExperience', { targets: [to(HERO, 50)] }).status).toBe('pending');
-    expect(s.send(alice, 'gainExperience', { targets: [to(CLERIC, 50)] }).status).toBe('rejected');
+    expect(s.send(alice, 'gainExperience', { targets: [to(CLERIC, 50)] }).status).toBe('pending');
   });
 
   it("a player reads their own amount alone, on the sheet and in the history, and never another's total", () => {
@@ -127,6 +127,49 @@ describe('gainExperience', () => {
     const entry = history(s.state, s.facts, { person: ALICE, isDm: false, session: 'open' }, { categoryOf: (type) => handlers[type]?.category }).at(-1);
     expect(entry).toMatchObject({ type: 'gainExperience', targets: [to(HERO, 300)] });
     expect(entry?.targets).toHaveLength(1);
+  });
+});
+
+describe('who may give points and take levels', () => {
+  const allow = (s: Session, category: string, value = 'yes') => expect(s.dm('setPermissions', { category, scope: 'mine', value }).status).toBe('accepted');
+  const up = { character: HERO, class: WARLOCK };
+
+  it('points follow the permission of new items, not that of levels', () => {
+    const s = party();
+    allow(s, 'advance');
+    expect(s.send(alice, 'gainExperience', { targets: [to(HERO, 50)] }).status).toBe('pending');
+    allow(s, 'acquire');
+    expect(s.send(alice, 'gainExperience', { targets: [to(HERO, 50)] }).status).toBe('accepted');
+  });
+
+  it("others never read of a player's points, even given in plain sight", () => {
+    const s = party();
+    allow(s, 'acquire');
+    s.send(bob, 'gainExperience', { targets: [to(CLERIC, 50)] });
+    const seen = history(s.state, s.facts, { person: ALICE, isDm: false, session: 'open' }, { categoryOf: (type) => handlers[type]?.category });
+    expect(seen.filter((e) => e.type === 'gainExperience')).toEqual([]);
+  });
+
+  it('a level that is due passes; one that is not waits for the DM, whose own is noted as an exception', () => {
+    const s = party();
+    s.dm('setSetting', { key: 'advancement', value: 'experience' });
+    allow(s, 'advance');
+    const asked = s.send(alice, 'gainLevel', up);
+    expect(asked).toMatchObject({ status: 'pending', reasons: [{ code: 'rules' }], exceptions: ['levelNotDue'] });
+    expect(predict(aliceView(s), { type: 'gainLevel', v: 1, args: up }, handlers, rules)).toEqual({ kind: 'waiting' });
+    award(s, to(HERO, 300));
+    const due = s.send(alice, 'gainLevel', up);
+    expect(due.status).toBe('accepted');
+    expect(due.exceptions).toBeUndefined();
+    expect(s.dm('gainLevels', { levels: [up] })).toMatchObject({ status: 'accepted', exceptions: ['levelNotDue'] });
+  });
+
+  it('nothing is due where the DM gives the levels', () => {
+    const s = party();
+    allow(s, 'advance');
+    const f = s.send(alice, 'gainLevel', up);
+    expect(f.status).toBe('accepted');
+    expect(f.exceptions).toBeUndefined();
   });
 });
 

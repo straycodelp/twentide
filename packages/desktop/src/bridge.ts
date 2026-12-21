@@ -1,5 +1,5 @@
 // What the program's window may ask of the program, and what it is told.
-import type { CommandKey, HistoryEntry, Lang, Reason, Skipped, View } from '@twentide/core';
+import type { CommandKey, HistoryEntry, Lang, Reason, RemovedMonster, Skipped, View } from '@twentide/core';
 import type { JoinAlerts, WaitingRequest } from '@twentide/table';
 
 export interface OutboxItem {
@@ -81,6 +81,8 @@ export interface DeskBridge {
   /** Moves the table to another of this PC's addresses: the QR's host. */
   listenOn(address: string): Promise<void>
   history(): Promise<HistoryEntry[]>
+  /** The monsters taken out of the order of the fight that is on. */
+  removedMonsters(): Promise<RemovedMonster[]>
   /** Stops warning about the network the table listens on. */
   trustNetwork(): Promise<void>
   chooseBackupFolder(): Promise<void>
@@ -112,6 +114,7 @@ export const CHANNELS = {
   refuse: 'twentide:refuse',
   listenOn: 'twentide:listenOn',
   history: 'twentide:history',
+  removedMonsters: 'twentide:removedMonsters',
   packs: 'twentide:packs',
   pickPack: 'twentide:pickPack',
   addPack: 'twentide:addPack',

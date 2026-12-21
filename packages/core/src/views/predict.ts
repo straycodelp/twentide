@@ -33,6 +33,7 @@ function stateOf(view: PlayerView): CampaignState {
     campaign: {
       ...base.campaign,
       name: view.campaign.name,
+      settings: { ...base.campaign.settings, ...(view.campaign.settings.advancement && { advancement: view.campaign.settings.advancement }) },
       houseRules: Object.fromEntries(view.campaign.settings.houseRules.map((r) => [r, true])),
     },
     members: view.members,

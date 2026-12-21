@@ -9,7 +9,7 @@ import { Badge, Btn, IconBtn, Panel } from '../ui/kit.tsx';
 import { Mark } from '../ui/mark.tsx';
 import { useReorder, type Step } from '../ui/useReorder.ts';
 import { BeginFight } from './BeginFight.tsx';
-import { EndFight } from './EndFight.tsx';
+import { EndFight, type AskRemoved } from './EndFight.tsx';
 import type { Lingering } from './lingering.ts';
 import type { Send } from './Play.tsx';
 
@@ -68,8 +68,8 @@ interface Props {
   readonly onPickAll?: ((combatants: readonly CombatantId[]) => void) | undefined
   /** The DM's: more tools at the end of a row. */
   readonly rowTools?: ((fighter: Fighter) => ReactNode) | undefined
-  /** The DM's: the campaign counts experience points, so ending the fight proposes the monsters' share. */
-  readonly experience?: boolean | undefined
+  /** The DM's, where the campaign counts experience points: ending the fight then proposes the share of its monsters. */
+  readonly removed?: AskRemoved | undefined
 }
 
 /** Whose turn it is, for a notice; null when it is nobody's the viewer plays. */
@@ -337,7 +337,7 @@ function Head({ grid, fight, picked, onPickAll }: {
 }
 
 export function CombatPanel(props: Props) {
-  const { fight, isDm, send, disabled, onMove, picked, onPick, onPickAll, experience = false } = props;
+  const { fight, isDm, send, disabled, onMove, picked, onPick, onPickAll, removed } = props;
   const { t } = useI18n();
   const [bonuses, setBonuses] = useState<Readonly<Record<string, string>>>({});
   const current = fight.fighters.find((f) => f.id === fight.turn);
@@ -375,7 +375,7 @@ export function CombatPanel(props: Props) {
                 {t(picked && picked.size > 0 ? 'fight.rollPicked' : 'fight.rollRest', { n: toRoll.length })}
               </Btn>
             )}
-            <EndFight fight={fight} send={send} disabled={disabled} experience={experience} />
+            <EndFight fight={fight} send={send} disabled={disabled} removed={removed} />
             {rolling ? (
               <BeginFight fight={fight} send={send} disabled={disabled === true || fight.fighters.length === 0} />
             ) : (

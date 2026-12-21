@@ -86,9 +86,9 @@ export function monsterNames(facts: readonly Fact[]): ReadonlyMap<string, string
   return names;
 }
 
-/** The targets a command on several creatures names, as it was sent. */
+/** The targets a command on several creatures names, as it was sent; for the end of a fight, who it gives experience. */
 function targetsOf(args: Readonly<Record<string, unknown>>): HistoryTarget[] {
-  const list = args['targets'];
+  const list = args['targets'] ?? args['experience'];
   if (!Array.isArray(list)) return [];
   return list.flatMap((t: unknown): HistoryTarget[] => {
     if (t === null || typeof t !== 'object') return [];
@@ -100,6 +100,9 @@ function targetsOf(args: Readonly<Record<string, unknown>>): HistoryTarget[] {
     return [];
   });
 }
+
+/** Experience is between a player and the DM: a fact that moves it is out of plain sight for the others. */
+const movesExperience = (fact: Fact): boolean => fact.effects.some((e) => e.path[0] === 'characters' && e.path[2] === 'experience');
 
 /** What players see happen to a monster: its hit points and its conditions, never the DM's numbers or reveal. */
 const SEEN_ON_MONSTERS: ReadonlySet<string> = new Set(['damage', 'conditions']);
@@ -161,7 +164,7 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
   });
   const seesGroup = visibilityNow(state, viewer) !== 'none';
   const category = categoryOf(command.type);
-  const plain = category !== undefined && PUBLIC_CATEGORIES.has(category);
+  const plain = category !== undefined && PUBLIC_CATEGORIES.has(category) && !movesExperience(fact);
   // What a command out of plain sight did to the others is not for a player it also touched.
   const seesParty = party && seesGroup && plain;
   const monsters = seesGroup ? touchedMonsters(fact).filter((id) => shownMonster(state, id)) : [];

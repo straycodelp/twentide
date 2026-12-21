@@ -168,7 +168,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
           {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} />}
           {tab === 'characters' && <Characters view={view} run={run} />}
           {tab === 'encounters' && <Encounters view={view} run={run} onFight={() => setTab('fight')} />}
-          {tab === 'fight' && <FightTab view={view} run={run} />}
+          {tab === 'fight' && <FightTab view={view} run={run} removed={() => bridge.removedMonsters()} />}
           {tab === 'requests' && <Requests state={view.state} run={run} />}
           {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
           {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} skipped={snapshot.skippedContent} />}

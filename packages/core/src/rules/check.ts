@@ -4,6 +4,7 @@ import { applyEffects } from '../log/effects.ts';
 import type { Effect, Reason, RuleId } from '../log/types.ts';
 import type { RulesCheck } from '../pipeline/types.ts';
 import type { ActiveEffect, CampaignState, Character, CharacterId } from '../state/types.ts';
+import { levelOf, levelsDue } from './experience.ts';
 import { counterAmong, keysFor } from './stored-ids.ts';
 import { RulesError, type DerivedSheet, type Given, type RulesActive, type RulesCharacter, type RulesEngine, type ContentId, type RollDie, type RulesPacks, type RulesWarning } from './types.ts';
 
@@ -122,6 +123,18 @@ function differingDice(engine: RulesEngine, packs: RulesPacks, state: CampaignSt
   });
 }
 
+const LEVEL_COMMANDS: ReadonlySet<string> = new Set(['gainLevel', 'gainLevels']);
+
+/** Levels gained beyond those the experience makes due, in a campaign that counts it (`levelNotDue`). */
+function levelNotDue(state: CampaignState, next: CampaignState, type: string, ids: ReadonlySet<string>): boolean {
+  if (state.campaign.settings.advancement !== 'experience' || !LEVEL_COMMANDS.has(type)) return false;
+  return [...ids].some((id) => {
+    const before = Object.hasOwn(state.characters, id) ? state.characters[id] : undefined;
+    const after = Object.hasOwn(next.characters, id) ? next.characters[id] : undefined;
+    return before !== undefined && after !== undefined && levelOf(after) - levelOf(before) > levelsDue(before);
+  });
+}
+
 /**
  * The numbers of a giver that `effects` changed, put again on what it has in effect on others. An effect that never
  * kept any stays as it is.
@@ -169,6 +182,7 @@ export function createRulesCheck(engine: RulesEngine, packs: RulesPacks): RulesC
       ...(differingDice(engine, packs, state, effects) ? ['effectDiffers'] : []),
     ]);
     const next = applyEffects(state as unknown as Record<string, unknown>, effects) as unknown as CampaignState;
+    if (levelNotDue(state, next, command.type, ids)) broken.add('levelNotDue');
     const hard: Reason[] = [];
     const isHard = (code: string): boolean => HARD.has(code) && !(command.type === 'importCharacter' && CARRIED.has(code));
     for (const id of ids) {

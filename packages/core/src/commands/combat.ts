@@ -9,6 +9,8 @@ import type { ActiveEffect, CampaignState, Character, CharacterId, Combat, Comba
 import { anchor, concentrationEnd, hasEnded } from './active.ts';
 import { characterId, contentId, name, parseArgs } from './args.ts';
 import { encounterId, MAX_MONSTER_COPIES, monsterAc, monsterEntry, monsterMaxHp } from './encounters.ts';
+import { awardEffects, awards } from './experience.ts';
+import { experienceLimit, experienceLowest } from './experience-total.ts';
 import { add, done, drop, own, put, refuse, set } from './effects.ts';
 
 const MAX_COMBATANTS = 60;
@@ -65,7 +67,7 @@ const initiativeSchema = v.union([
 ]);
 const moveSchema = v.strictObject({ ...onFight, combatant: combatantId, before: v.nullable(combatantId) });
 const revealSchema = v.strictObject({ ...onFight, combatant: combatantId, reveal: monsterReveal });
-const endSchema = v.strictObject({ ...onFight, concentrations: v.optional(v.pipe(v.array(characterId), v.maxLength(MAX_COMBATANTS))) });
+const endSchema = v.strictObject({ ...onFight, concentrations: v.optional(v.pipe(v.array(characterId), v.maxLength(MAX_COMBATANTS))), experience: v.optional(awards) });
 const turnSchema = v.strictObject({ ...onFight, from: v.nullable(combatantId) });
 
 /** The current fight if it is the one named, else the reason to refuse. */
@@ -224,9 +226,13 @@ const turn = (characterOnly: boolean): Handler['resolve'] => (state, args) => {
   return effects ? done(...effects) : refuse('noCombatant');
 };
 
-/** Also ends the concentrations of the characters named; one that holds none by now changes nothing. */
-const endCombat: Handler['resolve'] = (state, args) => {
+/**
+ * Also ends the concentrations of the characters named; one that holds none by now changes nothing. The experience the
+ * fight gives comes in the same fact, from the DM alone: the permission to end a fight is not that to give points.
+ */
+const endCombat: Handler['resolve'] = (state, args, _dice, author) => {
   const a = parseArgs(endSchema, args);
+  if (a.experience !== undefined && !author.isDm) return refuse('permission');
   const combat = fightOf(state, a.combat);
   if (!isFight(combat)) return combat;
   const closing: Character[] = [];
@@ -235,8 +241,10 @@ const endCombat: Handler['resolve'] = (state, args) => {
     if (!c) return refuse('noCharacter');
     closing.push(c);
   }
+  const given = awardEffects(state, a.experience ?? []);
+  if (!Array.isArray(given)) return given;
   const closed = new Set(closing.flatMap((c) => (c.concentration ? [c.concentration.id] : [])));
-  return done(...closing.flatMap((c) => concentrationEnd(state, c)), ...fightEnds(state, combat, closed), ...encounterEnds(state, combat), set(['combat'], null, combat));
+  return done(...given, ...closing.flatMap((c) => concentrationEnd(state, c)), ...fightEnds(state, combat, closed), ...encounterEnds(state, combat), set(['combat'], null, combat));
 };
 
 const combatHandler = (resolve: Handler['resolve'], extra: Partial<Handler> = {}): Handler => ({ category: 'combat', version: 1, resolve, consequential, ...extra });
@@ -318,6 +326,6 @@ export function combatHandlers(engine: RulesEngine, packs: RulesPacks): Readonly
     revealMonster: combatHandler(revealMonster),
     nextTurn: combatHandler(turn(false)),
     endMyTurn: combatHandler(turn(true), { actingFor: actingFor('from') }),
-    endCombat: combatHandler(endCombat),
+    endCombat: combatHandler(endCombat, { limit: experienceLimit, floor: experienceLowest }),
   };
 }

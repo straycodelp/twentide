@@ -487,6 +487,10 @@ class Program {
       this.#fromApp(event);
       return this.#host?.history() ?? [];
     });
+    ipcMain.handle(CHANNELS.removedMonsters, (event) => {
+      this.#fromApp(event);
+      return this.#host?.removedMonsters() ?? [];
+    });
     ipcMain.handle(CHANNELS.chooseBackupFolder, (event) => {
       this.#fromApp(event);
       return this.#chooseBackupFolder();

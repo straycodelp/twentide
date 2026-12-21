@@ -27,7 +27,7 @@ test('experience: the setting, points for the party, the level due, and the shee
   await program.shot('experience-sheet');
 });
 
-test('experience: a fight proposes the share of its monsters', async ({ program }) => {
+test('experience: a fight shares the defeated monsters, one taken out included, and one undo takes it all back', async ({ program }) => {
   await campaignWithCharacter(program);
   const { page } = program;
   await openSection(page, /Campagna|Campaign/);
@@ -39,9 +39,41 @@ test('experience: a fight proposes the share of its monsters', async ({ program 
   await page.getByLabel(/Search monsters|Cerca/).first().fill('goblin');
   await page.getByRole('combobox').first().selectOption({ label: 'Goblin Boss' });
   await page.getByRole('button', { name: either('Add the monster', 'Aggiungi il mostro') }).click();
-  await page.getByRole('button', { name: /End the fight|Termina/ }).click();
-  await expect(page.getByText(/monsters are worth|I mostri valgono/)).toBeVisible();
+  await expect(page.locator('.fight')).toContainText('Goblin Boss');
+  // Two more, down: one is then taken out of the order.
+  await page.evaluate(async () => {
+    interface State { readonly combat: { readonly id: string } }
+    const { twentide } = window as unknown as { twentide: { snapshot(): Promise<{ view: { state: State } }>, submit(type: string, args: object): Promise<unknown> } };
+    const combat = (await twentide.snapshot()).view.state.combat.id;
+    const ids = ['cbt_fallen001', 'cbt_fallen002'];
+    await twentide.submit('addCombatant', { combat, combatants: ids.map((id, i) => ({ kind: 'monster', id, name: `Fallen ${i + 1}`, monster: 'srd52:monster/goblin-warrior', ac: 15, maxHp: 10 })), initiative: null });
+    await twentide.submit('damageTargets', { combat, targets: ids.map((combatant) => ({ target: { combatant }, amount: 10 })) });
+    await twentide.submit('removeCombatant', { combat, combatant: ids[0] });
+  });
+  await expect(page.locator('.fight')).toContainText('Fallen 2');
+  await expect(page.locator('.fight')).not.toContainText('Fallen 1');
+
+  const ending = page.getByRole('dialog');
+  const endFight = page.getByRole('button', { name: /End the fight|Termina/ });
+  await endFight.click();
+  await expect(ending.getByRole('checkbox', { name: /Fallen 1.*(removed|tolto)/ })).toBeChecked();
+  await expect(ending.getByRole('checkbox', { name: /Fallen 2/ })).toBeChecked();
+  await expect(ending.getByRole('checkbox', { name: /Goblin Boss/ })).not.toBeChecked();
+  await expect(ending).toContainText(/worth 100 points|valgono 100 punti/);
+  await ending.getByRole('checkbox', { name: /Goblin Boss/ }).check();
+  const each = ending.getByLabel(either('Points for each character', 'Punti per ogni personaggio'));
+  await expect(each).toHaveValue('300');
   await program.shot('experience-end');
+  await each.fill('1.5');
+  await expect(ending.getByRole('button', { name: /End the fight|Termina/ })).toBeDisabled();
+  await each.fill('120');
+  await ending.getByRole('button', { name: /End the fight|Termina/ }).click();
+  await expect(page.locator('.fight')).toHaveCount(0);
+
+  await page.getByRole('button', { name: either('Undo', 'Annulla'), exact: true }).last().click();
+  await expect(page.locator('.fight')).toContainText('Fallen 2');
+  await openSection(page, /Personaggi|Characters/);
+  await expect(page.locator('button', { hasText: 'Vex' }).first()).toContainText(/(^|\D)0 (XP|PE)/);
 });
 
 test('experience: a player sees the total and the next threshold on their own sheet', async ({ program }) => {
