@@ -72,8 +72,26 @@ function toFormat4(state: Tree): Tree {
   return { ...state, ...(state['combat'] === undefined ? {} : { combat }), ...(state['world'] === undefined ? {} : { world }) };
 }
 
+/** The total that reaches each level, as it was when format 5 was made: a step uses nothing that may change. */
+const FORMAT_5_EXPERIENCE = [0, 300, 900, 2_700, 6_500, 14_000, 23_000, 34_000, 48_000, 64_000, 85_000, 100_000, 120_000, 140_000, 165_000, 195_000, 225_000, 265_000, 305_000, 355_000];
+
+/** 5 gives every character the experience of its level at least, with the points each level had to add. */
+function toFormat5(state: Tree): Tree {
+  const character = (c: Tree): Tree => {
+    const classes = Array.isArray(c['classes']) ? c['classes'].map(treeOf) : [];
+    const level = classes.reduce((sum, k) => sum + (typeof k['levels'] === 'number' ? k['levels'] : 0), 0);
+    const earned = typeof c['experience'] === 'number' ? c['experience'] : 0;
+    const lent = FORMAT_5_EXPERIENCE.slice(0, level).flatMap((total, i): [string, number][] => {
+      const missing = total - Math.max(earned, FORMAT_5_EXPERIENCE[i - 1] ?? 0);
+      return missing > 0 ? [[String(i + 1), missing]] : [];
+    });
+    return { ...c, experience: lent.reduce((sum, [, points]) => sum + points, earned), experienceLent: Object.fromEntries(lent) };
+  };
+  return { ...state, characters: mapTree(treeOf(state['characters']), character) };
+}
+
 /** `STEPS[0]` goes from format 1 to 2, and so on. */
-const STEPS: readonly Step[] = [toFormat2, toFormat3, toFormat4];
+const STEPS: readonly Step[] = [toFormat2, toFormat3, toFormat4, toFormat5];
 
 /** The format facts are written against today. A change of the state's shape needs a new step. */
 export const STATE_SCHEMA_VERSION = STEPS.length + 1;

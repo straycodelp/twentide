@@ -61,8 +61,7 @@ describe('the level that is due', () => {
   it('a character has at least the experience of its level, however the level came', () => {
     const s = party();
     level(s, 4);
-    expect(of(s)).not.toHaveProperty('experience');
-    expect(experienceOf(of(s))).toBe(6500);
+    expect(of(s).experience).toBe(6500);
     award(s, to(HERO, 7500));
     expect([experienceOf(of(s)), levelsDue(of(s))]).toEqual([14_000, 1]);
   });
@@ -80,22 +79,27 @@ describe('gainExperience', () => {
     expect(experienceOf(of(s))).toBe(0);
   });
 
-  it('the first award above the level is not undone under a later one, which would lose points', () => {
+  it('the first award above the level is undone under a later one, which keeps its points', () => {
     const s = party();
     level(s, 4);
-    const first = award(s, to(HERO, 100));
-    const second = award(s, to(HERO, 200));
-    expect(undo(s, first).reasons).toEqual([{ code: 'superseded' }]);
-    expect(experienceOf(of(s))).toBe(6800);
-    expect(undo(s, second).status).toBe('accepted');
-    expect(undo(s, first).status).toBe('accepted');
-    expect(of(s)).not.toHaveProperty('experience');
+    const first = award(s, to(HERO, 100), to(CLERIC, 100));
+    award(s, to(HERO, 200), to(CLERIC, 200));
+    expect(undo(s, first)).toMatchObject({ status: 'accepted' });
+    expect([of(s).experience, of(s, CLERIC).experience]).toEqual([6700, 200]);
+  });
+
+  it('an undo stops at the total of a level gained since', () => {
+    const s = party();
+    const f = award(s, to(HERO, 300));
+    level(s);
+    expect(undo(s, f).reasons).toEqual([{ code: 'capped' }]);
+    expect([of(s).experience, levelsDue(of(s))]).toEqual([300, 0]);
   });
 
   it('refuses the whole award for one unknown character, named, and what makes no sense', () => {
     const s = party();
     expect(award(s, to(HERO, 10), to('chr_nobody01', 10)).reasons).toEqual([{ code: 'noCharacter', params: { character: 'chr_nobody01' } }]);
-    expect(of(s)).not.toHaveProperty('experience');
+    expect(of(s).experience).toBe(0);
     for (const targets of [[], [to(HERO, 0)], [to(HERO, -5)], [to(HERO, 5), to(HERO, 5)], [{ target: { combatant: 'cbt_goblin01' }, amount: 5 }]]) {
       expect(s.dm('gainExperience', { targets }).reasons).toEqual([{ code: 'invalidArgs' }]);
     }
@@ -123,6 +127,53 @@ describe('gainExperience', () => {
     const entry = history(s.state, s.facts, { person: ALICE, isDm: false, session: 'open' }, { categoryOf: (type) => handlers[type]?.category }).at(-1);
     expect(entry).toMatchObject({ type: 'gainExperience', targets: [to(HERO, 300)] });
     expect(entry?.targets).toHaveLength(1);
+  });
+});
+
+describe('a level given before its points', () => {
+  /** Vex at level 3 with 1,000 points. */
+  function third(): Session {
+    const s = party();
+    award(s, to(HERO, 1000));
+    level(s, 2);
+    expect(of(s)).toMatchObject({ experience: 1000, experienceLent: {} });
+    return s;
+  }
+
+  it('adds what is missing, and its undo takes that alone, awards since included', () => {
+    const s = third();
+    const early = s.dm('gainLevel', { character: HERO, class: WARLOCK });
+    expect(of(s)).toMatchObject({ experience: 2700, experienceLent: { 4: 1700 } });
+    award(s, to(HERO, 200));
+    expect(undo(s, early).status).toBe('accepted');
+    expect(of(s)).toMatchObject({ experience: 1200, experienceLent: {} });
+    expect(levelsDue(of(s))).toBe(0);
+  });
+
+  it('gives the points back when the level is taken away, and the undo of that restores both', () => {
+    const s = third();
+    level(s);
+    award(s, to(HERO, 200));
+    const taken = s.dm('removeLevel', { character: HERO, class: WARLOCK });
+    expect(of(s)).toMatchObject({ experience: 1200, experienceLent: {} });
+    expect(undo(s, taken).status).toBe('accepted');
+    expect(of(s)).toMatchObject({ experience: 2900, experienceLent: { 4: 1700 } });
+  });
+
+  it('leaves the points earned when a level that was due is taken away', () => {
+    const s = third();
+    s.dm('removeLevel', { character: HERO, class: WARLOCK });
+    expect([of(s).experience, levelsDue(of(s))]).toEqual([1000, 1]);
+  });
+
+  it('counts the levels of every class, and the level of the whole party', () => {
+    const s = third();
+    s.dm('setAbilities', { character: HERO, abilities: { str: 14, dex: 14, con: 14, int: 14, wis: 14, cha: 14 } });
+    expect(s.dm('gainLevels', { levels: [{ character: HERO, class: 'srd52:class/cleric' }, { character: CLERIC, class: 'srd52:class/cleric' }] }).status).toBe('accepted');
+    expect(of(s)).toMatchObject({ experience: 2700, experienceLent: { 4: 1700 } });
+    expect(of(s, CLERIC)).toMatchObject({ experience: 300, experienceLent: { 2: 300 } });
+    s.dm('removeLevel', { character: HERO, class: WARLOCK });
+    expect(of(s)).toMatchObject({ experience: 1000, experienceLent: {} });
   });
 });
 

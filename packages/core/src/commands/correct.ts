@@ -12,7 +12,7 @@ import { correctionNote, integer } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { classIn, classPath, knownTo, type PlayerPacks } from './character.ts';
 import { add, done, own, put, refuse, set } from './effects.ts';
-import { experienceTo } from './experience.ts';
+import { experienceLowest, experienceTo } from './experience-total.ts';
 import { itemInstanceId, MAX_QUANTITY } from './inventory.ts';
 import { counterLimit, playSheet } from './play.ts';
 
@@ -86,6 +86,7 @@ export const CHARACTER_FIELDS = {
   concentration: { by: ['startConcentration', 'endConcentration', 'concentrationSave'] },
   inspiration: { correct: 'inspiration' },
   experience: { correct: 'experience' },
+  experienceLent: { by: ['gainLevel', 'gainLevels', 'removeLevel'] },
   'forms.active': { not: 'no command writes it' },
   'inventory.*.entry': { by: ['removeItem', 'addItem'] },
   'inventory.*.shownAs': { not: 'no command writes it' },
@@ -169,7 +170,7 @@ function resourceUsed(c: Character, sheet: DerivedSheet, at: Path, a: Extract<Co
 }
 
 /** An item is never undone below one: none is the instance taken away (`removeItem`). */
-const floor: NonNullable<Handler['floor']> = (_state, path) => (path[2] === 'inventory' && path[4] === 'quantity' ? 1 : 0);
+const floor: NonNullable<Handler['floor']> = (state, path) => (path[2] === 'inventory' && path[4] === 'quantity' ? 1 : experienceLowest(state, path));
 
 type Run = (c: Character, sheet: DerivedSheet, at: Path) => HandlerResult;
 

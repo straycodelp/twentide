@@ -11,13 +11,20 @@ export const MAX_EXPERIENCE = 1_000_000;
 
 type Advancing = Pick<Character, 'classes' | 'experience'>;
 
-const levelOf = (c: Advancing): number => c.classes.reduce((sum, k) => sum + k.levels, 0);
+/** The levels of every class together. */
+export const levelOf = (c: Advancing): number => c.classes.reduce((sum, k) => sum + k.levels, 0);
 
-/** The least a character of this level has. */
-export const experienceFloor = (c: Advancing): number => EXPERIENCE_BY_LEVEL[levelOf(c) - 1] ?? 0;
+/** The least a character of a level has. */
+export const experienceAt = (level: number): number => EXPERIENCE_BY_LEVEL[level - 1] ?? 0;
 
-/** The character's total: what is stored, or that of its level when the level came some other way. */
-export const experienceOf = (c: Advancing): number => Math.max(c.experience ?? 0, experienceFloor(c));
+/** The least this character has. */
+export const experienceFloor = (c: Advancing): number => experienceAt(levelOf(c));
+
+/**
+ * The character's total. A level adds what is missing to the total it finds, so what is stored is below that of the level
+ * only after undoing, out of order, a level taken away and a correction.
+ */
+export const experienceOf = (c: Advancing): number => Math.max(c.experience, experienceFloor(c));
 
 /** How many levels the character's experience makes due; it means nothing in a campaign where the DM gives the levels. */
 export function levelsDue(c: Advancing): number {

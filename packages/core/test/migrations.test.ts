@@ -89,6 +89,16 @@ describe('state formats', () => {
     expect(migrateState({ ...old, combat: null }, 3).combat).toBeNull();
   });
 
+  it('a character of format 4 has at least the experience of its level, and knows which levels gave it', () => {
+    const of = (levels: number, experience?: number) => ({ ...(oldCharacter('chr_a') as object), classes: [{ class: 'srd52:class/fighter', subclass: null, levels, hpRolls: [] }], ...(experience === undefined ? {} : { experience }) });
+    const old = { ...emptyState('cmp_1'), characters: { chr_a: of(4), chr_b: of(4, 1000), chr_c: of(3, 1000), chr_d: { name: 'part' } } } as unknown as Parameters<typeof migrateState>[0];
+    const now = migrateState(old, 4).characters;
+    expect(now['chr_a']).toMatchObject({ experience: 2700, experienceLent: { 2: 300, 3: 600, 4: 1800 } });
+    expect(now['chr_b']).toMatchObject({ experience: 2700, experienceLent: { 4: 1700 } });
+    expect(now['chr_c']).toMatchObject({ experience: 1000, experienceLent: {} });
+    expect(now['chr_d']).toEqual({ name: 'part', experience: 0, experienceLent: {} });
+  });
+
   it('does not modify the state it converts', () => {
     const { state } = replay(logStart('cmp_1'), [fact(1, 1, [born('chr_a')])]);
     const copy = structuredClone(state);
@@ -112,6 +122,16 @@ describe('a fact of an older format, converted', () => {
     const converted = convertFact(replay(start, [other]), birth);
     expect(converted.effects).toEqual([{ op: 'put', path: ['characters', 'chr_a'], value: now.characters['chr_a'], prev: null }]);
     expect(Object.keys(applyEffects(now as never, invertEffects(converted.effects))['characters'] as object)).toEqual(['chr_b', 'chr_0']);
+  });
+
+  it('a level and an award of format 4 move the total, so an undo leaves what came later', () => {
+    const at = (field: string) => ['characters', 'chr_a', 'classes', '0', field];
+    const start = replay(logStart('cmp_1'), [fact(1, 1, [born('chr_a')])]);
+    const second = fact(2, 4, [{ op: 'set', path: at('levels'), value: 2, prev: 1 }, { op: 'set', path: at('hpRolls'), value: [10, 6], prev: [10] }]);
+    const award = fact(3, 4, [{ op: 'put', path: ['characters', 'chr_a', 'experience'], value: 350, prev: null }]);
+    // The level keeps the fields it wrote, so a subclass picked since does not stop its undo.
+    expect(convertFact(start, second).effects).toEqual([...second.effects, { op: 'add', path: ['characters', 'chr_a', 'experience'], by: 300 }, { op: 'put', path: ['characters', 'chr_a', 'experienceLent', '2'], value: 300, prev: null }]);
+    expect(convertFact(replay(start, [second]), award).effects).toContainEqual({ op: 'add', path: ['characters', 'chr_a', 'experience'], by: 50 });
   });
 
   it('a counter stays a counter, a written value stays written', () => {

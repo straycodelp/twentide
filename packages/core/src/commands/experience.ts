@@ -3,10 +3,10 @@ import * as v from 'valibot';
 import type { Effect } from '../log/types.ts';
 import type { Handler } from '../pipeline/types.ts';
 import { experienceOf, MAX_EXPERIENCE } from '../rules/experience.ts';
-import type { Character } from '../state/types.ts';
 import { integer } from './active.ts';
 import { characterId, parseArgs } from './args.ts';
-import { add, done, own, put, refuse } from './effects.ts';
+import { done, own, refuse } from './effects.ts';
+import { experienceLimit, experienceLowest, experienceTo } from './experience-total.ts';
 
 const MAX_TARGETS = 100;
 
@@ -18,17 +18,6 @@ const gainSchema = v.strictObject({
     v.check((list) => new Set(list.map((t) => t.target.character)).size === list.length, 'a character is named once'),
   ),
 });
-
-/**
- * The effect that brings the total to `next`. A stored total below that of the level is replaced, not added to: an
- * undo then cannot take away the points of the level and leave a later award out of sight.
- */
-export function experienceTo(c: Character, next: number): Effect[] {
-  const path = ['characters', c.id, 'experience'];
-  const total = experienceOf(c);
-  if (next === total) return [];
-  return (c.experience ?? 0) === total ? [add(path, next - total)] : [put(path, next, c.experience)];
-}
 
 /** Each character's own amount, in one fact; one that is unknown refuses all, naming it. */
 const gainExperience: Handler['resolve'] = (state, args) => {
@@ -43,5 +32,5 @@ const gainExperience: Handler['resolve'] = (state, args) => {
 };
 
 export const experienceHandlers: Readonly<Record<string, Handler>> = {
-  gainExperience: { category: 'advance', version: 1, resolve: gainExperience },
+  gainExperience: { category: 'advance', version: 1, resolve: gainExperience, limit: experienceLimit, floor: experienceLowest },
 };

@@ -105,7 +105,7 @@ function character(id: string, owner: string | null, secret: string): Character 
     slots: { used: {}, pactUsed: 0 },
     resources: { [secret]: { used: 1 } },
     concentration: null,
-    inspiration: 0,
+    inspiration: 0, experience: 0, experienceLent: {},
     forms: { active: null },
     inventory: { [`itm_${secret}`]: { entry: `srd52:item/${secret}`, shownAs: null, quantity: 1, charges: 0, equipped: false, attuned: false } },
     coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },

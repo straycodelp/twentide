@@ -16,17 +16,10 @@ function today({ state, sv }: Replayed): Tree {
   return rest;
 }
 
-function reaches(before: Tree, effects: readonly Effect[], after: Tree): boolean {
-  try {
-    return same(applyEffects(before, effects), after);
-  } catch (error) {
-    if (error instanceof EffectError) return false;
-    throw error;
-  }
-}
-
 /** Whether the change of the number at `path` by `by` was counted, not written: a counter may have moved to another path. */
 function counted(effects: readonly Effect[], path: Path, by: number): boolean {
+  // Before format 5 an award could write the total, and a level left it alone.
+  if (path.length === 3 && path[0] === 'characters' && path[2] === 'experience') return true;
   if (effects.some((e) => e.op !== 'add' && startsWith(path, e.path))) return false;
   return effects.some((e) => e.op === 'add' && (e.by === by || (e.path.length === path.length && startsWith(path, e.path))));
 }
@@ -50,11 +43,27 @@ function difference(before: Tree, after: Tree, original: readonly Effect[], at: 
   });
 }
 
+const isExperience = ({ path }: Effect): boolean => path.length >= 3 && path[0] === 'characters' && (path[2] === 'experience' || path[2] === 'experienceLent');
+
+/**
+ * The recorded effects, with what format 5 adds to a level: the points of experience it lends. Null when the two shapes
+ * differ in more than that. Kept as recorded, a level is still undone after a subclass was picked.
+ */
+function withExperience(before: Tree, effects: readonly Effect[], after: Tree): Effect[] | null {
+  try {
+    const rest = difference(applyEffects(before, effects), after, effects);
+    return rest.every(isExperience) ? [...effects, ...rest] : null;
+  } catch (error) {
+    if (error instanceof EffectError) return null;
+    throw error;
+  }
+}
+
 /** `fact` in today's format. `before` is the replay of everything the log holds before it. */
 export function convertFact(before: Replayed, fact: Fact): Fact {
   if (fact.sv === STATE_SCHEMA_VERSION) return fact;
   const from = today(before);
   const to = today(replay(before, [fact]));
-  const effects = reaches(from, fact.effects, to) ? fact.effects : difference(from, to, fact.effects);
+  const effects = withExperience(from, fact.effects, to) ?? difference(from, to, fact.effects);
   return { ...fact, sv: STATE_SCHEMA_VERSION, effects };
 }

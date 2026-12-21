@@ -270,7 +270,7 @@ describe('gainLevels', () => {
     const both = () => [{ character: HERO, class: 'srd52:class/warlock' }, { character: CLERIC, class: 'srd52:class/cleric' }];
     s.dm('gainLevels', { levels: both() });
     const third = s.dm('gainLevels', { levels: both() });
-    expect(third.effects.map((e) => e.path.slice(2).join('.'))).toEqual(['classes.0.levels', 'classes.0.hpRolls', 'classes.0.levels', 'classes.0.hpRolls']);
+    expect(third.effects.map((e) => e.path.slice(2).join('.'))).toEqual([1, 2].flatMap(() => ['classes.0.levels', 'classes.0.hpRolls', 'experience', 'experienceLent.3']));
     expect(s.dm('chooseSubclass', { character: HERO, class: 'srd52:class/warlock', subclass: 'srd52:subclass/fiend-patron' }).status).toBe('accepted');
     expect(s.dm('undo', { command: keyOf(third) }).status).toBe('accepted');
     expect(s.state.characters[HERO]?.classes[0]).toMatchObject({ levels: 2, subclass: 'srd52:subclass/fiend-patron' });

@@ -12,6 +12,7 @@ import { COLOURS, freeArms, PATTERNS, SECOND_COLOURS } from '../state/arms.ts';
 import type { Character, CharacterClass, CampaignState } from '../state/types.ts';
 import { abilities, abilityKey, characterId, contentId, freeText, name, parseArgs } from './args.ts';
 import { done, drop, own, put, refuse, set } from './effects.ts';
+import { experienceLimit, levelLends, levelReturns } from './experience-total.ts';
 
 const MAX_LEVELS = 20;
 
@@ -105,6 +106,8 @@ function createCharacter(packs: RulesPacks, players: PlayerPacks): Handler['reso
       resources: {},
       concentration: null,
       inspiration: 0,
+      experience: 0,
+      experienceLent: {},
       forms: { active: null },
       inventory: {},
       coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
@@ -196,12 +199,12 @@ function levelOf(packs: RulesPacks, known: Known, c: Character, a: { class: stri
   const old = classIn(c, cls, packs);
   if (!old) {
     const added: CharacterClass = { class: cls, subclass, levels: 1, hpRolls: [points.value] };
-    return { effects: [set(['characters', c.id, 'classes'], [...c.classes, added], c.classes)], rolls: points.rolls };
+    return { effects: [set(['characters', c.id, 'classes'], [...c.classes, added], c.classes), ...levelLends(c)], rolls: points.rolls };
   }
   const at = classPath(c, old);
   const picked = subclass === null || subclass === old.subclass ? [] : [set([...at, 'subclass'], subclass, old.subclass)];
   return {
-    effects: [set([...at, 'levels'], old.levels + 1, old.levels), set([...at, 'hpRolls'], [...old.hpRolls, points.value], old.hpRolls), ...picked],
+    effects: [set([...at, 'levels'], old.levels + 1, old.levels), set([...at, 'hpRolls'], [...old.hpRolls, points.value], old.hpRolls), ...picked, ...levelLends(c)],
     rolls: points.rolls,
   };
 }
@@ -267,7 +270,7 @@ const removeLevel = (packs: RulesPacks): Handler['resolve'] => (state, args) => 
       old.levels === 1
         ? c.classes.filter((x) => x !== old)
         : c.classes.map((x) => (x === old ? { ...x, levels: x.levels - 1, hpRolls: x.hpRolls.slice(0, -1) } : x));
-    return done(set(['characters', c.id, 'classes'], classes, c.classes));
+    return done(set(['characters', c.id, 'classes'], classes, c.classes), ...levelReturns(c));
   });
 };
 
@@ -296,7 +299,7 @@ const setArms: Handler['resolve'] = (state, args) => {
 };
 
 const build = (resolve: Handler['resolve']): Handler => ({ category: 'build', version: 1, resolve });
-const advance = (resolve: Handler['resolve']): Handler => ({ category: 'advance', version: 1, resolve });
+const advance = (resolve: Handler['resolve']): Handler => ({ category: 'advance', version: 1, resolve, limit: experienceLimit });
 
 /** The handlers that need the campaign's packs. */
 export function characterHandlers(engine: RulesEngine, packs: RulesPacks, players?: PlayerPacks): Readonly<Record<string, Handler>> {
