@@ -41,7 +41,9 @@ export function PartyCard({ character, sheet, player, onOpen }: Props) {
   const down = current === 0;
   const left = sheet ? slotsLeft(character, sheet) : null;
   const conditions = Object.keys(character.conditions);
-  const effects = character.concentration ? nameOf(character.concentration.spell, locale) : null;
+  const concentration = character.concentration ? nameOf(character.concentration.spell, locale) : null;
+  // What else is on the character: forms of a feature, spells held by someone else, rulings; each name once.
+  const on = [...new Set(Object.values(character.effects).map((e) => (e.source.kind === 'custom' ? e.source.name : nameOf(e.source.entry, locale))))].filter((name) => name !== concentration);
   const line = [character.classes.map((c) => `${nameOf(c.class, locale)} ${c.levels}`).join(' / '), player].filter(Boolean).join(' · ');
   return (
     <button
@@ -76,18 +78,23 @@ export function PartyCard({ character, sheet, player, onOpen }: Props) {
         </dl>
       )}
       <div className="flex flex-wrap gap-1.5">
-        {effects && (
+        {concentration && (
           <Badge tone="accent">
-            <Sparkles className="size-3.5 text-mark" aria-hidden /> {effects}
+            <Sparkles className="size-3.5 text-mark" aria-hidden /> {concentration}
           </Badge>
         )}
+        {on.map((name) => (
+          <Badge key={name} tone="accent">
+            {name}
+          </Badge>
+        ))}
         {conditions.map((id) => (
           <Badge key={id} tone="pending">
             {nameOf(id, locale)}
           </Badge>
         ))}
         {character.exhaustion > 0 && <Badge tone="error">{t('party.exhaustion', { n: character.exhaustion })}</Badge>}
-        {!effects && conditions.length === 0 && character.exhaustion === 0 && <span className="text-sm text-muted-foreground">{t('party.none')}</span>}
+        {!concentration && on.length === 0 && conditions.length === 0 && character.exhaustion === 0 && <span className="text-sm text-muted-foreground">{t('party.none')}</span>}
       </div>
     </button>
   );
