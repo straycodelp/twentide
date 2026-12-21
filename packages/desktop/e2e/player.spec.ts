@@ -109,6 +109,14 @@ test('player: sees the band of a monster and when it is down', async ({ program 
   }
   await expect(goblin(2)).toContainText(/Unhurt|Illes/);
   await program.shot('player-monsters', player);
+
+  // The history tells what happened to it, without its hit points.
+  await openSection(player, either('History', 'Cronologia'));
+  await expect(player.locator('.history li', { hasText: 'Goblin 1: 6' })).toHaveCount(1);
+  await expect(player.locator('.history li', { hasText: 'Goblin 1: 4' })).toContainText('Sam');
+  await program.shot('player-history', player);
+  await player.getByRole('button', { name: either('Show older', 'Mostra le precedenti') }).click();
+  await expect(player.getByRole('button', { name: either('Show older', 'Mostra le precedenti') })).toHaveCount(0);
 });
 
 test('looks: the first screens, a new character and a sheet being edited', async ({ program }) => {

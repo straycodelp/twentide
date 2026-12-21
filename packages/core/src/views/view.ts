@@ -5,7 +5,7 @@ import { cellFor, requestsFor } from '../permissions/matrix.ts';
 import type { DerivedSheet } from '../rules/types.ts';
 import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, Combatant, ItemInstance, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
-import type { Band, CharacterSummary, CombatView, MonsterView, PendingView, PlayerView, View, ViewContext, Viewer } from './types.ts';
+import type { Band, CharacterSummary, CombatView, HistoryEntry, MonsterView, PendingView, PlayerView, RecentHistory, View, ViewContext, Viewer } from './types.ts';
 
 const CATEGORIES: readonly Category[] = ['play', 'inventory', 'acquire', 'override', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'];
 const SCOPES: readonly Scope[] = ['mine', 'others', 'table'];
@@ -110,6 +110,21 @@ function summary(c: Character, sheet: DerivedSheet | undefined, level: 'summary'
   return { ...withSheet, slots };
 }
 
+/** The entries of `me` and their characters, without what happened to the others. */
+function ownHistory(entries: RecentHistory, me: PlayerView['me']): RecentHistory {
+  const mine = new Set<unknown>(me.characters);
+  return Object.fromEntries(
+    Object.entries(entries).flatMap(([key, e]): [string, HistoryEntry][] => {
+      if (e.author === me.person || e.author === 'table') return [[key, e]];
+      if (!Object.values(e.summary).some((value) => mine.has(value))) return [];
+      const { targets, ...kept } = e;
+      const own = targets?.filter((t) => 'character' in t.target && mine.has(t.target.character)) ?? [];
+      const summary = Object.fromEntries(Object.entries(e.summary).filter(([, value]) => mine.has(value)));
+      return [[key, { ...kept, summary, ...(own.length > 0 ? { targets: own } : {}) }]];
+    }),
+  );
+}
+
 /**
  * A stored player view reduced to what the "outside a session" setting allows of the other characters: what a
  * client applies itself when it could not hear the session close.
@@ -125,7 +140,7 @@ export function outsideView(v: PlayerView): PlayerView {
       return [[id, kept]];
     }),
   );
-  return { ...v, characters };
+  return { ...v, characters, history: level === 'none' ? ownHistory(v.history, v.me) : v.history };
 }
 
 /** The band of hit points `left` of `max`. */
@@ -220,6 +235,7 @@ function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext): Pla
     characters: { ...others(state, viewer, ctx), ...Object.fromEntries(mine.map((c) => [c.id, ownCharacter(c, shownCombatants(state.combat))])) },
     combat: state.combat ? combatView(state.combat) : null,
     pending: Object.fromEntries(pending),
+    history: ctx.history ?? {},
   };
 }
 

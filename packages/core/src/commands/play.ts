@@ -11,6 +11,7 @@ import { characterId, contentId, parseArgs } from './args.ts';
 import { combatantId, combatId, fightOf, isFight } from './combat.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
 import { concentrationEnd, restDrops } from './active.ts';
+import { concentrationDue } from './concentration.ts';
 import { counterHandlers, emptied, savedUnder } from './counters.ts';
 import { dyingHandlers } from './dying.ts';
 import { add, done, drop, own, put, refuse } from './effects.ts';
@@ -148,7 +149,8 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
       const after = rules.damage(before, sheet, a.amount, a.critical ?? false);
       // At 0 hit points the character is unconscious, and no save keeps the concentration.
       const down = a.amount > 0 && after.damage >= sheet.hitPoints.max;
-      return { effects: counterEffects(c, before, after), follows: down ? concentrationEnd(state, c) : [] };
+      const effects = counterEffects(c, before, after);
+      return down ? { effects, follows: concentrationEnd(state, c) } : { effects, saves: concentrationDue(state, [{ target: { character: c.id }, amount: a.amount }]) };
     });
   };
 

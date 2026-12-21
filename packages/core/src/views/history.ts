@@ -3,6 +3,8 @@ import { commandKey } from '../log/command.ts';
 import { decidedKey } from '../log/decision.ts';
 import type { Fact, Reason } from '../log/types.ts';
 import { DECIDE_TYPES, FINAL_TYPES, isUndoOf } from '../pipeline/decide.ts';
+import { CONCENTRATION } from '../pipeline/pipeline.ts';
+import type { ConcentrationSave } from '../pipeline/types.ts';
 import type { CampaignState, Category } from '../state/types.ts';
 import type { CommandResult, HistoryEntry, HistoryTarget, Viewer } from './types.ts';
 import { authorPerson, inParty, visibilityNow } from './view.ts';
@@ -21,7 +23,8 @@ const PUBLIC_CATEGORIES: ReadonlySet<Category | 'campaign'> = new Set(['play', '
 
 export function filterReasons(reasons: readonly Reason[], viewer: Viewer): Reason[] {
   if (viewer.isDm) return [...reasons];
-  const kept = reasons.map((r) => (PLAYER_REASONS.has(r.code) ? r : { code: NOT_POSSIBLE }));
+  // The saves reach the player of each character through the history.
+  const kept = reasons.filter((r) => r.code !== CONCENTRATION).map((r) => (PLAYER_REASONS.has(r.code) ? r : { code: NOT_POSSIBLE }));
   return kept.filter((r, i) => r.code !== NOT_POSSIBLE || kept.findIndex((x) => x.code === NOT_POSSIBLE) === i);
 }
 
@@ -47,6 +50,11 @@ function authorOf(state: CampaignState, fact: Fact): string {
   if (!fact.command) return 'table';
   return authorPerson(state, fact.command) ?? Object.keys(state.members).find((p) => state.members[p]?.role === 'dm') ?? 'table';
 }
+
+/** A longer text of a player's own command is cut in their history: the sheet holds the whole of it. */
+const MAX_TEXT = 200;
+const cut = (summary: Readonly<Record<string, string | number>>): Record<string, string | number> =>
+  Object.fromEntries(Object.entries(summary).map(([k, value]) => [k, typeof value === 'string' && value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}…` : value]));
 
 /** The scalar arguments of a command: what the author or the DM may read again. */
 function scalars(args: Readonly<Record<string, unknown>>): Record<string, string | number> {
@@ -91,6 +99,16 @@ const withTargets = (kept: readonly HistoryTarget[]): { targets?: readonly Histo
 const listed = (key: string, ids: readonly string[]): Record<string, string> =>
   Object.fromEntries(ids.map((id, i) => [i === 0 ? key : `${key}${i + 1}`, id]));
 
+/** The concentration saves a fact asks for, of the characters `mine` accepts. */
+function savesOf(fact: Fact, mine: (character: string) => boolean): { saves?: readonly ConcentrationSave[] } {
+  const saves = (fact.reasons ?? []).flatMap(({ code, params }) => {
+    const character = params?.['character'];
+    const dc = params?.['dc'];
+    return code === CONCENTRATION && typeof character === 'string' && typeof dc === 'number' && mine(character) ? [{ character, dc }] : [];
+  });
+  return saves.length > 0 ? { saves } : {};
+}
+
 /** One fact as `viewer` sees it in the history, or null when it is not for them. */
 export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, { categoryOf }: ViewHistoryOptions): HistoryEntry | null {
   const at = { epoch: fact.epoch, seq: fact.seq };
@@ -104,9 +122,13 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
   const author = authorOf(state, fact);
   const own = author === viewer.person;
   const undoable = fact.status === 'accepted' && fact.effects.length > 0 && !FINAL_TYPES.has(command.type) && (command.type === 'approve' ? viewer.isDm : !DECIDE_TYPES.has(command.type)) && (viewer.isDm || own);
-  const base = { at, time: fact.time, author, type: command.type, status: fact.status, undoable };
+  const saves = savesOf(fact, (id) => viewer.isDm || state.characters[id]?.owner === viewer.person);
+  const base = { at, time: fact.time, author, type: command.type, status: fact.status, undoable, ...saves };
   const targets = targetsOf(command.args);
-  if (viewer.isDm || own) return { ...base, summary: scalars(command.args), ...withTargets(targets) };
+  if (viewer.isDm || own) {
+    const summary = scalars(command.args);
+    return { ...base, summary: viewer.isDm ? summary : cut(summary), ...withTargets(targets) };
+  }
   if (fact.status !== 'accepted') return null;
 
   const characters = touched(fact);
@@ -115,8 +137,9 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
     const c = state.characters[id];
     return c !== undefined && (c.owner === viewer.person || inParty(c, viewer));
   });
-  const seesParty = party && visibilityNow(state, viewer) !== 'none';
-  const monsters = touchedMonsters(fact).filter((id) => shownMonster(state, id));
+  const seesGroup = visibilityNow(state, viewer) !== 'none';
+  const seesParty = party && seesGroup;
+  const monsters = seesGroup ? touchedMonsters(fact).filter((id) => shownMonster(state, id)) : [];
   const sees = (t: HistoryTarget): boolean =>
     'character' in t.target ? owned.includes(t.target.character) || (seesParty && characters.includes(t.target.character)) : monsters.includes(t.target.combatant);
   const kept = targets.filter(sees);
@@ -155,7 +178,10 @@ export function history(state: CampaignState, facts: readonly Fact[], viewer: Vi
     // An approval is undone as the request it approved.
     const key = decidedKey(fact.command) ?? commandKey(fact.command);
     const undoable = entry.undoable && !undone.has(key);
+    // Damage taken back asks for no save.
+    const { saves, ...rest } = entry;
+    const due = saves && !undone.has(key) ? { saves } : {};
     const status = entry.status === 'pending' ? (decided.get(commandKey(fact.command)) ?? 'pending') : entry.status;
-    return [{ ...entry, summary, status, undoable, ...(undoable ? { command: key } : {}) }];
+    return [{ ...rest, ...due, summary, status, undoable, ...(undoable ? { command: key } : {}) }];
   });
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { correctionText } from '../src/dm/correction-text.ts';
+import { correctionText } from '../src/shared/correction-text.ts';
 import { translate } from '../src/i18n/index.ts';
 
 const say = (args: Record<string, unknown>): string => correctionText(translate('en'), (id) => `[${id}]`, args, 'en').join(' · ');

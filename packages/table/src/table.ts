@@ -253,6 +253,14 @@ export class Table {
     return this.#queue.run(async () => task(this.#state));
   }
 
+  /** As `read`, with every fact of the log too. */
+  readLog<T>(task: (state: CampaignState, log: readonly Fact[]) => T): Promise<T> {
+    return this.#queue.run(async () => {
+      const log = await this.#options.ports.storage.readFacts(null);
+      return task(this.#state, log);
+    });
+  }
+
   get closed(): boolean {
     return this.#closed;
   }

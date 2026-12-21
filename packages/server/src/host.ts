@@ -177,6 +177,7 @@ export class Host {
       clock,
       derive: createSheetDeriver(srdEngine, packs),
       playerPacks,
+      categoryOf: (type) => handlers[type]?.category,
       // The storage too: a pack just added is pinned by the state before the table reopens with it.
       packBytes: async (hash) => bytesByHash.get(hash) ?? (await storage.getPack(hash)),
     });

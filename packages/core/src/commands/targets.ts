@@ -1,11 +1,11 @@
 // Damage and healing of several creatures at once, characters and monsters of the fight: one event, one fact, one undo.
 import * as v from 'valibot';
 import type { Effect } from '../log/types.ts';
-import type { Handler, HandlerResult } from '../pipeline/types.ts';
+import type { ConcentrationSave, Handler, HandlerResult } from '../pipeline/types.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
 import type { CampaignState, Character, Combat, Combatant, CreatureRef } from '../state/types.ts';
 import { concentrationEnd } from './active.ts';
-import { concentrationDc } from './concentration.ts';
+import { concentrationDue } from './concentration.ts';
 import { characterId, parseArgs } from './args.ts';
 import { combatantId, combatId, fightOf, isFight } from './combat.ts';
 import { add, own, refuse } from './effects.ts';
@@ -24,17 +24,14 @@ type Target = v.InferOutput<typeof schema>['targets'][number];
 
 type Monster = Extract<Combatant, { kind: 'monster' }>;
 
-/**
- * The concentration saves damage to `targets` asks for: each character hit who concentrates, with the save's DC. Read on
- * the state before the damage; a character it drops to 0 loses concentration with no save, which the fact records.
- */
-export function concentrationDue(state: CampaignState, targets: readonly { readonly target: CreatureRef, readonly amount: number }[]): { character: string, dc: number }[] {
-  return targets.flatMap(({ target, amount }) => {
-    const c = 'character' in target && amount > 0 ? own(state.characters, target.character) : undefined;
-    return c?.concentration ? [{ character: c.id, dc: concentrationDc(amount) }] : [];
-  });
-}
 type Way = 'damage' | 'heal';
+
+/** What one target adds to the fact. */
+interface Part {
+  readonly effects: readonly Effect[]
+  readonly follows?: readonly Effect[]
+  readonly saves?: readonly ConcentrationSave[]
+}
 
 const keyOf = (t: CreatureRef): string => ('character' in t ? `character:${t.character}` : `combatant:${t.combatant}`);
 
@@ -60,17 +57,19 @@ export function targetHandlers(engine: RulesEngine, packs: RulesPacks): Readonly
   };
 
   /** A character's part: as `applyDamage` and `heal` do it. At 0 hit points concentration ends with no save. */
-  function characterPart(state: CampaignState, c: Character, way: Way, n: number): { effects: Effect[], follows: Effect[] } | HandlerResult {
+  function characterPart(state: CampaignState, c: Character, way: Way, n: number): Part | HandlerResult {
     if (way === 'heal' && c.deathSaves.failures >= 3) return refuse('dead', { character: c.id });
     const sheet = playSheet(engine, packs, c);
     if (!sheet) return refuse('badCharacter', { character: c.id });
     const before = countersOf(c);
     const after = way === 'damage' ? rules.damage(before, sheet, n, false) : rules.heal(before, sheet, n);
     const down = way === 'damage' && n > 0 && after.damage >= sheet.hitPoints.max;
-    return { effects: counterEffects(c, before, after), follows: down ? concentrationEnd(state, c) : [] };
+    const effects = counterEffects(c, before, after);
+    if (way === 'heal') return { effects };
+    return down ? { effects, follows: concentrationEnd(state, c) } : { effects, saves: concentrationDue(state, [{ target: { character: c.id }, amount: n }]) };
   }
 
-  function part(state: CampaignState, fight: Combat | null, t: Target, way: Way): { effects: Effect[], follows: Effect[] } | HandlerResult {
+  function part(state: CampaignState, fight: Combat | null, t: Target, way: Way): Part | HandlerResult {
     if ('character' in t.target) {
       const c = own(state.characters, t.target.character);
       return c ? characterPart(state, c, way, t.amount) : refuse('noCharacter', { character: t.target.character });
@@ -78,7 +77,7 @@ export function targetHandlers(engine: RulesEngine, packs: RulesPacks): Readonly
     const m = fight === null ? undefined : own(fight.combatants, t.target.combatant);
     if (m?.kind !== 'monster') return refuse('noCombatant', { combatant: t.target.combatant });
     const by = monsterBy(m, way, t.amount);
-    return { effects: by === 0 ? [] : [add(['combat', 'combatants', t.target.combatant, 'damage'], by)], follows: [] };
+    return { effects: by === 0 ? [] : [add(['combat', 'combatants', t.target.combatant, 'damage'], by)] };
   }
 
   /** A target that would be refused refuses the whole command, named in the reason. */
@@ -91,13 +90,15 @@ export function targetHandlers(engine: RulesEngine, packs: RulesPacks): Readonly
     if (fight !== null && !isFight(fight)) return fight;
     const effects: Effect[] = [];
     const follows: Effect[] = [];
+    const saves: ConcentrationSave[] = [];
     for (const t of a.targets) {
       const result = part(state, fight, t, way);
       if ('reject' in result) return result;
       effects.push(...result.effects);
       follows.push(...(result.follows ?? []));
+      saves.push(...(result.saves ?? []));
     }
-    return { effects, follows };
+    return { effects, follows, saves };
   };
 
   const play = (way: Way): Handler => ({ category: 'play', version: 1, resolve: resolve(way), limit });

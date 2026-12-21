@@ -141,6 +141,7 @@ export class Room {
       clock,
       derive: createSheetDeriver(srdEngine, packs),
       playerPacks: new Set(['srd52']),
+      categoryOf: (type) => handlers[type]?.category,
       ...extra,
     });
     return new Room(table, gateway, clock, storage);

@@ -10,6 +10,8 @@ import {
   diffViews,
   emptyState,
   history,
+  historyPage,
+  recentHistory,
   keyId,
   filterReasons,
   resultFor,
@@ -335,7 +337,7 @@ describe('nothing a player receives holds what they may not see (property)', () 
         expect(applyViewPatch(previous, ops)).toEqual(next);
         sent.push(ops);
       } else sent.push(next);
-      sent.push(history(state, [fact], PLAYER, { categoryOf }));
+      sent.push(history(state, [fact], PLAYER, { categoryOf }), recentHistory(state, facts, PLAYER, { categoryOf }), historyPage(state, facts, null, PLAYER, { categoryOf }));
       if (fact.command?.id.dev === DEVICES.p1) sent.push(resultFor(fact, PLAYER));
       previous = next;
     }

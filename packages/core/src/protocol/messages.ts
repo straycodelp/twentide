@@ -2,7 +2,7 @@
 import * as v from 'valibot';
 import type { Command, CommandKey, LogPoint } from '../log/types.ts';
 import type { Genesis, Lease, Rotation, SignedGrant, SignedRevocation } from '../trust/types.ts';
-import type { CommandResult, View } from '../views/types.ts';
+import type { CommandResult, HistoryEntry, View } from '../views/types.ts';
 import type { JsonPatchOp } from '../views/patch.ts';
 
 export const PROTOCOL_VERSION = 1;
@@ -47,6 +47,7 @@ const clientSchema = v.variant('t', [
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('submit'), commands: v.pipe(v.array(commandSchema), v.minLength(1), v.maxLength(MAX_COMMANDS_PER_SUBMIT)) }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('ack'), at: point }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('resync') }),
+  v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('history'), before: v.nullable(point) }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('pack'), hash: key, from: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(MAX_PACK_PARTS)) }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('ready') }),
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('ping') }),
@@ -82,7 +83,9 @@ export type TableMessage =
   | { readonly p: number, readonly t: 'view', readonly view: View, readonly results: readonly CommandResult[] }
   | { readonly p: number, readonly t: 'patch', readonly patch: ViewPatch, readonly results: readonly CommandResult[] }
   | { readonly p: number, readonly t: 'admitted' }
-  | { readonly p: number, readonly t: 'error', readonly code: string, readonly command?: CommandKey, readonly pack?: string }
+  | { readonly p: number, readonly t: 'error', readonly code: string, readonly command?: CommandKey, readonly pack?: string, readonly history?: true }
+  /** The entries just before `before`, oldest first; `more` when there are older ones. */
+  | { readonly p: number, readonly t: 'history', readonly before: LogPoint | null, readonly entries: readonly HistoryEntry[], readonly more: boolean }
   /** Part `part` of `parts` of the pack `hash`, its bytes in base64url. */
   | { readonly p: number, readonly t: 'pack', readonly hash: string, readonly part: number, readonly parts: number, readonly data: string }
   | { readonly p: number, readonly t: 'closing', readonly reason: string }

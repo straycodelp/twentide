@@ -11,6 +11,8 @@ import { decide, DECIDE_TYPES } from './decide.ts';
 import { ArgsError, type Args, type Author, type DropCode, type Handler, type Outcome, type PipelineInput, type Resolution } from './types.ts';
 
 export const MAX_PENDING_PER_DEVICE = 100;
+/** The reason of an accepted fact that names a character who must save to keep concentrating, and the DC. */
+export const CONCENTRATION = 'concentration';
 
 const reason = (code: string, params?: Reason['params']): Reason => (params ? { code, params } : { code });
 const rejected = (reasons: readonly Reason[], extra: Partial<Resolution> = {}): Resolution => ({ status: 'rejected', reasons, effects: [], ...extra });
@@ -161,8 +163,11 @@ export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type
   if (broken.length > 0 && !author.isDm && !granted) why.push(reason('rules'));
   const exceptions = broken.length > 0 ? { exceptions: broken } : {};
   if (why.length > 0) return { status: 'pending', reasons: why, effects: [], ...exceptions };
-  const capped = result.capped ? { reasons: [reason('capped')] } : {};
-  return { status: 'accepted', effects, ...rolls, ...exceptions, ...capped };
+  const said: Reason[] = [
+    ...(result.capped ? [reason('capped')] : []),
+    ...(result.saves ?? []).map(({ character, dc }) => reason(CONCENTRATION, { character, dc })),
+  ];
+  return { status: 'accepted', effects, ...rolls, ...exceptions, ...(said.length > 0 ? { reasons: said } : {}) };
 }
 
 /** The whole pipeline for a command that arrived at the table. */

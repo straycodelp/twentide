@@ -1,6 +1,7 @@
 // View types.
 import type { Arms } from '../state/arms.ts';
 import type { CommandKey, LogPoint, Reason, RuleId } from '../log/types.ts';
+import type { ConcentrationSave } from '../pipeline/types.ts';
 import type { DerivedSheet } from '../rules/types.ts';
 import type {
   CampaignState,
@@ -34,6 +35,8 @@ export interface ViewContext {
   readonly derived: Readonly<Record<CharacterId, DerivedSheet>>
   /** The ids of the campaign's packs whose visibility is `players`. */
   readonly playerPacks: ReadonlySet<string>
+  /** The viewer's recent history, already filtered for them (`recentHistory`); empty when absent. */
+  readonly history?: RecentHistory
 }
 
 export interface PlayerVisibleSettings {
@@ -114,6 +117,8 @@ export interface PlayerView {
   readonly characters: Readonly<Record<CharacterId, Character | CharacterSummary>>
   readonly combat: CombatView | null
   readonly pending: Readonly<Record<CommandKey, PendingView>>
+  /** The last entries of the open session; older ones are asked for. */
+  readonly history: RecentHistory
 }
 
 /** The DM's view: the whole state and every derived sheet. */
@@ -148,8 +153,13 @@ export interface HistoryEntry {
   readonly summary: Readonly<Record<string, string | number>>
   /** The targets of a command on several creatures, each with its amount; only those the viewer sees. */
   readonly targets?: readonly HistoryTarget[]
+  /** The saves the damage asks for, of the characters the viewer plays (all of them for the DM). */
+  readonly saves?: readonly ConcentrationSave[]
   readonly status: 'accepted' | 'rejected' | 'pending'
   readonly undoable: boolean
   /** What `undo` takes for this entry; only when it is undoable. */
   readonly command?: CommandKey
 }
+
+/** Entries by `epoch:seq`, so that a new one is a small patch. */
+export type RecentHistory = Readonly<Record<string, HistoryEntry>>;

@@ -80,6 +80,32 @@ test('casting: a shared counter, a feature beside the spell, and the concentrati
   await program.shot('granted');
   await page.getByRole('button', { name: either('Take back Alert', 'Ritira Allerta') }).click();
   await expect(page.getByText(/(Granted|Concesso): for the watch/)).toHaveCount(0);
+
+  // On the phone of who plays the character, a hit from the DM names the save and stays until it is closed.
+  await openSection(page, /Giocatori|Players/);
+  const url = await page.locator('img.qr').getAttribute('data-url');
+  const player = await openPlayer(program, url ?? '');
+  await player.getByLabel(/Il tuo nome|Your name/).fill('Alice');
+  await player.getByRole('button', { name: /Chiedi di entrare|Ask to join/ }).click();
+  await page.getByRole('button', { name: /Ammetti|Admit/ }).click();
+  await openSection(page, either('Characters', 'Personaggi'));
+  await page.locator('button', { hasText: 'Ivo' }).first().click();
+  await page.getByRole('tab', { name: /Dettagli|Details/ }).click();
+  await page.getByLabel(/Giocato da|Played by/).selectOption({ label: 'Alice' });
+  await expect(player.locator('.sheet-head')).toContainText('Ivo');
+  await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
+  await page.getByRole('button', { name: /^(Cast|Lancia)$/ }).click();
+  await panel.getByRole('button', { name: either('Cast', 'Lancia') }).click();
+  await expect(save).toBeVisible();
+  await page.getByRole('button', { name: either('Damage', 'Danno') }).first().click();
+  await dialog.getByLabel(either('Amount', 'Quantità')).fill('1');
+  await dialog.getByRole('button', { name: either('Apply', 'Applica') }).click();
+  const due = /Ivo.*(DC|CD) 10/;
+  await expect(player.locator('.toast', { hasText: due })).toBeVisible();
+  await program.shot('player-concentration', player);
+  await openSection(player, either('History', 'Cronologia'));
+  // With the hit before they had the character.
+  await expect(player.locator('.history li', { hasText: due })).toHaveCount(2);
 });
 
 test('grant: a player asks for a feat and the DM approves', async ({ program }) => {

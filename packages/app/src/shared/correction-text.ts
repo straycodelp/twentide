@@ -1,8 +1,8 @@
 // The words for what a correction or a forced value changes, in the history and in the requests.
 import type { Content } from '../content.ts';
 import type { MessageKey, Translate } from '../i18n/index.ts';
-import { keyLabel } from '../shared/key-label.ts';
-import { isLevelKey, levelValueName } from '../shared/proficiency-level.ts';
+import { keyLabel } from './key-label.ts';
+import { isLevelKey, levelValueName } from './proficiency-level.ts';
 
 type Args = Readonly<Record<string, unknown>>;
 

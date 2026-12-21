@@ -103,6 +103,7 @@ exports[`a change of shape needs a new format > a new character and a new campai
     ".campaign.settings.visibility.during",
     ".campaign.settings.visibility.outside",
     ".combat",
+    ".history",
     ".kind",
     ".me",
     ".members",

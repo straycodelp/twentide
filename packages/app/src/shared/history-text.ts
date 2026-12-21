@@ -1,0 +1,83 @@
+// What a line of the history or a request is about, in words, for the DM and for the players.
+import type { HistoryEntry, HistoryTarget } from '@twentide/core';
+import type { Content } from '../content.ts';
+import type { Translate } from '../i18n/index.ts';
+import { correctionText } from './correction-text.ts';
+import { commandLabel } from './outcome.ts';
+
+/** The creatures a screen knows: the DM's whole state, or a player's view. */
+export interface Known {
+  readonly characters: Readonly<Record<string, { readonly name: string, readonly inventory?: Readonly<Record<string, { readonly entry: string }>> }>>
+  readonly combat: { readonly combatants: Readonly<Record<string, { readonly kind: 'character' } | { readonly kind: 'monster', readonly name: string }>> } | null
+}
+
+const COIN_KEYS = { pp: 'coin.pp', gp: 'coin.gp', ep: 'coin.ep', sp: 'coin.sp', cp: 'coin.cp' } as const;
+
+/** The item a command names: a new entry, or an instance the character carries. */
+function itemOf(content: Content, known: Known, args: Readonly<Record<string, unknown>>, locale: 'en' | 'it'): string | undefined {
+  if (typeof args['item'] === 'string') return content.nameOf(args['item'], locale);
+  if (typeof args['character'] !== 'string' || typeof args['instance'] !== 'string') return undefined;
+  const entry = known.characters[args['character']]?.inventory?.[args['instance']]?.entry;
+  return entry === undefined ? undefined : content.nameOf(entry, locale);
+}
+
+function coinsOf(t: Translate, coins: unknown): string | undefined {
+  if (typeof coins !== 'object' || coins === null) return undefined;
+  const parts = Object.entries(coins).flatMap(([coin, n]) => (typeof n === 'number' && Object.hasOwn(COIN_KEYS, coin) ? [`${n} ${t(COIN_KEYS[coin as keyof typeof COIN_KEYS])}`] : []));
+  return parts.length > 0 ? parts.join(' ') : undefined;
+}
+
+/** The character and what else a command names, as words. */
+export function about(t: Translate, content: Content, known: Known, args: Readonly<Record<string, unknown>>, locale: 'en' | 'it'): string {
+  // An import carries the whole character, under no id of this campaign.
+  const carried = args['character'] as { readonly name?: unknown } | string | null | undefined;
+  const character = typeof carried === 'string' ? known.characters[carried]?.name : typeof carried?.name === 'string' ? carried.name : undefined;
+  const item = itemOf(content, known, args, locale);
+  const quantity = typeof args['quantity'] === 'number' && args['quantity'] > 1 ? `×${args['quantity']}` : undefined;
+  const coins = coinsOf(t, args['coins']);
+  const cls = typeof args['class'] === 'string' ? content.nameOf(args['class'], locale) : undefined;
+  // A correction names its subclass among the changes; a choice names it here.
+  const subclass = typeof args['subclass'] === 'string' && args['field'] === undefined ? content.nameOf(args['subclass'], locale) : undefined;
+  const name = typeof args['name'] === 'string' ? args['name'] : undefined;
+  const condition = typeof args['condition'] === 'string' ? content.nameOf(args['condition'], locale) : undefined;
+  const entry = typeof args['entry'] === 'string' ? content.nameOf(args['entry'], locale) : undefined;
+  const level = typeof args['level'] === 'number' ? t('sheet.slotLevel', { level: String(args['level']) }) : undefined;
+  const numbers = ['amount', 'die', 'roll'].flatMap((k) => (typeof args[k] === 'number' || typeof args[k] === 'string' ? [String(args[k])] : []));
+  return [character ?? name, cls, subclass, entry, condition, level, item, quantity, coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
+}
+
+/** The targets of a command on several creatures, each with its amount; one gone from the fight is a question mark. */
+function targetsText(known: Known, targets: readonly HistoryTarget[] | undefined): string | undefined {
+  if (targets === undefined) return undefined;
+  return targets
+    .map(({ target, amount }) => {
+      const name = 'character' in target ? known.characters[target.character]?.name : monsterName(known, target.combatant);
+      return `${name ?? '?'}: ${amount}`;
+    })
+    .join(', ');
+}
+
+function monsterName(known: Known, combatant: string): string | undefined {
+  const c = known.combat !== null && Object.hasOwn(known.combat.combatants, combatant) ? known.combat.combatants[combatant] : undefined;
+  return c?.kind === 'monster' ? c.name : undefined;
+}
+
+/** The creatures a group's event names: `character`, `character2`, `combatant`... */
+function creatures(known: Known, summary: HistoryEntry['summary']): string | undefined {
+  const names = Object.entries(summary).flatMap(([key, id]) => {
+    if (/^character\d+$/.test(key)) return [known.characters[id]?.name ?? '?'];
+    return /^combatant\d*$/.test(key) ? [monsterName(known, String(id)) ?? '?'] : [];
+  });
+  return names.length > 0 ? names.join(', ') : undefined;
+}
+
+/** What an entry is about: the command it decided or undid, what it names, its targets and the saves it asks for. */
+export function entryText(t: Translate, content: Content, known: Known, e: HistoryEntry, locale: 'en' | 'it'): string {
+  const of = typeof e.summary['of'] === 'string' ? commandLabel(t, e.summary['of']) : undefined;
+  const targets = targetsText(known, e.targets);
+  // The targets already name the creatures, each with its amount.
+  const { character: _character, ...rest } = e.summary;
+  const named = targets === undefined ? [about(t, content, known, e.summary, locale), creatures(known, e.summary)] : [about(t, content, known, rest, locale)];
+  const saves = e.saves?.map((s) => t('fight.concentrationDue', { name: known.characters[s.character]?.name ?? '?', dc: s.dc }));
+  return [of, ...named, targets, ...(saves ?? [])].filter(Boolean).join(' · ');
+}

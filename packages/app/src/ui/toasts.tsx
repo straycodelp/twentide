@@ -9,6 +9,8 @@ export interface Toast {
   readonly text: string
   readonly detail?: string | undefined
   readonly tone?: 'neutral' | 'error' | 'pending'
+  /** Until it is closed, as an error does. */
+  readonly stays?: boolean
   /** Takes back what the toast reports. */
   readonly undo?: (() => void) | undefined
 }
@@ -40,7 +42,7 @@ function Item({ toast, onDismiss }: { readonly toast: Toast, readonly onDismiss:
         <X className="size-4" />
       </IconBtn>
       {/* The bar is the toast's clock: it goes when the bar has run out. */}
-      {tone !== 'error' && <span aria-hidden="true" data-countdown className="toast-countdown absolute inset-x-0 bottom-0 h-1 origin-left bg-mark" onAnimationEnd={() => onDismiss(id)} />}
+      {tone !== 'error' && !toast.stays && <span aria-hidden="true" data-countdown className="toast-countdown absolute inset-x-0 bottom-0 h-1 origin-left bg-mark" onAnimationEnd={() => onDismiss(id)} />}
     </li>
   );
 }

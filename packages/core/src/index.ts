@@ -120,7 +120,7 @@ export { GRANTED_KINDS } from './commands/granted.ts';
 export { changeOf, costOf, modesOn, type Cost, type ModeChange, type ModeOn } from './commands/modes.ts';
 export { usesLeft, usesRecord } from './commands/counters.ts';
 export { concentrationDc } from './commands/concentration.ts';
-export { concentrationDue } from './commands/targets.ts';
+export { concentrationDue } from './commands/concentration.ts';
 export { characterFile, characterFileName, MAX_EXPORT_BYTES, readCharacterFile, type CharacterFile, type CharacterFileProblem, type ReadCharacterFile } from './commands/character-file.ts';
 export type { CarriedCharacter } from './commands/carried.ts';
 export { missingContent } from './commands/import.ts';
@@ -130,6 +130,7 @@ export { isOverrideKey, overrideKeys, overrideRange, PROFICIENCY_LEVELS } from '
 export type { Band, CharacterSummary, CombatView, CommandResult, DmView, HistoryEntry, HistoryTarget, MonsterView, PendingView, PlayerView, PlayerVisibleSettings, View, ViewContext, Viewer } from './views/types.ts';
 export { authorPerson, bandOf, outsideView, view, visibilityNow } from './views/view.ts';
 export { filterReasons, history, historyEntry, NOT_POSSIBLE, resultFor, type ViewHistoryOptions } from './views/history.ts';
+export { HISTORY_PAGE, historyPage, inOrder, recentHistory, type HistoryPage } from './views/history-pages.ts';
 export { applyViewPatch, diffViews, type JsonPatchOp } from './views/patch.ts';
 export { predict, type Prediction } from './views/predict.ts';
 export { epochStartEvent, epochStartOf, leaseMismatch, ownLease, PROTOCOL_RANGE, type EpochStart } from './log/epoch.ts';

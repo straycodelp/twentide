@@ -732,6 +732,8 @@ export const en = {
 
   'dm.history.empty': 'Nothing has happened yet.',
 
+  'history.title': 'History',
+  'history.older': 'Show older',
   'history.undo': 'Undo',
   'history.confirmUndo': 'Undo “{what}”?',
 

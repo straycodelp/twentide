@@ -721,6 +721,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'dm.requests.emptyHint': 'Quando un giocatore chiede una modifica che richiede la tua approvazione, compare qui.',
   'dm.requests.from': 'Da {name}',
   'dm.history.empty': 'Non è ancora successo nulla.',
+  'history.title': 'Cronologia',
+  'history.older': 'Mostra le precedenti',
   'history.undo': 'Annulla',
   'history.confirmUndo': 'Annullare “{what}”?',
 

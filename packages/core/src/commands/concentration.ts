@@ -1,7 +1,8 @@
 // The Constitution save that keeps concentration after damage.
 import * as v from 'valibot';
 import type { Roll } from '../log/types.ts';
-import type { Handler } from '../pipeline/types.ts';
+import type { ConcentrationSave, Handler } from '../pipeline/types.ts';
+import type { CampaignState, CreatureRef } from '../state/types.ts';
 import { sheetOf } from '../rules/check.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
 import { concentrationEnd, integer, isEffectPath } from './active.ts';
@@ -14,6 +15,17 @@ const MAX_BONUS = 30;
 
 /** The DC of the save after `damage` from one source. */
 export const concentrationDc = (damage: number): number => Math.min(MAX_DC, Math.max(MIN_DC, Math.floor(damage / 2)));
+
+/**
+ * The concentration saves damage to `targets` asks for: each character hit who concentrates, with the save's DC. Read on
+ * the state before the damage; a character it drops to 0 loses concentration with no save, which the fact records.
+ */
+export function concentrationDue(state: CampaignState, targets: readonly { readonly target: CreatureRef, readonly amount: number }[]): ConcentrationSave[] {
+  return targets.flatMap(({ target, amount }) => {
+    const c = 'character' in target && amount > 0 ? own(state.characters, target.character) : undefined;
+    return c?.concentration ? [{ character: c.id, dc: concentrationDc(amount) }] : [];
+  });
+}
 
 /**
  * `roll`: the number on the d20 that counts; `advantage`: the table rolls two dice and keeps the higher. `bonus`: what

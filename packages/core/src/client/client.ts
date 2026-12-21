@@ -15,9 +15,10 @@ import { addRotation, checkTable, openTrust, type Trust } from '../trust/trust.t
 import type { Genesis, Rotation } from '../trust/types.ts';
 import { convertView } from '../views/convert.ts';
 import { applyViewPatch } from '../views/patch.ts';
-import type { CommandResult, View } from '../views/types.ts';
+import type { CommandResult, HistoryEntry, View } from '../views/types.ts';
 import { STATE_SCHEMA_VERSION } from '../state/migrations.ts';
 import { outsideView } from '../views/view.ts';
+import { OlderHistory } from './history.ts';
 import { PackReceiver, type PackStore, type PackTransfer } from './packs.ts';
 import { shownView, type Predictor, type Shown } from './shown.ts';
 
@@ -97,6 +98,7 @@ export class TableClient {
   readonly #options: ClientOptions;
   readonly #listeners = new Set<() => void>();
   readonly #packs: PackReceiver | null;
+  readonly #older = new OlderHistory((before) => this.#send({ t: 'history', before }));
   #state: ClientState;
   #channel: Channel | null = null;
   #admission: 'member' | 'waiting' | null = null;
@@ -165,6 +167,33 @@ export class TableClient {
   /** Packs the table could not give, or whose bytes did not match their hash. */
   get failedPacks(): readonly string[] {
     return this.#packs?.failed ?? [];
+  }
+
+  /** The history older than the view's, oldest first; kept while connected. */
+  get olderHistory(): readonly HistoryEntry[] {
+    return this.#older.entries;
+  }
+
+  get moreHistory(): boolean {
+    return this.#older.more;
+  }
+
+  get askingHistory(): boolean {
+    return this.#older.asking;
+  }
+
+  /** Asks the table for the entries before the oldest one known here. */
+  async askHistory(): Promise<void> {
+    const { view } = this.#state;
+    if (view?.kind !== 'player') return;
+    const sent = this.#older.askFor(view);
+    this.#changed();
+    try {
+      await sent;
+    } catch {
+      // The connection is gone: the page is asked for again once it is back.
+      this.#changed();
+    }
   }
 
   onChange(listener: () => void): () => void {
@@ -374,6 +403,7 @@ export class TableClient {
       this.#queue = [];
       this.#inflight.clear();
       this.#packs?.reset();
+      this.#older.reset();
       this.#changed();
     }
     await channel.close().catch(() => {});
@@ -404,6 +434,14 @@ export class TableClient {
           this.#changed();
         }
         if (message.pack) this.#packs?.refused(message.pack, message.code);
+        if (message.history) {
+          this.#older.refused();
+          this.#changed();
+        }
+        break;
+      case 'history':
+        this.#older.receive(message);
+        this.#changed();
         break;
       case 'pack':
         await this.#packs?.receive(message);
@@ -423,6 +461,7 @@ export class TableClient {
     const byKey = new Map(results.map((r) => [r.command, r]));
     for (const r of results) this.#inflight.delete(r.command);
     const now = await this.#options.clock.now();
+    if (view.kind === 'player') this.#older.follow(this.#state.view?.kind === 'player' ? this.#state.view : null, view);
     const outbox = this.#state.outbox
       .map((e) => {
         const result = byKey.get(commandKey(e.command));

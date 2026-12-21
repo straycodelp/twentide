@@ -13,9 +13,10 @@ import { classLine, Sheet } from '../shared/Sheet.tsx';
 import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
 import { Emblem } from '../ui/mark.tsx';
-import { Toasts } from '../ui/toasts.tsx';
+import { Toasts, type Toast } from '../ui/toasts.tsx';
 import { useToasts } from '../ui/useToasts.ts';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
+import { History, useSaves } from './History.tsx';
 import { parseHash, type Invitation } from './join.ts';
 import { PlayerSession } from './session.ts';
 
@@ -191,7 +192,7 @@ function Downloading({ session }: { readonly session: PlayerSession }) {
 
 const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
 
-type Section = 'mine' | 'fight' | 'party' | 'requests' | 'settings';
+type Section = 'mine' | 'fight' | 'party' | 'requests' | 'history' | 'settings';
 
 /** State that a reload of the page keeps, in this tab. */
 function useKept<T extends string | null>(key: string, initial: T): [T, (value: T) => void] {
@@ -228,7 +229,9 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const { t, locale } = useI18n();
   const content = useContent();
   const { nameOf } = content;
-  const { toasts, dismiss } = useOutcomes(session, namesOf(view));
+  const { toasts, push, dismiss } = useToasts();
+  useOutcomes(session, namesOf(view), push);
+  useSaves(view, push);
   const [section, setSection] = useKept<Section>('twentide-section', 'mine');
   const mine = view.me.characters.flatMap((id) => {
     const c = view.characters[id];
@@ -248,6 +251,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     ...(fight ? [{ id: 'fight' as const, label: t('fight.title'), count: turn ? 1 : undefined }] : []),
     ...(others.length > 0 ? [{ id: 'party' as const, label: t('player.others'), short: t('nav.short.party') }] : []),
     { id: 'requests' as const, label: t('player.requests'), short: t('nav.short.requests'), count: waiting },
+    { id: 'history' as const, label: t('history.title') },
     { id: 'settings' as const, label: t('common.settings') },
   ];
   return (
@@ -328,6 +332,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
         </section>
       )}
       {section === 'requests' && <Requests session={session} names={namesOf(view)} />}
+      {section === 'history' && <History view={view} session={session} />}
       {section === 'settings' && <Settings />}
     </Shell>
     <Toasts toasts={toasts} onDismiss={dismiss} />
@@ -367,9 +372,8 @@ const TONE_OF: Readonly<Record<Outcome, Tone>> = { sent: 'neutral', accepted: 's
 const statusOf = (e: Sent): Outcome => (e.dropped ? 'dropped' : (e.result?.status ?? 'sent'));
 
 /** A toast when the table answers one of this phone's commands; what was answered before the page opened says nothing. */
-function useOutcomes(session: PlayerSession, names: Names) {
+function useOutcomes(session: PlayerSession, names: Names, push: (toast: Toast) => void): void {
   const { t } = useI18n();
-  const { toasts, push, dismiss } = useToasts();
   const seen = useRef<ReadonlyMap<string, Outcome> | null>(null);
   const outbox = session.client.state.outbox;
   useEffect(() => {
@@ -395,7 +399,6 @@ function useOutcomes(session: PlayerSession, names: Names) {
       });
     }
   });
-  return { toasts, dismiss };
 }
 
 /** The last commands of this phone and what became of them. */

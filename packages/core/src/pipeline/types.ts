@@ -8,13 +8,20 @@ import type { Trust } from '../trust/trust.ts';
 
 export type Args = Readonly<Record<string, unknown>>;
 
+/** A save a character must make to keep concentrating. */
+export interface ConcentrationSave {
+  readonly character: CharacterId
+  readonly dc: number
+}
+
 export type HandlerResult =
   /**
    * `broken`: rules the handler itself finds broken, beside those the rules check finds. `capped`: the effects were cut
    * at a bound, said in the fact with the reason `capped`. `follows`: effects that come from `effects`, in the same
-   * fact, which need no permission of their own.
+   * fact, which need no permission of their own. `saves`: the concentration saves the damage asks for, said in the fact
+   * with the reason `concentration`.
    */
-  | { readonly effects: readonly Effect[], readonly rolls?: readonly Roll[], readonly broken?: readonly RuleId[], readonly capped?: boolean, readonly follows?: readonly Effect[] }
+  | { readonly effects: readonly Effect[], readonly rolls?: readonly Roll[], readonly broken?: readonly RuleId[], readonly capped?: boolean, readonly follows?: readonly Effect[], readonly saves?: readonly ConcentrationSave[] }
   | { readonly reject: readonly Reason[] };
 
 /**

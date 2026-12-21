@@ -7,6 +7,7 @@ import {
   decidedKey,
   diffViews,
   fromBase64Url,
+  historyPage,
   IKHandshake,
   keepalive,
   keyId,
@@ -18,6 +19,7 @@ import {
   parseClientMessage,
   parseHello,
   PROTOCOL_VERSION,
+  recentHistory,
   resultFor,
   sameKey,
   toBase64Url,
@@ -38,6 +40,7 @@ import {
   type Hello,
   type Keepalive,
   type Key,
+  type LogPoint,
   type PersonId,
   type Presented,
   type Random,
@@ -47,6 +50,8 @@ import {
   type TableMessage,
   type Trust,
   type View,
+  type Viewer,
+  type ViewHistoryOptions,
   type Welcome,
 } from '@twentide/core';
 import { RateLimiter } from './rate-limit.ts';
@@ -71,6 +76,10 @@ export const WAITING_TIMEOUT_MS = 10 * 60_000;
 export const PAUSE_TIMEOUT_MS = 1000;
 /** Commands one device may hand to the table per second, before they reach its queue. */
 export const DEVICE_INPUT_PER_SECOND = 60;
+/** Requests for older history one device may make per second: each reads the whole log. */
+export const HISTORY_PER_SECOND = 2;
+/** Facts of the open session the views' history is made from. */
+export const RECENT_FACTS = 300;
 /** Handshake ephemerals remembered per member device, to tell a replayed `Hello` from a new one. */
 const EPHEMERALS_KEPT = 64;
 const EPHEMERAL_BYTES = 32;
@@ -91,6 +100,8 @@ export interface GatewayOptions {
   /** Derived sheets for the views; called once per fact. */
   readonly derive: (state: CampaignState) => Readonly<Record<CharacterId, DerivedSheet>>
   readonly playerPacks: ReadonlySet<string>
+  /** The category of a command type: which commands the others see in the history. */
+  readonly categoryOf: ViewHistoryOptions['categoryOf']
   /** The bytes of a pack by hash; served only for the packs in a connection's view. */
   readonly packBytes?: (hash: string) => Promise<Uint8Array | null>
 }
@@ -169,6 +180,9 @@ export class Gateway {
   #collisions = 0;
   readonly #ephemerals = new Map<string, string[]>();
   readonly #input = new RateLimiter(DEVICE_INPUT_PER_SECOND);
+  readonly #historyAsked = new RateLimiter(HISTORY_PER_SECOND);
+  /** The last facts of the open session, oldest first. */
+  #recent: readonly Fact[] = [];
 
   private constructor(options: GatewayOptions) {
     this.#options = options;
@@ -182,6 +196,11 @@ export class Gateway {
         gateway.#derived = options.derive(state);
       },
     );
+    // In the table's queue: a fact recorded since `watch` is in the log it reads.
+    await options.table.readLog((_state, log) => {
+      const epoch = log.at(-1)?.epoch;
+      gateway.#recent = log.filter((f) => f.epoch === epoch).slice(-RECENT_FACTS);
+    });
     return gateway;
   }
 
@@ -443,6 +462,9 @@ export class Gateway {
         case 'resync':
           if (session.admitted) await this.#sendFull(session);
           break;
+        case 'history':
+          await this.#sendHistory(session, msg.before);
+          break;
         case 'pack':
           await this.#sendPack(session, msg.hash, msg.from);
           break;
@@ -491,13 +513,30 @@ export class Gateway {
     }
   }
 
+  /** One page of the history older than `before`, as the session may see it now. */
+  async #sendHistory(session: Session, before: LogPoint | null): Promise<void> {
+    if (!session.admitted) return session.send({ t: 'error', code: 'waiting', history: true });
+    if (!this.#historyAsked.allow(session.id, await this.#options.clock.now())) return session.send({ t: 'error', code: 'rateLimited', history: true });
+    await this.#options.table.readLog((state, log) => {
+      if (!this.#allowed(session, state)) {
+        this.#drop(session);
+        return;
+      }
+      session.send({ t: 'history', before, ...historyPage(state, log, before, this.#viewerOf(session, state), this.#options) });
+    });
+  }
+
+  #viewerOf(session: Session, state: CampaignState, closing = false): Viewer {
+    return { person: this.#personOf(session, state), isDm: session.isDm, session: closing || this.#options.table.closed ? 'closed' : 'open' };
+  }
+
   /** `closing`: the fact that ends the session, whose view is already the one outside it. */
   #viewOf(session: Session, state: CampaignState, closing = false): View {
     const { table, playerPacks } = this.#options;
-    const person = this.#personOf(session, state);
-    const { isDm } = session;
+    const viewer = this.#viewerOf(session, state, closing);
     const ctx = { at: table.at, time: 0, derived: this.#derived, playerPacks };
-    return view(state, { person, isDm, session: closing || table.closed ? 'closed' : 'open' }, ctx);
+    // The DM's program reads the history from the log.
+    return view(state, viewer, viewer.isDm ? ctx : { ...ctx, history: recentHistory(state, this.#recent, viewer, this.#options) });
   }
 
   /** Whether a session may see the campaign now: the DM, or a member's device still admitted. */
@@ -541,6 +580,7 @@ export class Gateway {
 
   /** Inside the table's queue: every session gets what changed for it. */
   #onFact(fact: Fact, state: CampaignState): void {
+    this.#recent = [...this.#recent.filter((f) => f.epoch === fact.epoch), fact].slice(-RECENT_FACTS);
     try {
       this.#derived = this.#options.derive(state);
     } catch {
