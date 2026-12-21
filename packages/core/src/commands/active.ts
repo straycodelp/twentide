@@ -122,7 +122,7 @@ export function restDrops(c: Character, kind: 'shortRest' | 'longRest'): Effect[
 
 /**
  * Where a duration ends in a fight: at the turn of the cause if it fights, else at the current one, that many of its turns
- * on. A turn of the cause still to come in this round is the first of them.
+ * on. A turn of the cause still to come in this round is the first of them; with no turn on yet, all are to come.
  */
 export function anchor(combat: Combat, by: CreatureRef | null, duration: NonNullable<ActiveEffect['duration']>): ActiveEffect['ends'] {
   const fighting = by && 'character' in by ? Object.keys(combat.combatants).find((id) => {
@@ -131,7 +131,7 @@ export function anchor(combat: Combat, by: CreatureRef | null, duration: NonNull
   }) : by && Object.hasOwn(combat.combatants, by.combatant) ? by.combatant : undefined;
   const turn = fighting ?? combat.turn ?? combat.order[0];
   if (turn === undefined) return null;
-  const toCome = combat.turn !== null && combat.order.indexOf(turn) > combat.order.indexOf(combat.turn);
+  const toCome = fighting !== undefined && (combat.turn === null || combat.order.indexOf(turn) > combat.order.indexOf(combat.turn));
   return { combat: combat.id, round: combat.round + duration.rounds - (toCome ? 1 : 0), turn, at: duration.at };
 }
 

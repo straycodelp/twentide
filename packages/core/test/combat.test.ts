@@ -181,6 +181,31 @@ describe('durations in a fight', () => {
     expect(effects(s)['eff_bless001']?.ends).toEqual({ combat: FIGHT, round: 10, turn: SEF, at: 'start' });
   });
 
+  it('counts the first turn of who opens the fight as any other\'s', () => {
+    const s = fight();
+    const byVex = (id: string, rounds: number, at: 'start' | 'end', cause: object | null = { character: HERO }) =>
+      s.dm('addEffect', {
+        targets: { [HERO]: id },
+        effect: { source: { kind: 'entry', entry: BLESS }, cause, concentration: false, duration: { rounds, at }, lasts: 'removed' },
+        combat: FIGHT,
+      });
+    byVex('eff_shield01', 1, 'start');
+    byVex('eff_turn0001', 1, 'end');
+    byVex('eff_minute01', 10, 'start');
+    byVex('eff_ruling01', 1, 'start', null);
+    s.send(alice, 'setInitiative', { combat: FIGHT, combatant: VEX, value: 15 });
+    const opened = s.dm('nextTurn', { combat: FIGHT, from: null });
+    expect(combat(s)).toMatchObject({ round: 1, turn: VEX });
+    // Until the start of Vex's next turn: it has just come.
+    expect(effects(s)['eff_shield01']).toBeUndefined();
+    expect(effects(s)['eff_turn0001']?.ends).toMatchObject({ round: 1, turn: VEX, at: 'end' });
+    expect(effects(s)['eff_minute01']?.ends).toMatchObject({ round: 10, turn: VEX });
+    // Nobody's: a round from now.
+    expect(effects(s)['eff_ruling01']?.ends).toMatchObject({ round: 2, turn: VEX });
+    s.dm('undo', { command: keyOf(opened) });
+    expect(effects(s)['eff_shield01']?.ends).toBeNull();
+  });
+
   it('ends at its caster\'s turn of this round what was cast as a reaction before it', () => {
     const s = rolled();
     s.dm('nextTurn', { combat: FIGHT, from: VEX });

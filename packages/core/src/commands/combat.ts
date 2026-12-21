@@ -109,16 +109,19 @@ const allEffects = (state: CampaignState): { character: CharacterId, id: string,
 
 /**
  * Passing the turn from `from`: the round, the turn and the drops of the effects whose end has come. From no turn,
- * round 1 opens on the first of the order and the effects with a duration are anchored.
+ * round 1 opens on the first of the order and the effects with a duration are anchored, or end if that turn is their end.
  */
 function passTurn(state: CampaignState, combat: Combat, from: CombatantId | null): Effect[] | null {
   const first = combat.order[0];
   if (first === undefined) return null;
   if (from === null) {
-    const opened: Combat = { ...combat, round: 1, turn: first };
-    const anchors = allEffects(state).flatMap(({ character, id, effect }) =>
-      effect.duration && effect.ends === null ? [put(effectPath(character, id), { ...effect, ends: anchor(opened, effect.cause, effect.duration) }, effect)] : [],
-    );
+    const opening: Combat = { ...combat, round: 1, turn: null };
+    const anchors = allEffects(state).flatMap(({ character, id, effect }) => {
+      if (!effect.duration || effect.ends !== null) return [];
+      const ends = anchor(opening, effect.cause, effect.duration);
+      const path = effectPath(character, id);
+      return ends && hasEnded(ends, opening.round, null, first) ? [drop(path, effect)] : [put(path, { ...effect, ends }, effect)];
+    });
     return [set(['combat', 'round'], 1, combat.round), set(['combat', 'turn'], first, null), ...anchors];
   }
   const at = combat.order.indexOf(from);
