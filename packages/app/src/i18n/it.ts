@@ -446,6 +446,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'spells.forget': 'Dimentica',
   'spells.search': 'Cerca un incantesimo',
   'spells.noMatch': 'Nessun incantesimo corrisponde.',
+  'spells.held': 'Non in elenco perché il personaggio ha già: {names}.',
   'spells.preparation': 'Preparazione',
   'spells.learnTitle': 'Impara un incantesimo',
   'spells.level': 'Livello {level}',

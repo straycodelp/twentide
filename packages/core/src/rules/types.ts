@@ -101,6 +101,11 @@ export interface SpellPickSheet {
   readonly allowed: number;
   readonly chosen: readonly ContentId[];
   readonly pool: readonly ContentId[];
+  /**
+   * Spells of the pool, not chosen here, that the character has from somewhere else (a feat, a species, another class): a
+   * second pick would be wasted. Empty when the list could not be filled without them.
+   */
+  readonly held: readonly ContentId[];
 }
 
 export interface SpellcastingSheet {
@@ -230,6 +235,8 @@ export interface ChoiceSheet {
   readonly options: readonly ChoiceOption[];
   /** The picks the engine counts, as stored values. */
   readonly selected: readonly string[];
+  /** Options of a spell choice that the character has already, as `SpellPickSheet.held`; empty for any other. */
+  readonly held: readonly string[];
   /** Picks still to make. */
   readonly remaining: number;
 }

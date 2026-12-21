@@ -23,6 +23,7 @@ import {
   type PackIndex,
   type PlayState,
 } from 'srd-rules-engine';
+import { heldOutsideList } from 'srd-rules-engine/engine/spellsHeld';
 import { parseAnyPack } from '../packs/any.ts';
 import { composePacks, type Composed, type Skipped } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
@@ -505,9 +506,9 @@ function toSheet(sheet: EngineSheet, character: Character, { resolved, index, st
     featureValues: Object.fromEntries(Object.entries(sheet.featureValues).map(([id, values]) => [id, values.map((v) => ({ name: v.name, value: v.value }))])),
     spends: Object.fromEntries(Object.entries(sheet.spends).map(([id, s]) => [id, { cost: s.cost, resource: s.resource, ...(s.own !== undefined && { own: s.own.mode }) }])),
     grantedSpells: grantedOf(sheet, index),
-    spellcasting: sheet.spellcasters.map(casterOf),
+    spellcasting: sheet.spellcasters.map((c) => casterOf(c, sheet, index)),
     ...(character.play.raging ? withRage(combat, sheet.facts) : combat),
-    choices: choicesOf(sheet, packs, slugs),
+    choices: choicesOf(sheet, index, packs, slugs),
     improvements: improvementsOf(sheet, index),
     subclassDue: subclassDueOf(character, index),
     warnings: [
@@ -564,11 +565,15 @@ function levelOf(sheet: EngineSheet, character: Character, index: PackIndex, ski
 type SpellcastingResult = EngineSheet['spellcasters'][number];
 type SpellPick = NonNullable<SpellcastingResult['lists']['cantrips']>;
 
-const pickOf = (p: SpellPick | undefined): SpellPickSheet | null => (p ? { allowed: p.allowed, chosen: [...p.chosen], pool: [...p.pool] } : null);
+function pickOf(p: SpellPick | undefined, had: ReadonlySet<string>): SpellPickSheet | null {
+  if (!p) return null;
+  return { allowed: p.allowed, chosen: [...p.chosen], pool: [...p.pool], held: p.pool.filter((id) => had.has(id) && !p.chosen.includes(id)) };
+}
 
 /** A casting class on the sheet: its numbers, its lists, and what it can cast now. */
-function casterOf(c: SpellcastingResult): SpellcastingSheet {
+function casterOf(c: SpellcastingResult, sheet: EngineSheet, index: PackIndex): SpellcastingSheet {
   const { lists } = c;
+  const pick = (name: 'cantrips' | 'known' | 'prepared'): SpellPickSheet | null => pickOf(lists[name], heldOutsideList(sheet, index, c.classId, name));
   const castable = lists.preparation === 'known' ? lists.known : lists.prepared;
   return {
     class: c.classId,
@@ -577,9 +582,9 @@ function casterOf(c: SpellcastingResult): SpellcastingSheet {
     attackBonus: c.attackBonus,
     preparation: lists.preparation,
     maxSpellLevel: lists.maxSpellLevel,
-    cantrips: pickOf(lists.cantrips),
-    known: pickOf(lists.known),
-    prepared: pickOf(lists.prepared),
+    cantrips: pick('cantrips'),
+    known: pick('known'),
+    prepared: pick('prepared'),
     alwaysPrepared: [...lists.alwaysPrepared],
     ready: [...new Set([...(lists.cantrips?.chosen ?? []), ...(castable?.chosen ?? []), ...lists.alwaysPrepared])],
   };

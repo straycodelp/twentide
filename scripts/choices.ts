@@ -23,9 +23,9 @@ export async function makeChoices(page: Page, send: Send, character: string): Pr
   }, character);
   for (let round = 0; round < MAX_CHOICE_ROUNDS; round++) {
     const { sheet, stored } = await read();
-    const open = sheet.choices.find((c) => c.remaining > 0 && c.options.some((o) => o.met && !c.selected.includes(o.value)));
+    const open = sheet.choices.find((c) => c.remaining > 0 && c.options.some((o) => o.met && !c.selected.includes(o.value) && !c.held.includes(o.value)));
     if (open !== undefined) {
-      const picks = open.options.filter((o) => o.met && !open.selected.includes(o.value)).slice(0, open.remaining).map((o) => o.value);
+      const picks = open.options.filter((o) => o.met && !open.selected.includes(o.value) && !open.held.includes(o.value)).slice(0, open.remaining).map((o) => o.value);
       await send('chooseFeature', { character, key: open.key, value: [...open.selected, ...picks] });
       continue;
     }

@@ -448,6 +448,7 @@ export const en = {
   'spells.forget': 'Forget',
   'spells.search': 'Find a spell',
   'spells.noMatch': 'No spell matches.',
+  'spells.held': 'Not listed because the character already has: {names}.',
   'spells.preparation': 'Preparation',
   'spells.learnTitle': 'Learn a spell',
   'spells.level': 'Level {level}',

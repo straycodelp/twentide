@@ -205,7 +205,7 @@ function SpellList({ pick, list, character, caster, send, disabled }: {
   const ordered = useOrdered();
   const [learning, setLearning] = useState(false);
   const chosen = ordered(pick.chosen);
-  const learnable = pick.pool.filter((id) => !pick.chosen.includes(id));
+  const learnable = pick.pool.filter((id) => !pick.chosen.includes(id) && !pick.held.includes(id));
   return (
     <>
       {chosen.length === 0 ? (
@@ -233,6 +233,7 @@ function SpellList({ pick, list, character, caster, send, disabled }: {
           <Overlay open={learning} onClose={() => setLearning(false)} title={t('spells.learnTitle')}>
             <SpellPicker
               pool={learnable}
+              held={pick.held}
               disabled={disabled}
               onPick={(picked) => {
                 send('learnSpell', { character: character.id, class: caster.class, spell: picked, list });
@@ -247,7 +248,7 @@ function SpellList({ pick, list, character, caster, send, disabled }: {
 }
 
 /** Finds one spell of a pool by typing part of its name, then learns it. */
-function SpellPicker({ pool, onPick, disabled }: { readonly pool: readonly string[], readonly onPick: (id: string) => void, readonly disabled?: boolean | undefined }) {
+function SpellPicker({ pool, held, onPick, disabled }: { readonly pool: readonly string[], readonly held: readonly string[], readonly onPick: (id: string) => void, readonly disabled?: boolean | undefined }) {
   const { t } = useI18n();
   const label = useLabel();
   const [query, setQuery] = useState('');
@@ -271,8 +272,18 @@ function SpellPicker({ pool, onPick, disabled }: { readonly pool: readonly strin
       <Btn variant="primary" disabled={disabled || shown === ''} onClick={() => onPick(shown)}>
         {t('spells.learn')}
       </Btn>
+      <HeldNote held={held} query={query} />
     </div>
   );
+}
+
+/** Why a spell that was looked for is not offered: the character has it from somewhere else. */
+function HeldNote({ held, query }: { readonly held: readonly string[], readonly query: string }) {
+  const { t, locale } = useI18n();
+  const { nameOf } = useContent();
+  const found = useMatches(held, query);
+  if (query.trim() === '' || found.length === 0) return null;
+  return <p className={`${NONE} w-full`} role="status">{t('spells.held', { names: found.map((id) => nameOf(id, locale)).join(', ') })}</p>;
 }
 
 /** One day's preparation, sent as a single command. */
@@ -288,7 +299,7 @@ function Prepared({ character, caster, pick, send, disabled }: {
   const ordered = useOrdered();
   const [draft, setDraft] = useState<readonly string[]>(pick.chosen);
   const [query, setQuery] = useState('');
-  const matches = useMatches(pick.pool, query);
+  const matches = useMatches(pick.pool.filter((id) => !pick.held.includes(id)), query);
   const shownIds = ordered([...new Set([...draft, ...matches])]);
   const add = draft.filter((id) => !pick.chosen.includes(id));
   const remove = pick.chosen.filter((id) => !draft.includes(id));
@@ -304,6 +315,7 @@ function Prepared({ character, caster, pick, send, disabled }: {
           </label>
         ))}
       </div>
+      <HeldNote held={pick.held} query={query} />
       <p className={draft.length > pick.allowed ? 'm-0 mb-3 text-sm text-pending' : 'm-0 mb-3 text-sm text-muted-foreground'}>{draft.length > pick.allowed ? t('spells.overLimit') : t('spells.count', { chosen: String(draft.length), allowed: String(pick.allowed) })}</p>
       <Btn variant="primary" disabled={disabled || add.length + remove.length === 0} onClick={apply}>
         {t('common.save')}

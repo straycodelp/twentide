@@ -1,5 +1,6 @@
 // What is still to choose, from the engine's open choices, in our sheet's terms.
 import { checkNeeds, classesNeedingSubclass, needsOf, type Character, type DerivedSheet as EngineSheet, type PackIndex, type PendingChoice } from 'srd-rules-engine';
+import { heldOutsideChoice } from 'srd-rules-engine/engine/spellsHeld';
 import type { ChoiceOption, ChoiceSheet, ContentId, ImprovementsSheet, RulesPacks } from './types.ts';
 
 /** `kind/slug` to an entry id, for what the engine names by slug (a skill, a language, a tool). */
@@ -28,16 +29,18 @@ function entryOf(option: string, grants: PendingChoice['grants'], packs: RulesPa
   return null;
 }
 
-function choiceOf(c: PendingChoice, packs: RulesPacks, slugs: SlugIds): ChoiceSheet[] {
+function choiceOf(sheet: EngineSheet, c: PendingChoice, index: PackIndex, packs: RulesPacks, slugs: SlugIds): ChoiceSheet[] {
   const { grants } = c;
   // It comes from the engine's `abilityIncrease`, which our format does not have: a background offers plain choices.
   if (grants === 'increaseWay') return [];
   const option = (value: string, met: boolean): ChoiceOption => ({ value, entry: entryOf(value, grants, packs, slugs), met });
   const options: ChoiceOption[] = [...c.options.map((v) => option(v, c.needs?.[v]?.met ?? true)), ...(c.outside ?? []).map((v) => option(v, false))];
-  return [{ key: c.key, source: c.source, grants, choose: c.choose, value: c.value ?? null, options, selected: [...c.selected], remaining: c.remaining }];
+  const had = heldOutsideChoice(sheet, index, c);
+  const held = c.options.filter((id) => had.has(id));
+  return [{ key: c.key, source: c.source, grants, choose: c.choose, value: c.value ?? null, options, selected: [...c.selected], held, remaining: c.remaining }];
 }
 
-export const choicesOf = (sheet: EngineSheet, packs: RulesPacks, slugs: SlugIds): ChoiceSheet[] => sheet.choices.flatMap((c) => choiceOf(c, packs, slugs));
+export const choicesOf = (sheet: EngineSheet, index: PackIndex, packs: RulesPacks, slugs: SlugIds): ChoiceSheet[] => sheet.choices.flatMap((c) => choiceOf(sheet, c, index, packs, slugs));
 
 type IndexEntry = NonNullable<ReturnType<PackIndex['get']>>;
 

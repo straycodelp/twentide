@@ -15,8 +15,10 @@ export interface Pickable {
 /** Longer lists are searched rather than scrolled. */
 const SEARCHED = 12;
 
-export function OptionList({ options, picked, choose, onToggle, name, sorted = true }: {
+export function OptionList({ options, held = [], picked, choose, onToggle, name, sorted = true }: {
   readonly options: readonly Pickable[]
+  /** Names of options left out because the character has them already: said when one is searched, or at once in a short list. */
+  readonly held?: readonly string[]
   readonly picked: readonly string[]
   readonly choose: number
   readonly onToggle: (value: string) => void
@@ -30,11 +32,15 @@ export function OptionList({ options, picked, choose, onToggle, name, sorted = t
   const wanted = search.trim().toLocaleLowerCase(locale);
   const found = options.filter((o) => o.label.toLocaleLowerCase(locale).includes(wanted));
   const shown = sorted ? found.toSorted((a, b) => a.label.localeCompare(b.label, locale)) : found;
+  const searched = options.length > SEARCHED;
+  // A list with no search box says at once what it leaves out.
+  const heldFound = searched && wanted === '' ? [] : held.filter((label) => label.toLocaleLowerCase(locale).includes(wanted)).toSorted((a, b) => a.localeCompare(b, locale));
   const full = choose > 1 && picked.length >= choose;
   return (
     <div className="flex flex-col gap-2">
-      {options.length > SEARCHED && <input type="search" className="w-full" aria-label={t('choose.search')} placeholder={t('choose.search')} value={search} onChange={(e) => setSearch(e.target.value)} />}
+      {searched && <input type="search" className="w-full" aria-label={t('choose.search')} placeholder={t('choose.search')} value={search} onChange={(e) => setSearch(e.target.value)} />}
       {choose > 1 && <p className="m-0 text-sm text-muted-foreground" role="status">{t('choose.counter', { n: picked.length, max: choose })}</p>}
+      {heldFound.length > 0 && <p className="m-0 text-sm text-muted-foreground" role="status">{t('spells.held', { names: heldFound.join(', ') })}</p>}
       <ul className="m-0 flex list-none flex-col p-0">
         {shown.map((o) => {
           const on = picked.includes(o.value);

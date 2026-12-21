@@ -83,3 +83,36 @@ test('slots: the clicked one and those after it are spent, and given back the sa
   await expect(row).toHaveAccessibleName(/1 (of|su) 2/);
   await program.shot('slots-one-spent');
 });
+
+test('spells: what the character has from a feat is not offered again, and a search says why', async ({ program }) => {
+  const { page } = program;
+  await campaignWithCharacter(program, 'Sef', /^(Cleric|Chierico)$/);
+  await page.evaluate(async () => {
+    const { twentide } = window as unknown as { twentide: { submit: (type: string, args: unknown) => Promise<unknown>, snapshot: () => Promise<{ view: { state: { characters: Record<string, unknown> } } }> } };
+    const [character] = Object.keys((await twentide.snapshot()).view.state.characters);
+    const feat = 'srd52:feat/magic-initiate-cleric';
+    await twentide.submit('setBackground', { character, background: 'srd52:background/acolyte' });
+    await twentide.submit('chooseFeature', { character, key: `${feat}/cantrips`, value: ['srd52:spell/sacred-flame'] });
+    await twentide.submit('chooseFeature', { character, key: `${feat}/level-1-spell`, value: ['srd52:spell/bless'] });
+  });
+  await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
+  await page.getByRole('radio', { name: either('Manage', 'Gestisci') }).click();
+
+  const folds = page.locator('.cast .fold');
+  const dialog = page.getByRole('dialog');
+  const why = /(already has|ha già): /;
+  await folds.nth(0).getByRole('button', { name: either('Learn a spell', 'Impara un incantesimo') }).click();
+  await expect(dialog.getByRole('option', { name: /Sacred Flame|Fiamma Sacra/i })).toHaveCount(0);
+  await expect(dialog.getByRole('option', { name: /Guidance|Guida/i })).toHaveCount(1);
+  await expect(dialog.getByText(why)).toHaveCount(0);
+  await dialog.getByRole('searchbox').fill(await page.evaluate(() => (document.documentElement.lang === 'it' ? 'fiamma' : 'flame')));
+  await expect(dialog.getByText(why)).toContainText(/Sacred Flame|Fiamma Sacra/i);
+  await program.shot('spells-held');
+  await dialog.getByRole('button', { name: either('Close', 'Chiudi') }).click();
+
+  const prepare = folds.nth(1);
+  await prepare.locator('summary').click();
+  await prepare.getByRole('searchbox').fill(await page.evaluate(() => (document.documentElement.lang === 'it' ? 'benedizione' : 'bless')));
+  await expect(prepare.getByText(why)).toBeVisible();
+  await expect(prepare.getByRole('checkbox', { name: either('Bless', 'Benedizione') })).toHaveCount(0);
+});
