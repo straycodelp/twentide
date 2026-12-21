@@ -65,6 +65,26 @@ export interface ViewHistoryOptions {
   readonly categoryOf: (type: string) => Category | 'campaign' | undefined
 }
 
+/** The names of the monsters that came into a fight, from the facts that put them there. */
+export function monsterNames(facts: readonly Fact[]): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  const note = (id: string, value: unknown): void => {
+    const c = value as { kind?: unknown, name?: unknown } | null;
+    if (c !== null && typeof c === 'object' && c.kind === 'monster' && typeof c.name === 'string') names.set(id, c.name);
+  };
+  for (const fact of facts) {
+    if (fact.status !== 'accepted') continue;
+    for (const e of fact.effects) {
+      if (e.op === 'put' && e.path[0] === 'combat' && e.path[1] === 'combatants' && e.path.length === 3 && e.path[2] !== undefined) note(e.path[2], e.value);
+      else if (e.op === 'set' && e.path.length === 1 && e.path[0] === 'combat') {
+        const combatants = (e.value as { combatants?: Record<string, unknown> } | null)?.combatants ?? {};
+        for (const [id, c] of Object.entries(combatants)) note(id, c);
+      }
+    }
+  }
+  return names;
+}
+
 /** The targets a command on several creatures names, as it was sent. */
 function targetsOf(args: Readonly<Record<string, unknown>>): HistoryTarget[] {
   const list = args['targets'];
@@ -169,8 +189,14 @@ export function history(state: CampaignState, facts: readonly Fact[], viewer: Vi
   const undone = new Set(facts.flatMap((f) => (f.resolves !== undefined && isUndoOf(f, f.resolves) ? [f.resolves] : [])));
   // A request shows how it was decided; the decision fact records that status.
   const decided = new Map(facts.flatMap((f) => (f.resolves !== undefined && decidedKey(f.command) === f.resolves ? [[f.resolves, f.status] as const] : [])));
+  const names = viewer.isDm ? monsterNames(facts) : new Map<string, string>();
+  const named = (entry: HistoryEntry): HistoryEntry => {
+    if (!entry.targets?.some((t) => 'combatant' in t.target && names.has(t.target.combatant))) return entry;
+    return { ...entry, targets: entry.targets.map((t) => ('combatant' in t.target && names.has(t.target.combatant) ? { ...t, name: names.get(t.target.combatant) as string } : t)) };
+  };
   return facts.flatMap((fact) => {
-    const entry = historyEntry(state, fact, viewer, options);
+    const found = historyEntry(state, fact, viewer, options);
+    const entry = found && named(found);
     if (!entry || !fact.command) return entry ? [entry] : [];
     const about = targetOf(fact.command);
     const target = viewer.isDm && about !== null ? commands.get(about) : undefined;

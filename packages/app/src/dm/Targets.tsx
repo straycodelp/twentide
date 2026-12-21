@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { concentrationDue, type Combat, type CombatantId, type CreatureRef, type DmView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
+import { SaveDialog } from '../shared/Concentration.tsx';
 import { Btn, Panel, PanelHeader } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 
@@ -41,7 +42,9 @@ export function Targets({ view, combat, picked, run, onDone }: {
   const { t } = useI18n();
   const [same, setSame] = useState('');
   const [own, setOwn] = useState<Readonly<Record<string, string>>>({});
-  const [due, setDue] = useState<readonly { readonly name: string, readonly dc: number }[]>([]);
+  const [due, setDue] = useState<readonly { readonly character: string, readonly name: string, readonly dc: number }[]>([]);
+  const [saving, setSaving] = useState<{ readonly character: string, readonly dc: number } | null>(null);
+  const saver = saving === null ? undefined : view.state.characters[saving.character];
   const targets = pickedTargets(view, combat, picked);
   const amounts = targets.map((p) => ({ ...p, amount: amountOf(own[p.id] ?? same) }));
   const ready = amounts.length > 0 && amounts.every((a) => a.amount !== null);
@@ -53,7 +56,7 @@ export function Targets({ view, combat, picked, run, onDone }: {
     const saves = type === 'damageTargets' ? concentrationDue(view.state, list) : [];
     const sent = await run(type, { combat: combat.id, targets: list });
     if (!sent) return;
-    setDue(saves.map((s) => ({ name: view.state.characters[s.character]?.name ?? '?', dc: s.dc })));
+    setDue(saves.map((s) => ({ character: s.character, name: view.state.characters[s.character]?.name ?? '?', dc: s.dc })));
     setSame('');
     setOwn({});
     onDone();
@@ -66,9 +69,25 @@ export function Targets({ view, combat, picked, run, onDone }: {
         {due.length > 0 && (
           <ul className="m-0 flex list-none flex-col gap-1 rounded-md border border-border bg-sunken p-3 text-sm" role="status">
             {due.map((d) => (
-              <li key={d.name}>{t('fight.concentrationDue', { name: d.name, dc: d.dc })}</li>
+              <li key={d.character} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="min-w-0 flex-1">{t('fight.concentrationDue', { name: d.name, dc: d.dc })}</span>
+                <Btn size="sm" variant="outline" onClick={() => setSaving({ character: d.character, dc: d.dc })}>
+                  {t('conc.save')}
+                </Btn>
+              </li>
             ))}
           </ul>
+        )}
+        {saving && saver && (
+          <SaveDialog
+            character={saver}
+            dc={saving.dc}
+            send={(type, args) => void run(type, args)}
+            onClose={() => {
+              setDue(due.filter((d) => d.character !== saving.character));
+              setSaving(null);
+            }}
+          />
         )}
         {targets.length === 0 ? (
           <p className="m-0 text-muted-foreground">{t('fight.pickTargets')}</p>

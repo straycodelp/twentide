@@ -101,7 +101,8 @@ function Running({ view, combat, run, send }: { readonly view: DmView, readonly 
   return (
     <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <CombatPanel fight={fightOf(view, combat)} isDm send={send} picked={picked} onPick={pick} onPickAll={(ids) => setPicked(new Set(ids))} rowTools={(f) => (f.character === null ? <MonsterEdit combat={combat} id={f.id} run={run} /> : null)} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
-      <div className="flex flex-col gap-4">
+      {/* With many rows the order is longer than the screen: the amounts stay in sight while some are picked. */}
+      <div className={`flex flex-col gap-4 ${picked.size > 0 ? 'lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto' : ''}`}>
         <Targets key={combat.id} view={view} combat={combat} picked={picked} run={run} onDone={() => setPicked(new Set())} />
         <AddFighter key={combat.id} view={view} combat={combat} run={run} />
       </div>

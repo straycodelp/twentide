@@ -2,6 +2,7 @@ import { Inbox } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { commandKey, type Character, type CharacterSummary, type DerivedSheet, type PlayerView } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
+import { SaveDialog } from '../shared/Concentration.tsx';
 import { ContentContext, useContent } from '../shared/content-context.ts';
 import { DueSavesContext } from '../shared/due-saves.ts';
 import { about } from '../shared/history-text.ts';
@@ -235,8 +236,9 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const { nameOf } = content;
   const { toasts, push, dismiss } = useToasts();
   useOutcomes(session, view, push);
-  useSaves(view, push, dismiss);
   const askDue = useDueSaves(view);
+  const [saving, setSaving] = useState<{ readonly character: string, readonly dc: number | undefined } | null>(null);
+  useSaves(view, push, dismiss, (character) => void askDue(character).then((dc) => setSaving({ character, dc: dc ?? undefined })));
   const [section, setSection] = useKept<Section>('twentide-section', 'mine');
   const mine = view.me.characters.flatMap((id) => {
     const c = view.characters[id];
@@ -246,6 +248,8 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const current = mine.find((c) => c.id === picked) ?? mine[0];
   const others = Object.values(view.characters).filter((c): c is CharacterSummary => !view.me.characters.includes(c.id));
   const send: Send = (type, args) => void session.client.submit(type, args);
+  const savingFor = saving === null ? undefined : view.characters[saving.character];
+  const saver = saving && savingFor && isWhole(savingFor) ? { character: savingFor, dc: saving.dc } : null;
   const healing = view.campaign.settings.permissions.play?.others;
   const waiting = Object.keys(view.pending).length;
   const fight = fightOf(view, content.derive);
@@ -341,6 +345,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
       {section === 'settings' && <Settings />}
     </Shell>
     <Toasts toasts={toasts} onDismiss={dismiss} />
+    {saver && <SaveDialog character={saver.character} dc={saver.dc} send={send} disabled={!online} onClose={() => setSaving(null)} />}
     </DueSavesContext.Provider>
   );
 }

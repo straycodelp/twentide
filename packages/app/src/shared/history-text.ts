@@ -51,8 +51,8 @@ export function about(t: Translate, content: Content, known: Known, args: Readon
 function targetsText(known: Known, targets: readonly HistoryTarget[] | undefined): string | undefined {
   if (targets === undefined) return undefined;
   return targets
-    .map(({ target, amount }) => {
-      const name = 'character' in target ? known.characters[target.character]?.name : combatantName(known, target.combatant);
+    .map(({ target, amount, name: named }) => {
+      const name = 'character' in target ? known.characters[target.character]?.name : (combatantName(known, target.combatant) ?? named);
       return `${name ?? '?'}: ${amount}`;
     })
     .join(', ');

@@ -241,6 +241,17 @@ describe('what players see of a monster', () => {
     const all = history(s.state, s.facts, { person: ALICE, isDm: true, session: 'open' }, { categoryOf: (type) => handlers[type]?.category });
     expect(all.filter((e) => e.type === 'damageTargets')[0]?.targets).toHaveLength(2);
   });
+
+  it("the DM still reads a monster's name in the history once the fight is over", () => {
+    const s = fight();
+    damage(s, [on(GOB1, 4), onCharacter(HERO, 2)]);
+    expect(s.dm('endCombat', { combat: FIGHT }).status).toBe('accepted');
+    const dm = history(s.state, s.facts, { person: ALICE, isDm: true, session: 'open' }, { categoryOf: (type) => handlers[type]?.category });
+    expect(dm.find((e) => e.type === 'damageTargets')?.targets).toEqual([
+      { target: { combatant: GOB1 }, amount: 4, name: 'Goblin 1' },
+      { target: { character: HERO }, amount: 2 },
+    ]);
+  });
 });
 
 describe('gainLevels', () => {

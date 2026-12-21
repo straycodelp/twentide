@@ -21,4 +21,10 @@ describe('a line of the history', () => {
     expect(say({ combatant: 'cbt_vex' })).toBe('Vex');
     expect(say({ combatant: 'cbt_gob' })).toBe('Goblin');
   });
+
+  it('names a monster of a fight that is over from the entry itself', () => {
+    const over: Known = { ...known, combat: null };
+    const entry = { type: 'damageTargets', summary: {}, targets: [{ target: { combatant: 'cbt_gone' }, amount: 28, name: 'Kobold 2' }, { target: { combatant: 'cbt_lost' }, amount: 3 }] };
+    expect(entryText(translate('en'), content, over, entry as unknown as HistoryEntry, 'en')).toBe('Kobold 2: 28, ?: 3');
+  });
 });

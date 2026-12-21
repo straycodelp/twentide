@@ -148,6 +148,8 @@ export interface CommandResult {
 export interface HistoryTarget {
   readonly target: CreatureRef
   readonly amount: number
+  /** A monster's name, for the DM, read from the fight it belonged to; the fight may be over. */
+  readonly name?: string
 }
 
 export interface HistoryEntry {

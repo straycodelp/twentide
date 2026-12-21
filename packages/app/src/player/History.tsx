@@ -64,24 +64,29 @@ export function useDueSaves({ history }: PlayerView): AskDue {
  * A notice for each new save one of the player's characters must make, gone once it is made or void. What the page
  * opened with says nothing, nor does damage sent from here: the sheet asks for its save at once.
  */
-export function useSaves(view: PlayerView, push: (toast: Toast) => void, dismiss: (id: string) => void): void {
+export function useSaves(view: PlayerView, push: (toast: Toast) => void, dismiss: (id: string) => void, makeSave: (character: string) => void): void {
   const { t } = useI18n();
   const seen = useRef<ReadonlySet<string> | null>(null);
   const said = useRef<ReadonlySet<string>>(new Set());
   const { history, characters, me } = view;
+  // The toast outlives the render that made it: it asks for the latest way to open the save.
+  const open = useRef(makeSave);
+  open.current = makeSave;
   useEffect(() => {
     const before = seen.current;
     seen.current = new Set(Object.keys(history));
     if (!before) return;
     const entries = inOrder(history);
-    const due = me.characters.flatMap((id) => {
-      const c = characters[id];
-      return c?.concentration ? dueSaves(entries, id).map((s) => ({ id: `${s.entry}:${id}`, entry: s.entry, name: c.name, dc: s.dc })) : [];
+    const due = me.characters.flatMap((character) => {
+      const c = characters[character];
+      return c?.concentration ? dueSaves(entries, character).map((s) => ({ id: `${s.entry}:${character}`, character, entry: s.entry, name: c.name, dc: s.dc })) : [];
     });
     const owed = new Set(due.map((d) => d.id));
     const fresh = due.filter((d) => !before.has(d.entry) && history[d.entry]?.author !== me.person);
     for (const id of said.current) if (!owed.has(id)) dismiss(id);
-    for (const { id, name, dc } of fresh) push({ id, tone: 'pending', stays: true, text: t('command.concentrationSave'), detail: t('fight.concentrationDue', { name, dc }) });
+    for (const { id, character, name, dc } of fresh) {
+      push({ id, tone: 'pending', stays: true, text: t('command.concentrationSave'), detail: t('fight.concentrationDue', { name, dc }), action: { label: t('conc.save'), run: () => open.current(character) } });
+    }
     said.current = new Set([...[...said.current].filter((id) => owed.has(id)), ...fresh.map((d) => d.id)]);
   }, [history, characters, me, push, dismiss, t]);
 }
