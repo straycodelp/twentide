@@ -1,6 +1,6 @@
 import { Inbox } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { commandKey, type Character, type CharacterSummary, type PlayerView } from '@twentide/core';
+import { commandKey, type Character, type CharacterSummary, type DerivedSheet, type PlayerView } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
 import { commandLabel, NOTIFIED, reasonText, type Names } from '../shared/outcome.ts';
@@ -10,6 +10,7 @@ import { Settings } from '../shared/Settings.tsx';
 import type { Party } from '../shared/EffectsPanel.tsx';
 import { Shell } from '../shared/Shell.tsx';
 import { classLine, Sheet } from '../shared/Sheet.tsx';
+import { characterVitals, summaryVitals } from '../shared/vitals.ts';
 import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
 import { Emblem } from '../ui/mark.tsx';
@@ -212,7 +213,7 @@ function namesOf(view: PlayerView): Names {
 }
 
 /** The fight as a player sees it, in the shape the panel shows. */
-function fightOf(view: PlayerView): Fight | null {
+function fightOf(view: PlayerView, derive: (character: Character) => DerivedSheet | null): Fight | null {
   const combat = view.combat;
   if (!combat) return null;
   const fighters = combat.order.flatMap((id): Fighter[] => {
@@ -220,7 +221,8 @@ function fightOf(view: PlayerView): Fight | null {
     if (!c) return [];
     if (c.kind === 'monster') return [{ id, name: c.name, initiative: c.initiative, character: null, mine: false, band: c.band, down: c.down, conditions: c.conditions }];
     const known = view.characters[c.character];
-    return [{ id, name: known?.name ?? '?', arms: known?.arms, initiative: c.initiative, character: c.character, mine: view.me.characters.includes(c.character) }];
+    const vitals = known && (isWhole(known) ? characterVitals(known, derive(known)) : summaryVitals(known));
+    return [{ id, name: known?.name ?? '?', arms: known?.arms, initiative: c.initiative, character: c.character, mine: view.me.characters.includes(c.character), ...vitals }];
   });
   return { id: combat.id, round: combat.round, turn: combat.turn, fighters };
 }
@@ -243,7 +245,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const send: Send = (type, args) => void session.client.submit(type, args);
   const healing = view.campaign.settings.permissions.play?.others;
   const waiting = Object.keys(view.pending).length;
-  const fight = fightOf(view);
+  const fight = fightOf(view, content.derive);
   const turn = fight && myTurn(fight);
   const online = session.accepts;
   const items = [

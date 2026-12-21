@@ -24,13 +24,14 @@ export interface Fighter {
   readonly reveal?: Reveal | undefined
   /** The viewer may set its initiative and end its turn. */
   readonly mine: boolean
-  /** A monster's, as far as the viewer may see: the band from `band` up, down and conditions from `name` up. */
+  /** A monster's, as far as the viewer may see: the band from `band` up, down from `name` up. */
   readonly band?: Band | undefined
   readonly down?: boolean | undefined
+  /** A monster's from `name` up; a character's as far as the viewer may see it. */
   readonly conditions?: readonly string[] | undefined
-  /** The DM's only: armor class and hit points left of the maximum, null where not known. */
+  /** Armor class and hit points left of the maximum, null where not known: a monster's are the DM's only. */
   readonly ac?: number | null | undefined
-  readonly hp?: { readonly left: number, readonly max: number } | null | undefined
+  readonly hp?: { readonly left: number, readonly max: number, readonly temp?: number } | null | undefined
 }
 
 export interface Fight {
@@ -122,7 +123,7 @@ function InitiativeField({ fight, fighter, send, disabled }: { readonly fight: F
 
 const BAND_TONE = { unhurt: 'success', hurt: 'neutral', bloodied: 'pending', down: 'error' } as const;
 
-/** What the viewer sees of a combatant's state: the DM's numbers, a player's band, down, and the conditions. */
+/** What the viewer sees of a combatant's state: the numbers the viewer may see, a monster's band or down, and the conditions. */
 function Vitals({ fighter }: { readonly fighter: Fighter }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
@@ -132,6 +133,7 @@ function Vitals({ fighter }: { readonly fighter: Fighter }) {
     <span className="vitals flex flex-wrap items-center gap-1.5 text-sm">
       {ac !== undefined && ac !== null && <Badge>{t('fight.acShort', { n: ac })}</Badge>}
       {hp && <Badge tone={BAND_TONE[bandOf(hp.left, hp.max)]}>{t('fight.hpShort', { left: hp.left, max: hp.max })}</Badge>}
+      {hp?.temp !== undefined && hp.temp > 0 && <Badge>{t('party.temp', { n: hp.temp })}</Badge>}
       {!hp && shown && <Badge tone={BAND_TONE[shown]}>{t(`fight.band.${shown}`)}</Badge>}
       {(conditions ?? []).map((id) => (
         <Badge key={id} tone="accent">

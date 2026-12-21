@@ -5,6 +5,7 @@ import { combatantId, combatId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, PageHeader, Panel, PanelHeader } from '../ui/kit.tsx';
 import { CombatPanel, type Fight, type Fighter } from '../shared/Combat.tsx';
+import { characterVitals } from '../shared/vitals.ts';
 import { AddMonster } from './AddMonster.tsx';
 import type { Run } from './desk.ts';
 import { PickCharacters, usePickedCharacters } from './PickCharacters.tsx';
@@ -18,7 +19,10 @@ function fightOf(view: DmView, combat: Combat): Fight {
   const fighters = combat.order.flatMap((id): Fighter[] => {
     const c = combat.combatants[id];
     if (!c) return [];
-    if (c.kind === 'character') return [{ id, name: view.state.characters[c.character]?.name ?? '?', arms: view.state.characters[c.character]?.arms, initiative: c.initiative, character: c.character, mine: true }];
+    if (c.kind === 'character') {
+      const character = view.state.characters[c.character];
+      return [{ id, name: character?.name ?? '?', arms: character?.arms, initiative: c.initiative, character: c.character, mine: true, ...(character && characterVitals(character, view.derived[c.character] ?? null)) }];
+    }
     const hp = c.maxHp === null ? null : { left: Math.max(0, c.maxHp - c.damage), max: c.maxHp };
     return [{ id, name: c.name, initiative: c.initiative, character: null, reveal: c.reveal, mine: true, ac: c.ac, hp, down: hp?.left === 0, conditions: Object.keys(c.conditions), ...(hp ? { band: bandOf(hp.left, hp.max) } : {}) }];
   });

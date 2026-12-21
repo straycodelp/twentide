@@ -68,6 +68,16 @@ test('player: joins, is given a character, and plays their turn', async ({ progr
   await openSection(player, /^(The party|Il gruppo|Party|Gruppo)/);
   await expect(player.getByRole('heading', { name: 'Brin' })).toBeVisible();
   await program.shot('player-party', player);
+
+  // In the order everyone's numbers, as far as each may see them.
+  await openSection(dm, /Battaglia|Combat/);
+  await dm.getByLabel(either('A character', 'Un personaggio')).selectOption({ label: 'Brin' });
+  await dm.getByRole('button', { name: either('Add', 'Aggiungi') }).click();
+  await openSection(player, /Battaglia|Combat/);
+  for (const [page, who] of [[dm, 'dm'], [player, 'player']] as const) {
+    for (const name of ['Vex', 'Brin']) await expect(page.locator('.fighter', { hasText: name })).toContainText(/(AC|CA) \d+.*\d+\/\d+ (HP|PF)/);
+    await program.shot(`order-numbers-${who}`, page);
+  }
 });
 
 test('player: sees the band of a monster and when it is down', async ({ program }) => {
