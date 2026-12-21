@@ -335,7 +335,7 @@ function full(): Character {
   const s = armedMage();
   correct(s, { field: 'resourceUsed', resource: RECOVERY, from: 0, to: 1 });
   const c = hero(s);
-  return { ...c, archived: true, resources: { ...c.resources, 'uses:filled': { used: 0, held: 1 } } };
+  return { ...c, archived: true, experience: 300, resources: { ...c.resources, 'uses:filled': { used: 0, held: 1 } } };
 }
 
 describe('the list of stored fields is whole', () => {

@@ -53,7 +53,7 @@ type Listed<T> = Readonly<Record<keyof T, true>>;
 const OWN_CHARACTER: Listed<Character> = {
   id: true, owner: true, rev: true, archived: true, name: true, species: true, background: true, abilities: true, classes: true, choices: true, granted: true,
   spells: true, text: true, arms: true, hp: true, deathSaves: true, hitDice: true, exhaustion: true, conditions: true, slots: true,
-  resources: true, concentration: true, inspiration: true, forms: true, inventory: true, coins: true, effects: true, overrides: true,
+  resources: true, concentration: true, inspiration: true, experience: true, forms: true, inventory: true, coins: true, effects: true, overrides: true,
 };
 const OWN_ITEM: Listed<ItemInstance> = { entry: true, shownAs: true, quantity: true, charges: true, equipped: true, attuned: true };
 const OWN_EFFECT: Listed<ActiveEffect> = {
@@ -236,6 +236,7 @@ function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext): Pla
         houseRules: Object.keys(campaign.houseRules).toSorted(),
         visibility: campaign.settings.visibility,
         conflictWinner: campaign.settings.conflictWinner,
+        ...(campaign.settings.advancement && { advancement: campaign.settings.advancement }),
       },
       packs: Object.fromEntries(Object.entries(campaign.packs).filter(([id]) => ctx.playerPacks.has(id))),
       roomSecret: campaign.roomSecret,

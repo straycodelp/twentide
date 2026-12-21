@@ -19,6 +19,10 @@ describe('what a correction asks for', () => {
     expect(say({ field: 'deathSaves', which: 'failures', from: 1, to: 0 })).toBe('Death saves: failures · from 1 to 0');
   });
 
+  it('names the experience corrected', () => {
+    expect(say({ field: 'experience', from: 300, to: 450 })).toBe('Experience points · from 300 to 450');
+  });
+
   it('says a forced value, its removal and the note', () => {
     expect(say({ key: 'ac', value: 19, note: 'shield' })).toBe('Armor class · to 19 · Why: shield');
     expect(say({ key: 'ac', value: null })).toBe('Armor class · back to the computed value');

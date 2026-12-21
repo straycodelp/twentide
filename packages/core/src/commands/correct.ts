@@ -4,6 +4,7 @@
 import * as v from 'valibot';
 import type { Effect, Path } from '../log/types.ts';
 import type { Handler, HandlerResult } from '../pipeline/types.ts';
+import { experienceFloor, experienceOf, MAX_EXPERIENCE } from '../rules/experience.ts';
 import { counterAmong } from '../rules/stored-ids.ts';
 import type { DerivedSheet, RulesEngine, RulesPacks } from '../rules/types.ts';
 import type { CampaignState, Character } from '../state/types.ts';
@@ -11,6 +12,7 @@ import { correctionNote, integer } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { classIn, classPath, knownTo, type PlayerPacks } from './character.ts';
 import { add, done, own, put, refuse, set } from './effects.ts';
+import { experienceTo } from './experience.ts';
 import { itemInstanceId, MAX_QUANTITY } from './inventory.ts';
 import { counterLimit, playSheet } from './play.ts';
 
@@ -37,6 +39,7 @@ const correctSchema = v.variant('field', [
   v.strictObject({ ...base, field: v.literal('itemQuantity'), instance: itemInstanceId, ...moved(1, MAX_QUANTITY) }),
   v.strictObject({ ...base, field: v.literal('itemCharges'), instance: itemInstanceId, ...moved(0, MAX_CHARGES) }),
   v.strictObject({ ...base, field: v.literal('inspiration'), ...moved(0, MAX_INSPIRATION) }),
+  v.strictObject({ ...base, field: v.literal('experience'), ...moved(0, MAX_EXPERIENCE) }),
 ]);
 
 type Correction = v.InferOutput<typeof correctSchema>;
@@ -82,6 +85,7 @@ export const CHARACTER_FIELDS = {
   'resources.*.held': { by: ['useResource', 'restoreResource'] },
   concentration: { by: ['startConcentration', 'endConcentration', 'concentrationSave'] },
   inspiration: { correct: 'inspiration' },
+  experience: { correct: 'experience' },
   'forms.active': { not: 'no command writes it' },
   'inventory.*.entry': { by: ['removeItem', 'addItem'] },
   'inventory.*.shownAs': { not: 'no command writes it' },
@@ -131,6 +135,15 @@ function move(counter: Counter, { from, to }: Move, granted: boolean): HandlerRe
   if (by === 0) return { effects: [], ...capped };
   const effect: Effect = counter.record ? put(counter.record.path, { [counter.record.field]: by }, undefined) : add(counter.path, by);
   return { effects: [effect], ...capped };
+}
+
+/** The total moves from the one shown, which a level given some other way may have raised above the one stored. */
+function experience(c: Character, at: Path, a: Move, granted: boolean): HandlerResult {
+  const current = experienceOf(c);
+  const result = move({ path: [...at, 'experience'], current, min: experienceFloor(c), max: MAX_EXPERIENCE }, a, granted);
+  if ('reject' in result) return result;
+  const by = result.effects.reduce((sum, e) => sum + (e.op === 'add' ? e.by : 0), 0);
+  return { ...result, effects: experienceTo(c, current + by) };
 }
 
 function item(c: Character, at: Path, instance: string, field: 'quantity' | 'charges', a: Move, granted: boolean): HandlerResult {
@@ -215,6 +228,8 @@ export function correctHandlers(engine: RulesEngine, packs: RulesPacks, players?
           return item(c, at, a.instance, 'charges', a, granted);
         case 'inspiration':
           return move({ path: [...at, 'inspiration'], current: c.inspiration, min: 0, max: MAX_INSPIRATION }, a, granted);
+        case 'experience':
+          return experience(c, at, a, granted);
       }
     });
   };
@@ -225,6 +240,7 @@ export function correctHandlers(engine: RulesEngine, packs: RulesPacks, players?
     const [field, key, sub] = path.slice(2);
     if (field === 'hp' && key === 'temp') return MAX_TEMP_HP;
     if (field === 'inspiration') return MAX_INSPIRATION;
+    if (field === 'experience') return MAX_EXPERIENCE;
     if (field === 'inventory' && sub === 'quantity') return MAX_QUANTITY;
     if (field === 'inventory' && sub === 'charges') return MAX_CHARGES;
     return played(state, path);

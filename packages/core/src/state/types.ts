@@ -42,6 +42,8 @@ export interface CampaignSettings {
   readonly conflictWinner: 'player' | 'dm' | 'ask'
   /** The `reveal` of a monster added without one; absent for `name`. The DM's alone. */
   readonly monsterReveal?: MonsterRevealSetting
+  /** How characters advance; absent for levels, which the DM gives with nothing counted. */
+  readonly advancement?: 'experience'
 }
 
 export type MonsterRevealSetting = 'hidden' | 'name' | 'band';
@@ -200,6 +202,8 @@ export interface Character {
   /** `id` names one casting, so the effects it holds end with it. */
   readonly concentration: { readonly spell: ContentId, readonly id: string } | null
   readonly inspiration: number
+  /** Experience points, once some were given; read with `experienceOf`, as the level may be worth more. */
+  readonly experience?: number
   readonly forms: { readonly active: ContentId | null }
   readonly inventory: Readonly<Record<ItemInstanceId, ItemInstance>>
   readonly coins: { readonly cp: number, readonly sp: number, readonly ep: number, readonly gp: number, readonly pp: number }

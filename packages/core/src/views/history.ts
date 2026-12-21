@@ -160,7 +160,10 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
     return c !== undefined && (c.owner === viewer.person || inParty(c, viewer));
   });
   const seesGroup = visibilityNow(state, viewer) !== 'none';
-  const seesParty = party && seesGroup;
+  const category = categoryOf(command.type);
+  const plain = category !== undefined && PUBLIC_CATEGORIES.has(category);
+  // What a command out of plain sight did to the others is not for a player it also touched.
+  const seesParty = party && seesGroup && plain;
   const monsters = seesGroup ? touchedMonsters(fact).filter((id) => shownMonster(state, id)) : [];
   const sees = (t: HistoryTarget): boolean =>
     'character' in t.target ? owned.includes(t.target.character) || (seesParty && characters.includes(t.target.character)) : monsters.includes(t.target.combatant);
@@ -169,8 +172,6 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
 
   // The group's events: a command in plain sight that touched only characters the viewer may see now and monsters of
   // the fight; what it did to a hidden monster is left out, and an event with nothing left is not shown.
-  const category = categoryOf(command.type);
-  const plain = category !== undefined && PUBLIC_CATEGORIES.has(category);
   const onCreatures = fact.effects.every((e) => e.path[0] === 'characters' || onMonster(e));
   if (!plain || !onCreatures || (characters.length > 0 && !seesParty) || characters.length + monsters.length === 0) return null;
   return { ...base, summary: { ...listed('character', characters), ...listed('combatant', monsters) }, ...withTargets(kept) };

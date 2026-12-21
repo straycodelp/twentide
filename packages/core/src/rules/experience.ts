@@ -1,0 +1,29 @@
+// Experience points and the level they make due. What is stored is the total; the level due is always worked out.
+import type { Character } from '../state/types.ts';
+
+/** The total that reaches each level, from level 1: the Character Advancement table of the SRD 5.2.1. */
+export const EXPERIENCE_BY_LEVEL: readonly number[] = [
+  0, 300, 900, 2_700, 6_500, 14_000, 23_000, 34_000, 48_000, 64_000,
+  85_000, 100_000, 120_000, 140_000, 165_000, 195_000, 225_000, 265_000, 305_000, 355_000,
+];
+/** The highest total a character may have. */
+export const MAX_EXPERIENCE = 1_000_000;
+
+type Advancing = Pick<Character, 'classes' | 'experience'>;
+
+const levelOf = (c: Advancing): number => c.classes.reduce((sum, k) => sum + k.levels, 0);
+
+/** The least a character of this level has. */
+export const experienceFloor = (c: Advancing): number => EXPERIENCE_BY_LEVEL[levelOf(c) - 1] ?? 0;
+
+/** The character's total: what is stored, or that of its level when the level came some other way. */
+export const experienceOf = (c: Advancing): number => Math.max(c.experience ?? 0, experienceFloor(c));
+
+/** How many levels the character's experience makes due; it means nothing in a campaign where the DM gives the levels. */
+export function levelsDue(c: Advancing): number {
+  const total = experienceOf(c);
+  return Math.max(0, EXPERIENCE_BY_LEVEL.filter((from) => from <= total).length - levelOf(c));
+}
+
+/** The total that reaches the next level; null at the last. */
+export const nextLevelAt = (c: Advancing): number | null => EXPERIENCE_BY_LEVEL[levelOf(c)] ?? null;

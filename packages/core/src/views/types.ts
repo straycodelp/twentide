@@ -45,6 +45,8 @@ export interface PlayerVisibleSettings {
   readonly houseRules: readonly RuleId[]
   readonly visibility: Visibility
   readonly conflictWinner: 'player' | 'dm' | 'ask'
+  /** Absent when the DM gives the levels. */
+  readonly advancement?: 'experience'
 }
 
 export interface CharacterSummary {

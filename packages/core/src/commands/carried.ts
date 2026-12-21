@@ -1,6 +1,7 @@
 // A character outside its campaign: what an export file holds of it, and how one from a file is read. A file is
 // outside data: it is converted to today's format, then checked whole.
 import * as v from 'valibot';
+import { MAX_EXPERIENCE } from '../rules/experience.ts';
 import { COLOURS, PATTERNS, SECOND_COLOURS } from '../state/arms.ts';
 import { migrateState, STATE_SCHEMA_VERSION } from '../state/migrations.ts';
 import type { ActiveEffect, CampaignState, Character } from '../state/types.ts';
@@ -77,6 +78,7 @@ const carried = v.strictObject({
   resources: v.record(word, v.strictObject({ used: counter, held: v.exactOptional(counter) })),
   concentration: v.nullable(v.strictObject({ spell: id, id: concentrationId })),
   inspiration: integer(0, 1),
+  experience: v.exactOptional(integer(0, MAX_EXPERIENCE)),
   forms: v.strictObject({ active: v.nullable(id) }),
   inventory: v.record(v.pipe(v.string(), v.regex(/^itm_[A-Za-z0-9_-]{4,40}$/)), item),
   coins: v.strictObject({ cp: counter, sp: counter, ep: counter, gp: counter, pp: counter }),

@@ -1,0 +1,150 @@
+// Experience points: the setting, awards to several characters, the level that is due, corrections and undo.
+import { describe, expect, it } from 'vitest';
+import { characterFile, commandKey, EXPERIENCE_BY_LEVEL, experienceOf, history, levelsDue, MAX_EXPERIENCE, nextLevelAt, readCharacterFile, type Character, type Fact } from '../src/index.ts';
+import { ALICE, alice, aliceView, bob, BOB, create, handlers, HERO, withHero, type Session } from './session.ts';
+
+const CLERIC = 'chr_cleric01';
+const WARLOCK = 'srd52:class/warlock';
+
+/** Vex (Alice) and Sef (Bob), both of level 1. */
+function party(): Session {
+  const s = withHero();
+  s.dm('createCharacter', create({ id: CLERIC, name: 'Sef', class: 'srd52:class/cleric' }));
+  s.dm('assignCharacter', { character: CLERIC, person: BOB });
+  return s;
+}
+
+const of = (s: Session, id: string = HERO): Character => {
+  const c = s.state.characters[id];
+  if (!c) throw new Error(`no character ${id}`);
+  return c;
+};
+const to = (character: string, amount: number) => ({ target: { character }, amount });
+const award = (s: Session, ...targets: ReturnType<typeof to>[]): Fact => s.dm('gainExperience', { targets });
+const undo = (s: Session, f: Fact): Fact => s.dm('undo', { command: f.command ? commandKey(f.command) : '' });
+const level = (s: Session, times = 1): void => {
+  for (let i = 0; i < times; i += 1) expect(s.dm('gainLevel', { character: HERO, class: WARLOCK }).status).toBe('accepted');
+};
+
+describe('the setting', () => {
+  it('is levels until the DM chooses experience, and a campaign back on levels keeps no field', () => {
+    const s = party();
+    expect(aliceView(s).campaign.settings).not.toHaveProperty('advancement');
+    expect(s.dm('setSetting', { key: 'advancement', value: 'levels' }).effects).toEqual([]);
+    expect(s.dm('setSetting', { key: 'advancement', value: 'experience' }).status).toBe('accepted');
+    expect(aliceView(s).campaign.settings.advancement).toBe('experience');
+    s.dm('setSetting', { key: 'advancement', value: 'levels' });
+    expect(s.state.campaign.settings).not.toHaveProperty('advancement');
+    expect(s.dm('setSetting', { key: 'advancement', value: 'points' }).reasons).toEqual([{ code: 'invalidArgs' }]);
+  });
+});
+
+describe('the level that is due', () => {
+  it('comes when the total reaches the number of the next level, and more than one can be due', () => {
+    expect(EXPERIENCE_BY_LEVEL).toHaveLength(20);
+    const s = party();
+    award(s, to(HERO, 299));
+    expect([levelsDue(of(s)), nextLevelAt(of(s))]).toEqual([0, 300]);
+    award(s, to(HERO, 1));
+    expect(levelsDue(of(s))).toBe(1);
+    award(s, to(HERO, 600));
+    expect(levelsDue(of(s))).toBe(2);
+    level(s);
+    expect([levelsDue(of(s)), nextLevelAt(of(s))]).toEqual([1, 900]);
+  });
+
+  it('is never due past level 20', () => {
+    const c = { ...of(party()), classes: [{ class: WARLOCK, subclass: null, levels: 20, hpRolls: [] }], experience: MAX_EXPERIENCE };
+    expect([levelsDue(c), nextLevelAt(c)]).toEqual([0, null]);
+  });
+
+  it('a character has at least the experience of its level, however the level came', () => {
+    const s = party();
+    level(s, 4);
+    expect(of(s)).not.toHaveProperty('experience');
+    expect(experienceOf(of(s))).toBe(6500);
+    award(s, to(HERO, 7500));
+    expect([experienceOf(of(s)), levelsDue(of(s))]).toEqual([14_000, 1]);
+  });
+});
+
+describe('gainExperience', () => {
+  it('gives several characters their amounts in one fact, and one undo takes it back', () => {
+    const s = party();
+    const f = award(s, to(HERO, 300), to(CLERIC, 150));
+    expect([experienceOf(of(s)), experienceOf(of(s, CLERIC))]).toEqual([300, 150]);
+    const later = award(s, to(HERO, 50));
+    expect(undo(s, f).status).toBe('accepted');
+    expect([experienceOf(of(s)), experienceOf(of(s, CLERIC))]).toEqual([50, 0]);
+    expect(undo(s, later).status).toBe('accepted');
+    expect(experienceOf(of(s))).toBe(0);
+  });
+
+  it('the first award above the level is not undone under a later one, which would lose points', () => {
+    const s = party();
+    level(s, 4);
+    const first = award(s, to(HERO, 100));
+    const second = award(s, to(HERO, 200));
+    expect(undo(s, first).reasons).toEqual([{ code: 'superseded' }]);
+    expect(experienceOf(of(s))).toBe(6800);
+    expect(undo(s, second).status).toBe('accepted');
+    expect(undo(s, first).status).toBe('accepted');
+    expect(of(s)).not.toHaveProperty('experience');
+  });
+
+  it('refuses the whole award for one unknown character, named, and what makes no sense', () => {
+    const s = party();
+    expect(award(s, to(HERO, 10), to('chr_nobody01', 10)).reasons).toEqual([{ code: 'noCharacter', params: { character: 'chr_nobody01' } }]);
+    expect(of(s)).not.toHaveProperty('experience');
+    for (const targets of [[], [to(HERO, 0)], [to(HERO, -5)], [to(HERO, 5), to(HERO, 5)], [{ target: { combatant: 'cbt_goblin01' }, amount: 5 }]]) {
+      expect(s.dm('gainExperience', { targets }).reasons).toEqual([{ code: 'invalidArgs' }]);
+    }
+  });
+
+  it('stops at the highest total a character may have', () => {
+    const s = party();
+    award(s, to(HERO, MAX_EXPERIENCE));
+    award(s, to(HERO, 5));
+    expect(of(s).experience).toBe(MAX_EXPERIENCE);
+  });
+
+  it("waits for the DM when a player asks, and is refused on another's character", () => {
+    const s = party();
+    expect(s.send(alice, 'gainExperience', { targets: [to(HERO, 50)] }).status).toBe('pending');
+    expect(s.send(alice, 'gainExperience', { targets: [to(CLERIC, 50)] }).status).toBe('rejected');
+  });
+
+  it("a player reads their own amount alone, on the sheet and in the history, and never another's total", () => {
+    const s = party();
+    award(s, to(HERO, 300), to(CLERIC, 150));
+    const seen = aliceView(s);
+    expect(seen.characters[HERO]).toHaveProperty('experience', 300);
+    expect(seen.characters[CLERIC]).not.toHaveProperty('experience');
+    const entry = history(s.state, s.facts, { person: ALICE, isDm: false, session: 'open' }, { categoryOf: (type) => handlers[type]?.category }).at(-1);
+    expect(entry).toMatchObject({ type: 'gainExperience', targets: [to(HERO, 300)] });
+    expect(entry?.targets).toHaveLength(1);
+  });
+});
+
+describe('correcting the total', () => {
+  it('moves it from the value shown, never under that of the level', () => {
+    const s = party();
+    level(s, 4);
+    const correct = (from: number, value: number) => s.dm('correct', { character: HERO, field: 'experience', from, to: value });
+    expect(correct(6500, 8250).status).toBe('accepted');
+    expect(of(s).experience).toBe(8250);
+    expect(correct(8250, 7000).status).toBe('accepted');
+    expect(of(s).experience).toBe(7000);
+    expect(correct(7000, 6000).reasons?.[0]?.code).toBe('outOfRange');
+    expect(s.send(bob, 'correct', { character: HERO, field: 'experience', from: 7000, to: 7100 }).status).toBe('rejected');
+  });
+});
+
+describe('an exported character', () => {
+  it('carries its experience', () => {
+    const s = party();
+    award(s, to(HERO, 300));
+    const read = readCharacterFile(JSON.stringify(characterFile([of(s)])));
+    expect(read.problem === null && read.characters[0]?.experience).toBe(300);
+  });
+});

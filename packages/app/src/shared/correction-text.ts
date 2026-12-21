@@ -6,7 +6,7 @@ import { isLevelKey, levelValueName } from './proficiency-level.ts';
 
 type Args = Readonly<Record<string, unknown>>;
 
-const CORRECT_FIELDS = new Set(['hpRoll', 'subclass', 'bonusMax', 'tempHp', 'deathSaves', 'hitDiceUsed', 'resourceUsed', 'itemQuantity', 'itemCharges', 'inspiration']);
+const CORRECT_FIELDS = new Set(['hpRoll', 'subclass', 'bonusMax', 'tempHp', 'deathSaves', 'hitDiceUsed', 'resourceUsed', 'itemQuantity', 'itemCharges', 'inspiration', 'experience']);
 
 /** The stored value `correct` sets, telling apart those that share a field. */
 function fieldLabel(t: Translate, nameOf: Content['nameOf'], field: string, args: Args, locale: 'en' | 'it'): string {

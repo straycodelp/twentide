@@ -10,6 +10,7 @@ import { concentrationHandlers } from './concentration.ts';
 import { correctHandlers } from './correct.ts';
 import { own } from './effects.ts';
 import { encounterHandlers } from './encounters.ts';
+import { experienceHandlers } from './experience.ts';
 import { featureHandlers } from './features.ts';
 import { grantedHandlers } from './granted.ts';
 import { importHandlers } from './import.ts';
@@ -25,7 +26,7 @@ export function createHandlers(engine: RulesEngine, packs: RulesPacks, playerPac
     ...campaignHandlers, ...packHandlers(packs), ...characterHandlers(engine, packs, playerPacks), ...playHandlers(engine, packs, playerPacks), ...inventoryHandlers(packs, playerPacks), ...importHandlers(packs, playerPacks),
     ...activeHandlers(engine, packs, playerPacks), ...combatHandlers(engine, packs), ...encounterHandlers(packs), ...spellHandlers(engine, packs, playerPacks),
     ...correctHandlers(engine, packs, playerPacks), ...featureHandlers(engine, packs, playerPacks), ...concentrationHandlers(engine, packs),
-    ...grantedHandlers(engine, packs, playerPacks), ...targetHandlers(engine, packs),
+    ...grantedHandlers(engine, packs, playerPacks), ...targetHandlers(engine, packs), ...experienceHandlers,
   };
   const limit = counterLimit(engine, packs);
   const sheetFor: SheetFor = (state, id) => {

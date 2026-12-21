@@ -51,6 +51,7 @@ const settingSchema = v.variant('key', [
   v.strictObject({ key: v.literal('visibility.outside'), value: v.picklist(['none', 'summary']) }),
   v.strictObject({ key: v.literal('conflictWinner'), value: v.picklist(['player', 'dm', 'ask']) }),
   v.strictObject({ key: v.literal('monsterReveal'), value: v.picklist(['hidden', 'name', 'band']) }),
+  v.strictObject({ key: v.literal('advancement'), value: v.picklist(['levels', 'experience']) }),
 ]);
 
 const setSetting = handler((state, args) => {
@@ -63,6 +64,12 @@ const setSetting = handler((state, args) => {
     const now = settings.monsterReveal;
     if ((now ?? 'name') === a.value) return done();
     return done(a.value === 'name' ? drop(path, now) : put(path, a.value, now));
+  }
+  if (a.key === 'advancement') {
+    const path = ['campaign', 'settings', 'advancement'];
+    const now = settings.advancement;
+    if ((now ?? 'levels') === a.value) return done();
+    return done(a.value === 'levels' ? drop(path, now) : put(path, a.value, now));
   }
   const part = a.key === 'visibility.during' ? 'during' : 'outside';
   return done(set(['campaign', 'settings', 'visibility', part], a.value, settings.visibility[part]));
