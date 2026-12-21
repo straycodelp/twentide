@@ -121,7 +121,7 @@ describe('attuned items past the limit', () => {
 
 describe('what another pack says of an entry', () => {
   it("is the spell's level, concentration and classes, and the item's attunement", () => {
-    expect(packs.spell('plain:spell/comet-tail')).toEqual({ level: 2, ritual: false, concentration: true });
+    expect(packs.spell('plain:spell/comet-tail')).toEqual({ level: 2, ritual: false, concentration: true, affects: false });
     expect(packs.spellClasses('plain:spell/comet-tail')).toEqual(['srd52:class/wizard']);
     expect(packs.attunement('plain:item/star')).toBe(true);
   });

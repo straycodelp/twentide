@@ -5,8 +5,8 @@ import type { Args, Handler, HandlerResult } from '../pipeline/types.ts';
 import { sheetOf } from '../rules/check.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
 import { encounterOf } from '../state/encounters.ts';
-import type { ActiveEffect, CampaignState, CharacterId, Combat, Combatant, CombatantId, Initiative } from '../state/types.ts';
-import { anchor, hasEnded } from './active.ts';
+import type { ActiveEffect, CampaignState, Character, CharacterId, Combat, Combatant, CombatantId, Initiative } from '../state/types.ts';
+import { anchor, concentrationEnd, hasEnded } from './active.ts';
 import { characterId, contentId, name, parseArgs } from './args.ts';
 import { encounterId, MAX_MONSTER_COPIES, monsterAc, monsterEntry, monsterMaxHp } from './encounters.ts';
 import { add, done, drop, own, put, refuse, set } from './effects.ts';
@@ -65,6 +65,7 @@ const initiativeSchema = v.union([
 ]);
 const moveSchema = v.strictObject({ ...onFight, combatant: combatantId, before: v.nullable(combatantId) });
 const revealSchema = v.strictObject({ ...onFight, combatant: combatantId, reveal: monsterReveal });
+const endSchema = v.strictObject({ ...onFight, concentrations: v.optional(v.pipe(v.array(characterId), v.maxLength(MAX_COMBATANTS))) });
 const turnSchema = v.strictObject({ ...onFight, from: v.nullable(combatantId) });
 
 /** The current fight if it is the one named, else the reason to refuse. */
@@ -132,10 +133,10 @@ function passTurn(state: CampaignState, combat: Combat, from: CombatantId | null
   return [...ended, ...roundChange, set(['combat', 'turn'], next, from)];
 }
 
-/** The effects anchored in `combat` end with it if short; the longer ones lose the anchor. */
-function fightEnds(state: CampaignState, combat: Combat): Effect[] {
+/** The effects anchored in `combat` end with it if short; the longer ones lose the anchor. Not those of a concentration `closed`. */
+function fightEnds(state: CampaignState, combat: Combat, closed: ReadonlySet<string>): Effect[] {
   return allEffects(state).flatMap(({ character, id, effect }) => {
-    if (effect.ends?.combat !== combat.id) return [];
+    if (effect.ends?.combat !== combat.id || (effect.concentration !== null && closed.has(effect.concentration))) return [];
     const path = effectPath(character, id);
     return (effect.duration?.rounds ?? 0) <= FIGHT_LENGTH ? [drop(path, effect)] : [put(path, { ...effect, ends: null }, effect)];
   });
@@ -220,11 +221,19 @@ const turn = (characterOnly: boolean): Handler['resolve'] => (state, args) => {
   return effects ? done(...effects) : refuse('noCombatant');
 };
 
+/** Also ends the concentrations of the characters named; one that holds none by now changes nothing. */
 const endCombat: Handler['resolve'] = (state, args) => {
-  const a = parseArgs(v.strictObject(onFight), args);
+  const a = parseArgs(endSchema, args);
   const combat = fightOf(state, a.combat);
   if (!isFight(combat)) return combat;
-  return done(...fightEnds(state, combat), ...encounterEnds(state, combat), set(['combat'], null, combat));
+  const closing: Character[] = [];
+  for (const id of new Set(a.concentrations ?? [])) {
+    const c = own(state.characters, id);
+    if (!c) return refuse('noCharacter');
+    closing.push(c);
+  }
+  const closed = new Set(closing.flatMap((c) => (c.concentration ? [c.concentration.id] : [])));
+  return done(...closing.flatMap((c) => concentrationEnd(state, c)), ...fightEnds(state, combat, closed), ...encounterEnds(state, combat), set(['combat'], null, combat));
 };
 
 const combatHandler = (resolve: Handler['resolve'], extra: Partial<Handler> = {}): Handler => ({ category: 'combat', version: 1, resolve, consequential, ...extra });

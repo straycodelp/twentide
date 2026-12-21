@@ -46,7 +46,7 @@ interface Props {
 
 export function AddEffect({ character, party, isDm, send, disabled, combat, onDone }: Props) {
   const { t, locale } = useI18n();
-  const { nameOf } = useContent();
+  const { nameOf, duration: durationOf } = useContent();
   const mine = party.filter((p) => p.mine);
   const [kind, setKind] = useState<Kind>('entry');
   const [entry, setEntry] = useState('');
@@ -65,6 +65,16 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
   const [rounds, setRounds] = useState('');
   const [at, setAt] = useState<'start' | 'end'>('start');
   const [lasts, setLasts] = useState<(typeof LASTS)[number]>('removed');
+
+  /** A spell brings the duration of its text. */
+  const pickEntry = (id: string): void => {
+    setEntry(id);
+    const proposed = durationOf(id);
+    if (!proposed) return;
+    setRounds(String(proposed.rounds ?? ''));
+    setAt(proposed.at);
+    setLasts(proposed.lasts);
+  };
 
   const isSpell = entry.includes(':spell/');
   const needsItem = kind === 'entry' && ON_AN_ITEM.test(entry);
@@ -116,7 +126,7 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
         </select>
       </label>
 
-      {kind !== 'custom' && <EntryPicker kinds={kind === 'entry' ? ['spell', 'feature', 'item'] : ['spell', 'feature']} value={entry} onChange={setEntry} />}
+      {kind !== 'custom' && <EntryPicker kinds={kind === 'entry' ? ['spell', 'feature', 'item'] : ['spell', 'feature']} value={entry} onChange={pickEntry} />}
       {kind === 'entry' && isSpell && (
         <label>
           {t('fx.level')}

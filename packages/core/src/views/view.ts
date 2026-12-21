@@ -5,7 +5,7 @@ import { cellFor, requestsFor } from '../permissions/matrix.ts';
 import type { DerivedSheet } from '../rules/types.ts';
 import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, Combatant, ItemInstance, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
-import type { Band, CharacterSummary, CombatView, HistoryEntry, MonsterView, PendingView, PlayerView, RecentHistory, View, ViewContext, Viewer } from './types.ts';
+import type { Band, CharacterSummary, CombatView, HistoryEntry, Life, MonsterView, PendingView, PlayerView, RecentHistory, View, ViewContext, Viewer } from './types.ts';
 
 const CATEGORIES: readonly Category[] = ['play', 'inventory', 'acquire', 'override', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'];
 const SCOPES: readonly Scope[] = ['mine', 'others', 'table'];
@@ -102,7 +102,8 @@ function summary(c: Character, sheet: DerivedSheet | undefined, level: 'summary'
   };
   if (!sheet) return base;
   const max = sheet.hitPoints.max + c.hp.bonusMax;
-  const withSheet = { ...base, hp: { current: Math.max(0, max - c.hp.damage), max, temp: c.hp.temp }, ac: sheet.armorClass };
+  const life = lifeOf(c, max);
+  const withSheet = { ...base, hp: { current: Math.max(0, max - c.hp.damage), max, temp: c.hp.temp }, ...(life && { life }), ac: sheet.armorClass };
   if (level !== 'summary+resources') return withSheet;
   const slots = Object.fromEntries(
     sheet.spellSlots.flatMap((count, i) => (count > 0 ? [[String(i + 1), { used: c.slots.used[String(i + 1)] ?? 0, max: count }]] : [])),
@@ -141,6 +142,15 @@ export function outsideView(v: PlayerView): PlayerView {
     }),
   );
   return { ...v, characters, history: level === 'none' ? ownHistory(v.history, v.me) : v.history };
+}
+
+const SAVES = 3;
+
+/** Whether a character whose maximum is `max` is dying, stable or dead; undefined when it is up. */
+export function lifeOf({ hp, deathSaves }: Pick<Character, 'hp' | 'deathSaves'>, max: number): Life | undefined {
+  if (deathSaves.failures >= SAVES) return 'dead';
+  if (hp.damage < max) return undefined;
+  return deathSaves.successes >= SAVES ? 'stable' : 'dying';
 }
 
 /** The band of hit points `left` of `max`. */

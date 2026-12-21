@@ -25,7 +25,7 @@ export function indexFacts(packs: readonly AnyPack[], index: PackIndex): PackFac
       spells.flatMap(({ id, data }) => {
         const level = data['level'];
         if (typeof level !== 'number') return [];
-        const facts: SpellFacts = { level, ritual: data['ritual'] === true, concentration: data['concentration'] === true };
+        const facts: SpellFacts = { level, ritual: data['ritual'] === true, concentration: data['concentration'] === true, affects: (index.get(id)?.effects ?? []).length > 0 };
         return [[id, facts] as const];
       }),
     ),

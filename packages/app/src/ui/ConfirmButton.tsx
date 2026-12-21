@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, Overlay, type ButtonVariant } from './kit.tsx';
 
-export function ConfirmButton({ label, question, onConfirm, disabled, className, variant = 'outline', size = 'sm', children }: {
+export function ConfirmButton({ label, question, onConfirm, disabled, className, variant = 'outline', size = 'sm', children, details, onAsk }: {
   /** Names the action, on the button and on the one that does it. */
   readonly label: string
   readonly question: string
@@ -13,18 +13,26 @@ export function ConfirmButton({ label, question, onConfirm, disabled, className,
   readonly variant?: ButtonVariant
   readonly size?: 'sm' | 'md'
   readonly children?: ReactNode
+  /** What else is asked, under the question. */
+  readonly details?: ReactNode
+  /** Called as the dialog opens. */
+  readonly onAsk?: (() => void) | undefined
 }) {
   const { t } = useI18n();
   const [asking, setAsking] = useState(false);
   const close = (): void => setAsking(false);
   return (
     <>
-      <Btn size={size} variant={variant} className={className} disabled={disabled} onClick={() => setAsking(true)}>
+      <Btn size={size} variant={variant} className={className} disabled={disabled} onClick={() => {
+          onAsk?.();
+          setAsking(true);
+        }}>
         {children ?? label}
       </Btn>
       <Overlay open={asking} onClose={close} title={label}>
         <div className="mx-auto flex max-w-md flex-col gap-4">
           <p className="m-0">{question}</p>
+          {details}
           <div className="flex flex-wrap justify-end gap-2">
             <Btn variant="outline" onClick={close}>
               {t('common.cancel')}

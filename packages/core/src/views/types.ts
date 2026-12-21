@@ -55,6 +55,8 @@ export interface CharacterSummary {
   readonly classes: readonly { readonly class: ContentId, readonly levels: number }[]
   readonly arms: Arms
   readonly hp?: { readonly current: number, readonly max: number, readonly temp: number }
+  /** At 0 hit points, or dead. */
+  readonly life?: Life
   readonly ac?: number
   readonly conditions?: readonly ContentId[]
   readonly concentration?: ContentId | null
@@ -62,6 +64,9 @@ export interface CharacterSummary {
   readonly effects?: readonly { readonly entry: ContentId | null, readonly name: string | null }[]
   readonly slots?: Readonly<Record<string, { readonly used: number, readonly max: number }>>
 }
+
+/** How a character at 0 hit points is: `stable` after three successes. */
+export type Life = 'dying' | 'stable' | 'dead';
 
 /** How hurt a monster looks, from the hit points left: `hurt` while more than half, `bloodied` at half or less. */
 export type Band = 'unhurt' | 'hurt' | 'bloodied' | 'down';

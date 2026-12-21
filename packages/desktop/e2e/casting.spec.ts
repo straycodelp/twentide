@@ -125,6 +125,49 @@ test('casting: a feature whose use casts several spells asks which', async ({ pr
   await expect(page.getByRole('group', { name: 'Orbit' }).first()).toContainText('1/ 3');
 });
 
+test('casting: a spell proposes its effect and duration; the order says who is dying, and the end of a fight asks for the concentrations', async ({ program }) => {
+  const { page } = program;
+  await openComet(program);
+  await openSection(page, /Battaglia|Combat/);
+  await page.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
+  await page.getByRole('button', { name: /Inizia il round 1|Begin round 1/ }).click();
+
+  const openIvo = async (): Promise<void> => {
+    await openSection(page, either('Characters', 'Personaggi'));
+    await page.locator('button', { hasText: 'Ivo' }).first().click();
+    await expect(page.locator('.sheet-head')).toContainText('Ivo');
+  };
+  await openIvo();
+  await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
+  await page.getByRole('button', { name: /^(Cast|Lancia) / }).click();
+  const panel = page.locator('.cast-panel');
+  await expect(panel.getByLabel(either('Rounds', 'Round'))).toHaveValue('10');
+  await program.shot('casting-duration');
+  await panel.getByRole('button', { name: either('Cast', 'Lancia') }).click();
+  await expect(panel).toHaveCount(0);
+
+  await openSection(page, /Battaglia|Combat/);
+  const end = page.getByRole('button', { name: either('End the fight', 'Termina la battaglia') });
+  const dialog = page.getByRole('dialog');
+  await end.click();
+  await expect(dialog.getByRole('checkbox', { name: /Ivo: (Bless|Benedizione)/ })).toBeChecked();
+  await program.shot('fight-end-concentration');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.fight')).toHaveCount(0);
+  await openIvo();
+  await expect(page.getByRole('button', { name: either('Make a save', 'Tira il salvezza') })).toHaveCount(0);
+
+  // The end taken back is the fight and the concentration together; at 0 hit points the order says so.
+  await page.locator('.toast').getByRole('button', { name: either('Undo', 'Annulla') }).last().click();
+  await expect(page.getByRole('button', { name: either('Make a save', 'Tira il salvezza') })).toBeVisible();
+  await page.getByRole('button', { name: either('Damage', 'Danno') }).first().click();
+  await dialog.getByLabel(either('Amount', 'Quantità')).fill('14');
+  await dialog.getByRole('button', { name: either('Apply', 'Applica') }).click();
+  await openSection(page, /Battaglia|Combat/);
+  await expect(page.locator('.fighter', { hasText: 'Ivo' })).toContainText(/Dying|Morente/);
+  await program.shot('fight-dying');
+});
+
 test('casting: a shared counter, a feature beside the spell, and the concentration save', async ({ program }) => {
   const { page } = program;
   await openComet(program);

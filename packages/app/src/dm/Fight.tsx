@@ -21,7 +21,7 @@ function fightOf(view: DmView, combat: Combat): Fight {
     if (!c) return [];
     if (c.kind === 'character') {
       const character = view.state.characters[c.character];
-      return [{ id, name: character?.name ?? '?', arms: character?.arms, initiative: c.initiative, character: c.character, mine: true, ...(character && characterVitals(character, view.derived[c.character] ?? null)) }];
+      return [{ id, name: character?.name ?? '?', arms: character?.arms, initiative: c.initiative, character: c.character, mine: true, ...(character && characterVitals(character, view.derived[c.character] ?? null)), concentration: character?.concentration?.spell }];
     }
     const hp = c.maxHp === null ? null : { left: Math.max(0, c.maxHp - c.damage), max: c.maxHp };
     return [{ id, name: c.name, initiative: c.initiative, character: null, reveal: c.reveal, mine: true, ac: c.ac, hp, down: hp?.left === 0, conditions: Object.keys(c.conditions), ...(hp ? { band: bandOf(hp.left, hp.max) } : {}) }];

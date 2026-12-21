@@ -45,16 +45,17 @@ interface Props extends CastContext {
 
 export function CastSpell({ character, sheet, spell, caster, counter, send, disabled, party, combat, onDone }: Props) {
   const { t, locale } = useI18n();
-  const { nameOf, descOf, spell: factsOf } = useContent();
+  const { nameOf, descOf, spell: factsOf, duration: durationOf } = useContent();
   const facts = factsOf(spell);
+  const proposed = durationOf(spell);
   const beside = useSpellFeatures(character, sheet);
   const ways = facts === null ? [] : waysToCast(character, sheet, spell, facts, t, (id) => nameOf(id, locale));
   const [pick, setPick] = useState(counter === undefined ? '' : `use:${counter}`);
   const [concentrate, setConcentrate] = useState(true);
-  const [withEffect, setWithEffect] = useState(false);
+  const [withEffect, setWithEffect] = useState(facts?.affects === true);
   const [targets, setTargets] = useState<readonly string[]>([character.id]);
-  const [rounds, setRounds] = useState('');
-  const [lasts, setLasts] = useState<Lasts>('removed');
+  const [rounds, setRounds] = useState(() => String(proposed?.rounds ?? ''));
+  const [lasts, setLasts] = useState<Lasts>(proposed?.lasts ?? 'removed');
   const [coins, setCoins] = useState<Record<(typeof COINS)[number], string>>({ pp: '', gp: '', ep: '', sp: '', cp: '' });
 
   if (facts === null) return null;
@@ -73,7 +74,7 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
       class: caster,
       pay: way.pay,
       concentration: facts.concentration && concentrate ? concentrationId() : null,
-      effect: withEffect ? { targets: Object.fromEntries(targets.map((id) => [id, effectId()])), duration: duration === null ? null : { rounds: duration, at: 'start' }, lasts } : null,
+      effect: withEffect ? { targets: Object.fromEntries(targets.map((id) => [id, effectId()])), duration: duration === null ? null : { rounds: duration, at: proposed?.at ?? 'start' }, lasts } : null,
       coins: spendsCoins ? spend : null,
       combat,
       with: beside.chosen,

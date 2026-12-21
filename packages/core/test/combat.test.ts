@@ -178,7 +178,44 @@ describe('durations in a fight', () => {
     s.send(alice, 'setInitiative', { combat: FIGHT, combatant: VEX, value: 15 });
     s.send(bob, 'setInitiative', { combat: FIGHT, combatant: SEF, value: 8 });
     s.dm('nextTurn', { combat: FIGHT, from: null });
-    expect(effects(s)['eff_bless001']?.ends).toEqual({ combat: FIGHT, round: 11, turn: SEF, at: 'start' });
+    expect(effects(s)['eff_bless001']?.ends).toEqual({ combat: FIGHT, round: 10, turn: SEF, at: 'start' });
+  });
+
+  it('ends at its caster\'s turn of this round what was cast as a reaction before it', () => {
+    const s = rolled();
+    s.dm('nextTurn', { combat: FIGHT, from: VEX });
+    blessOn(s, 'eff_react001', 1, 'start');
+    expect(effects(s)['eff_react001']).toBeDefined();
+    s.dm('nextTurn', { combat: FIGHT, from: GOBLIN });
+    expect(combat(s)).toMatchObject({ round: 1, turn: SEF });
+    expect(effects(s)['eff_react001']).toBeUndefined();
+  });
+
+  it('closes at the end of a fight the concentrations the DM names, with what they hold, in one undo', () => {
+    const s = rolled();
+    s.dm('startConcentration', { character: CLERIC, spell: BLESS, id: 'con_bless001' });
+    const held = (id: string, rounds: number) =>
+      s.dm('addEffect', {
+        targets: { [HERO]: id },
+        effect: { source: { kind: 'entry', entry: BLESS }, cause: { character: CLERIC }, concentration: true, duration: { rounds, at: 'start' }, lasts: 'removed' },
+        combat: FIGHT,
+      });
+    expect(held('eff_held0001', 10).status).toBe('accepted');
+    expect(held('eff_held0002', 100).status).toBe('accepted');
+    const kept = s.dm('endCombat', { combat: FIGHT });
+    expect(s.state.characters[CLERIC]?.concentration?.id).toBe('con_bless001');
+    expect(Object.keys(effects(s))).toEqual(['eff_held0002']);
+    s.dm('undo', { command: keyOf(kept) });
+
+    expect(s.dm('endCombat', { combat: FIGHT, concentrations: ['chr_nobody01'] }).reasons).toEqual([{ code: 'noCharacter' }]);
+    // Vex holds none: nothing to close, and no reason to refuse.
+    const ended = s.dm('endCombat', { combat: FIGHT, concentrations: [CLERIC, HERO] });
+    expect(ended.status).toBe('accepted');
+    expect(s.state.characters[CLERIC]?.concentration).toBeNull();
+    expect(effects(s)).toEqual({});
+    expect(s.dm('undo', { command: keyOf(ended) }).status).toBe('accepted');
+    expect(s.state.characters[CLERIC]?.concentration?.id).toBe('con_bless001');
+    expect(Object.keys(effects(s)).toSorted()).toEqual(['eff_held0001', 'eff_held0002']);
   });
 
   it('ends an effect at the end of its caster\'s next turn, and an undo brings it back', () => {

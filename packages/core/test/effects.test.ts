@@ -255,6 +255,15 @@ describe('durations in a fight', () => {
     expect(anchor(combat, null, { rounds: 1, at: 'end' })).toEqual({ combat: 'fight1', round: 3, turn: 'cmb_goblin', at: 'end' });
   });
 
+  it('count the turns of their cause, this round\'s too when it is still to come', () => {
+    const before = { ...combat, order: ['cmb_goblin', 'cmb_vex'] };
+    const by = { character: HERO };
+    expect(anchor(before, by, { rounds: 1, at: 'start' })).toMatchObject({ round: 2, turn: 'cmb_vex' });
+    expect(anchor(before, by, { rounds: 1, at: 'end' })).toMatchObject({ round: 2, turn: 'cmb_vex' });
+    expect(anchor(before, by, { rounds: 10, at: 'start' })).toMatchObject({ round: 11, turn: 'cmb_vex' });
+    expect(anchor({ ...before, turn: 'cmb_vex' }, by, { rounds: 1, at: 'start' })).toMatchObject({ round: 3 });
+  });
+
   it('end at the start or the end of that turn, or once its round is past', () => {
     const ends = { combat: 'fight1', round: 3, turn: 'cmb_vex', at: 'start' as const };
     expect(hasEnded(ends, 3, 'cmb_goblin', 'cmb_vex')).toBe(true);

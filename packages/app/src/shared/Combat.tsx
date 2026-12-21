@@ -1,6 +1,6 @@
 // The initiative order and its turns, as the DM and the players see it.
 import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
-import { bandOf, type Arms, type Band, type CharacterId, type CombatantId, type Initiative, type Reveal } from '@twentide/core';
+import { bandOf, type Arms, type Band, type CharacterId, type CombatantId, type Initiative, type Life, type Reveal } from '@twentide/core';
 import { ChevronRight, Eye, EyeOff, GripVertical, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
@@ -8,7 +8,7 @@ import { cn } from '../ui/cn.ts';
 import { Badge, Btn, IconBtn, Panel } from '../ui/kit.tsx';
 import { Mark } from '../ui/mark.tsx';
 import { useReorder, type Step } from '../ui/useReorder.ts';
-import { ConfirmButton } from '../ui/ConfirmButton.tsx';
+import { EndFight } from './EndFight.tsx';
 import type { Send } from './Play.tsx';
 
 const MAX_INITIATIVE = 99;
@@ -32,6 +32,10 @@ export interface Fighter {
   /** Armor class and hit points left of the maximum, null where not known: a monster's are the DM's only. */
   readonly ac?: number | null | undefined
   readonly hp?: { readonly left: number, readonly max: number, readonly temp?: number } | null | undefined
+  /** Of a character at 0 hit points, or dead. */
+  readonly life?: Life | undefined
+  /** The DM's only: the spell a character concentrates on. */
+  readonly concentration?: string | undefined
 }
 
 export interface Fight {
@@ -122,17 +126,19 @@ function InitiativeField({ fight, fighter, send, disabled }: { readonly fight: F
 }
 
 const BAND_TONE = { unhurt: 'success', hurt: 'neutral', bloodied: 'pending', down: 'error' } as const;
+const LIFE_TONE = { dying: 'error', stable: 'success', dead: 'error' } as const;
 
 /** What the viewer sees of a combatant's state: the numbers the viewer may see, a monster's band or down, and the conditions. */
 function Vitals({ fighter }: { readonly fighter: Fighter }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
-  const { ac, hp, band, down, conditions } = fighter;
+  const { ac, hp, life, band, down, conditions } = fighter;
   const shown = band ?? (down === true ? 'down' : undefined);
   return (
     <span className="vitals flex flex-wrap items-center gap-1.5 text-sm">
       {ac !== undefined && ac !== null && <Badge>{t('fight.acShort', { n: ac })}</Badge>}
       {hp && <Badge tone={BAND_TONE[bandOf(hp.left, hp.max)]}>{t('fight.hpShort', { left: hp.left, max: hp.max })}</Badge>}
+      {life && <Badge tone={LIFE_TONE[life]}>{t(`death.${life}`)}</Badge>}
       {hp?.temp !== undefined && hp.temp > 0 && <Badge>{t('party.temp', { n: hp.temp })}</Badge>}
       {!hp && shown && <Badge tone={BAND_TONE[shown]}>{t(`fight.band.${shown}`)}</Badge>}
       {(conditions ?? []).map((id) => (
@@ -361,7 +367,7 @@ export function CombatPanel(props: Props) {
                 {t(picked && picked.size > 0 ? 'fight.rollPicked' : 'fight.rollRest', { n: toRoll.length })}
               </Btn>
             )}
-            <ConfirmButton variant="outline" size="md" className="min-h-14 px-6 text-lg" label={t('fight.end')} question={t('fight.endConfirm')} disabled={disabled} onConfirm={() => send('endCombat', { combat: fight.id })} />
+            <EndFight fight={fight} send={send} disabled={disabled} />
             <Btn variant="primary" className="min-h-14 px-6 text-lg" disabled={disabled || fight.fighters.length === 0} onClick={() => send('nextTurn', { combat: fight.id, from: fight.turn })}>
               {rolling ? t('fight.begin') : t('fight.next')} <ChevronRight className="size-5" aria-hidden />
             </Btn>

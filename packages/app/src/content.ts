@@ -20,10 +20,12 @@ import {
   type SpellFacts,
 } from '@twentide/core';
 import type { Locale } from './i18n/index.ts';
+import { readDuration, type SpellDuration } from './shared/spell-duration.ts';
 
 interface EntryText {
   readonly name?: string
   readonly desc?: string
+  readonly duration?: string
 }
 
 interface PackEntry {
@@ -53,7 +55,9 @@ export interface Content {
   readonly builtIn: (id: string) => boolean
   /** Whether an item asks for attunement. */
   readonly attunement: (id: string) => boolean
-  /** The level, ritual tag and concentration of a spell; null for anything else. */
+  /** How long a spell lasts by its text; null for one that does not, or whose text cannot be read. */
+  readonly duration: (id: string) => SpellDuration | null
+  /** What casting a spell needs to know; null for anything else. */
   readonly spell: (id: string) => SpellFacts | null
   /** The armor class and average hit points a monster entry proposes; null for each the entry does not give. */
   readonly monsterNumbers: (id: string) => MonsterNumbers
@@ -102,6 +106,12 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
     },
     builtIn: (id) => entryOf(id)?.data?.builtIn === true,
     attunement: (id) => loaded.attunement(id),
+    duration: (id) => {
+      const entry = entryOf(id);
+      if (entry?.kind !== 'spell') return null;
+      const { en, it } = entry.text;
+      return readDuration(en?.duration, en?.desc) ?? readDuration(it?.duration, it?.desc);
+    },
     spell: (id) => loaded.spell(id),
     monsterNumbers: (id) => monsterNumbers(entryOf(id)?.data),
     derive: (character) => sheetOf(srdEngine, loaded, character),

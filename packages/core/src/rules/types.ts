@@ -361,6 +361,8 @@ export interface SpellFacts {
   readonly level: number;
   readonly ritual: boolean;
   readonly concentration: boolean;
+  /** Whether it changes numbers or rolls of who it is in effect on, as far as the packs say. */
+  readonly affects: boolean;
 }
 
 /** The counters of a character that play changes, as the state keeps them. */
