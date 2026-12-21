@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { campaignWithCharacter, either, expect, openPlayer, openSection, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openPlayer, openSection, test, type Program } from './app.ts';
 
 const trait = (name: string, effects: readonly unknown[], data: Record<string, unknown>) => ({ kind: 'trait', text: { en: { name } }, data, rules: { effects } });
 
@@ -20,7 +20,8 @@ const pack = {
   },
 };
 
-test('casting: a shared counter, a feature beside the spell, and the concentration save', async ({ program }) => {
+/** A campaign with the pack added and Ivo the Comet on the screen. */
+async function openComet(program: Program, className?: RegExp): Promise<void> {
   const { app, page } = program;
   await campaignWithCharacter(program);
   const file = join(tmpdir(), `twentide-e2e-casting-${process.pid}.twentide.json`);
@@ -39,8 +40,45 @@ test('casting: a shared counter, a feature beside the spell, and the concentrati
   const create = page.getByRole('dialog');
   await create.locator('input').first().fill('Ivo');
   await create.locator('select').filter({ has: page.locator('option[value="table:species/comet"]') }).selectOption('table:species/comet');
+  if (className) {
+    const select = create.locator('label', { hasText: /^(Classe|Class)/ }).locator('select');
+    await select.selectOption(await select.locator('option', { hasText: className }).getAttribute('value'));
+  }
   await create.locator('button[type=submit]').click();
   await expect(page.locator('.sheet-head')).toContainText('Ivo');
+}
+
+test('casting: a spell two things give has one row, which says where it comes from', async ({ program }) => {
+  const { page } = program;
+  await openComet(program, /^(Cleric|Chierico)$/);
+  await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
+  await page.getByRole('radio', { name: either('Ready', 'Pronti') }).click();
+  const bless = page.getByRole('listitem').filter({ hasText: /Bless|Benedizione/ });
+  // Not prepared: the counter alone casts it.
+  await expect(bless).toHaveCount(1);
+  await expect(page.getByText(either('From features', 'Dai privilegi'))).toBeVisible();
+
+  await page.getByRole('radio', { name: either('Manage', 'Gestisci') }).click();
+  const preparation = page.locator('.cast .fold').last();
+  if (!(await preparation.getByRole('checkbox').first().isVisible())) await preparation.locator('summary').click();
+  await preparation.getByRole('searchbox').fill('Bless');
+  await preparation.getByRole('checkbox', { name: either('Bless', 'Benedizione') }).check();
+  await preparation.getByRole('button', { name: either('Save', 'Salva') }).click();
+  await page.getByRole('radio', { name: either('Ready', 'Pronti') }).click();
+  await expect(page.getByRole('list', { name: either('Ready to cast', 'Pronti da lanciare') })).toContainText(/Bless|Benedizione/);
+  await expect(bless).toHaveCount(1);
+  await expect(page.getByText(either('From features', 'Dai privilegi'))).toHaveCount(0);
+
+  await bless.getByRole('button', { name: /2 (sources|provenienze)/ }).click();
+  const whence = page.getByRole('list', { name: either('Where it comes from', 'Da dove arriva') });
+  await expect(whence.getByRole('listitem')).toHaveCount(2);
+  await expect(whence).toContainText(/Orbit .*3 (of|usi rimasti su) 3/);
+  await program.shot('spell-sources');
+});
+
+test('casting: a shared counter, a feature beside the spell, and the concentration save', async ({ program }) => {
+  const { page } = program;
+  await openComet(program);
 
   await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
   await page.getByRole('button', { name: /^(Cast|Lancia)$/ }).click();

@@ -1,0 +1,52 @@
+// Where each spell of a sheet comes from, and the one place it is listed.
+import { usesLeft, type Character, type DerivedSheet, type GrantedSpellSheet, type ResourceSheet, type SpellcastingSheet } from '@twentide/core';
+
+export type SpellSource =
+  /** The class's subclass always prepares it. */
+  | { readonly kind: 'always', readonly class: string, readonly subclass: string | null }
+  /** Chosen among the class's spells; `counted` is false when the subclass gives it anyway, so the pick is free again. */
+  | { readonly kind: 'picked', readonly class: string, readonly list: 'cantrips' | 'known' | 'prepared', readonly counted: boolean }
+  /** A use of a feature casts it without a slot. */
+  | { readonly kind: 'use', readonly resource: ResourceSheet, readonly left: number }
+  /** Entries that give it; none when what gives it cannot be told. */
+  | { readonly kind: 'granted', readonly from: readonly string[], readonly casting: GrantedSpellSheet['casting'] };
+
+type Resolve = (id: string) => string | null;
+
+const LISTS = ['cantrips', 'known', 'prepared'] as const;
+
+const casts = (r: ResourceSheet, spell: string): boolean => r.spell === spell || r.casts?.includes(spell) === true;
+
+/** The spells listed outside the classes: those a class has ready are listed there alone. */
+export function spellRows(sheet: DerivedSheet): { readonly fromFeatures: readonly string[], readonly granted: readonly GrantedSpellSheet[] } {
+  const ready = new Set(sheet.spellcasting.flatMap((c) => c.ready));
+  const cast = new Set(sheet.resources.flatMap((r) => [...(r.spell === undefined ? [] : [r.spell]), ...(r.casts ?? [])]));
+  return {
+    fromFeatures: [...cast].filter((id) => !ready.has(id)),
+    granted: sheet.grantedSpells.filter((g) => !ready.has(g.spell) && !cast.has(g.spell)),
+  };
+}
+
+function fromClass(character: Character, caster: SpellcastingSheet, spell: string, resolve: Resolve): SpellSource[] {
+  if (!caster.alwaysPrepared.includes(spell)) {
+    // The spellbook alone makes nothing ready.
+    const lists = LISTS.filter((list) => caster[list]?.chosen.includes(spell) === true && !(list === 'known' && caster.preparation === 'spellbook'));
+    return lists.map((list) => ({ kind: 'picked', class: caster.class, list, counted: true }));
+  }
+  const subclass = character.classes.find((c) => resolve(c.class) === caster.class)?.subclass ?? null;
+  const held = Object.entries(character.spells).filter(([cls]) => resolve(cls) === caster.class);
+  const picked = LISTS.filter((list) => held.some(([, section]) => Object.keys(section[list]).some((id) => resolve(id) === spell)));
+  return [
+    { kind: 'always', class: caster.class, subclass },
+    ...picked.map((list): SpellSource => ({ kind: 'picked', class: caster.class, list, counted: false })),
+  ];
+}
+
+/** Everything that gives the character `spell`, the classes first. */
+export function spellSources(character: Character, sheet: DerivedSheet, spell: string, resolve: Resolve): SpellSource[] {
+  return [
+    ...sheet.spellcasting.flatMap((caster) => fromClass(character, caster, spell, resolve)),
+    ...sheet.resources.filter((r) => casts(r, spell)).map((resource): SpellSource => ({ kind: 'use', resource, left: usesLeft(character, resource) })),
+    ...sheet.grantedSpells.filter((g) => g.spell === spell).map(({ from, casting }): SpellSource => ({ kind: 'granted', from, casting })),
+  ];
+}

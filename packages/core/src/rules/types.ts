@@ -196,6 +196,8 @@ export interface AttackSheet {
 
 export interface GrantedSpellSheet {
   readonly spell: ContentId;
+  /** The entries that give it: a trait, a feat, a feature. Empty when what gives it is none of the character's own. */
+  readonly from: readonly ContentId[];
   readonly casting: { readonly ability: AbilityKey, readonly saveDc: number, readonly attackBonus: number } | null;
 }
 

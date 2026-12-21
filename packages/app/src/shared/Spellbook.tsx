@@ -12,6 +12,8 @@ import type { Party } from './EffectsPanel.tsx';
 import { LevelMark } from './LevelMark.tsx';
 import type { Send } from './Play.tsx';
 import { GrantedSpells, SpellsTab } from './SheetParts.tsx';
+import { spellRows } from './spell-sources.ts';
+import { SpellName } from './SpellName.tsx';
 
 const SHOWN_MATCHES = 40;
 const HEADING = 'm-0 mt-6 mb-2 flex items-baseline gap-2 font-serif text-lg font-semibold';
@@ -53,7 +55,7 @@ export function SpellsSection({ force, ...props }: Omit<Props, 'caster'> & { rea
         />
       )}
       <SpellsTab character={character} sheet={sheet} force={force} after={(caster) => <ClassSpells {...props} caster={caster} view={view} />} />
-      {ready && <GrantedSpells sheet={sheet} />}
+      {ready && <GrantedSpells character={character} sheet={sheet} />}
       {ready && <FeatureSpells {...props} />}
     </>
   );
@@ -91,7 +93,7 @@ function ClassSpells({ character, sheet, caster, send, disabled, party, combat, 
   if (view === 'ready') {
     return (
       <>
-        <Ready caster={caster} casting={casting} onCast={send && ((id) => setCasting(casting === id ? null : id))} disabled={disabled} />
+        <Ready character={character} sheet={sheet} caster={caster} casting={casting} onCast={send && ((id) => setCasting(casting === id ? null : id))} disabled={disabled} />
         {send && casting !== null && <CastSpell character={character} sheet={sheet} spell={casting} caster={caster.class} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
       </>
     );
@@ -118,7 +120,9 @@ function ClassSpells({ character, sheet, caster, send, disabled, party, combat, 
 }
 
 /** What can be cast now, by level and then by name. */
-function Ready({ caster, casting, onCast, disabled }: {
+function Ready({ character, sheet, caster, casting, onCast, disabled }: {
+  readonly character: Character
+  readonly sheet: DerivedSheet
   readonly caster: SpellcastingSheet
   readonly casting: string | null
   readonly onCast?: ((id: string) => void) | undefined
@@ -134,7 +138,7 @@ function Ready({ caster, casting, onCast, disabled }: {
         <li key={id} className={cn(ROW, 'py-1')}>
           <LevelMark level={spell(id)?.level ?? 0} />
           <span className="min-h-9 flex-1 content-center">
-            {nameOf(id, locale)} {caster.alwaysPrepared.includes(id) && <Badge tone="accent">{t('spells.always')}</Badge>}
+            <SpellName character={character} sheet={sheet} spell={id} /> {caster.alwaysPrepared.includes(id) && <Badge tone="accent">{t('spells.always')}</Badge>}
           </span>
           {onCast && (
             <Btn size="sm" variant="accent" disabled={disabled} aria-expanded={casting === id} aria-label={`${t('cast.button')} ${nameOf(id, locale)}`} onClick={() => onCast(id)}>
@@ -147,13 +151,13 @@ function Ready({ caster, casting, onCast, disabled }: {
   );
 }
 
-/** The spells a feature casts without a slot, outside any class. */
+/** The spells a feature casts without a slot that no class has ready: those are cast from the class's list, which offers the use too. */
 function FeatureSpells({ character, sheet, send, disabled, party, combat }: Omit<Props, 'caster'>) {
-  const { t, locale } = useI18n();
-  const { nameOf, spell } = useContent();
+  const { t } = useI18n();
+  const { spell } = useContent();
   const [casting, setCasting] = useState<string | null>(null);
-  const spells = [...new Set(sheet.resources.flatMap((r) => [...(r.spell === undefined ? [] : [r.spell]), ...(r.casts ?? [])]))];
-  if (spells.length === 0 || !send) return null;
+  const spells = spellRows(sheet).fromFeatures;
+  if (spells.length === 0) return null;
   return (
     <>
       <h4 className={HEADING}>{t('spells.fromFeature')}</h4>
@@ -161,11 +165,13 @@ function FeatureSpells({ character, sheet, send, disabled, party, combat }: Omit
         {spells.map((id) => (
           <li key={id} className={ROW}>
             <LevelMark level={spell(id)?.level ?? 0} />
-            <span className="flex-1">{nameOf(id, locale)}</span>
-            <Btn size="sm" variant="accent" disabled={disabled} onClick={() => setCasting(casting === id ? null : id)}>
-              {t('cast.button')}
-            </Btn>
-            {casting === id && <CastSpell character={character} sheet={sheet} spell={id} caster={null} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
+            <span className="flex-1"><SpellName character={character} sheet={sheet} spell={id} /></span>
+            {send && (
+              <Btn size="sm" variant="accent" disabled={disabled} onClick={() => setCasting(casting === id ? null : id)}>
+                {t('cast.button')}
+              </Btn>
+            )}
+            {send && casting === id && <CastSpell character={character} sheet={sheet} spell={id} caster={null} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
           </li>
         ))}
       </ul>

@@ -13,6 +13,8 @@ import { ABILITIES, ScoresEdit } from './EditCharacter.tsx';
 import { Explain } from './Explain.tsx';
 import { slugText } from './outcome.ts';
 import type { Send } from './Play.tsx';
+import { spellRows } from './spell-sources.ts';
+import { SpellName } from './SpellName.tsx';
 
 export const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 
@@ -192,19 +194,21 @@ export function SpellsTab({ character, sheet, force, after }: Context & { readon
   );
 }
 
-export function GrantedSpells({ sheet }: { readonly sheet: DerivedSheet }) {
-  const { t, locale } = useI18n();
-  const { nameOf, spell } = useContent();
-  if (sheet.grantedSpells.length === 0) return null;
+/** The spells given outside the classes that nothing else on the sheet lists. */
+export function GrantedSpells({ character, sheet }: { readonly character: Character, readonly sheet: DerivedSheet }) {
+  const { t } = useI18n();
+  const { spell } = useContent();
+  const { granted } = spellRows(sheet);
+  if (granted.length === 0) return null;
   return (
     <Part title={t('spells.granted')}>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {sheet.grantedSpells.map((g) => {
+        {granted.map((g) => {
           const level = spell(g.spell)?.level;
           return (
             <li key={g.spell} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border px-3 py-2">
               {level !== undefined && <LevelMark level={level} />}
-              <span className="flex-1 font-medium">{nameOf(g.spell, locale)}</span>
+              <span className="flex-1"><SpellName character={character} sheet={sheet} spell={g.spell} /></span>
               {g.casting && (
                 <span className="text-sm text-muted-foreground tabular-nums">
                   {t('spells.grantedNumbers', { dc: g.casting.saveDc, attack: signed(g.casting.attackBonus), ability: t(`ability.${g.casting.ability}` as MessageKey) })}
@@ -346,7 +350,8 @@ export function Warnings({ sheet }: { readonly sheet: DerivedSheet }) {
   return (
     <div className="flex flex-col gap-2">
       {sheet.warnings.map((w, i) => {
-        const params = { speed: distance(10), ...w.params, ...(typeof w.params['item'] === 'string' && { item: nameOf(w.params['item'], locale) }), ...(w.code.startsWith('granted') && { id: nameOf(String(w.params['id']), locale) }), ...(w.code === 'overrideStale' && staleParams(t, nameOf, w.params, locale)) };
+        const spell = w.code === 'invalidSpell' && { spell: nameOf(String(w.params['spell']), locale), class: nameOf(String(w.params['class']), locale) };
+        const params = { speed: distance(10), ...w.params, ...(typeof w.params['item'] === 'string' && { item: nameOf(w.params['item'], locale) }), ...(w.code.startsWith('granted') && { id: nameOf(String(w.params['id']), locale) }), ...(w.code === 'overrideStale' && staleParams(t, nameOf, w.params, locale)), ...spell };
         return <Warning key={`${w.code}-${i}`}>{slugText(t, 'warn', w.code) === w.code ? t('warn.other', { code: w.code }) : t(`warn.${w.code}` as MessageKey, params)}</Warning>;
       })}
     </div>

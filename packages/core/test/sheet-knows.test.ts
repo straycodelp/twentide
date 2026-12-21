@@ -59,6 +59,7 @@ describe('what the sheet knows', () => {
     expect(sheet.grantedSpells.map((g) => g.spell)).toContain('srd52:spell/fire-bolt');
     const bolt = sheet.grantedSpells.find((g) => g.spell === 'srd52:spell/fire-bolt');
     expect(bolt?.casting).toEqual({ ability: 'cha', saveDc: 14, attackBonus: 6 });
+    expect(bolt?.from).toEqual(['srd52:trait/fiendish-legacy-infernal']);
   });
 
   it('names the entry of a counter that a feature gives', () => {

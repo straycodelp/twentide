@@ -1,0 +1,67 @@
+// The name of a spell on the sheet: it opens on what gives the spell, and marks one that more than one thing gives.
+import type { Character, DerivedSheet } from '@twentide/core';
+import { useI18n, type MessageKey } from '../i18n/index.ts';
+import { Badge } from '../ui/kit.tsx';
+import { Popover } from '../ui/Popover.tsx';
+import { resourceName } from './class-numbers.tsx';
+import { useContent } from './content-context.ts';
+import { spellSources, type SpellSource } from './spell-sources.ts';
+
+const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
+
+export function SpellName({ character, sheet, spell }: { readonly character: Character, readonly sheet: DerivedSheet, readonly spell: string }) {
+  const { t, locale } = useI18n();
+  const { nameOf, rules } = useContent();
+  const name = nameOf(spell, locale);
+  const sources = spellSources(character, sheet, spell, (id) => rules.resolve(id));
+  const say = useSourceText(sources);
+  return (
+    <Popover
+      as="span"
+      className="inline-block"
+      title={name}
+      trigger={({ open, toggle }) => (
+        <button type="button" className="explain-button flex min-h-9 flex-wrap items-center gap-2 border-0 bg-transparent p-0 text-left font-medium text-foreground" aria-expanded={open} onClick={toggle}>
+          <span className="underline decoration-dotted underline-offset-4">{name}</span>
+          {sources.length > 1 && <Badge>{t('spells.sources', { n: sources.length })}</Badge>}
+        </button>
+      )}
+    >
+      {() => (
+        <ul className="m-0 flex list-none flex-col p-0 text-sm" aria-label={t('spells.whence')}>
+          {sources.map((source, i) => (
+            <li key={`${source.kind}-${i}`} className="border-b border-border/60 py-1.5 last:border-b-0">
+              {say(source)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Popover>
+  );
+}
+
+/** Says a source in words. A pick left aside names what gives the spell instead. */
+function useSourceText(sources: readonly SpellSource[]): (source: SpellSource) => string {
+  const { t, locale } = useI18n();
+  const { nameOf } = useContent();
+  const name = (id: string): string => nameOf(id, locale);
+  const giverIn = (cls: string): string => {
+    const always = sources.find((s) => s.kind === 'always' && s.class === cls);
+    return name((always?.kind === 'always' ? always.subclass : null) ?? cls);
+  };
+  return (source) => {
+    switch (source.kind) {
+      case 'always':
+        return t('spells.fromAlways', { from: giverIn(source.class), class: name(source.class) });
+      case 'picked':
+        return source.counted ? t(`spells.picked.${source.list}` as MessageKey, { class: name(source.class) }) : t('spells.pickedAside', { class: name(source.class), from: giverIn(source.class) });
+      case 'use':
+        return t('spells.fromUse', { name: resourceName(t, name, source.resource), left: source.left, max: source.resource.max });
+      case 'granted': {
+        const given = source.from.length > 0 ? t('spells.fromEntry', { from: source.from.map(name).join(', ') }) : t('spells.fromOther');
+        const { casting } = source;
+        return casting === null ? given : `${given} ${t('spells.grantedNumbers', { dc: casting.saveDc, attack: signed(casting.attackBonus), ability: t(`ability.${casting.ability}` as MessageKey) })}`;
+      }
+    }
+  };
+}

@@ -32,6 +32,7 @@ import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.t
 import { grantedWarnings, outsideClasses, withGranted, withTotalLevel } from './srd-engine-granted.ts';
 import { knownHitDice, missingClassWarnings, withMissingClasses, type Completed } from './srd-engine-missing.ts';
 import { srdPlay } from './srd-engine-play.ts';
+import { grantedOf } from './srd-engine-spells.ts';
 import { indexModes, type ModeIndex } from './modes.ts';
 import { byLiveKey, counterIds, liveChoiceKey } from './stored-ids.ts';
 import { indexFacts } from './pack-facts.ts';
@@ -45,7 +46,6 @@ import {
   type Explained,
   type ExplainTarget,
   type Given,
-  type GrantedSpellSheet,
   type ProficiencyLevel,
   type RulesActive,
   type RulesChange,
@@ -500,7 +500,7 @@ function toSheet(sheet: EngineSheet, character: Character, { resolved, index, st
     critRange: sheet.critRange,
     featureValues: Object.fromEntries(Object.entries(sheet.featureValues).map(([id, values]) => [id, values.map((v) => ({ name: v.name, value: v.value }))])),
     spends: Object.fromEntries(Object.entries(sheet.spends).map(([id, s]) => [id, { cost: s.cost, resource: s.resource, ...(s.own !== undefined && { own: s.own.mode }) }])),
-    grantedSpells: grantedOf(sheet),
+    grantedSpells: grantedOf(sheet, index),
     spellcasting: sheet.spellcasters.map(casterOf),
     ...(character.play.raging ? withRage(combat, sheet.facts) : combat),
     choices: choicesOf(sheet, packs, slugs),
@@ -555,13 +555,6 @@ function levelOf(sheet: EngineSheet, character: Character, index: PackIndex, ski
   if (parts.includes('expertise')) return 'expertise';
   if (skill.proficient) return 'proficient';
   return parts.includes('halfProficiency') ? 'half' : 'none';
-}
-
-function grantedOf(sheet: EngineSheet): GrantedSpellSheet[] {
-  return [...new Set(sheet.grantedSpells)].map((spell) => {
-    const casting = sheet.grantedCasting.find((c) => c.spell === spell);
-    return { spell, casting: casting ? { ability: casting.ability, saveDc: casting.saveDc, attackBonus: casting.attackBonus } : null };
-  });
 }
 
 type SpellcastingResult = EngineSheet['spellcasters'][number];

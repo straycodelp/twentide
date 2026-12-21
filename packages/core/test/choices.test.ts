@@ -110,6 +110,7 @@ describe('the choices the SRD describes only in its text (vendor/srd-rules-engin
     expect(choice(sheet, cantrips)).toMatchObject({ choose: 2, remaining: 0 });
     const flame = sheet.grantedSpells.find((g) => g.spell === 'srd52:spell/sacred-flame');
     expect(flame?.casting?.ability).toBe('cha');
+    expect(flame?.from).toEqual(['srd52:feature/paladin-blessed-warrior']);
   });
 
   it('a ranger may take Druidic Warrior and the Champion’s second style does not offer it', () => {
