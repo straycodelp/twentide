@@ -211,7 +211,7 @@ export const en = {
   'play.hitDice': 'Hit dice',
   'play.hitDiceTotal': 'Total {die}',
   'play.hitDiceSpent': 'Spent {die}',
-  'play.resources': 'Uses',
+  'play.resources': 'Resources',
   'play.usesSpent': 'Used: {name}',
   'play.stored': 'Other values',
   'play.bonusMax': 'Bonus to maximum hit points',

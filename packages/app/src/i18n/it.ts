@@ -209,7 +209,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'play.hitDice': 'Dadi vita',
   'play.hitDiceTotal': 'Totale {die}',
   'play.hitDiceSpent': '{die} spesi',
-  'play.resources': 'Utilizzi',
+  'play.resources': 'Risorse',
   'play.usesSpent': 'Utilizzi spesi: {name}',
   'play.stored': 'Altri valori',
   'play.bonusMax': 'Bonus ai punti ferita massimi',
