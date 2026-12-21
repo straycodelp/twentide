@@ -15,7 +15,8 @@ import { RepairContext } from './repair-context.ts';
 import { GrantButton } from './Grant.tsx';
 import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
-import { AbilitiesTab, AttacksTab, Entries, Part, ProficienciesTab, State, Warnings, signed } from './SheetParts.tsx';
+import { ActionsTab } from './ActionsTab.tsx';
+import { AbilitiesTab, Entries, Part, ProficienciesTab, State, Warnings, signed } from './SheetParts.tsx';
 import { SpellsSection } from './Spellbook.tsx';
 import { useFeatureUse } from './UseFeature.tsx';
 import { useGranted } from './useGranted.tsx';
@@ -36,7 +37,7 @@ export function classLine(content: Content, classes: readonly { readonly class: 
   return classes.map(one).join(' / ');
 }
 
-const TABS = ['overview', 'abilities', 'attacks', 'spells', 'inventory', 'features', 'proficiencies', 'details'] as const;
+const TABS = ['overview', 'abilities', 'actions', 'spells', 'inventory', 'features', 'proficiencies', 'details'] as const;
 type Tab = (typeof TABS)[number];
 
 /** What a viewer may do with a sheet. */
@@ -103,7 +104,12 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
     <div role="tabpanel" className="p-5">
       {shown === 'overview' && overview}
       {shown === 'abilities' && sheet && <AbilitiesTab character={character} sheet={sheet} force={force} edit={edit && editing === 'build'} send={send} disabled={disabled} />}
-      {shown === 'attacks' && sheet && <AttacksTab character={character} sheet={sheet} force={force} />}
+      {shown === 'actions' && sheet && (
+        <>
+          <ActionsTab character={character} sheet={sheet} force={force} send={send} disabled={disabled} party={spellParty} combat={combat} use={use} />
+          {dialog}
+        </>
+      )}
       {shown === 'spells' && sheet && <SpellsSection character={character} sheet={sheet} force={force} send={send} disabled={disabled} party={spellParty} combat={combat} />}
       {shown === 'inventory' && <Inventory character={character} sheet={sheet} send={send} force={force} disabled={disabled} />}
       {shown === 'features' && sheet && (

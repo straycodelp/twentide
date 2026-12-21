@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useI18n } from '../../i18n/index.ts';
 import { Badge } from '../../ui/kit.tsx';
+import { RichText } from '../RichText.tsx';
 
 export interface Pickable {
   readonly value: string
@@ -47,7 +48,7 @@ export function OptionList({ options, picked, choose, onToggle, name, sorted = t
               {o.desc && (
                 <details className="pb-2 pl-8 text-sm text-muted-foreground">
                   <summary className="cursor-pointer">{t('choose.about', { name: o.label })}</summary>
-                  <p className="m-0 mt-1 leading-relaxed whitespace-pre-line">{o.desc}</p>
+                  <RichText text={o.desc} className="mt-1" />
                 </details>
               )}
             </li>

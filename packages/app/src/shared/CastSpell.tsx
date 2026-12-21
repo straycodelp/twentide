@@ -12,6 +12,7 @@ import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
 import { SpellFeatures, useSpellFeatures } from './SpellFeatures.tsx';
 import type { Send } from './Play.tsx';
+import { RichText } from './RichText.tsx';
 
 const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'] as const;
 const MAX_LEVEL = 9;
@@ -121,7 +122,7 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
         {text && (
           <details className="rounded-md border border-border p-3">
             <summary className="cursor-pointer text-sm font-medium">{t('cast.text')}</summary>
-            <p className="mt-2 mb-0 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{text}</p>
+            <RichText text={text} className="mt-2 text-sm text-muted-foreground" />
           </details>
         )}
         <Btn variant="primary" className="min-h-14 text-lg" disabled={disabled || !valid} onClick={cast}>

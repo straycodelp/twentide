@@ -12,6 +12,7 @@ import { useContent } from './content-context.ts';
 import { EffectFields, MAX_ROUNDS, whole, type Lasts } from './EffectFields.tsx';
 import type { Party } from './EffectsPanel.tsx';
 import type { Send } from './Play.tsx';
+import { RichText } from './RichText.tsx';
 import { castWithUse } from './spell-sources.ts';
 
 interface Context {
@@ -140,7 +141,7 @@ function UseFeature({ character, sheet, feature, send, disabled, party, combat, 
       {short && <Warning>{t('use.short')}</Warning>}
       {facts === null && <Switch checked={withEffect} onChange={setWithEffect} label={t('use.effect')} />}
       {effects && <EffectFields party={party} targets={targets} onTargets={setTargets} rounds={rounds} onRounds={setRounds} lasts={lasts} onLasts={setLasts} />}
-      {text && <p className="m-0 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{text}</p>}
+      {text && <RichText text={text} className="text-sm text-muted-foreground" />}
       <Btn variant="primary" className="min-h-14 text-lg" disabled={disabled || !valid} onClick={act}>
         {t('use.button')}
       </Btn>

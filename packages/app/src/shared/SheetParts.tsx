@@ -1,8 +1,8 @@
 // What the tabs of a sheet are made of.
 import { ChevronDown } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { overrideKeys, type AttackSheet, type Character, type DamageSheet, type DerivedSheet, type ProficiencyLevel, type SpellcastingSheet } from '@twentide/core';
-import { useI18n, type MessageKey, type Translate } from '../i18n/index.ts';
+import { overrideKeys, type Character, type DerivedSheet, type ProficiencyLevel, type SpellcastingSheet } from '@twentide/core';
+import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, SectionTitle, Warning } from '../ui/kit.tsx';
 import { staleParams } from './key-label.ts';
@@ -12,6 +12,8 @@ import { ABILITIES, ScoresEdit } from './EditCharacter.tsx';
 import { Explain } from './Explain.tsx';
 import { slugText } from './outcome.ts';
 import type { Send } from './Play.tsx';
+import { Reminders } from './Reminders.tsx';
+import { RichText } from './RichText.tsx';
 
 export const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 
@@ -24,7 +26,7 @@ export function Part({ title, children }: { readonly title: string, readonly chi
   );
 }
 
-interface Context {
+export interface SheetContext {
   readonly character: Character
   readonly sheet: DerivedSheet
   /** Given, a number can be fixed by the DM. */
@@ -38,7 +40,7 @@ const ABILITY_TILE = 'flex flex-col items-center gap-1 rounded-lg border border-
 const CHECKS = 'm-0 grid list-none grid-cols-1 gap-x-6 p-0 sm:grid-cols-2';
 const CHECK = 'flex min-h-11 items-center gap-2 rounded-none border-0 border-b border-border/60 bg-transparent px-1 text-left font-normal text-foreground hover:bg-secondary';
 
-export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: Context & { readonly edit: boolean, readonly send?: Send | undefined, readonly disabled?: boolean | undefined }) {
+export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: SheetContext & { readonly edit: boolean, readonly send?: Send | undefined, readonly disabled?: boolean | undefined }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   const name = (a: string): string => t(`ability.${a}` as MessageKey);
@@ -55,6 +57,7 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
       </div>
       {edit && send && <ScoresEdit character={character} send={send} disabled={disabled} />}
       <Part title={t('sheet.saves')}>
+        <Reminders character={character} sheet={sheet} roll="save" />
         <ul className={CHECKS}>
           {ABILITIES.map((a) => (
             <li key={a}>
@@ -66,6 +69,7 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
         </ul>
       </Part>
       <Part title={t('sheet.skills')}>
+        <Reminders character={character} sheet={sheet} roll="check" />
         <ul className={CHECKS}>
           {sheet.skills.map((s) => (
             <li key={s.id}>
@@ -101,68 +105,7 @@ function Check({ name, bonus, level }: { readonly name: string, readonly bonus: 
   );
 }
 
-const damageText = (t: Translate, d: DamageSheet): string => `${d.dice}${d.bonus === 0 ? '' : d.bonus > 0 ? `+${d.bonus}` : d.bonus} ${slugText(t, 'damage', d.type)}`;
-
-export function AttacksTab({ character, sheet, force }: Context) {
-  const { t } = useI18n();
-  return (
-    <>
-      {sheet.attacksPerAction > 1 && <p className="m-0 mb-3 text-sm text-muted-foreground">{t('sheet.attacksPerAction', { n: sheet.attacksPerAction })}</p>}
-      {sheet.critRange < 20 && (
-        <p className="m-0 mb-3 text-sm text-muted-foreground">
-          {t('fact.critRange')} {sheet.critRange}–20
-        </p>
-      )}
-      <ul className="m-0 grid list-none gap-3 p-0 xl:grid-cols-2">
-        {sheet.attacks.map((a, i) => (
-          <Attack key={`${a.source ?? 'unarmed'}-${i}`} attack={a} character={character} sheet={sheet} force={force} />
-        ))}
-      </ul>
-    </>
-  );
-}
-
-function Attack({ attack: a, character, sheet, force }: Context & { readonly attack: AttackSheet }) {
-  const { t, locale, distance } = useI18n();
-  const { nameOf } = useContent();
-  const name = a.source === null ? t('sheet.unarmed') : nameOf(a.source, locale);
-  const range = a.range.long === null ? distance(a.range.normal) : `${distance(a.range.normal)}/${distance(a.range.long)}`;
-  const details = [
-    a.ranged ? t('sheet.range', { range }) : t('sheet.reach', { range }),
-    a.twoHandedDamage && t('sheet.twoHanded', { damage: damageText(t, a.twoHandedDamage) }),
-    a.offHand && t('sheet.offHand'),
-    !a.proficient && t('sheet.notProficient'),
-    ...a.properties.map((p) => nameOf(p, locale)),
-    a.mastery && t('sheet.mastery', { name: nameOf(a.mastery, locale) }),
-  ].filter(Boolean);
-  const toHit = <span className="font-serif text-xl font-semibold tabular-nums">{t('sheet.toHit', { bonus: signed(a.attackBonus) })}</span>;
-  return (
-    <li className="flex flex-col gap-2 rounded-lg border border-border bg-sunken p-4">
-      <div className="flex items-start justify-between gap-3">
-        <strong className="font-serif text-xl font-semibold">{name}</strong>
-        <Explain
-          character={character}
-          sheet={sheet}
-          title={name}
-          {...(a.source !== null && { target: { kind: 'attack' as const, source: a.source } })}
-          overrideKey={overrideKeys.attackBonus(a.source)}
-          send={force}
-          className="rounded-md border-0 bg-transparent p-0 font-normal text-foreground"
-        >
-          {toHit}
-        </Explain>
-      </div>
-      {a.damage && (
-        <Explain character={character} sheet={sheet} title={t('sheet.damageOf', { name })} overrideKey={overrideKeys.attackDamage(a.source)} send={force} className="rounded-md border-0 bg-transparent p-0 text-left text-lg font-semibold text-foreground tabular-nums">
-          {damageText(t, a.damage)}
-        </Explain>
-      )}
-      <span className="text-sm text-muted-foreground">{details.join(' · ')}</span>
-    </li>
-  );
-}
-
-export function SpellsTab({ character, sheet, force, after }: Context & { readonly after?: ((caster: SpellcastingSheet) => ReactNode) | undefined }) {
+export function SpellsTab({ character, sheet, force, after }: SheetContext & { readonly after?: ((caster: SpellcastingSheet) => ReactNode) | undefined }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   return (
@@ -254,8 +197,7 @@ export function Lines({ lines }: { readonly lines: readonly (readonly [string, s
 }
 
 /** Entries by name; each opens on its text. */
-export function Entries({ title, ids, sheet, action, mark }: {
-  readonly title: string
+export function EntryList({ ids, sheet, action, mark }: {
   readonly ids: readonly string[]
   readonly sheet: DerivedSheet
   /** A control beside an entry's name. */
@@ -266,48 +208,55 @@ export function Entries({ title, ids, sheet, action, mark }: {
   const { t, locale } = useI18n();
   const { nameOf, descOf } = useContent();
   const [open, setOpen] = useState<string | null>(null);
-  if (ids.length === 0) return null;
+  return (
+    <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      {ids.map((id) => {
+        const desc = descOf(id, locale);
+        const name = nameOf(id, locale);
+        const spend = sheet.spends[id];
+        const pool = spend && sheet.resources.find((r) => r.id === spend.resource);
+        const numbers = [
+          ...(sheet.featureValues[id] ?? []).map((v) => `${slugText(t, 'value', v.name)} ${v.value}`),
+          ...(spend && pool ? [t(spend.own === 'first' ? 'sheet.costsAfterUses' : spend.own === 'too' ? 'sheet.costsWithUse' : 'sheet.costs', { n: spend.cost, pool: resourceName(t, (x) => nameOf(x, locale), pool) })] : []),
+        ];
+        const badges = (
+          <>
+            {mark?.(id)}
+            {numbers.map((n) => <Badge key={n}>{n}</Badge>)}
+          </>
+        );
+        const control = action?.(id);
+        return (
+          <li key={id} className="rounded-md border border-border">
+            <div className="flex items-center gap-2">
+              {desc ? (
+                <button type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)} className="flex min-h-12 min-w-0 flex-1 flex-wrap items-center gap-2 border-0 bg-transparent px-3 text-left font-medium text-foreground">
+                  <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open === id && 'rotate-180')} aria-hidden />
+                  <span className="flex-1">{name}</span>
+                  {badges}
+                </button>
+              ) : (
+                <p className="m-0 flex min-h-12 min-w-0 flex-1 flex-wrap items-center gap-2 px-3 font-medium">
+                  <span className="flex-1">{name}</span>
+                  {badges}
+                </p>
+              )}
+              {control && <span className="shrink-0 pr-2">{control}</span>}
+            </div>
+            {desc && open === id && <RichText text={desc} className="border-t border-border px-3 py-2 text-sm text-muted-foreground" />}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A titled list of entries; nothing when there are none. */
+export function Entries({ title, ...list }: { readonly title: string } & Parameters<typeof EntryList>[0]) {
+  if (list.ids.length === 0) return null;
   return (
     <Part title={title}>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
-        {ids.map((id) => {
-          const desc = descOf(id, locale);
-          const name = nameOf(id, locale);
-          const spend = sheet.spends[id];
-          const pool = spend && sheet.resources.find((r) => r.id === spend.resource);
-          const numbers = [
-            ...(sheet.featureValues[id] ?? []).map((v) => `${slugText(t, 'value', v.name)} ${v.value}`),
-            ...(spend && pool ? [t(spend.own === 'first' ? 'sheet.costsAfterUses' : spend.own === 'too' ? 'sheet.costsWithUse' : 'sheet.costs', { n: spend.cost, pool: resourceName(t, (x) => nameOf(x, locale), pool) })] : []),
-          ];
-          const badges = (
-            <>
-              {mark?.(id)}
-              {numbers.map((n) => <Badge key={n}>{n}</Badge>)}
-            </>
-          );
-          const control = action?.(id);
-          return (
-            <li key={id} className="rounded-md border border-border">
-              <div className="flex items-center gap-2">
-                {desc ? (
-                  <button type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)} className="flex min-h-12 min-w-0 flex-1 flex-wrap items-center gap-2 border-0 bg-transparent px-3 text-left font-medium text-foreground">
-                    <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open === id && 'rotate-180')} aria-hidden />
-                    <span className="flex-1">{name}</span>
-                    {badges}
-                  </button>
-                ) : (
-                  <p className="m-0 flex min-h-12 min-w-0 flex-1 flex-wrap items-center gap-2 px-3 font-medium">
-                    <span className="flex-1">{name}</span>
-                    {badges}
-                  </p>
-                )}
-                {control && <span className="shrink-0 pr-2">{control}</span>}
-              </div>
-              {desc && open === id && <p className="m-0 border-t border-border px-3 py-2 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{desc}</p>}
-            </li>
-          );
-        })}
-      </ul>
+      <EntryList {...list} />
     </Part>
   );
 }

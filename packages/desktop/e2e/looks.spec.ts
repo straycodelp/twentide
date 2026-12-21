@@ -7,6 +7,7 @@ const SCHEMES = ['light', 'dark'] as const;
 const SCREENS = [
   ['characters', /Personaggi|Characters/],
   ['sheet', /Personaggi|Characters/, 'Vex'],
+  ['actions', /Personaggi|Characters/, 'Vex', /Azioni|Actions/],
   ['inventory', /Personaggi|Characters/, 'Vex', /Inventario|Inventory/],
   ['features', /Personaggi|Characters/, 'Vex', /Privilegi|Features/],
   ['proficiencies', /Personaggi|Characters/, 'Vex', /Competenze|Proficiencies/],

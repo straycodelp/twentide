@@ -20,12 +20,15 @@ import {
   type SpellFacts,
 } from '@twentide/core';
 import type { Locale } from './i18n/index.ts';
+import { activationsOf, castingActivation, type Activation } from './shared/activation.ts';
+import { remindersOf, type Roll } from './shared/reminders.ts';
 import { readDuration, type SpellDuration } from './shared/spell-duration.ts';
 
 interface EntryText {
   readonly name?: string
   readonly desc?: string
   readonly duration?: string
+  readonly castingTime?: string
 }
 
 interface PackEntry {
@@ -57,6 +60,10 @@ export interface Content {
   readonly attunement: (id: string) => boolean
   /** How long a spell lasts by its text; null for one that does not, or whose text cannot be read. */
   readonly duration: (id: string) => SpellDuration | null
+  /** What using an entry, or casting a spell, takes of a turn; empty when it takes nothing or longer. */
+  readonly activations: (id: string) => readonly Activation[]
+  /** What an entry's text says of a roll its holder makes. */
+  readonly reminders: (id: string, locale: Locale, roll: Roll) => readonly string[]
   /** What casting a spell needs to know; null for anything else. */
   readonly spell: (id: string) => SpellFacts | null
   /** The armor class and average hit points a monster entry proposes; null for each the entry does not give. */
@@ -112,6 +119,15 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
       const { en, it } = entry.text;
       return readDuration(en?.duration, en?.desc) ?? readDuration(it?.duration, it?.desc);
     },
+    activations: (id) => {
+      const entry = entryOf(id);
+      if (entry === undefined) return [];
+      const text = entry.text.en ?? entry.text.it;
+      if (entry.kind !== 'spell') return activationsOf(entry.data?.['activation'], text?.desc ?? '');
+      const casting = castingActivation(text?.castingTime ?? '');
+      return casting === null ? [] : [casting];
+    },
+    reminders: (id, locale, roll) => remindersOf({ en: entryOf(id)?.text.en?.desc, it: entryOf(id)?.text.it?.desc }, locale, roll),
     spell: (id) => loaded.spell(id),
     monsterNumbers: (id) => monsterNumbers(entryOf(id)?.data),
     derive: (character) => sheetOf(srdEngine, loaded, character),
