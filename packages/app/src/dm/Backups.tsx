@@ -6,7 +6,7 @@ import { Btn, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 const message = (failure: unknown): string => (failure instanceof Error ? failure.message : String(failure));
 
 /** Picks a backup, says what restoring it undoes, and restores once the DM confirms. */
-export function Restore({ bridge }: { readonly bridge: DeskBridge }) {
+export function Restore({ bridge, onRestored }: { readonly bridge: DeskBridge, readonly onRestored?: () => void }) {
   const { t, locale } = useI18n();
   const [picked, setPicked] = useState<PickedBackup | null>(null);
   const [busy, setBusy] = useState(false);
@@ -36,7 +36,10 @@ export function Restore({ bridge }: { readonly bridge: DeskBridge }) {
           </p>
           <p className="m-0 text-sm text-muted-foreground">{t(picked.newKeys ? 'dm.backup.newKeys' : 'dm.backup.undoes')}</p>
           <div className="flex flex-wrap gap-2">
-            <Btn variant="danger" disabled={busy} onClick={() => void attempt(async () => bridge.restoreBackup().then(() => setPicked(null)))}>
+            <Btn variant="danger" disabled={busy} onClick={() => void attempt(async () => bridge.restoreBackup().then(() => {
+              onRestored?.();
+              setPicked(null);
+            }))}>
               {t('dm.backup.restore')}
             </Btn>
             <Btn variant="outline" disabled={busy} onClick={() => setPicked(null)}>

@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CampaignState } from '@twentide/core';
 import type { DeskBridge, DeskSnapshot, OutboxItem } from '@twentide/desktop/bridge';
-import { useI18n } from '../i18n/index.ts';
+import { useI18n, type Translate } from '../i18n/index.ts';
 import { commandLabel, NOTIFIED, reasonText, REMOVALS } from '../shared/outcome.ts';
 import { useToasts } from '../ui/useToasts.ts';
 
@@ -18,6 +18,9 @@ export type Run = (type: string, args: Record<string, unknown>) => Promise<boole
 /** A `deny` is recorded as the refusal of the request: that is the command doing its job. */
 const succeeded = (item: OutboxItem): boolean =>
   item.status === 'accepted' || (item.command !== '' && item.reasons?.some((r) => r.code === 'denied' || r.code === 'withdrawn') === true);
+
+/** The title of a refusal: a request that could not be approved or denied is not told as approved or denied. */
+const failedLabel = (t: Translate, type: string): string => (type === 'approve' ? t('command.approveFailed') : type === 'deny' ? t('command.denyFailed') : commandLabel(t, type));
 
 /** The names of the combatants of the fight: a monster's own, a character's. */
 function namesOf(state: CampaignState): Readonly<Record<string, { readonly name: string }>> {
@@ -103,7 +106,7 @@ export function useDesk(bridge: DeskBridge) {
         const state = view?.kind === 'dm' ? view.state : null;
         const names = { characters: state?.characters ?? {}, combatants: state?.combat?.combatants ? namesOf(state) : {} };
         const first = item.reasons?.[0];
-        push({ id: key, tone: 'error', text: commandLabel(t, type), detail: reasonText(t, first?.code ?? item.dropped ?? 'notPossible', first?.params, names) });
+        push({ id: key, tone: 'error', text: failedLabel(t, type), detail: reasonText(t, first?.code ?? item.dropped ?? 'notPossible', first?.params, names) });
       } catch (failure) {
         push({ id: type, tone: 'error', text: commandLabel(t, type), detail: failure instanceof Error ? failure.message : String(failure) });
       }
@@ -116,5 +119,5 @@ export function useDesk(bridge: DeskBridge) {
     again.current = run;
   }, [run]);
 
-  return { snapshot, run, toasts, dismiss };
+  return { snapshot, run, toasts, push, dismiss };
 }

@@ -1,5 +1,6 @@
 // What just happened, said over the page without moving it; a refusal stays until it is closed.
 import { Undo2, X } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from './cn.ts';
 import { Btn, IconBtn } from './kit.tsx';
@@ -54,9 +55,22 @@ function Item({ toast, onDismiss }: { readonly toast: Toast, readonly onDismiss:
   );
 }
 
+/** The page keeps this much room at its foot, so the last thing on it can be scrolled out from under the notices. */
+const ROOM = '--toast-room';
+
 export function Toasts({ toasts, onDismiss }: { readonly toasts: readonly Toast[], readonly onDismiss: (id: string) => void }) {
+  const list = useRef<HTMLUListElement>(null);
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty(ROOM, `${list.current?.offsetHeight ?? 0}px`);
+  }, [toasts]);
+  useLayoutEffect(
+    () => () => {
+      document.documentElement.style.removeProperty(ROOM);
+    },
+    [],
+  );
   return (
-    <ul aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 max-[52rem]:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 m-0 flex w-[min(24rem,calc(100vw-2rem))] list-none flex-col gap-2 p-0">
+    <ul ref={list} aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 max-[52rem]:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 m-0 flex w-[min(24rem,calc(100vw-2rem))] list-none flex-col gap-2 p-0">
       {toasts.map((toast) => (
         <Item key={toast.id} toast={toast} onDismiss={onDismiss} />
       ))}

@@ -163,7 +163,7 @@ function Table({ session }: { readonly session: PlayerSession }) {
   return (
     <>
       {status !== 'online' && (
-        <p className="m-0 border-b border-pending/50 bg-pending/15 px-4 py-2 text-center text-sm" role="status">
+        <p className="sticky top-0 z-30 m-0 border-b border-pending/50 bg-popover px-4 py-2 text-center text-sm shadow-md shadow-black/20" role="status">
           {t(bannerOf(session))}
         </p>
       )}

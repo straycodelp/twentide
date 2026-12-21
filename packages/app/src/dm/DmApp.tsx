@@ -29,7 +29,7 @@ const RANK: Readonly<Partial<Record<Tab, number>>> = { fight: 0, characters: 1, 
 /** The tab that starts each group of the menu. */
 const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', history: 'nav.world', campaign: 'nav.settings' };
 
-function NewCampaign({ bridge }: { readonly bridge: DeskBridge }) {
+function NewCampaign({ bridge, onRestored }: { readonly bridge: DeskBridge, readonly onRestored: () => void }) {
   const { t } = useI18n();
   const [name, setName] = useState('');
   const [dmName, setDmName] = useState('');
@@ -63,7 +63,7 @@ function NewCampaign({ bridge }: { readonly bridge: DeskBridge }) {
         {t('dm.new.create')}
       </Btn>
       <div className="border-t border-border pt-4">
-        <Restore bridge={bridge} />
+        <Restore bridge={bridge} onRestored={onRestored} />
       </div>
     </Gate>
   );
@@ -87,7 +87,8 @@ function useProgramContent(bridge: DeskBridge, packs: string): { readonly conten
 
 export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const { t, locale } = useI18n();
-  const { snapshot, run, toasts, dismiss } = useDesk(bridge);
+  const { snapshot, run, toasts, push, dismiss } = useDesk(bridge);
+  const [restored, setRestored] = useState(false);
   const [tab, setTab] = useState<Tab>('join');
   const [visit, setVisit] = useState(0);
   const { content, failed } = useProgramContent(bridge, snapshot?.packs.map((p) => p.hash).join(' ') ?? '');
@@ -112,9 +113,19 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
     shown.current = campaign ?? shown.current;
   }, [campaign]);
   useEffect(() => void bridge.setLocale(locale), [bridge, locale]);
+  // The folder of automatic backups belongs to the PC, not to the campaign: a restore here leaves it unset.
+  const backupsOff = snapshot?.campaign != null && snapshot.backup.folder === null;
+  useEffect(() => {
+    if (!restored || !backupsOff) return;
+    setRestored(false);
+    push({ id: 'backups-off', text: t('dm.backup.offAfterRestore'), tone: 'pending', stays: true, action: { label: t('dm.backup.choose'), run: () => void bridge.chooseBackupFolder().catch((failure: unknown) => console.warn(failure)) } });
+  }, [restored, backupsOff, push, t, bridge]);
+  useEffect(() => {
+    if (!backupsOff) dismiss('backups-off');
+  }, [backupsOff, dismiss]);
 
   if (!snapshot) return <Status>{t('common.loading')}</Status>;
-  if (snapshot.phase === 'new') return <NewCampaign bridge={bridge} />;
+  if (snapshot.phase === 'new') return <NewCampaign bridge={bridge} onRestored={() => setRestored(true)} />;
   if (snapshot.phase === 'newer') {
     return (
       <Gate title={t('dm.newer.title')}>
@@ -128,7 +139,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
       <Gate title={t('dm.damaged.title')}>
         <LanguagePicker />
         <p>{t('dm.damaged.body')}</p>
-        <Restore bridge={bridge} />
+        <Restore bridge={bridge} onRestored={() => setRestored(true)} />
       </Gate>
     );
   }
