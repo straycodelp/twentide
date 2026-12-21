@@ -79,6 +79,23 @@ describe('a trait or a feat in effect', () => {
   });
 });
 
+describe('a spell in effect beside a feature', () => {
+  it('counts on who has it prepared too', () => {
+    const s = campaign(createHandlers(srdEngine, packs), createRulesCheck(srdEngine, packs));
+    const paladin = 'srd52:class/paladin';
+    const spell = 'srd52:spell/shield-of-faith';
+    s.dm('createCharacter', create({ class: paladin }));
+    expect(s.dm('prepareSpells', { character: HERO, class: paladin, add: [spell], remove: [] }).status).toBe('accepted');
+    const before = sheet(s, HERO).armorClass;
+    const put = (entry: string, id: string) =>
+      s.dm('addEffect', { targets: { [HERO]: id }, effect: { source: { kind: 'entry', entry }, cause: { character: HERO }, duration: null, lasts: 'removed', concentration: false }, combat: null });
+    put(spell, 'eff_spell001');
+    expect(sheet(s, HERO).armorClass).toBe(before + 2);
+    put('srd52:feature/paladin-aura-of-courage', 'eff_aura0001');
+    expect(sheet(s, HERO).armorClass).toBe(before + 2);
+  });
+});
+
 describe('the uses of an SRD trait after it was used with an effect', () => {
   it('stay what they are', () => {
     const s = pair();

@@ -597,7 +597,8 @@ function prepared(character: RulesCharacter, packs: RulesPacks): Prepared {
   const lend = (held: ReadonlySet<string>): PackIndex => withLent(index, on.filter(({ id }) => !held.has(id)), (id) => packs.resolve(id));
   // Nobody holds a spell, so with only spells in effect there is nothing to ask.
   if (on.every(({ id }) => index.get(id)?.kind === 'spell')) return { ...bare, index: lend(bare.held) };
-  const held = inEngine(() => new Set(deriveSheet(engineCharacter(bare, packs, false, true), index).held));
+  // The engine lists the spells known and prepared too: those count only while in effect.
+  const held = inEngine(() => new Set(deriveSheet(engineCharacter(bare, packs, false, true), index).held.filter((id) => index.get(id)?.kind !== 'spell')));
   return { ...bare, held, index: lend(held) };
 }
 
