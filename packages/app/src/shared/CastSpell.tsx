@@ -23,12 +23,10 @@ interface Way {
   readonly pay: Record<string, unknown> | null
 }
 
-interface Props {
+/** Who casts, and where. */
+export interface CastContext {
   readonly character: Character
   readonly sheet: DerivedSheet
-  readonly spell: string
-  /** The class that casts it; null for a spell a feature gives. */
-  readonly caster: string | null
   readonly send: Send
   readonly disabled?: boolean | undefined
   readonly party: readonly Party[]
@@ -37,13 +35,21 @@ interface Props {
   readonly onDone: () => void
 }
 
-export function CastSpell({ character, sheet, spell, caster, send, disabled, party, combat, onDone }: Props) {
+interface Props extends CastContext {
+  readonly spell: string
+  /** The class that casts it; null for a spell a feature gives. */
+  readonly caster: string | null
+  /** The counter picked to pay at first, even with nothing left; absent for the first way there is. */
+  readonly counter?: string | undefined
+}
+
+export function CastSpell({ character, sheet, spell, caster, counter, send, disabled, party, combat, onDone }: Props) {
   const { t, locale } = useI18n();
   const { nameOf, descOf, spell: factsOf } = useContent();
   const facts = factsOf(spell);
   const beside = useSpellFeatures(character, sheet);
   const ways = facts === null ? [] : waysToCast(character, sheet, spell, facts, t, (id) => nameOf(id, locale));
-  const [pick, setPick] = useState('');
+  const [pick, setPick] = useState(counter === undefined ? '' : `use:${counter}`);
   const [concentrate, setConcentrate] = useState(true);
   const [withEffect, setWithEffect] = useState(false);
   const [targets, setTargets] = useState<readonly string[]>([character.id]);

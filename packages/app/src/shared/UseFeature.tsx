@@ -6,11 +6,13 @@ import { useI18n } from '../i18n/index.ts';
 import { effectId } from '../ids.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Overlay, Switch, Warning } from '../ui/kit.tsx';
+import { CastFeature } from './CastFeature.tsx';
 import { resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
 import { EffectFields, MAX_ROUNDS, whole, type Lasts } from './EffectFields.tsx';
 import type { Party } from './EffectsPanel.tsx';
 import type { Send } from './Play.tsx';
+import { castWithUse } from './spell-sources.ts';
 
 interface Context {
   readonly character: Character
@@ -26,7 +28,7 @@ interface Context {
 const usable = (content: Content, character: Character, sheet: DerivedSheet, feature: string): boolean =>
   content.rules.modes(feature) !== null || costOf(character, sheet, feature).length > 0;
 
-/** The button of each usable entry, and the dialog it opens: the casting, when a use only casts a spell, or the items it makes. */
+/** The button of each usable entry, and the dialog it opens: the casting, when a use only casts a spell. */
 export function useFeatureUse({ sheet, send, ...rest }: Omit<Context, 'sheet' | 'send'> & { readonly sheet: DerivedSheet | null, readonly send: Send | undefined }): {
   readonly use: ((feature: string) => ReactNode) | undefined
   readonly dialog: ReactNode
@@ -35,12 +37,18 @@ export function useFeatureUse({ sheet, send, ...rest }: Omit<Context, 'sheet' | 
   const content = useContent();
   const [open, setOpen] = useState<string | null>(null);
   if (!sheet || !send) return { use: undefined, dialog: null };
-  const use = (feature: string): ReactNode =>
-    usable(content, rest.character, sheet, feature) && (
-      <Btn size="sm" variant="outline" disabled={rest.disabled} aria-label={t('use.title', { feature: content.nameOf(feature, locale) })} onClick={() => setOpen(feature)}>
-        {t('use.button')}
+  const castOf = (feature: string) => castWithUse(rest.character, sheet, content.rules.modes(feature), feature);
+  const use = (feature: string): ReactNode => {
+    if (!usable(content, rest.character, sheet, feature)) return null;
+    const casts = castOf(feature) !== null;
+    return (
+      <Btn size="sm" variant={casts ? 'accent' : 'outline'} disabled={rest.disabled} aria-label={t(casts ? 'cast.withFeature' : 'use.title', { feature: content.nameOf(feature, locale) })} onClick={() => setOpen(feature)}>
+        {t(casts ? 'cast.button' : 'use.button')}
       </Btn>
     );
+  };
+  const casting = open === null ? null : castOf(open);
+  if (open !== null && casting) return { use, dialog: <CastFeature key={open} {...rest} {...casting} feature={open} sheet={sheet} send={send} onDone={() => setOpen(null)} /> };
   const dialog = open !== null && (
     <Overlay open onClose={() => setOpen(null)} title={t('use.title', { feature: content.nameOf(open, locale) })}>
       <UseFeature key={open} {...rest} sheet={sheet} send={send} feature={open} onDone={() => setOpen(null)} />

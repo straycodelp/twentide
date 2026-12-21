@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { toRules, srdEngine, type Character, type DerivedSheet } from '@twentide/core';
-import { givenSpells, spellSources } from '../src/shared/spell-sources.ts';
+import { casterOf, castWithUse, givenSpells, spellSources } from '../src/shared/spell-sources.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8')) as unknown;
 const effect = (type: string, more: object) => ({ type, ...more });
@@ -78,5 +78,33 @@ describe('where a spell comes from', () => {
 
   it('has one source for a prepared spell', () => {
     expect(sources('entangle')).toEqual([{ kind: 'picked', class: DRUID, list: 'prepared', counted: true }]);
+  });
+});
+
+describe('a feature whose use casts a spell', () => {
+  const spark = 'table:feature/spark';
+
+  it('names the counter and every spell a use casts', () => {
+    expect(castWithUse(character, sheet, packs.modes(spark), spark)).toEqual({
+      resource: expect.objectContaining({ entry: spark }),
+      spells: ['srd52:spell/guiding-bolt', 'srd52:spell/bless'],
+    });
+  });
+
+  it('is told apart with no use left, so that nothing else is spent unasked', () => {
+    const spent = { ...character, resources: { 'uses:table:feature/spark': { used: 2 } } } as unknown as Character;
+    expect(castWithUse(spent, sheet, null, spark)?.spells).toHaveLength(2);
+  });
+
+  it('is not one with forms, one that spends points too, or one that casts nothing', () => {
+    expect(castWithUse(character, sheet, { max: 1 } as never, spark)).toBeNull();
+    const priced = { ...sheet, spends: { [spark]: { resource: 'uses:table:feature/spark', cost: 1, own: 'too' } } } as unknown as DerivedSheet;
+    expect(castWithUse(character, priced, null, spark)).toBeNull();
+    expect(castWithUse(character, sheet, null, 'table:trait/glow')).toBeNull();
+  });
+
+  it('casts as the class that has the spell ready, or as none', () => {
+    expect(casterOf(sheet, 'srd52:spell/guiding-bolt')).toBe(DRUID);
+    expect(casterOf(sheet, 'srd52:spell/bless')).toBeNull();
   });
 });

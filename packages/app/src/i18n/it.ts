@@ -463,6 +463,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'spells.noClass': 'Questa classe non lancia ancora incantesimi.',
   'cast.button': 'Lancia',
   'cast.title': 'Lancia {spell}',
+  'cast.withFeature': 'Lancia con {feature}',
+  'cast.which': 'Incantesimo da lanciare',
   'cast.pay': 'Lancia con',
   'cast.free': 'Trucchetto: nessuno slot',
   'cast.slot': 'Slot di livello {level} ({left} rimasti)',

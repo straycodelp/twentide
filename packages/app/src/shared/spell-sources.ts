@@ -1,5 +1,5 @@
 // Where each spell of a sheet comes from, and the one place it is listed.
-import { usesLeft, type Character, type DerivedSheet, type GrantedSpellSheet, type ResourceSheet, type SpellcastingSheet } from '@twentide/core';
+import { costOf, usesLeft, type Character, type DerivedSheet, type GrantedSpellSheet, type ModesFacts, type ResourceSheet, type SpellcastingSheet } from '@twentide/core';
 
 export type SpellSource =
   /** The class's subclass always prepares it. */
@@ -24,6 +24,17 @@ export function givenSpells(sheet: DerivedSheet): readonly Pick<GrantedSpellShee
   const spells = new Set([...sheet.grantedSpells.map((g) => g.spell), ...cast]);
   return [...spells].filter((id) => !ready.has(id)).map((spell) => ({ spell, casting: sheet.grantedSpells.find((g) => g.spell === spell)?.casting ?? null }));
 }
+
+/** The counter of `feature` and the spells a use of it casts, when casting one is all that using the feature does. */
+export function castWithUse(character: Character, sheet: DerivedSheet, modes: ModesFacts | null, feature: string): { readonly resource: ResourceSheet, readonly spells: readonly string[] } | null {
+  const [cost, ...more] = costOf(character, sheet, feature);
+  if (modes !== null || cost === undefined || more.length > 0) return null;
+  const { resource } = cost;
+  return resource.entry === feature && resource.casts !== undefined ? { resource, spells: resource.casts } : null;
+}
+
+/** The class that has the spell ready; null when only a feature gives it. */
+export const casterOf = (sheet: DerivedSheet, spell: string): string | null => sheet.spellcasting.find((c) => c.ready.includes(spell))?.class ?? null;
 
 function fromClass(character: Character, caster: SpellcastingSheet, spell: string, resolve: Resolve): SpellSource[] {
   if (!caster.alwaysPrepared.includes(spell)) {

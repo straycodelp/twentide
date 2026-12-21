@@ -465,6 +465,8 @@ export const en = {
   'spells.noClass': 'This class casts no spells yet.',
   'cast.button': 'Cast',
   'cast.title': 'Cast {spell}',
+  'cast.withFeature': 'Cast with {feature}',
+  'cast.which': 'Spell to cast',
   'cast.pay': 'Cast with',
   'cast.free': 'Cantrip: no slot needed',
   'cast.slot': 'Level {level} slot ({left} left)',

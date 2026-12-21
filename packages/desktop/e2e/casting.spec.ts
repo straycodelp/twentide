@@ -6,8 +6,8 @@ import { campaignWithCharacter, either, expect, openPlayer, openSection, test, t
 
 const trait = (name: string, effects: readonly unknown[], data: Record<string, unknown>) => ({ kind: 'trait', text: { en: { name } }, data, rules: { effects } });
 
-/** Invented: one counter that casts two spells, and a trait used with a spell that spends from it. */
-const pack = {
+/** Invented: one counter that casts `spells`, and a trait used with a spell that spends from it. */
+const packWith = (spells: readonly string[]) => ({
   kind: 'pack', format: 1, id: 'table', version: '1.0.0', title: { en: 'Table pack' }, licence: 'private', visibility: 'players', languages: ['en'],
   engine: { name: 'srd-rules-engine', format: '1' }, requires: [{ id: 'srd52', version: '5.2.1' }],
   entries: {
@@ -15,17 +15,17 @@ const pack = {
       kind: 'species', text: { en: { name: 'Comet' } }, data: { size: 'medium', speed: 30 },
       rules: { effects: [{ type: 'trait', id: 'table:trait/orbit' }, { type: 'trait', id: 'table:trait/surge' }] },
     },
-    'table:trait/orbit': trait('Orbit', [{ type: 'uses', term: 3, recharge: 'long' }], { casts: ['srd52:spell/bless'] }),
+    'table:trait/orbit': trait('Orbit', [{ type: 'uses', term: 3, recharge: 'long' }], { casts: spells.map((id) => `srd52:spell/${id}`) }),
     'table:trait/surge': trait('Surge', [{ type: 'spends', entry: 'table:trait/orbit', cost: 1 }], { withSpell: true }),
   },
-};
+});
 
 /** A campaign with the pack added and Ivo the Comet on the screen. */
-async function openComet(program: Program, className?: RegExp): Promise<void> {
+async function openComet(program: Program, className?: RegExp, spells: readonly string[] = ['bless']): Promise<void> {
   const { app, page } = program;
   await campaignWithCharacter(program);
   const file = join(tmpdir(), `twentide-e2e-casting-${process.pid}.twentide.json`);
-  writeFileSync(file, JSON.stringify(pack));
+  writeFileSync(file, JSON.stringify(packWith(spells)));
   await app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog;
   }, file);
@@ -99,6 +99,30 @@ test('casting: a paladin casts the smite a feature gives, with its free use and 
   await panel.getByRole('radio', { name: /slot/i }).first().check();
   await panel.getByRole('button', { name: either('Cast', 'Lancia') }).click();
   await expect(page.getByRole('group', { name: /(Level|Livello) 1: 1 (of|su) 2/ })).toBeVisible();
+
+  // From the feature: its use is picked, and with none left nothing else is spent in its place.
+  await page.getByRole('tab', { name: either('Features', 'Privilegi') }).click();
+  await expect(page.getByRole('button', { name: /^(Use|Usa) (Paladin.s Smite|Punizione del paladino)$/i })).toHaveCount(0);
+  await page.getByRole('button', { name: /^(Cast with|Lancia con) (Paladin.s Smite|Punizione del paladino)$/i }).click();
+  await expect(panel.getByRole('radio', { name: /^(A use of|Un utilizzo di)/ })).toBeChecked();
+  await expect(panel.getByRole('button', { name: either('Cast', 'Lancia') })).toBeDisabled();
+  await program.shot('casting-from-feature');
+  await panel.getByRole('radio', { name: /slot/i }).first().check();
+  await expect(panel.getByRole('button', { name: either('Cast', 'Lancia') })).toBeEnabled();
+});
+
+test('casting: a feature whose use casts several spells asks which', async ({ program }) => {
+  const { page } = program;
+  await openComet(program, undefined, ['bless', 'guiding-bolt']);
+  await page.getByRole('tab', { name: either('Features', 'Privilegi') }).click();
+  await page.getByRole('button', { name: either('Cast with Orbit', 'Lancia con Orbit') }).click();
+  const which = page.getByRole('list', { name: either('Spell to cast', 'Incantesimo da lanciare') });
+  await expect(which.getByRole('button')).toHaveCount(2);
+  await program.shot('casting-which');
+  await which.getByRole('button', { name: /Guiding Bolt|Dardo tracciante/i }).click();
+  await page.locator('.cast-panel').getByRole('button', { name: either('Cast', 'Lancia') }).click();
+  await expect(page.locator('.cast-panel')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Orbit' }).first()).toContainText('1/ 3');
 });
 
 test('casting: a shared counter, a feature beside the spell, and the concentration save', async ({ program }) => {
