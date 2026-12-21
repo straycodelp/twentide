@@ -1,3 +1,4 @@
+import { createHandlers, srdEngine } from '@twentide/core';
 import { describe, expect, it } from 'vitest';
 import { en } from '../src/i18n/en.ts';
 import { detectLocale, translate } from '../src/i18n/index.ts';
@@ -11,6 +12,11 @@ describe('locales', () => {
     for (const key of Object.keys(en) as (keyof typeof en)[]) {
       expect(placeholders(italian[key]), key).toEqual(placeholders(en[key]));
     }
+  });
+
+  it('name every command, as the history shows it', () => {
+    const types = Object.keys(createHandlers(srdEngine, srdEngine.loadPacks([])));
+    expect(types.filter((type) => !Object.hasOwn(en, `command.${type}`))).toEqual([]);
   });
 
   it('fill placeholders and follow the browser language unless chosen', () => {

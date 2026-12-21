@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { commandKey, type Character, type CharacterSummary, type DerivedSheet, type PlayerView } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext, useContent } from '../shared/content-context.ts';
+import { DueSavesContext } from '../shared/due-saves.ts';
+import { about } from '../shared/history-text.ts';
 import { commandLabel, NOTIFIED, reasonText, type Names } from '../shared/outcome.ts';
 import { CombatPanel, myTurn, type Fight, type Fighter } from '../shared/Combat.tsx';
 import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
@@ -17,7 +19,7 @@ import { Emblem } from '../ui/mark.tsx';
 import { Toasts, type Toast } from '../ui/toasts.tsx';
 import { useToasts } from '../ui/useToasts.ts';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
-import { History, useSaves } from './History.tsx';
+import { History, useDueSaves, useSaves } from './History.tsx';
 import { parseHash, type Invitation } from './join.ts';
 import { PlayerSession } from './session.ts';
 
@@ -232,8 +234,9 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const content = useContent();
   const { nameOf } = content;
   const { toasts, push, dismiss } = useToasts();
-  useOutcomes(session, namesOf(view), push);
-  useSaves(view, push);
+  useOutcomes(session, view, push);
+  useSaves(view, push, dismiss);
+  const askDue = useDueSaves(view);
   const [section, setSection] = useKept<Section>('twentide-section', 'mine');
   const mine = view.me.characters.flatMap((id) => {
     const c = view.characters[id];
@@ -257,7 +260,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     { id: 'settings' as const, label: t('common.settings') },
   ];
   return (
-    <>
+    <DueSavesContext.Provider value={askDue}>
     <Shell
       title={view.campaign.name}
       items={items}
@@ -338,7 +341,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
       {section === 'settings' && <Settings />}
     </Shell>
     <Toasts toasts={toasts} onDismiss={dismiss} />
-    </>
+    </DueSavesContext.Provider>
   );
 }
 
@@ -374,8 +377,10 @@ const TONE_OF: Readonly<Record<Outcome, Tone>> = { sent: 'neutral', accepted: 's
 const statusOf = (e: Sent): Outcome => (e.dropped ? 'dropped' : (e.result?.status ?? 'sent'));
 
 /** A toast when the table answers one of this phone's commands; what was answered before the page opened says nothing. */
-function useOutcomes(session: PlayerSession, names: Names, push: (toast: Toast) => void): void {
-  const { t } = useI18n();
+function useOutcomes(session: PlayerSession, view: PlayerView, push: (toast: Toast) => void): void {
+  const { t, locale } = useI18n();
+  const content = useContent();
+  const names = namesOf(view);
   const seen = useRef<ReadonlyMap<string, Outcome> | null>(null);
   const outbox = session.client.state.outbox;
   useEffect(() => {
@@ -389,7 +394,7 @@ function useOutcomes(session: PlayerSession, names: Names, push: (toast: Toast) 
       if (status === 'accepted') {
         if (!NOTIFIED.has(e.command.type)) continue;
         const command = commandKey(e.command);
-        push({ id: e.command.id.nonce, text: commandLabel(t, e.command.type), undo: () => void session.client.submit('undo', { command }) });
+        push({ id: e.command.id.nonce, text: commandLabel(t, e.command.type), detail: about(t, content, view, e.command.args, locale), undo: () => void session.client.submit('undo', { command }) });
         continue;
       }
       const reason = e.result?.reasons?.[0]?.code;

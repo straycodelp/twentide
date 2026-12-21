@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Overlay, SectionTitle, Switch } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
+import { useAskDue } from './due-saves.ts';
 import { typed, type Send } from './Play.tsx';
 
 const MAX_DC = 30;
@@ -20,30 +21,32 @@ interface Props {
 export function Concentration({ character, send, disabled }: Props) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
-  const [saving, setSaving] = useState(false);
+  const askDue = useAskDue();
+  const [saving, setSaving] = useState<{ readonly dc: number | undefined } | null>(null);
   if (!character.concentration) return null;
+  const open = async (): Promise<void> => setSaving({ dc: (await askDue(character.id)) ?? undefined });
   return (
     <div>
       <SectionTitle>{t('conc.title')}</SectionTitle>
       <div className="flex flex-wrap items-center gap-2">
         <strong className="flex-1 font-serif text-base font-semibold">{nameOf(character.concentration.spell, locale)}</strong>
-        <Btn size="sm" variant="outline" disabled={disabled} onClick={() => setSaving(true)}>
+        <Btn size="sm" variant="outline" disabled={disabled} onClick={() => void open()}>
           {t('conc.save')}
         </Btn>
         <Btn size="sm" variant="outline" disabled={disabled} onClick={() => send('endConcentration', { character: character.id })}>
           {t('conc.end')}
         </Btn>
       </div>
-      {saving && <SaveDialog character={character} send={send} disabled={disabled} onClose={() => setSaving(false)} />}
+      {saving && <SaveDialog character={character} dc={saving.dc} send={send} disabled={disabled} onClose={() => setSaving(null)} />}
     </div>
   );
 }
 
-/** `damage` sets the DC when the save follows a hit; without it the DC is typed. */
-export function SaveDialog({ character, send, disabled, damage, onClose }: Props & { readonly damage?: number, readonly onClose: () => void }) {
+/** `dc` is the one the save is made against, the lowest there is when not known; it can be typed over. */
+export function SaveDialog({ character, send, disabled, dc: asked = concentrationDc(0), onClose }: Props & { readonly dc?: number | undefined, readonly onClose: () => void }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
-  const [dc, setDc] = useState(() => String(concentrationDc(damage ?? 0)));
+  const [dc, setDc] = useState(() => String(asked));
   const [roll, setRoll] = useState('');
   const [bonus, setBonus] = useState('');
   const [advantage, setAdvantage] = useState(false);

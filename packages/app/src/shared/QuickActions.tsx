@@ -58,7 +58,7 @@ export function QuickActions({ character, max, send, disabled }: Props) {
       {(mode === 'damage' || mode === 'heal' || mode === 'temp') && (
         <AmountDialog character={character} max={max} mode={mode} title={label(mode)} send={send} onClose={close} onHit={setHit} />
       )}
-      {hit !== null && <SaveDialog character={character} damage={hit} send={send} disabled={disabled} onClose={() => setHit(null)} />}
+      {hit !== null && <SaveDialog character={character} dc={concentrationDc(hit)} send={send} disabled={disabled} onClose={() => setHit(null)} />}
       {(mode === 'short' || mode === 'long') && <RestDialog character={character} mode={mode} title={label(mode)} send={send} onClose={close} />}
     </>
   );

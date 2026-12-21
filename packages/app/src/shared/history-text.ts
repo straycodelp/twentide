@@ -8,7 +8,7 @@ import { commandLabel } from './outcome.ts';
 /** The creatures a screen knows: the DM's whole state, or a player's view. */
 export interface Known {
   readonly characters: Readonly<Record<string, { readonly name: string, readonly inventory?: Readonly<Record<string, { readonly entry: string }>> }>>
-  readonly combat: { readonly combatants: Readonly<Record<string, { readonly kind: 'character' } | { readonly kind: 'monster', readonly name: string }>> } | null
+  readonly combat: { readonly combatants: Readonly<Record<string, { readonly kind: 'character', readonly character: string } | { readonly kind: 'monster', readonly name: string }>> } | null
 }
 
 const COIN_KEYS = { pp: 'coin.pp', gp: 'coin.gp', ep: 'coin.ep', sp: 'coin.sp', cp: 'coin.cp' } as const;
@@ -39,11 +39,12 @@ export function about(t: Translate, content: Content, known: Known, args: Readon
   // A correction names its subclass among the changes; a choice names it here.
   const subclass = typeof args['subclass'] === 'string' && args['field'] === undefined ? content.nameOf(args['subclass'], locale) : undefined;
   const name = typeof args['name'] === 'string' ? args['name'] : undefined;
+  const used = ['spell', 'feature', 'option'].flatMap((k) => (typeof args[k] === 'string' ? [content.nameOf(args[k], locale)] : []));
   const condition = typeof args['condition'] === 'string' ? content.nameOf(args['condition'], locale) : undefined;
   const entry = typeof args['entry'] === 'string' ? content.nameOf(args['entry'], locale) : undefined;
   const level = typeof args['level'] === 'number' ? t('sheet.slotLevel', { level: String(args['level']) }) : undefined;
   const numbers = ['amount', 'die', 'roll'].flatMap((k) => (typeof args[k] === 'number' || typeof args[k] === 'string' ? [String(args[k])] : []));
-  return [character ?? name, cls, subclass, entry, condition, level, item, quantity, coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
+  return [character ?? name, cls, subclass, entry, ...used, condition, level, item, quantity, coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
 }
 
 /** The targets of a command on several creatures, each with its amount; one gone from the fight is a question mark. */
@@ -51,22 +52,22 @@ function targetsText(known: Known, targets: readonly HistoryTarget[] | undefined
   if (targets === undefined) return undefined;
   return targets
     .map(({ target, amount }) => {
-      const name = 'character' in target ? known.characters[target.character]?.name : monsterName(known, target.combatant);
+      const name = 'character' in target ? known.characters[target.character]?.name : combatantName(known, target.combatant);
       return `${name ?? '?'}: ${amount}`;
     })
     .join(', ');
 }
 
-function monsterName(known: Known, combatant: string): string | undefined {
+function combatantName(known: Known, combatant: string): string | undefined {
   const c = known.combat !== null && Object.hasOwn(known.combat.combatants, combatant) ? known.combat.combatants[combatant] : undefined;
-  return c?.kind === 'monster' ? c.name : undefined;
+  return c?.kind === 'character' ? known.characters[c.character]?.name : c?.name;
 }
 
 /** The creatures a group's event names: `character`, `character2`, `combatant`... */
 function creatures(known: Known, summary: HistoryEntry['summary']): string | undefined {
   const names = Object.entries(summary).flatMap(([key, id]) => {
     if (/^character\d+$/.test(key)) return [known.characters[id]?.name ?? '?'];
-    return /^combatant\d*$/.test(key) ? [monsterName(known, String(id)) ?? '?'] : [];
+    return /^combatant\d*$/.test(key) ? [combatantName(known, String(id)) ?? '?'] : [];
   });
   return names.length > 0 ? names.join(', ') : undefined;
 }

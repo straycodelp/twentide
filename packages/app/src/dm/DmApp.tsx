@@ -1,8 +1,9 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { DeskBridge } from '@twentide/desktop/bridge';
 import { loadContent, type Content } from '../content.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext } from '../shared/content-context.ts';
+import { DueSavesContext, dueSaves, type AskDue } from '../shared/due-saves.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import { Shell } from '../shared/Shell.tsx';
@@ -91,6 +92,18 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const [visit, setVisit] = useState(0);
   const [code, setCode] = useState<string | null>(null);
   const { content, failed } = useProgramContent(bridge, snapshot?.packs.map((p) => p.hash).join(' ') ?? '');
+  const askDue = useCallback<AskDue>(
+    async (character) => {
+      try {
+        return dueSaves(await bridge.history(), character)[0]?.dc ?? null;
+      } catch (failure) {
+        // The DC can still be typed.
+        console.warn(failure);
+        return null;
+      }
+    },
+    [bridge],
+  );
   useEffect(() => bridge.onOpen(setTab), [bridge]);
   useEffect(() => void bridge.setLocale(locale), [bridge, locale]);
 
@@ -134,6 +147,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
 
   return (
     <ContentContext.Provider value={content}>
+    <DueSavesContext.Provider value={askDue}>
       <Shell
         title={snapshot.campaign?.name ?? ''}
         items={TABS.map((id) => ({ id, label: t(`dm.tab.${id}`), short: SHORT[id] && t(SHORT[id]), rank: RANK[id], count: counts[id], group: GROUPS[id] && t(GROUPS[id]) }))}
@@ -156,6 +170,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
         </Fragment>
       </Shell>
       <Toasts toasts={toasts} onDismiss={dismiss} />
+    </DueSavesContext.Provider>
     </ContentContext.Provider>
   );
 }

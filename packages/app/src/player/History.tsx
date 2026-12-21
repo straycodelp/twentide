@@ -1,9 +1,10 @@
 // What happened at the table, as the player may see it, and the notice of a save their character must make.
 import { History as Clock } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { inOrder, type HistoryEntry, type PlayerView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
+import { dueSaves, type AskDue } from '../shared/due-saves.ts';
 import { entryText } from '../shared/history-text.ts';
 import { commandLabel } from '../shared/outcome.ts';
 import { Badge, Btn, EmptyState, PageHeader, Panel } from '../ui/kit.tsx';
@@ -54,26 +55,33 @@ export function History({ view, session }: { readonly view: PlayerView, readonly
   );
 }
 
+/** The DC of the next save a character of the player owes. */
+export function useDueSaves({ history }: PlayerView): AskDue {
+  return useCallback((character) => Promise.resolve(dueSaves(inOrder(history), character)[0]?.dc ?? null), [history]);
+}
+
 /**
- * A notice for each new save one of the player's characters must make. What the page opened with says nothing, nor does
- * damage sent from here: the sheet asks for its save at once.
+ * A notice for each new save one of the player's characters must make, gone once it is made or void. What the page
+ * opened with says nothing, nor does damage sent from here: the sheet asks for its save at once.
  */
-export function useSaves(view: PlayerView, push: (toast: Toast) => void): void {
+export function useSaves(view: PlayerView, push: (toast: Toast) => void, dismiss: (id: string) => void): void {
   const { t } = useI18n();
   const seen = useRef<ReadonlySet<string> | null>(null);
+  const said = useRef<ReadonlySet<string>>(new Set());
   const { history, characters, me } = view;
   useEffect(() => {
     const before = seen.current;
     seen.current = new Set(Object.keys(history));
     if (!before) return;
-    for (const [key, e] of Object.entries(history)) {
-      if (before.has(key) || e.author === me.person) continue;
-      for (const { character, dc } of e.saves ?? []) {
-        const c = characters[character];
-        // Concentration that ended since asks for nothing.
-        if (!c?.concentration) continue;
-        push({ id: `${key}:${character}`, tone: 'pending', stays: true, text: t('command.concentrationSave'), detail: t('fight.concentrationDue', { name: c.name, dc }) });
-      }
-    }
-  }, [history, characters, me.person, push, t]);
+    const entries = inOrder(history);
+    const due = me.characters.flatMap((id) => {
+      const c = characters[id];
+      return c?.concentration ? dueSaves(entries, id).map((s) => ({ id: `${s.entry}:${id}`, entry: s.entry, name: c.name, dc: s.dc })) : [];
+    });
+    const owed = new Set(due.map((d) => d.id));
+    const fresh = due.filter((d) => !before.has(d.entry) && history[d.entry]?.author !== me.person);
+    for (const id of said.current) if (!owed.has(id)) dismiss(id);
+    for (const { id, name, dc } of fresh) push({ id, tone: 'pending', stays: true, text: t('command.concentrationSave'), detail: t('fight.concentrationDue', { name, dc }) });
+    said.current = new Set([...[...said.current].filter((id) => owed.has(id)), ...fresh.map((d) => d.id)]);
+  }, [history, characters, me, push, dismiss, t]);
 }
