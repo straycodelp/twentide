@@ -162,6 +162,8 @@ export interface HistoryEntry {
   readonly targets?: readonly HistoryTarget[]
   /** The saves the damage asks for, of the characters the viewer plays (all of them for the DM). */
   readonly saves?: readonly ConcentrationSave[]
+  /** The DM's only: the rules it broke that the table does without. */
+  readonly waived?: readonly RuleId[]
   readonly status: 'accepted' | 'rejected' | 'pending'
   readonly undoable: boolean
   /** What `undo` takes for this entry; only when it is undoable. */

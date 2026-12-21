@@ -139,7 +139,7 @@ function Table({ session }: { readonly session: PlayerSession }) {
       </Gate>
     );
   }
-  if (status === 'refused' || status === 'expired' || status === 'wrongTable') {
+  if (status === 'refused' || status === 'expired' || status === 'full' || status === 'wrongTable') {
     return (
       <Gate>
         <p>{t(`join.${status}`)}</p>

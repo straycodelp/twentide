@@ -2,7 +2,7 @@
 // giver's, kept on the effect when it is put. What is worn, and the base a spell changes, stay of who has it.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { characterFile, createHandlers, createRulesCheck, readCharacterFile, sheetOf, srdEngine, type ActiveEffect, type Character } from '../src/index.ts';
+import { characterFile, commandKey, createHandlers, createRulesCheck, readCharacterFile, sheetOf, srdEngine, type ActiveEffect, type Character, type Fact } from '../src/index.ts';
 import { alice, ALICE, aliceView, campaign, create, HERO, scores, type Session } from './session.ts';
 
 const ALLY = 'chr_ally0001';
@@ -48,6 +48,10 @@ const sheet = (s: Session, who: string) => {
   return derived;
 };
 const accepted = { status: 'accepted' };
+const keyOf = (fact: Fact): string => {
+  if (!fact.command) throw new Error('no command');
+  return commandKey(fact.command);
+};
 const paladin = (s: Session, who: string, cha: number, levels: number): void => {
   expect(s.dm('createCharacter', create({ id: who, name: who, species: KEEN, class: PALADIN, background: null, abilities: { ...scores, cha } }))).toMatchObject(accepted);
   for (let level = 2; level <= levels; level++) {
@@ -115,15 +119,47 @@ describe('the numbers of an effect on somebody else', () => {
     expect(sheet(s, ALLY).armorClass - bare).toBe(1 + 2 + 4);
   });
 
-  it('stay as they were when the giver changes, until it is put again', () => {
+  it('follow the giver when it changes, in the same fact, and go back when the change is undone', () => {
     const s = party(6);
     give(s, PROTECTION, 'eff_ally0001');
     const before = sheet(s, ALLY).saves.wis.bonus;
-    s.dm('setOverride', { character: HERO, key: 'ability.cha', value: 20 });
-    expect(sheet(s, ALLY).saves.wis.bonus).toBe(before);
-    s.dm('endEffect', { character: ALLY, effect: 'eff_ally0001' });
-    give(s, PROTECTION, 'eff_ally0002');
+    const raised = s.dm('setOverride', { character: HERO, key: 'ability.cha', value: 20 });
     expect(sheet(s, ALLY).saves.wis.bonus).toBe(before + 1);
+    expect(s.dm('undo', { command: keyOf(raised) })).toMatchObject(accepted);
+    expect(sheet(s, ALLY).saves.wis.bonus).toBe(before);
+  });
+
+  it("do not hold back the undo of the giver's change when the effect ended since", () => {
+    const s = party(6);
+    give(s, PROTECTION, 'eff_ally0001');
+    const raised = s.dm('setOverride', { character: HERO, key: 'ability.cha', value: 20 });
+    s.dm('endEffect', { character: ALLY, effect: 'eff_ally0001' });
+    expect(s.dm('undo', { command: keyOf(raised) })).toMatchObject(accepted);
+    expect(character(s, ALLY).effects).toEqual({});
+  });
+
+  it('do not hold back the undo of the effect when they changed since', () => {
+    const s = party(6);
+    const put = s.dm('addEffect', {
+      targets: { [ALLY]: 'eff_ally0001' }, combat: null,
+      effect: { source: { kind: 'entry', entry: PROTECTION }, cause: { character: HERO }, duration: null, lasts: 'removed', concentration: false },
+    });
+    s.dm('setOverride', { character: HERO, key: 'ability.cha', value: 20 });
+    expect(s.dm('undo', { command: keyOf(put) })).toMatchObject(accepted);
+    expect(character(s, ALLY).effects).toEqual({});
+  });
+
+  it('follow a giver whose player may not change the ally, without asking', () => {
+    const s = party(6);
+    s.dm('assignCharacter', { character: HERO, person: ALICE });
+    s.dm('setPermissions', { category: 'advance', scope: 'mine', value: 'yes' });
+    give(s, PROTECTION, 'eff_ally0001');
+    s.dm('setOverride', { character: HERO, key: 'ability.cha', value: 20 });
+    const back = s.send(alice, 'endEffect', { character: ALLY, effect: 'eff_ally0001' });
+    expect(back.status).not.toBe('accepted');
+    s.dm('setPermissions', { category: 'override', scope: 'mine', value: 'yes' });
+    expect(s.send(alice, 'setOverride', { character: HERO, key: 'ability.cha', value: 18 })).toMatchObject(accepted);
+    expect(character(s, ALLY).effects['eff_ally0001']?.given).toEqual({ modifiers: { cha: 4 } });
   });
 
   it('are none when no character gives it: the aura gives its minimum', () => {

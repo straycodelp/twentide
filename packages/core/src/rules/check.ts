@@ -5,7 +5,7 @@ import type { Effect, Reason, RuleId } from '../log/types.ts';
 import type { RulesCheck } from '../pipeline/types.ts';
 import type { ActiveEffect, CampaignState, Character, CharacterId } from '../state/types.ts';
 import { counterAmong, keysFor } from './stored-ids.ts';
-import { RulesError, type DerivedSheet, type Given, type RulesActive, type RulesCharacter, type RulesEngine, type RulesPacks, type RulesWarning } from './types.ts';
+import { RulesError, type DerivedSheet, type Given, type RulesActive, type RulesCharacter, type RulesEngine, type ContentId, type RollDie, type RulesPacks, type RulesWarning } from './types.ts';
 
 /** The engine's warning codes that carry another name in our rules; the others keep theirs. */
 const RULE_IDS: Readonly<Record<string, RuleId>> = {
@@ -100,6 +100,44 @@ function unheldSources(engine: RulesEngine, packs: RulesPacks, state: CampaignSt
   });
 }
 
+/** The entry whose die grows with the class, told by the sheet. */
+const INSPIRATION: ContentId = 'srd52:feature/bard-bardic-inspiration';
+
+/** The die the rules give for `entry` from `cause`; null when neither the packs nor the sheet say. */
+function dieOf(engine: RulesEngine, packs: RulesPacks, cause: Character, entry: ContentId): Pick<RollDie, 'die'> & Partial<RollDie> | null {
+  if (packs.resolve(entry) !== INSPIRATION) return packs.rollDie(entry);
+  const die = sheetOf(engine, packs, cause)?.facts.find((f) => f.kind === 'bardicDie')?.params['die'];
+  return typeof die === 'number' ? { die } : null;
+}
+
+/** New dice given by a character that are not what the rules give, or that the rules do not know (`effectDiffers`). */
+function differingDice(engine: RulesEngine, packs: RulesPacks, state: CampaignState, effects: readonly Effect[]): boolean {
+  return effects.some((e) => {
+    if (e.op !== 'put' || e.prev !== null || e.path[0] !== 'characters' || e.path[2] !== 'effects' || e.path.length !== 4) return false;
+    const { source, cause } = e.value as unknown as ActiveEffect;
+    if (source.kind !== 'die' || cause === null || !('character' in cause)) return false;
+    const giver = Object.hasOwn(state.characters, cause.character) ? state.characters[cause.character] : undefined;
+    const rule = giver && dieOf(engine, packs, giver, source.entry);
+    return !rule || source.sign !== 1 || source.die !== rule.die || (rule.on !== undefined && source.on.some((roll) => !rule.on?.includes(roll)));
+  });
+}
+
+/**
+ * The numbers of a giver that `effects` changed, put again on what it has in effect on others. An effect that never
+ * kept any stays as it is.
+ */
+function refreshedGiven(engine: RulesEngine, packs: RulesPacks, next: CampaignState, changedIds: ReadonlySet<string>): Effect[] {
+  return Object.values(next.characters).flatMap((holder) =>
+    Object.entries(holder.effects).flatMap(([id, { source, cause, given }]): Effect[] => {
+      if (!given || source.kind !== 'entry' || cause === null || !('character' in cause) || !changedIds.has(cause.character)) return [];
+      const giver = Object.hasOwn(next.characters, cause.character) ? next.characters[cause.character] : undefined;
+      const now = giver && givenOf(engine, packs, source.entry, giver).given;
+      if (!now || canonicalJson(now as unknown as Json) === canonicalJson(given as unknown as Json)) return [];
+      return [{ op: 'set', path: ['characters', holder.id, 'effects', id, 'given'], value: now as unknown as Json, prev: given as unknown as Json }];
+    }),
+  );
+}
+
 const signature = (w: RulesWarning): string => canonicalJson(w as unknown as Json);
 
 /** Whether `w` is a limit already passed by as much or more: going back towards it breaks nothing. */
@@ -126,7 +164,10 @@ export function createRulesCheck(engine: RulesEngine, packs: RulesPacks): RulesC
   return (state, command, effects) => {
     const ids = changed(effects);
     if (ids.size === 0) return { hard: [], broken: [] };
-    const broken = new Set<RuleId>(unheldSources(engine, packs, state, effects) ? ['effectSource'] : []);
+    const broken = new Set<RuleId>([
+      ...(unheldSources(engine, packs, state, effects) ? ['effectSource'] : []),
+      ...(differingDice(engine, packs, state, effects) ? ['effectDiffers'] : []),
+    ]);
     const next = applyEffects(state as unknown as Record<string, unknown>, effects) as unknown as CampaignState;
     const hard: Reason[] = [];
     const isHard = (code: string): boolean => HARD.has(code) && !(command.type === 'importCharacter' && CARRIED.has(code));
@@ -143,7 +184,7 @@ export function createRulesCheck(engine: RulesEngine, packs: RulesPacks): RulesC
         hard.push({ code: 'badCharacter' });
       }
     }
-    return { hard, broken: [...broken] };
+    return { hard, broken: [...broken], follows: refreshedGiven(engine, packs, next, ids) };
   };
 }
 

@@ -5,6 +5,7 @@ import { combatantId, combatId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, PageHeader, Panel, PanelHeader } from '../ui/kit.tsx';
 import { CombatPanel, type Fight, type Fighter } from '../shared/Combat.tsx';
+import { lingeringOf } from '../shared/lingering.ts';
 import { characterVitals } from '../shared/vitals.ts';
 import { AddMonster } from './AddMonster.tsx';
 import type { Run } from './desk.ts';
@@ -27,7 +28,7 @@ function fightOf(view: DmView, combat: Combat): Fight {
     return [{ id, name: c.name, initiative: c.initiative, character: null, reveal: c.reveal, mine: true, ac: c.ac, hp, down: hp?.left === 0, conditions: Object.keys(c.conditions), ...(hp ? { band: bandOf(hp.left, hp.max) } : {}) }];
   });
   const encounter = combat.encounter === undefined ? null : encounterOf(view.state, combat.encounter);
-  return { id: combat.id, name: encounter?.name, round: combat.round, turn: combat.turn, fighters };
+  return { id: combat.id, name: encounter?.name, round: combat.round, turn: combat.turn, fighters, ...(combat.turn === null && { lingering: lingeringOf(view.state.characters) }) };
 }
 
 function StartFight({ view, run }: { readonly view: DmView, readonly run: Run }) {

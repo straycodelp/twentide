@@ -149,6 +149,41 @@ describe('a table on the LAN', () => {
     expect(r.gateway.alerts).toMatchObject({ attempts: 1, suspicious: false });
   });
 
+  /** A phone joins after `wait`, is turned away, and has left. */
+  async function comeAndGo(r: Room, wait: number): Promise<void> {
+    const before = r.gateway.alerts.attempts;
+    const joining = r.join(r.client(alice, { secret: SECRET }));
+    await new Promise((done) => setTimeout(done, 20));
+    if (wait > 0) await r.clock.advance(wait);
+    expect(await joining).toBe('waiting');
+    await until(() => r.gateway.waiting.length === 1, 'the request');
+    r.gateway.refuse(pub(alice));
+    await until(() => r.gateway.alerts.attempts === before + 1, 'the phone gone');
+  }
+
+  async function answeredAfter(r: Room, wait: number): Promise<boolean> {
+    let answered = false;
+    void r.join(r.client(bob, { secret: SECRET })).then(() => {
+      answered = true;
+    });
+    await new Promise((done) => setTimeout(done, 20));
+    await r.clock.advance(wait);
+    await new Promise((done) => setTimeout(done, 20));
+    return answered;
+  }
+
+  it('a phone that comes back a few times slows itself, not the others', async () => {
+    const { room: r } = await campaign();
+    for (const wait of [0, 1000, 2000]) await comeAndGo(r, wait);
+    expect(await answeredAfter(r, 1000)).toBe(true);
+  });
+
+  it('a phone that comes back again and again slows everyone', async () => {
+    const { room: r } = await campaign();
+    for (const wait of [0, 1000, 2000, 4000, 8000]) await comeAndGo(r, wait);
+    expect(await answeredAfter(r, 1000)).toBe(false);
+  });
+
   it('forgives an abandoned handshake after a quiet half minute', async () => {
     const { room: r } = await campaign();
     expect(await rawHello(r, stranger, SECRET)).not.toBeNull();
@@ -163,7 +198,11 @@ describe('a table on the LAN', () => {
     const phones = Array.from({ length: 8 }, (_, i) => r.client(key(40 + i), { secret: SECRET }));
     for (const phone of phones) expect(await r.join(phone)).toBe('waiting');
     await until(() => r.gateway.waiting.length === 8, 'eight requests');
-    await expect(r.join(r.client(key(60), { secret: SECRET }))).rejects.toMatchObject({ code: 'closed' });
+    const ninth = r.client(key(60), { secret: SECRET });
+    await r.join(ninth);
+    await until(() => !ninth.connected, 'the ninth turned away');
+    expect(ninth.closedBy).toBe('full');
+    expect(r.gateway.alerts.attempts).toBe(0);
     expect(r.gateway.waiting).toHaveLength(8);
   });
 

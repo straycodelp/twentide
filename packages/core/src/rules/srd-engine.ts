@@ -145,6 +145,10 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       attunement: (id: string) => attuned.has(ids.resolve(id) ?? ''),
       spellClasses: (id: string) => spellClasses.get(ids.resolve(id) ?? '') ?? [],
       spell: (id: string) => spells.get(ids.resolve(id) ?? '') ?? null,
+      rollDie: (id: string) => {
+        const found = index.get(ids.resolve(id) ?? '')?.effects?.find((e) => e.type === 'rollDie');
+        return found?.type === 'rollDie' ? { die: found.die, on: found.on } : null;
+      },
       heroicInspiration: (id: string) => inspiration.get(ids.resolve(id) ?? '') ?? null,
       modes: (id: string) => modes.modes.get(ids.resolve(id) ?? '') ?? null,
       optionOf: (id: string) => modes.parents.get(ids.resolve(id) ?? '') ?? null,

@@ -206,3 +206,16 @@ test('narrow window: every section is within reach, and the line is under the ch
   await expect(page.getByText(/Quantità aumentata|Items added/)).toHaveCount(1);
 });
 
+
+test('settings: the DM lets through dice that differ from the rules', async ({ program }) => {
+  const { page } = program;
+  await campaignWithCharacter(program);
+  await openSection(page, /Campagna|Campaign/);
+  const setting = page.locator('.dice-setting');
+  const trust = setting.getByRole('radio', { name: either('Let them through', 'Lascia passare') });
+  await expect(trust).not.toBeChecked();
+  await trust.click();
+  await expect(trust).toBeChecked();
+  await setting.scrollIntoViewIfNeeded();
+  await program.shot('settings-dice');
+});

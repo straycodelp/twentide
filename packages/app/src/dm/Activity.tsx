@@ -6,7 +6,7 @@ import { useI18n } from '../i18n/index.ts';
 import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { useContent } from '../shared/content-context.ts';
 import { about, entryText } from '../shared/history-text.ts';
-import { commandLabel } from '../shared/outcome.ts';
+import { commandLabel, ruleText } from '../shared/outcome.ts';
 import { Badge, Btn, EmptyState, PageHeader, Panel } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 
@@ -34,6 +34,11 @@ export function Requests({ state, run }: { readonly state: CampaignState, readon
                 <div className="min-w-0 flex-1">
                   <h3 className="m-0 font-serif text-xl font-semibold">{commandLabel(t, p.command.type)}</h3>
                   <p className="m-0 mt-1">{about(t, content, state, p.command.args, locale)}</p>
+                  {p.exceptions?.map((rule) => (
+                    <p key={rule} className="m-0 mt-1 text-sm">
+                      {ruleText(t, rule)}
+                    </p>
+                  ))}
                   <p className="m-0 mt-1 text-sm text-muted-foreground">{t('dm.requests.from', { name: authorName(state, p) ?? t('common.unknown') })}</p>
                 </div>
                 <Btn variant="success" onClick={() => void run('approve', { command: key })}>
@@ -81,6 +86,11 @@ export function HistoryList({ bridge, state, at, run }: {
                     <span className="font-medium">{commandLabel(t, e.type)}</span>
                     <span className="text-sm text-muted-foreground"> {text}</span>
                   </span>
+                  {e.waived?.map((rule) => (
+                    <Badge key={rule} tone="pending">
+                      {ruleText(t, rule)}
+                    </Badge>
+                  ))}
                   {e.status !== 'accepted' && <Badge tone={e.status === 'rejected' ? 'error' : 'pending'}>{t(`status.${e.status}`)}</Badge>}
                   {/* Offered on what changed a character; the campaign's own commands have their screens. */}
                   {command !== undefined && (typeof e.summary['character'] === 'string' || (e.targets?.length ?? 0) > 0) && (

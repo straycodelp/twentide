@@ -13,6 +13,8 @@ import { ArgsError, type Args, type Author, type DropCode, type Handler, type Ou
 export const MAX_PENDING_PER_DEVICE = 100;
 /** The reason of an accepted fact that names a character who must save to keep concentrating, and the DC. */
 export const CONCENTRATION = 'concentration';
+/** The reason of an accepted fact that broke a rule the table does without. */
+export const HOUSE_RULE = 'houseRule';
 
 const reason = (code: string, params?: Reason['params']): Reason => (params ? { code, params } : { code });
 const rejected = (reasons: readonly Reason[], extra: Partial<Resolution> = {}): Resolution => ({ status: 'rejected', reasons, effects: [], ...extra });
@@ -156,7 +158,8 @@ export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type
   const checked = input.rules(input.state, { type: command.type, args }, effects);
   if (checked.hard.length > 0) return rejected(checked.hard);
   const houseRules = input.state.campaign.houseRules;
-  const broken: RuleId[] = [...new Set([...(result.broken ?? []), ...checked.broken])].filter((rule) => !Object.hasOwn(houseRules, rule));
+  const found: RuleId[] = [...new Set([...(result.broken ?? []), ...checked.broken])];
+  const broken = found.filter((rule) => !Object.hasOwn(houseRules, rule));
 
   const why: Reason[] = [];
   if (permission === 'approval' && !granted) why.push(reason('permission'));
@@ -166,8 +169,9 @@ export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type
   const said: Reason[] = [
     ...(result.capped ? [reason('capped')] : []),
     ...(result.saves ?? []).map(({ character, dc }) => reason(CONCENTRATION, { character, dc })),
+    ...found.filter((rule) => !broken.includes(rule)).map((rule) => reason(HOUSE_RULE, { rule })),
   ];
-  return { status: 'accepted', effects, ...rolls, ...exceptions, ...(said.length > 0 ? { reasons: said } : {}) };
+  return { status: 'accepted', effects: [...effects, ...(checked.follows ?? [])], ...rolls, ...exceptions, ...(said.length > 0 ? { reasons: said } : {}) };
 }
 
 /** The whole pipeline for a command that arrived at the table. */

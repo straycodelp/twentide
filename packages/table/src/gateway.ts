@@ -68,6 +68,10 @@ export const MAX_WAITING = 8;
 export const MAX_BACKOFF_MS = 60_000;
 /** Quiet time after which one abandoned attempt is forgiven. */
 export const STRIKE_DECAY_MS = 30_000;
+/** Devices whose abandoned attempts are remembered one by one. */
+const STRUCK_KEPT = 64;
+/** How often a device may come back and leave before it slows the others too: a page loaded again, a phone that slept. */
+export const FREE_RETURNS = 3;
 /** Abandoned attempts after which the DM is told that someone is trying to join. */
 export const ATTEMPTS_ALERT = 20;
 /** How long a request may wait for the DM before it is closed. */
@@ -104,6 +108,27 @@ export interface GatewayOptions {
   readonly categoryOf: ViewHistoryOptions['categoryOf']
   /** The bytes of a pack by hash; served only for the packs in a connection's view. */
   readonly packBytes?: (hash: string) => Promise<Uint8Array | null>
+}
+
+/** Abandoned attempts not yet forgiven, and when the last was. */
+interface Strikes {
+  readonly count: number
+  readonly at: number
+}
+
+/** Those of one device, and how many times it came back after the first. */
+interface Struck extends Strikes {
+  readonly returns: number
+}
+
+const NO_STRIKES: Strikes = { count: 0, at: 0 };
+
+const struckAgain = (strikes: Strikes, now: number): Strikes => ({ count: forgiven(strikes, now).count + 1, at: now });
+
+/** `strikes` less one for each quiet half minute since. */
+function forgiven(strikes: Strikes, now: number): Strikes {
+  const quiet = Math.floor((now - strikes.at) / STRIKE_DECAY_MS);
+  return quiet <= 0 || strikes.count === 0 ? strikes : { count: Math.max(0, strikes.count - quiet), at: strikes.at + quiet * STRIKE_DECAY_MS };
 }
 
 /** What the DM's window shows about attempts to join. */
@@ -173,9 +198,13 @@ export class Gateway {
   #derived: Readonly<Record<CharacterId, DerivedSheet>> = {};
   #halfOpen = 0;
   readonly #memberHalfOpen = new Map<string, Connection>();
-  /** Abandoned attempts not yet forgiven; sets the delay before answering the next stranger. */
-  #strikes = 0;
-  #struckAt = 0;
+  /**
+   * Slows every stranger but those with returns left: one for each new device that abandoned an attempt, and for each
+   * return past the free ones. A device that tries again and again for a code of its choice is slowed as many would be.
+   */
+  #strikes = NO_STRIKES;
+  /** By device: one with returns left slows only itself. */
+  readonly #struck = new Map<string, Struck>();
   #attempts = 0;
   #collisions = 0;
   readonly #ephemerals = new Map<string, string[]>();
@@ -230,22 +259,31 @@ export class Gateway {
     void session.queue.finish();
   }
 
-  #abandoned(): void {
-    this.#strikes++;
+  #abandoned(id: string): void {
     this.#attempts++;
     this.#notify();
     void this.#options.clock.now().then((now) => {
-      this.#struckAt = now;
+      const own = this.#struck.get(id);
+      const returns = own === undefined ? 0 : own.returns + 1;
+      if (own === undefined || returns > FREE_RETURNS) this.#strikes = struckAgain(this.#strikes, now);
+      this.#struck.delete(id);
+      this.#struck.set(id, { ...struckAgain(own ?? NO_STRIKES, now), returns });
+      const [oldest] = this.#struck.keys();
+      if (this.#struck.size > STRUCK_KEPT && oldest !== undefined) this.#struck.delete(oldest);
     });
   }
 
-  async #backoff(): Promise<number> {
-    const forgiven = Math.floor(((await this.#options.clock.now()) - this.#struckAt) / STRIKE_DECAY_MS);
-    if (forgiven > 0 && this.#strikes > 0) {
-      this.#strikes = Math.max(0, this.#strikes - forgiven);
-      this.#struckAt += forgiven * STRIKE_DECAY_MS;
-    }
-    return this.#strikes === 0 ? 0 : Math.min(MAX_BACKOFF_MS, 1000 * 2 ** (this.#strikes - 1));
+  #forgive(): void {
+    this.#strikes = NO_STRIKES;
+    this.#struck.clear();
+  }
+
+  async #backoff(id: string): Promise<number> {
+    const now = await this.#options.clock.now();
+    const own = this.#struck.get(id);
+    const everyone = own === undefined || own.returns >= FREE_RETURNS ? forgiven(this.#strikes, now).count : 0;
+    const count = Math.max(everyone, own === undefined ? 0 : forgiven(own, now).count);
+    return count === 0 ? 0 : Math.min(MAX_BACKOFF_MS, 1000 * 2 ** (count - 1));
   }
 
   stop(): void {
@@ -306,16 +344,16 @@ export class Gateway {
       return this.#memberHandshake(id, connection, noise, hello);
     }
     // Strangers with the secret: a bounded number at once, and slower after each abandoned attempt.
-    if (this.#halfOpen >= MAX_HALF_OPEN || this.#waitingCount() >= MAX_WAITING) return null;
+    if (this.#halfOpen >= MAX_HALF_OPEN) return null;
     this.#halfOpen++;
     try {
-      const delay = await this.#backoff();
+      const delay = await this.#backoff(id);
       if (delay > 0) await this.#options.clock.wait(delay);
       const session = await this.#complete(connection, noise, hello, admission);
-      if (!session) this.#abandoned();
+      if (!session) this.#abandoned(id);
       return session;
     } catch (error) {
-      this.#abandoned();
+      this.#abandoned(id);
       throw error;
     } finally {
       this.#halfOpen--;
@@ -354,8 +392,16 @@ export class Gateway {
     this.#replaceOlder(session);
     const promoted = await this.#options.table.read((state) => this.#enter(session, state));
     if (promoted) this.#notify();
+    else if (!session.admitted && this.#waitingCount() > MAX_WAITING) this.#noRoom(session);
     else if (!session.admitted) this.#arrived(session);
     return session;
+  }
+
+  /** Too many are waiting: the device is told, and leaving does not count as an abandoned attempt. */
+  #noRoom(session: Session): void {
+    this.#sessions.delete(session);
+    session.send({ t: 'closing', reason: 'full' });
+    void session.queue.finish();
   }
 
   /**
@@ -368,7 +414,7 @@ export class Gateway {
     const promoted = !session.admitted && allowed;
     if (promoted) {
       session.admitted = true;
-      this.#strikes = 0;
+      this.#forgive();
       session.send({ t: 'admitted' });
     }
     if (!session.admitted) return false;
@@ -598,7 +644,7 @@ export class Gateway {
       if (!session.admitted) {
         if (!allowed) continue;
         session.admitted = true;
-        this.#strikes = 0;
+        this.#forgive();
         waitingChanged = true;
         session.send({ t: 'admitted' });
       }
@@ -628,7 +674,7 @@ export class Gateway {
 
   #forget(session: Session): void {
     session.alive.stop();
-    if (this.#sessions.delete(session) && !session.admitted) this.#abandoned();
+    if (this.#sessions.delete(session) && !session.admitted) this.#abandoned(session.id);
   }
 
   #notify(): void {

@@ -56,12 +56,15 @@ export interface Author {
 /** A player's permission for a category and a scope. */
 export type PermissionCheck = (state: CampaignState, person: PersonId, category: Category, scope: Scope) => PermissionValue;
 
-/** Hard limits reject; broken rules need the DM's approval. */
+/**
+ * Hard limits reject; broken rules need the DM's approval. `follows`: changes elsewhere that come from the effects, in the
+ * same fact, which need no permission of their own.
+ */
 export type RulesCheck = (
   state: CampaignState,
   command: Pick<Command, 'type' | 'args'>,
   effects: readonly Effect[],
-) => { readonly hard: readonly Reason[], readonly broken: readonly RuleId[] };
+) => { readonly hard: readonly Reason[], readonly broken: readonly RuleId[], readonly follows?: readonly Effect[] };
 
 /** The parts of a fact that the pipeline decides. */
 export interface Resolution {

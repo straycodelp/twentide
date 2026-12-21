@@ -17,7 +17,7 @@ import type { DeviceStore } from './device-store.ts';
 import type { Invitation } from './join.ts';
 import { pageUpdates, type PageUpdates } from './updates.ts';
 
-export type Status = 'connecting' | 'online' | 'offline' | 'refused' | 'expired' | 'wrongTable' | 'elsewhere' | 'updating';
+export type Status = 'connecting' | 'online' | 'offline' | 'refused' | 'expired' | 'full' | 'wrongTable' | 'elsewhere' | 'updating';
 
 const RETRY_MIN_MS = 1000;
 const RETRY_MAX_MS = 10_000;
@@ -207,7 +207,7 @@ export class PlayerSession {
   #changed(): void {
     if (this.#status === 'online' && !this.client.connected && !this.#stopped) {
       const { closedBy } = this.client;
-      if (closedBy === 'refused' || closedBy === 'expired') this.#set(closedBy);
+      if (closedBy === 'refused' || closedBy === 'expired' || closedBy === 'full') this.#set(closedBy);
       else this.#retryLater();
       return;
     }

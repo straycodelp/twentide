@@ -1,6 +1,6 @@
 // What the history offers to undo, over facts of the real pipeline.
 import { describe, expect, it } from 'vitest';
-import { commandKey, history, type Command, type Fact, type HistoryEntry, type Viewer } from '../src/index.ts';
+import { commandKey, history, resultFor, type Command, type Fact, type HistoryEntry, type Viewer } from '../src/index.ts';
 import { ALICE, alice, aliceView, BOB, bob, handlers, HERO, pub, withHero, type Session } from './session.ts';
 
 const DM: Viewer = { person: '', isDm: true, session: 'open' };
@@ -63,6 +63,22 @@ describe('a request in the history', () => {
     expect(entryOf(s, asked)?.status).toBe('pending');
     s.dm('deny', { command: key(asked) });
     expect(entryOf(s, asked)?.status).toBe('rejected');
+  });
+});
+
+describe('a rule the table does without', () => {
+  const ALLY = 'chr_ally0001';
+  it('is told to the DM on the line that broke it, and never to a player', () => {
+    const s = withHero();
+    s.dm('createCharacter', { id: ALLY, name: 'Sef', species: 'srd52:species/elf', background: 'srd52:background/acolyte', abilities: { str: 10, dex: 12, con: 14, int: 10, wis: 16, cha: 12 }, class: 'srd52:class/cleric' });
+    for (const rule of ['effectDiffers', 'effectSource']) s.dm('setHouseRule', { rule, allow: true });
+    const source = { kind: 'die', entry: 'srd52:spell/guidance', die: 12, sign: 1, on: ['check'], spent: false };
+    const fact = s.send(alice, 'addEffect', { targets: { [HERO]: 'eff_guide001' }, effect: { source, cause: { character: HERO }, concentration: false, duration: null, lasts: 'removed' }, combat: null });
+    expect(fact.status).toBe('accepted');
+    expect(entryOf(s, fact)?.waived?.toSorted()).toEqual(['effectDiffers', 'effectSource']);
+    const player: Viewer = { person: ALICE, isDm: false, session: 'open' };
+    expect(entries(s, player).find((e) => e.at.seq === fact.seq)).not.toHaveProperty('waived');
+    expect(resultFor(fact, player)?.reasons ?? []).toEqual([]);
   });
 });
 

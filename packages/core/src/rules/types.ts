@@ -323,6 +323,8 @@ export interface RulesPacks {
   spellClasses(id: ContentId): readonly ContentId[];
   /** What casting the spell needs to know, or null when the id is not a spell. */
   spell(id: ContentId): SpellFacts | null;
+  /** The die that an entry in effect adds to rolls, or null when it adds none. */
+  rollDie(id: ContentId): RollDie | null;
   /** When a feature, trait or feat gives Heroic Inspiration by itself or null. */
   heroicInspiration(id: ContentId): InspirationGrant | null;
   /** How the modes of a feature work, or null when it has none. */
@@ -337,6 +339,11 @@ export interface RulesPacks {
   withSpell(id: ContentId): boolean;
   /** What of the packs does not count, for the DM: a name no pack has any more, or a fact the entry has got since. */
   readonly skipped: readonly Skipped[];
+}
+
+export interface RollDie {
+  readonly die: number;
+  readonly on: readonly ('attack' | 'save' | 'check')[];
 }
 
 /** The modes of a feature: its `option` entries, put on as active effects. */

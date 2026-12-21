@@ -168,6 +168,34 @@ test('casting: a spell proposes its effect and duration; the order says who is d
   await program.shot('fight-dying');
 });
 
+test('fight: what was cast before it is confirmed at the first turn, and what is over does not start counting', async ({ program }) => {
+  const { page } = program;
+  await openComet(program);
+  const openIvo = async (): Promise<void> => {
+    await openSection(page, either('Characters', 'Personaggi'));
+    await page.locator('button', { hasText: 'Ivo' }).first().click();
+    await expect(page.locator('.sheet-head')).toContainText('Ivo');
+  };
+  await openIvo();
+  await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
+  await page.getByRole('button', { name: /^(Cast|Lancia) / }).click();
+  await page.locator('.cast-panel').getByRole('button', { name: either('Cast', 'Lancia') }).click();
+  await expect(page.locator('.cast-panel')).toHaveCount(0);
+
+  await openSection(page, /Battaglia|Combat/);
+  await page.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
+  await page.getByRole('button', { name: /Inizia il round 1|Begin round 1/ }).click();
+  const dialog = page.getByRole('dialog');
+  const bless = dialog.getByRole('checkbox', { name: /(Bless|Benedizione).*Ivo/ });
+  await expect(bless).toBeChecked();
+  await program.shot('fight-begin-effects');
+  await bless.uncheck();
+  await dialog.getByRole('button', { name: /Inizia il round 1|Begin round 1/ }).click();
+  await expect(page.getByRole('button', { name: either('End my turn', 'Fine del mio turno') }).or(page.locator('.fight-head h2'))).toContainText('1');
+  await openIvo();
+  await expect(page.getByRole('button', { name: either('Make a save', 'Tira il salvezza') })).toHaveCount(0);
+});
+
 test('casting: a shared counter, a feature beside the spell, and the concentration save', async ({ program }) => {
   const { page } = program;
   await openComet(program);

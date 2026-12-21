@@ -8,7 +8,9 @@ import { cn } from '../ui/cn.ts';
 import { Badge, Btn, IconBtn, Panel } from '../ui/kit.tsx';
 import { Mark } from '../ui/mark.tsx';
 import { useReorder, type Step } from '../ui/useReorder.ts';
+import { BeginFight } from './BeginFight.tsx';
 import { EndFight } from './EndFight.tsx';
+import type { Lingering } from './lingering.ts';
 import type { Send } from './Play.tsx';
 
 const MAX_INITIATIVE = 99;
@@ -47,6 +49,8 @@ export interface Fight {
   readonly turn: CombatantId | 'hidden' | null
   /** In the order. */
   readonly fighters: readonly Fighter[]
+  /** The DM's only, before the first turn: the effects that start counting from it. */
+  readonly lingering?: readonly Lingering[] | undefined
 }
 
 interface Props {
@@ -368,9 +372,13 @@ export function CombatPanel(props: Props) {
               </Btn>
             )}
             <EndFight fight={fight} send={send} disabled={disabled} />
-            <Btn variant="primary" className="min-h-14 px-6 text-lg" disabled={disabled || fight.fighters.length === 0} onClick={() => send('nextTurn', { combat: fight.id, from: fight.turn })}>
-              {rolling ? t('fight.begin') : t('fight.next')} <ChevronRight className="size-5" aria-hidden />
-            </Btn>
+            {rolling ? (
+              <BeginFight fight={fight} send={send} disabled={disabled === true || fight.fighters.length === 0} />
+            ) : (
+              <Btn variant="primary" className="min-h-14 px-6 text-lg" disabled={disabled || fight.fighters.length === 0} onClick={() => send('nextTurn', { combat: fight.id, from: fight.turn })}>
+                {t('fight.next')} <ChevronRight className="size-5" aria-hidden />
+              </Btn>
+            )}
           </div>
         )}
       </div>

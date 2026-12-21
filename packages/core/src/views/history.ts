@@ -3,7 +3,7 @@ import { commandKey } from '../log/command.ts';
 import { decidedKey } from '../log/decision.ts';
 import type { Fact, Reason } from '../log/types.ts';
 import { DECIDE_TYPES, FINAL_TYPES, isUndoOf } from '../pipeline/decide.ts';
-import { CONCENTRATION } from '../pipeline/pipeline.ts';
+import { CONCENTRATION, HOUSE_RULE } from '../pipeline/pipeline.ts';
 import type { ConcentrationSave } from '../pipeline/types.ts';
 import type { CampaignState, Category } from '../state/types.ts';
 import type { CommandResult, HistoryEntry, HistoryTarget, Viewer } from './types.ts';
@@ -24,7 +24,7 @@ const PUBLIC_CATEGORIES: ReadonlySet<Category | 'campaign'> = new Set(['play', '
 export function filterReasons(reasons: readonly Reason[], viewer: Viewer): Reason[] {
   if (viewer.isDm) return [...reasons];
   // The saves reach the player of each character through the history.
-  const kept = reasons.filter((r) => r.code !== CONCENTRATION).map((r) => (PLAYER_REASONS.has(r.code) ? r : { code: NOT_POSSIBLE }));
+  const kept = reasons.filter((r) => r.code !== CONCENTRATION && r.code !== HOUSE_RULE).map((r) => (PLAYER_REASONS.has(r.code) ? r : { code: NOT_POSSIBLE }));
   return kept.filter((r, i) => r.code !== NOT_POSSIBLE || kept.findIndex((x) => x.code === NOT_POSSIBLE) === i);
 }
 
@@ -42,7 +42,8 @@ export function resultFor(fact: Fact, viewer: Viewer): CommandResult | null {
 }
 
 const touched = (fact: Fact): string[] => [
-  ...new Set(fact.effects.flatMap((e) => (e.path[0] === 'characters' && e.path[1] !== undefined ? [e.path[1]] : []))),
+  // The giver's numbers that follow a change are no event for who has the effect.
+  ...new Set(fact.effects.flatMap((e) => (e.path[0] === 'characters' && e.path[1] !== undefined && e.path[4] !== 'given' ? [e.path[1]] : []))),
 ];
 
 /** The person who sent the command of `fact`: a listed device, else the DM (whose devices hold a grant). */
@@ -143,7 +144,8 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
   const own = author === viewer.person;
   const undoable = fact.status === 'accepted' && fact.effects.length > 0 && !FINAL_TYPES.has(command.type) && (command.type === 'approve' ? viewer.isDm : !DECIDE_TYPES.has(command.type)) && (viewer.isDm || own);
   const saves = savesOf(fact, (id) => viewer.isDm || state.characters[id]?.owner === viewer.person);
-  const base = { at, time: fact.time, author, type: command.type, status: fact.status, undoable, ...saves };
+  const waived = viewer.isDm ? (fact.reasons ?? []).flatMap(({ code, params }) => (code === HOUSE_RULE && typeof params?.['rule'] === 'string' ? [params['rule']] : [])) : [];
+  const base = { at, time: fact.time, author, type: command.type, status: fact.status, undoable, ...saves, ...(waived.length > 0 && { waived }) };
   const targets = targetsOf(command.args);
   if (viewer.isDm || own) {
     const summary = scalars(command.args);

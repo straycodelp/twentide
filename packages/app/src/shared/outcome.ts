@@ -33,3 +33,9 @@ export const REMOVALS: readonly string[] = ['removeItem', 'forgetSpell', 'endEff
 
 /** What deserves a notice: what takes much away, gives much back, or changes something off the screen. */
 export const NOTIFIED: ReadonlySet<string> = new Set(['applyDamage', 'heal', 'setTempHp', 'shortRest', 'longRest', 'gainLevel', 'gainLevels', 'damageTargets', 'healTargets', 'removeLevel', 'castSpell', ...REMOVALS]);
+
+/** A rule that a command broke, in words. */
+export function ruleText(t: Translate, rule: string): string {
+  const key = `rule.${rule}`;
+  return has(key) ? t(key) : t('reason.rules');
+}

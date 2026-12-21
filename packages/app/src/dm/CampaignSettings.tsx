@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/index.ts';
 import { PageHeader, Tabs } from '../ui/kit.tsx';
 import { Backups } from './Backups.tsx';
 import type { Run } from './desk.ts';
+import { DiceSetting } from './DiceSetting.tsx';
 import { MonsterSetting } from './MonsterSetting.tsx';
 import { Packs } from './Packs.tsx';
 import { Permissions } from './Permissions.tsx';
@@ -33,6 +34,7 @@ export function CampaignSettings({ name, state, run, bridge, backup, packs, unre
       {part === 'permissions' && (
         <>
           <Permissions state={state} run={run} />
+          <DiceSetting state={state} run={run} />
           <MonsterSetting state={state} run={run} />
         </>
       )}

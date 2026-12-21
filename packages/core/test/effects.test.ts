@@ -196,6 +196,48 @@ describe('dice', () => {
   });
 });
 
+describe('dice the rules do not give', () => {
+  const die = (more: object = {}) => effect({ ...blessDie, ...more }, { cause: { character: CLERIC }, lasts: 'removed' });
+  const give = (s: Session, more: object = {}, id = 'eff_bless001') => s.send(bob, 'addEffect', { targets: { [CLERIC]: id }, effect: die(more), combat: null });
+  /** Where nobody asks whether Sef has Bless: only the die is looked at. */
+  const ready = (): Session => {
+    const s = party();
+    expect(s.dm('setHouseRule', { rule: 'effectSource', allow: true }).status).toBe('accepted');
+    return s;
+  };
+
+  it('pass when they are what the spell says', () => {
+    expect(give(ready()).status).toBe('accepted');
+  });
+
+  it('wait for the DM when bigger, against, or on other rolls', () => {
+    for (const more of [{ die: 12 }, { sign: -1 }, { on: ['check'] }]) {
+      const fact = give(ready(), more);
+      expect(fact.status).toBe('pending');
+      expect(fact.exceptions).toEqual(['effectDiffers']);
+    }
+  });
+
+  it("follow the sheet for a bard's inspiration, which grows", () => {
+    const s = party();
+    const bard = 'chr_bard0001';
+    s.dm('createCharacter', { id: bard, name: 'Lio', species: 'srd52:species/elf', background: 'srd52:background/acolyte', abilities: { str: 10, dex: 12, con: 14, int: 10, wis: 10, cha: 16 }, class: 'srd52:class/bard' });
+    s.dm('assignCharacter', { character: bard, person: BOB });
+    s.dm('setPermissions', { category: 'play', scope: 'others', value: 'yes' });
+    const inspire = (faces: number, id: string) =>
+      s.send(bob, 'addEffect', { targets: { [bard]: id }, effect: effect({ kind: 'die', entry: 'srd52:feature/bard-bardic-inspiration', die: faces, sign: 1, on: ['check'], spent: true }, { cause: { character: bard } }), combat: null });
+    expect(inspire(8, 'eff_inspire1')).toMatchObject({ status: 'pending', exceptions: ['effectDiffers'] });
+    expect(inspire(6, 'eff_inspire2').status).toBe('accepted');
+  });
+
+  it('count at once and are marked for the DM alone where the table does without the rule', () => {
+    const s = ready();
+    s.dm('setHouseRule', { rule: 'effectDiffers', allow: true });
+    const fact = give(s, { die: 12 });
+    expect(fact).toMatchObject({ status: 'accepted', reasons: expect.arrayContaining([{ code: 'houseRule', params: { rule: 'effectDiffers' } }]) });
+  });
+});
+
 describe('overrides', () => {
   it('a fixed value replaces the base, and active effects still add on top', () => {
     const s = withHero();

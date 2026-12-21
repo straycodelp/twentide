@@ -104,6 +104,17 @@ function valueAt(state: CampaignState, path: Path): unknown {
 
 const same = (a: unknown, b: unknown): boolean => a !== undefined && canonicalJson(a as Json) === canonicalJson(b as Json);
 
+/** The giver's numbers on an effect follow the giver: an undo works them out again rather than putting old ones back. */
+const isGiven = ({ path }: Effect): boolean => path.length === 5 && path[0] === 'characters' && path[2] === 'effects' && path[4] === 'given';
+
+const bare = (value: unknown): unknown => ({ ...(value as object), given: null });
+
+/** An active effect as it is now, when it is `prev` with other numbers of its giver; else null. */
+function sameButGiven(path: Path, current: unknown, prev: unknown): Json | null {
+  if (path.length !== 4 || path[0] !== 'characters' || path[2] !== 'effects' || current === null || typeof current !== 'object') return null;
+  return same(bare(current), bare(prev)) ? (current as Json) : null;
+}
+
 type Limit = NonNullable<Handler['limit']>;
 type Floor = NonNullable<Handler['floor']>;
 const noLimit: Limit = () => null;
@@ -160,6 +171,11 @@ function inverseNow(state: CampaignState, effects: readonly Effect[], limit: Lim
       }
       continue;
     }
+    const live = effect.op === 'drop' ? sameButGiven(effect.path, current, effect.prev) : null;
+    if (effect.op === 'drop' && live !== null) {
+      out.push({ ...effect, prev: live });
+      continue;
+    }
     const expected = effect.op === 'put' && effect.prev === null ? undefined : effect.prev;
     if (expected === undefined ? current !== undefined : !same(current, expected)) return 'superseded';
     out.push(effect);
@@ -202,7 +218,7 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
   if (applied.sv !== STATE_SCHEMA_VERSION) throw new Error(`the fact that applied ${target} was not converted`);
 
   const handler = Object.hasOwn(input.handlers, original.type) ? input.handlers[original.type] : undefined;
-  const inverse = inverseNow(input.state, applied.effects, handler?.limit ?? noLimit, handler?.floor ?? zero);
+  const inverse = inverseNow(input.state, applied.effects.filter((e) => !isGiven(e)), handler?.limit ?? noLimit, handler?.floor ?? zero);
   if (inverse === 'superseded') return no('superseded');
   // Nothing left to undo: every target is gone.
   if (inverse.skipped > 0 && inverse.effects.length === 0) return no('superseded');
@@ -211,7 +227,8 @@ function undo(input: PipelineInput, author: Author, target: string, { granted }:
     ...(inverse.capped || held.capped ? [{ code: 'capped' }] : []),
     ...(inverse.skipped > 0 ? [{ code: 'skipped' }] : []),
   ];
-  const resolution: Resolution = { status: 'accepted', effects: held.effects, resolves: target, ...(reasons.length > 0 ? { reasons } : {}) };
+  const { follows = [] } = input.rules(input.state, { type: 'undo', args: original.args }, held.effects);
+  const resolution: Resolution = { status: 'accepted', effects: [...held.effects, ...follows], resolves: target, ...(reasons.length > 0 ? { reasons } : {}) };
   if (author.isDm) return resolution;
 
   // The original command's permission, applied to the inverse effects.
