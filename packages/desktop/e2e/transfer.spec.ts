@@ -19,7 +19,7 @@ test('a character is exported to a file and imported from it', async ({ program 
   await page.getByRole('button', { name: either('Export…', 'Esporta…') }).click();
   expect(await name).toBe('vex.twentide.json');
   const file = JSON.parse(readFileSync(path, 'utf8')) as { characters: Record<string, unknown>[] };
-  expect(file).toMatchObject({ kind: 'export', format: 1, characters: [{ name: 'Vex' }] });
+  expect(file).toMatchObject({ kind: 'export', format: 2, characters: [{ name: 'Vex' }] });
 
   // Beside the good one, one from a pack this campaign does not have.
   writeFileSync(path, JSON.stringify({ ...file, characters: [...file.characters, { ...file.characters[0], name: 'Moth', species: 'far:species/mothfolk' }] }));

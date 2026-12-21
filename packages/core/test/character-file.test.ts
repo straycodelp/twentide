@@ -119,7 +119,8 @@ describe('a character file', () => {
     expect(problem('not json')).toBe('notExport');
     expect(problem([])).toBe('notExport');
     expect(problem({ kind: 'pack', format: 2 })).toBe('pack');
-    expect(problem({ ...file, format: 2, entries: {} })).toBe('newer');
+    expect(problem({ ...file, format: 3, entries: {} })).toBe('newer');
+    expect(problem({ ...file, format: 1 })).toBeNull();
     expect(problem({ ...file, sv: STATE_SCHEMA_VERSION + 1 })).toBe('newer');
     expect(problem({ ...file, characters: [{ ...file.characters[0], exhaustion: 1.5 }] })).toBe('damaged');
     expect(problem({ ...file, characters: [] })).toBe('damaged');

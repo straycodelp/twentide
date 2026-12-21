@@ -4,7 +4,9 @@ import { STATE_SCHEMA_VERSION } from '../state/migrations.ts';
 import type { Character } from '../state/types.ts';
 import { detach, readCarried, type CarriedCharacter } from './carried.ts';
 
-export const EXPORT_FORMAT = 1;
+/** Written today; the files of the formats before it are still read. 2: a character may have `experience`, which a program of format 1 would take for damage. */
+export const EXPORT_FORMAT = 2;
+const READABLE_FORMATS = [1, EXPORT_FORMAT] as const;
 export const EXPORT_SUFFIX = '.twentide.json';
 /** The largest file worth reading, in bytes. */
 export const MAX_EXPORT_BYTES = 10 * 1024 * 1024;
@@ -30,7 +32,7 @@ export type ReadCharacterFile =
 
 const version = v.pipe(v.number(), v.integer(), v.minValue(1));
 const head = v.looseObject({ kind: v.literal('export'), format: version, sv: version });
-const body = v.strictObject({ kind: v.literal('export'), format: v.literal(EXPORT_FORMAT), sv: version, characters: v.pipe(v.array(v.unknown()), v.minLength(1), v.maxLength(MAX_CHARACTERS)) });
+const body = v.strictObject({ kind: v.literal('export'), format: v.picklist(READABLE_FORMATS), sv: version, characters: v.pipe(v.array(v.unknown()), v.minLength(1), v.maxLength(MAX_CHARACTERS)) });
 
 export const characterFile = (characters: readonly Character[]): CharacterFile => ({
   kind: 'export',
