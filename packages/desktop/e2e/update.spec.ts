@@ -37,6 +37,7 @@ test('update: a player’s page reloads as the new build and picks up where it w
   await player.evaluate(() => (window as unknown as { sockets: WebSocket[] }).sockets.at(-1)?.close());
 
   await expect(build).toHaveAttribute('content', NEW_BUILD, { timeout: 25_000 });
-  await expect(player.locator('.menu-item.active')).toHaveText(/Impostazioni|Settings/);
+  // Settings is behind "More" on a phone, so the page itself says where it is.
+  await expect(player.getByRole('heading', { name: /^(Aspetto|Appearance)$/ })).toBeVisible();
   await expect(player.locator('.banner')).toHaveCount(0);
 });

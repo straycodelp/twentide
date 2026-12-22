@@ -9,6 +9,7 @@ import { downloadJson } from '../shared/download.ts';
 import { ContentSelect } from '../shared/ContentSelect.tsx';
 import { PlayControls } from '../shared/Play.tsx';
 import { Sheet } from '../shared/Sheet.tsx';
+import { Stash } from '../shared/Stash.tsx';
 import { Fold } from '../ui/Fold.tsx';
 import { Btn, EmptyState, Overlay, PageHeader, Panel } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
@@ -231,6 +232,7 @@ export function Characters({ view, run }: { readonly view: DmView, readonly run:
           ))}
         </div>
       )}
+      <Stash stash={view.state.stash} party={characters.map((c) => ({ id: c.id, name: c.name }))} send={send} isDm />
       {archived.length > 0 && <Archived characters={archived} run={run} onOpen={setPicked} />}
     </section>
   );

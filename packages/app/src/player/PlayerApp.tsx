@@ -13,6 +13,7 @@ import { Settings } from '../shared/Settings.tsx';
 import type { Party } from '../shared/EffectsPanel.tsx';
 import { Shell } from '../shared/Shell.tsx';
 import { classLine, Sheet } from '../shared/Sheet.tsx';
+import { Stash } from '../shared/Stash.tsx';
 import { characterVitals, summaryVitals } from '../shared/vitals.ts';
 import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
@@ -249,6 +250,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const current = mine.find((c) => c.id === picked) ?? mine[0];
   const others = Object.values(view.characters).filter((c): c is CharacterSummary => !view.me.characters.includes(c.id));
   const send: Send = (type, args) => void session.client.submit(type, args);
+  const party: readonly Party[] = [...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))];
   const savingFor = saving === null ? undefined : view.characters[saving.character];
   const saver = saving && savingFor && isWhole(savingFor) ? { character: savingFor, dc: saving.dc } : null;
   const healing = view.campaign.settings.permissions.play?.others;
@@ -259,7 +261,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const items = [
     { id: 'mine' as const, label: t('player.myCharacters'), short: t('nav.short.mine') },
     ...(fight ? [{ id: 'fight' as const, label: t('fight.title'), count: turn ? 1 : undefined }] : []),
-    ...(others.length > 0 ? [{ id: 'party' as const, label: t('player.others'), short: t('nav.short.party') }] : []),
+    { id: 'party' as const, label: t('player.others'), short: t('nav.short.party') },
     { id: 'requests' as const, label: t('player.requests'), short: t('nav.short.requests'), count: waiting },
     { id: 'history' as const, label: t('history.title') },
     { id: 'settings' as const, label: t('common.settings') },
@@ -290,7 +292,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
         <section>
           {mine.length === 0 && <Status>{t('player.noCharacter')}</Status>}
           {mine.length > 1 && current && <Segmented className="mb-3" label={t('player.myCharacters')} value={current.id} options={mine.map((c) => ({ id: c.id, label: c.name }))} onChange={setPicked} />}
-          {current && <OwnCharacter key={current.id} character={current} session={session} experience={view.campaign.settings.advancement === 'experience'} combat={fight?.id ?? null} waiting={view.pending} party={[...mine.map((c) => ({ id: c.id, name: c.name, mine: true })), ...others.map((c) => ({ id: c.id, name: c.name, mine: false }))]} />}
+          {current && <OwnCharacter key={current.id} character={current} session={session} experience={view.campaign.settings.advancement === 'experience'} combat={fight?.id ?? null} waiting={view.pending} party={party} />}
         </section>
       )}
       {section === 'party' && (
@@ -339,6 +341,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
               </Panel>
             ))}
           </div>
+          <Stash stash={view.stash} party={party} send={send} disabled={!online} />
         </section>
       )}
       {section === 'requests' && <Requests session={session} names={namesOf(view)} />}

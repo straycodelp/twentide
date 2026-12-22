@@ -27,6 +27,12 @@ interface Given {
   readonly roll?: Roll
 }
 
+/** What a die can give back, for a number rolled by hand; null when `expr` has no die to roll. */
+export function rollRange(expr: string): { readonly min: number, readonly max: number } | null {
+  const { count, sides, bonus } = parsed(expr);
+  return count === 0 ? null : { min: count + bonus, max: count * sides + bonus };
+}
+
 /** What the dice give; null when `told` is a number they cannot. */
 function rolled(expr: string, told: number | undefined, dice: Dice): Given | null {
   const { count, sides, bonus } = parsed(expr);

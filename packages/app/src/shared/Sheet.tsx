@@ -114,7 +114,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
         </>
       )}
       {shown === 'spells' && sheet && <SpellsSection character={character} sheet={sheet} force={force} send={send} disabled={disabled} party={spellParty} combat={combat} />}
-      {shown === 'inventory' && <Inventory character={character} sheet={sheet} send={send} force={force} disabled={disabled} />}
+      {shown === 'inventory' && <Inventory character={character} sheet={sheet} send={send} force={force} disabled={disabled} party={spellParty} isDm={canForce} />}
       {shown === 'features' && sheet && (
         <>
           <FeaturesTab character={character} sheet={sheet} send={send} disabled={disabled} use={use} />

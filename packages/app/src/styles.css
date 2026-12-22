@@ -113,6 +113,8 @@ button:disabled { opacity: 0.45; cursor: default; }
   /* What opens the entries that do not fit takes a place like theirs; inside it they are a plain list. */
   .menu > div { flex: 1 1 0; min-width: 5rem; display: flex; flex-direction: column; }
   .menu > div > .menu-item { flex: 1; }
+  /* The bar is under the notices, and its open menu would be too. */
+  .side:has(.menu-more) { z-index: 60; }
   .menu-more { display: flex; flex-direction: column; gap: 0.25rem; }
   .menu-more .menu-item { flex: none; flex-direction: row; justify-content: flex-start; gap: 0.7rem; min-height: 2.75rem; padding: 0.35rem 0.6rem; font-size: 1rem; text-align: left; }
   .menu-more .menu-item .count { position: static; }

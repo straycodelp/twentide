@@ -7,6 +7,7 @@ import { cn } from '../ui/cn.ts';
 import { Btn, Overlay, Warning } from '../ui/kit.tsx';
 import { SaveDialog } from './Concentration.tsx';
 import { useContent } from './content-context.ts';
+import { RestDialog } from './RestDialog.tsx';
 import type { Send } from './Play.tsx';
 
 const MAX_AMOUNT = 100_000;
@@ -132,33 +133,6 @@ function AmountDialog({ character, max, mode, title, send, onClose, onHit }: {
         {mode === 'temp' && <p className="m-0 text-sm text-muted-foreground">{t('qa.tempNoStack')}</p>}
         <Btn variant={mode === 'damage' ? 'danger' : mode === 'heal' ? 'success' : 'primary'} disabled={amount === 0} onClick={apply} className="min-h-14 text-lg">
           {t('qa.apply')}
-        </Btn>
-      </div>
-    </Overlay>
-  );
-}
-
-function RestDialog({ character, mode, title, send, onClose }: {
-  readonly character: Character
-  readonly mode: 'short' | 'long'
-  readonly title: string
-  readonly send: Send
-  readonly onClose: () => void
-}) {
-  const { t } = useI18n();
-  return (
-    <Overlay open onClose={onClose} title={`${title} · ${character.name}`}>
-      <div className="mx-auto flex max-w-md flex-col gap-3 text-base leading-relaxed">
-        <p className="m-0">{t(mode === 'short' ? 'qa.shortRest' : 'qa.longRest')}</p>
-        <Btn
-          variant="primary"
-          className="min-h-14"
-          onClick={() => {
-            send(mode === 'short' ? 'shortRest' : 'longRest', { character: character.id });
-            onClose();
-          }}
-        >
-          {t(mode === 'short' ? 'qa.finishShort' : 'qa.finishLong')}
         </Btn>
       </div>
     </Overlay>
