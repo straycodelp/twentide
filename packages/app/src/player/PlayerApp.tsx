@@ -15,6 +15,7 @@ import { Shell } from '../shared/Shell.tsx';
 import { classLine, Sheet } from '../shared/Sheet.tsx';
 import { Stash } from '../shared/Stash.tsx';
 import { characterVitals, summaryVitals } from '../shared/vitals.ts';
+import { NOTHING_LOOKED, SearchPage } from '../shared/SearchPage.tsx';
 import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
 import { Emblem } from '../ui/mark.tsx';
@@ -198,7 +199,7 @@ function Downloading({ session }: { readonly session: PlayerSession }) {
 
 const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
 
-type Section = 'mine' | 'fight' | 'party' | 'requests' | 'history' | 'settings';
+type Section = 'mine' | 'fight' | 'party' | 'search' | 'requests' | 'history' | 'settings';
 
 /** State that a reload of the page keeps, in this tab. */
 function useKept<T extends string | null>(key: string, initial: T): [T, (value: T) => void] {
@@ -242,6 +243,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const [saving, setSaving] = useState<{ readonly character: string, readonly dc: number | undefined } | null>(null);
   useSaves(view, push, dismiss, (character) => void askDue(character).then((dc) => setSaving({ character, dc: dc ?? undefined })));
   const [section, setSection] = useKept<Section>('twentide-section', 'mine');
+  const [looked, setLooked] = useState(NOTHING_LOOKED);
   const mine = view.me.characters.flatMap((id) => {
     const c = view.characters[id];
     return c && isWhole(c) ? [c] : [];
@@ -262,6 +264,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     { id: 'mine' as const, label: t('player.myCharacters'), short: t('nav.short.mine') },
     ...(fight ? [{ id: 'fight' as const, label: t('fight.title'), count: turn ? 1 : undefined }] : []),
     { id: 'party' as const, label: t('player.others'), short: t('nav.short.party') },
+    { id: 'search' as const, label: t('search.title') },
     { id: 'requests' as const, label: t('player.requests'), short: t('nav.short.requests'), count: waiting },
     { id: 'history' as const, label: t('history.title') },
     { id: 'settings' as const, label: t('common.settings') },
@@ -344,6 +347,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
           <Stash stash={view.stash} party={party} send={send} disabled={!online} />
         </section>
       )}
+      {section === 'search' && <SearchPage looked={looked} onChange={setLooked} />}
       {section === 'requests' && <Requests session={session} names={namesOf(view)} />}
       {section === 'history' && <History view={view} session={session} />}
       {section === 'settings' && <Settings />}

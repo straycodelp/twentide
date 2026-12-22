@@ -5,6 +5,7 @@ import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext } from '../shared/content-context.ts';
 import { DueSavesContext, dueSaves, type AskDue } from '../shared/due-saves.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
+import { NOTHING_LOOKED, SearchPage } from '../shared/SearchPage.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import { Shell } from '../shared/Shell.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
@@ -19,7 +20,7 @@ import { useDesk } from './desk.ts';
 import { FightTab } from './Fight.tsx';
 import { Players } from './JoinPanel.tsx';
 
-const TABS = ['join', 'requests', 'fight', 'characters', 'encounters', 'history', 'campaign', 'settings'] as const;
+const TABS = ['join', 'requests', 'fight', 'characters', 'encounters', 'search', 'history', 'campaign', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 const SHORT: Readonly<Partial<Record<Tab, MessageKey>>> = { campaign: 'nav.short.campaign', settings: 'nav.short.settings' };
@@ -27,7 +28,7 @@ const SHORT: Readonly<Partial<Record<Tab, MessageKey>>> = { campaign: 'nav.short
 const RANK: Readonly<Partial<Record<Tab, number>>> = { fight: 0, characters: 1, join: 2 };
 
 /** The tab that starts each group of the menu. */
-const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', history: 'nav.world', campaign: 'nav.settings' };
+const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', search: 'nav.world', campaign: 'nav.settings' };
 
 function NewCampaign({ bridge, onRestored }: { readonly bridge: DeskBridge, readonly onRestored: () => void }) {
   const { t } = useI18n();
@@ -91,6 +92,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const [restored, setRestored] = useState(false);
   const [tab, setTab] = useState<Tab>('join');
   const [visit, setVisit] = useState(0);
+  const [looked, setLooked] = useState(NOTHING_LOOKED);
   const { content, failed } = useProgramContent(bridge, snapshot?.packs.map((p) => p.hash).join(' ') ?? '');
   const askDue = useCallback<AskDue>(
     async (character) => {
@@ -169,6 +171,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
           {tab === 'characters' && <Characters view={view} run={run} />}
           {tab === 'encounters' && <Encounters view={view} run={run} onFight={() => setTab('fight')} />}
           {tab === 'fight' && <FightTab view={view} run={run} removed={() => bridge.removedMonsters()} />}
+          {tab === 'search' && <SearchPage looked={looked} onChange={setLooked} />}
           {tab === 'requests' && <Requests state={view.state} run={run} />}
           {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
           {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} skipped={snapshot.skippedContent} />}

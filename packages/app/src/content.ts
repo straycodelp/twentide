@@ -24,18 +24,22 @@ import { activationsOf, castingActivation, type Activation } from './shared/acti
 import { remindersOf, type Roll } from './shared/reminders.ts';
 import { readDuration, type SpellDuration } from './shared/spell-duration.ts';
 
-interface EntryText {
+export interface EntryText {
+  /** The texts of a kind of its own (a species' traits, what a feat asks) are read by their key. */
+  readonly [key: string]: string | undefined
   readonly name?: string
   readonly desc?: string
   readonly duration?: string
   readonly castingTime?: string
 }
 
-interface PackEntry {
+export interface PackEntry {
   readonly kind: string
   /** The class of a subclass, the species of a lineage. */
   readonly parent?: string
   readonly visibility?: 'dm'
+  /** What the entry gives; only those that name another entry are read here. */
+  readonly effects?: readonly { readonly type: string, readonly id?: string }[]
   readonly data?: { readonly class?: string, readonly level?: number, readonly builtIn?: boolean } & Readonly<Record<string, unknown>>
   readonly text: { readonly en?: EntryText, readonly it?: EntryText }
 }
@@ -47,6 +51,8 @@ interface PackFile {
 
 export interface Content {
   readonly nameOf: (id: string, locale: Locale) => string
+  /** The entry an id stands for, as its pack has it; null when no pack has it. */
+  readonly entry: (id: string) => PackEntry | null
   /** The entry's description in `locale`, else in another language; empty when it has none. */
   readonly descOf: (id: string, locale: Locale) => string
   /** The entries offered in pickers; a player is never offered a DM-only one. */
@@ -101,6 +107,7 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
       const name = entry?.text[locale]?.name ?? entry?.text.en?.name ?? entry?.text.it?.name;
       return name ?? id.slice(id.indexOf('/') + 1);
     },
+    entry: (id) => entryOf(id) ?? null,
     descOf: (id, locale) => {
       const entry = entryOf(id);
       return entry?.text[locale]?.desc ?? entry?.text.en?.desc ?? entry?.text.it?.desc ?? '';
