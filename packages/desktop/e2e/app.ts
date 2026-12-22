@@ -19,9 +19,9 @@ export interface Program {
 }
 
 /** Starts the program on `data`: a data folder of its own is a PC of its own, since the keys at rest are sealed with it. */
-export async function launch(data: string, port = '0'): Promise<ElectronApplication> {
+export async function launch(data: string, port = '0', program = DESKTOP): Promise<ElectronApplication> {
   const env = { ...process.env, TWENTIDE_PORT: port } as Record<string, string>;
-  return electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: DESKTOP, env });
+  return electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: program, env });
 }
 
 export const test = base.extend<{ program: Program, emulated: boolean }>({

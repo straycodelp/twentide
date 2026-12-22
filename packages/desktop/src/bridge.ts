@@ -53,8 +53,10 @@ export type PickedPack =
   | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'mistakes' | 'unsupported', readonly detail: string }
 
 export interface DeskSnapshot {
-  /** `damaged`: the campaign database cannot be read, and only a restore helps. */
-  readonly phase: 'new' | 'open' | 'damaged' | 'newer'
+  /** `damaged`: the campaign database cannot be read, and only a restore helps. `failed`: it can, but did not open. */
+  readonly phase: 'new' | 'open' | 'damaged' | 'newer' | 'failed'
+  /** Why it did not open, and the folder of its data; only when `failed`. */
+  readonly failure: { readonly detail: string, readonly folder: string } | null
   readonly campaign: { readonly id: string, readonly name: string } | null
   /** Join URLs to show as QR: the one the table listens on first, then the other addresses it could use. */
   readonly joinUrls: readonly string[]
@@ -80,6 +82,8 @@ export interface DeskBridge {
   refuse(key: string): Promise<void>
   /** Moves the table to another of this PC's addresses: the QR's host. */
   listenOn(address: string): Promise<void>
+  /** Opens again a campaign that did not open. */
+  retry(): Promise<void>
   history(): Promise<HistoryEntry[]>
   /** The monsters taken out of the order of the fight that is on. */
   removedMonsters(): Promise<RemovedMonster[]>
@@ -113,6 +117,7 @@ export const CHANNELS = {
   submit: 'twentide:submit',
   refuse: 'twentide:refuse',
   listenOn: 'twentide:listenOn',
+  retry: 'twentide:retry',
   history: 'twentide:history',
   removedMonsters: 'twentide:removedMonsters',
   packs: 'twentide:packs',

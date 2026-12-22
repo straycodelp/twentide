@@ -35,9 +35,13 @@ const otherLicences = (): Plugin => ({
   },
 });
 
+/** The program's version: the pages it serves are of the same release. */
+const VERSION = (JSON.parse(readFileSync(new URL('../desktop/package.json', import.meta.url), 'utf8')) as { version: string }).version;
+
 // Relative asset paths: the same build is served over HTTP to phones and loaded from disk by the PC program.
 export default defineConfig({
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(VERSION) },
   plugins: [react(), tailwindcss(), buildName(), otherLicences()],
   // A font is a file of its own: the page's policy allows no data: URL for one.
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 4000, assetsInlineLimit: 0, license: { fileName: LICENCES } },

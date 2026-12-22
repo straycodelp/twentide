@@ -151,6 +151,7 @@ export const en = {
   'spells.grantedNumbers': 'DC {dc} · attack {attack} · {ability}',
   'ui.dismiss': 'Dismiss',
   'credits.title': 'Credits and licences',
+  'credits.version': 'Version {version}',
   'credits.program': 'Twentide. Copyright (C) 2026 straycodelp. Free software under the GNU Affero General Public License, version 3, with no warranty.',
   'credits.libraries': 'Licences of the libraries',
   'common.unitsHint': 'Used on this device only. Distances are kept in feet.',
@@ -734,6 +735,10 @@ export const en = {
   'dm.backup.restore': 'Restore',
   'dm.newer.title': 'This campaign needs a newer version',
   'dm.newer.body': 'It was saved by a newer version of the program. Nothing is lost: update this one to open it.',
+  'dm.failed.title': 'The campaign did not open',
+  'dm.failed.body': 'Nothing has been deleted. Try again; if it keeps failing, restore a backup. Before converting a campaign saved by an older version, the program keeps a copy of it in the data folder.',
+  'dm.failed.folder': 'Data folder: {folder}',
+  'dm.failed.retry': 'Try again',
   'dm.damaged.title': 'The campaign cannot be read',
   'dm.damaged.body': 'The database is damaged. Restore a backup to continue; the damaged file is kept.',
 

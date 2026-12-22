@@ -153,6 +153,20 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
       </Gate>
     );
   }
+  if (snapshot.phase === 'failed') {
+    return (
+      <Gate title={t('dm.failed.title')}>
+        <LanguagePicker />
+        <p>{t('dm.failed.body')}</p>
+        <p className="m-0 text-sm break-all text-muted-foreground">{snapshot.failure?.detail}</p>
+        <p className="m-0 text-sm break-all text-muted-foreground">{t('dm.failed.folder', { folder: snapshot.failure?.folder ?? '' })}</p>
+        <Btn variant="primary" onClick={() => void bridge.retry().catch((failure: unknown) => console.warn(failure))}>
+          {t('dm.failed.retry')}
+        </Btn>
+        <Restore bridge={bridge} onRestored={() => setRestored(true)} />
+      </Gate>
+    );
+  }
   if (snapshot.phase === 'damaged') {
     return (
       <Gate title={t('dm.damaged.title')}>

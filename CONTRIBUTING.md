@@ -16,8 +16,9 @@ Bug reports and ideas are welcome as issues. Before a large change, open an issu
 | `npm run check` | types, lint and tests: it must pass |
 | `npm test -- <part of a file name>` | only some tests |
 | `npm run shots` | end-to-end tests, with screenshots. Like the demo, it opens windows |
+| `npm run upgrade -- <commit>` | builds the program of that commit, then checks that its campaign opens in this one |
 
-`npm start` and `npm run dev` open the campaigns of the installed program, which must be closed: work on a copy, or use the demo.
+`npm start` and `npm run dev` keep their campaigns apart from those of the installed program, in `Twentide-dev` beside its data folder.
 
 The commits before the rules engine became a submodule, on 19 December 2026, do not build.
 

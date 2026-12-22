@@ -32,6 +32,7 @@ export function Settings() {
         <PanelHeader title={t('credits.title')} />
         <div className="flex flex-col gap-3 p-5 text-sm leading-relaxed text-muted-foreground">
           <p className="m-0">{t('credits.program')}</p>
+          <p className="m-0">{t('credits.version', { version: __APP_VERSION__ })}</p>
           {attribution.map((line) => (
             <p key={line} className="m-0 whitespace-pre-line wrap-anywhere">{line}</p>
           ))}

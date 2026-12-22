@@ -60,6 +60,8 @@ const NETWORK_CHECK_MS = 5000;
 const PROFILE_EVERY = 12;
 /** The name Windows files notifications under; the installer's `appId`. */
 const APP_ID = 'app.twentide.desktop';
+/** Closes the program already open, as its "Quit" does; for an installer that is about to replace it. */
+const QUIT_SWITCH = '--quit';
 
 function readPacks(): PackFile[] {
   return PACK_PATHS.map((path) => {
@@ -139,6 +141,8 @@ class Program {
   readonly #dir: string;
   readonly #dbPath: string;
   readonly #backups: Backups;
+  /** Why the campaign did not open; the window offers to try again or to restore. */
+  #failure: string | null = null;
   #picked: { readonly path: string, readonly newKeys: boolean } | null = null;
   #pickedPack: CheckedPack | null = null;
   /** The table is closing to open again: nothing is told to the window meanwhile. */
@@ -173,7 +177,7 @@ class Program {
 
   async start(): Promise<void> {
     await this.#openDatabase();
-    if (this.#storage && (await readCampaign(this.#storage))) await this.#open();
+    if (this.#storage && (await readCampaign(this.#storage))) await this.#tryOpen();
     this.#backups.start();
     this.#serveBridge();
     this.#shell.start();
@@ -214,8 +218,9 @@ class Program {
       ...portFromEnv(),
       ...at,
     });
-    const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
+    // Held from here, so that what fails next still stops it.
     this.#host = host;
+    const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
     this.#dm = dm;
     dm.onChange(() => this.#push());
     host.gateway.onWaiting(() => this.#push());
@@ -224,6 +229,25 @@ class Program {
     this.#network = setInterval(() => void this.#followNetwork(), NETWORK_CHECK_MS);
     void this.#checkProfile(host);
     return { host, dm };
+  }
+
+  /** Opens the table, or keeps why it could not for the window: nothing on disk is taken away. */
+  async #tryOpen(at: { readonly listen?: string, readonly port?: number } = {}): Promise<TableClient | null> {
+    this.#failure = null;
+    try {
+      return (await this.#open(at)).dm;
+    } catch (error) {
+      console.error(error);
+      await this.#closeTable();
+      this.#failure = error instanceof Error ? error.message : String(error);
+      return null;
+    }
+  }
+
+  async #retry(): Promise<void> {
+    if (this.#host || !this.#failure) throw new Error('there is nothing to try again');
+    await this.#tryOpen();
+    this.#push();
   }
 
   #requireStorage(): SqliteStorage {
@@ -309,11 +333,8 @@ class Program {
     this.#reopening = true;
     try {
       await this.#closeTable();
-      await whenView((await this.#open(lanAddresses().includes(at.listen) ? at : { port: at.port })).dm);
-    } catch (error) {
-      // No table is left to show; the campaign is stored, and the next start opens it.
-      dialog.showErrorBox('Twentide', error instanceof Error ? error.message : String(error));
-      app.quit();
+      const dm = await this.#tryOpen(lanAddresses().includes(at.listen) ? at : { port: at.port });
+      if (dm) await whenView(dm);
     } finally {
       this.#reopening = false;
     }
@@ -416,7 +437,7 @@ class Program {
     if (damaged && existsSync(this.#dbPath)) renameSync(this.#dbPath, join(this.#dir, `damaged_${fileStamp()}.db`));
     putInPlace();
     await this.#openDatabase();
-    await this.#open();
+    await this.#tryOpen();
     this.#push();
   }
 
@@ -430,10 +451,13 @@ class Program {
     const dm = this.#dm;
     const backup = this.#backups.status;
     if (!host || !dm) {
-      return { phase: this.#storage ? 'new' : this.#unusable, campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup, packs: [], unreadablePacks: [], skippedContent: [] };
+      const phase = this.#failure ? 'failed' : this.#storage ? 'new' : this.#unusable;
+      const failure = this.#failure ? { detail: this.#failure, folder: this.#dir } : null;
+      return { phase, failure, campaign: null, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup, packs: [], unreadablePacks: [], skippedContent: [] };
     }
     return {
       phase: 'open',
+      failure: null,
       campaign: { id: host.record.id, name: host.record.name },
       // On the loopback address no phone can reach the table: no QR.
       joinUrls: host.address === LOOPBACK ? [] : host.joinUrls(),
@@ -482,6 +506,10 @@ class Program {
       // Only adding a pack sets the packs: the table must hold the bytes it pins.
       if (type === 'setPacks') throw new Error('packs are changed in the campaign settings');
       return commandKey(await this.#dm.submit(type, args as Record<string, unknown>));
+    });
+    ipcMain.handle(CHANNELS.retry, (event) => {
+      this.#fromApp(event);
+      return this.#retry();
     });
     ipcMain.handle(CHANNELS.history, (event) => {
       this.#fromApp(event);
@@ -580,11 +608,16 @@ class Program {
   }
 }
 
-// One program per campaign file: a second start only brings the first window forward.
-if (!app.requestSingleInstanceLock()) app.quit();
+// Run from the repository, the program keeps its data apart from the installed one, whose campaigns it could convert to
+// a format the installed one does not read yet.
+if (!app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) app.setPath('userData', join(app.getPath('appData'), 'Twentide-dev'));
+
+// One program per campaign file: a second start only brings the first window forward, or closes it. It exits without
+// saving anything: on a first run it would write its own encryption key over the one the campaign's keys are sealed with.
+if (!app.requestSingleInstanceLock() || process.argv.includes(QUIT_SWITCH)) app.exit(0);
 else {
   let program: Program | null = null;
-  app.on('second-instance', () => program?.show());
+  app.on('second-instance', (_event, argv) => (argv.includes(QUIT_SWITCH) ? app.quit() : program?.show()));
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', () => program?.quitting());
   app.on('will-quit', (event) => {
