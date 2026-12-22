@@ -96,6 +96,8 @@ export interface ItemInstance {
   /** Worn or held. */
   readonly equipped: boolean
   readonly attuned: boolean
+  /** Of an item a feature made: it goes at that rest of who made it, whoever carries it. */
+  readonly lasts?: { readonly until: 'shortRest' | 'longRest', readonly of: CharacterId }
 }
 
 export interface Coins {

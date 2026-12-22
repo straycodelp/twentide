@@ -36,6 +36,7 @@ import { knownHitDice, missingClassWarnings, withMissingClasses, type Completed 
 import { srdPlay } from './srd-engine-play.ts';
 import { grantedOf } from './srd-engine-spells.ts';
 import { withUnattuned } from './srd-engine-unattuned.ts';
+import { indexMakes } from './making.ts';
 import { indexModes, type ModeIndex } from './modes.ts';
 import { byLiveKey, counterIds, liveChoiceKey } from './stored-ids.ts';
 import { indexFacts } from './pack-facts.ts';
@@ -139,6 +140,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
     };
     const casting = indexCasting(entries, spellOf);
     const charges = indexCharges(entries, index);
+    const makes = indexMakes(entries, resolve);
     const handle: RulesPacks = Object.freeze({
       engine: VERSION,
       // Every entry of every pack, whether or not the engine computes it: a character may use a text-only entry.
@@ -160,6 +162,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       livesWith: (resource: string) => modes.counters.get(counter(resource)) ?? null,
       incapacitates: (id: string) => incapacitating.has(ids.resolve(id) ?? ''),
       withSpell: (id: string) => casting.withSpell.has(ids.resolve(id) ?? ''),
+      makes: (id: string) => makes.get(ids.resolve(id) ?? '') ?? null,
       skipped: onlyOnce([...composed.skipped, ...modes.skipped, ...casting.skipped]),
     });
     indexes.set(handle, index);

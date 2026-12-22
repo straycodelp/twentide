@@ -36,6 +36,7 @@ const GRANTS = ['longRest', 'turnStart'] as const;
 export interface PlayFacts {
   readonly modes?: (ModesData & { readonly by: string }) | undefined;
   readonly withSpell: boolean;
+  readonly makes?: { readonly items: readonly string[]; readonly lasts?: 'shortRest' | 'longRest' | undefined; readonly slot?: number | undefined } | undefined;
   readonly inspiration?: (typeof GRANTS)[number] | undefined;
   readonly incapacitates: boolean;
   readonly counters: readonly CounterFacts[];

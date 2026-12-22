@@ -7,10 +7,11 @@ import { effectId } from '../ids.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Overlay, Switch, Warning } from '../ui/kit.tsx';
 import { CastFeature } from './CastFeature.tsx';
-import { resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
+import { Costs } from './Costs.tsx';
 import { EffectFields, MAX_ROUNDS, whole, type Lasts } from './EffectFields.tsx';
 import type { Party } from './EffectsPanel.tsx';
+import { MakeItems } from './MakeItems.tsx';
 import type { Send } from './Play.tsx';
 import { RichText } from './RichText.tsx';
 import { castWithUse } from './spell-sources.ts';
@@ -27,9 +28,9 @@ interface Context {
 
 /** A feature has something to use when it has modes, makes items or takes something from a counter. */
 const usable = (content: Content, character: Character, sheet: DerivedSheet, feature: string): boolean =>
-  content.rules.modes(feature) !== null || costOf(character, sheet, feature).length > 0;
+  content.rules.modes(feature) !== null || content.rules.makes(feature) !== null || costOf(character, sheet, feature).length > 0;
 
-/** The button of each usable entry, and the dialog it opens: the casting, when a use only casts a spell. */
+/** The button of each usable entry, and the dialog it opens: the casting, when a use only casts a spell, or the items it makes. */
 export function useFeatureUse({ sheet, send, ...rest }: Omit<Context, 'sheet' | 'send'> & { readonly sheet: DerivedSheet | null, readonly send: Send | undefined }): {
   readonly use: ((feature: string) => ReactNode) | undefined
   readonly dialog: ReactNode
@@ -42,12 +43,18 @@ export function useFeatureUse({ sheet, send, ...rest }: Omit<Context, 'sheet' | 
   const use = (feature: string): ReactNode => {
     if (!usable(content, rest.character, sheet, feature)) return null;
     const casts = castOf(feature) !== null;
+    const makes = content.rules.makes(feature) !== null;
     return (
-      <Btn size="sm" variant={casts ? 'accent' : 'outline'} disabled={rest.disabled} aria-label={t(casts ? 'cast.withFeature' : 'use.title', { feature: content.nameOf(feature, locale) })} onClick={() => setOpen(feature)}>
-        {t(casts ? 'cast.button' : 'use.button')}
+      <Btn size="sm" variant={casts ? 'accent' : 'outline'} disabled={rest.disabled} aria-label={t(casts ? 'cast.withFeature' : makes ? 'make.title' : 'use.title', { feature: content.nameOf(feature, locale) })} onClick={() => setOpen(feature)}>
+        {t(casts ? 'cast.button' : makes ? 'make.button' : 'use.button')}
       </Btn>
     );
   };
+  const making = open === null ? null : content.rules.makes(open);
+  if (open !== null && making) {
+    const { character, disabled } = rest;
+    return { use, dialog: <MakeItems key={open} character={character} sheet={sheet} send={send} disabled={disabled} feature={open} facts={making} onDone={() => setOpen(null)} /> };
+  }
   const casting = open === null ? null : castOf(open);
   if (open !== null && casting) return { use, dialog: <CastFeature key={open} {...rest} {...casting} feature={open} sheet={sheet} send={send} onDone={() => setOpen(null)} /> };
   const dialog = open !== null && (
@@ -146,18 +153,5 @@ function UseFeature({ character, sheet, feature, send, disabled, party, combat, 
         {t('use.button')}
       </Btn>
     </div>
-  );
-}
-
-function Costs({ character, costs }: { readonly character: Character, readonly costs: ReturnType<typeof costOf> }) {
-  const { t, locale } = useI18n();
-  const { nameOf } = useContent();
-  if (costs.length === 0) return <p className="m-0 text-sm text-muted-foreground">{t('use.noCost')}</p>;
-  return (
-    <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm text-muted-foreground">
-      {costs.map(({ resource, amount }) => (
-        <li key={resource.id}>{t('use.cost', { n: amount, pool: resourceName(t, (id) => nameOf(id, locale), resource), left: usesLeft(character, resource) })}</li>
-      ))}
-    </ul>
   );
 }

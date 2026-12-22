@@ -17,6 +17,7 @@ import { dyingHandlers } from './dying.ts';
 import { add, done, drop, own, put, refuse } from './effects.ts';
 import { itemInstanceId } from './inventory.ts';
 import { MAX_INSPIRATION, gainInspiration, grantsInspiration, inspirationHandlers } from './inspiration.ts';
+import { goesAt, madeByAnother, madeDrops } from './making.ts';
 import { recharge } from './recharge.ts';
 
 const MAX_AMOUNT = 100_000;
@@ -242,15 +243,16 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
     });
   };
 
-  /** A rest, with what ends at it; a long one also gives Heroic Inspiration where a feature says so. */
+  /** A rest, with what ends at it, and the items the character made until then, whoever carries them; a long one also gives Heroic Inspiration where a feature says so. */
   const rest = (kind: 'shortRest' | 'longRest'): Handler['resolve'] => (state, args, dice) => {
     const a = parseArgs(restSchema, args);
     return withSheet(state, a.character, (c, sheet) => {
       const before = countersOf(c);
       const inspired = kind === 'longRest' && grantsInspiration(packs, sheet, 'longRest') ? gainInspiration(c) : [];
-      const items = recharge(packs, c, kind, a.regained ?? {}, dice);
+      const kept = Object.fromEntries(Object.entries(c.inventory).filter(([, item]) => !goesAt(item, c.id, kind)));
+      const items = recharge(packs, { ...c, inventory: kept }, kind, a.regained ?? {}, dice);
       if ('reject' in items) return items;
-      return { ...items, effects: [...counterEffects(c, before, rules[kind](before, sheet)), ...items.effects, ...emptied(c, sheet, kind), ...restDrops(c, kind), ...inspired] };
+      return { ...items, effects: [...counterEffects(c, before, rules[kind](before, sheet)), ...items.effects, ...emptied(c, sheet, kind), ...restDrops(c, kind), ...madeDrops(state, c, kind), ...inspired] };
     });
   };
 
@@ -272,7 +274,7 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
     spendSlot: play(spendSlot),
     restoreSlot: play(restoreSlot),
     spendHitDie: play(spendHitDie),
-    shortRest: play(rest('shortRest')),
-    longRest: play(rest('longRest')),
+    shortRest: { ...play(rest('shortRest')), consequential: madeByAnother },
+    longRest: { ...play(rest('longRest')), consequential: madeByAnother },
   };
 }

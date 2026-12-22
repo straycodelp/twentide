@@ -5,6 +5,7 @@ import type { Fact, Reason } from '../log/types.ts';
 import { DECIDE_TYPES, FINAL_TYPES, isUndoOf } from '../pipeline/decide.ts';
 import { CONCENTRATION, HOUSE_RULE } from '../pipeline/pipeline.ts';
 import type { ConcentrationSave } from '../pipeline/types.ts';
+import { madeByAnother } from '../commands/making.ts';
 import type { CampaignState, Category } from '../state/types.ts';
 import type { CommandResult, HistoryEntry, HistoryTarget, Viewer } from './types.ts';
 import { authorPerson, inParty, visibilityNow } from './view.ts';
@@ -40,6 +41,12 @@ export function resultFor(fact: Fact, viewer: Viewer): CommandResult | null {
     at: { epoch: fact.epoch, seq: fact.seq },
   };
 }
+
+const RESTS: ReadonlySet<string> = new Set(['shortRest', 'longRest']);
+
+/** The fact without the items a rest took from others, made by who rested: no event for who carried them. */
+const withoutMade = (fact: Fact): Fact =>
+  RESTS.has(fact.command?.type ?? '') ? { ...fact, effects: fact.effects.filter((e) => e.path[0] !== 'stash' && !madeByAnother(e)) } : fact;
 
 const touched = (fact: Fact): string[] => [
   // The giver's numbers that follow a change are no event for who has the effect.
@@ -138,7 +145,8 @@ function savesOf(fact: Fact, mine: (character: string) => boolean): { saves?: re
 }
 
 /** One fact as `viewer` sees it in the history, or null when it is not for them. */
-export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, { categoryOf }: ViewHistoryOptions): HistoryEntry | null {
+export function historyEntry(state: CampaignState, recorded: Fact, viewer: Viewer, { categoryOf }: ViewHistoryOptions): HistoryEntry | null {
+  const fact = withoutMade(recorded);
   const at = { epoch: fact.epoch, seq: fact.seq };
   if (fact.kind === 'system') {
     const type = fact.system?.type ?? 'system';
@@ -149,7 +157,7 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
   if (!command) return null;
   const author = authorOf(state, fact);
   const own = author === viewer.person;
-  const undoable = fact.status === 'accepted' && fact.effects.length > 0 && !FINAL_TYPES.has(command.type) && (command.type === 'approve' ? viewer.isDm : !DECIDE_TYPES.has(command.type)) && (viewer.isDm || own);
+  const undoable = fact.status === 'accepted' && recorded.effects.length > 0 && !FINAL_TYPES.has(command.type) && (command.type === 'approve' ? viewer.isDm : !DECIDE_TYPES.has(command.type)) && (viewer.isDm || own);
   const saves = savesOf(fact, (id) => viewer.isDm || state.characters[id]?.owner === viewer.person);
   const waived = viewer.isDm ? (fact.reasons ?? []).flatMap(({ code, params }) => (code === HOUSE_RULE && typeof params?.['rule'] === 'string' ? [params['rule']] : [])) : [];
   const base = { at, time: fact.time, author, type: command.type, status: fact.status, undoable, ...saves, ...(waived.length > 0 && { waived }) };

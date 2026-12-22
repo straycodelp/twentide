@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { HistoryEntry } from '@twentide/core';
 import type { Content } from '../src/content.ts';
 import { translate } from '../src/i18n/index.ts';
-import { entryText, type Known } from '../src/shared/history-text.ts';
+import { about, entryText, type Known } from '../src/shared/history-text.ts';
 
 const content = { nameOf: (id: string) => `[${id}]` } as unknown as Content;
 const known: Known = {
@@ -31,6 +31,11 @@ describe('a line of the history', () => {
     expect(text({ ...known, characters: { chr_vex: { name: 'Vex', inventory: { itm_old: { entry: 'demo:item/lamp' } } } } }, given)).toBe('Vex → Party stash · [demo:item/lamp] · ×2');
     expect(text(known, { from: 'stash', to: 'chr_gone', instance: 'itm_old', id: 'itm_new', quantity: 1 })).toBe('Party stash → ?');
     expect(text(known, { stash: 1, item: 'demo:item/lamp', quantity: 1 })).toBe('Party stash · [demo:item/lamp]');
+  });
+
+  it('says what a feature would make', () => {
+    const items = { itm_a: { item: 'demo:item/tonic', quantity: 2 }, itm_b: { item: 'demo:item/venom', quantity: 1 } };
+    expect(about(translate('en'), content, known, { character: 'chr_vex', feature: 'demo:feature/brews', items }, 'en')).toBe('Vex · [demo:feature/brews] · [demo:item/tonic] ×2, [demo:item/venom]');
   });
 
   it('names a monster of a fight that is over from the entry itself', () => {

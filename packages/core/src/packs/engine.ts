@@ -191,6 +191,7 @@ function playOf({ id, kind, data, effects, use, counters, incapacitates, from, p
   return {
     modes: use.modes === undefined ? ofData.modes : { ...use.modes, by: by('modes') },
     withSpell: use.withSpell === true || ofData.withSpell,
+    makes: use.makes,
     inspiration: use.inspiration ?? ofData.inspiration,
     incapacitates: incapacitates || ofData.incapacitates,
     counters: [...counters, ...ofData.counters],

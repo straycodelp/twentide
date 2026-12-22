@@ -56,7 +56,7 @@ const OWN_CHARACTER: Listed<Character> = {
   spells: true, text: true, arms: true, hp: true, deathSaves: true, hitDice: true, exhaustion: true, conditions: true, slots: true,
   resources: true, concentration: true, inspiration: true, experience: true, experienceLent: true, forms: true, inventory: true, coins: true, effects: true, overrides: true,
 };
-const OWN_ITEM: Listed<ItemInstance> = { entry: true, shownAs: true, quantity: true, charges: true, used: true, equipped: true, attuned: true };
+const OWN_ITEM: Listed<ItemInstance> = { entry: true, shownAs: true, quantity: true, charges: true, used: true, equipped: true, attuned: true, lasts: true };
 const OWN_EFFECT: Listed<ActiveEffect> = {
   source: true, cause: true, addedBy: true, group: true, concentration: true, duration: true, ends: true, lasts: true, given: true,
 };

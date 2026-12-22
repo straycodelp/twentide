@@ -33,7 +33,10 @@ const characterClass = v.pipe(
   v.check((c) => c.hpRolls.length === c.levels, 'one roll of hit points for each level'),
 );
 
-const item = v.strictObject({ entry: id, shownAs: v.nullable(id), quantity: integer(1, MAX_NUMBER), charges: counter, used: counter, equipped: v.boolean(), attuned: v.boolean() });
+const item = v.strictObject({
+  entry: id, shownAs: v.nullable(id), quantity: integer(1, MAX_NUMBER), charges: counter, used: counter, equipped: v.boolean(), attuned: v.boolean(),
+  lasts: v.exactOptional(v.strictObject({ until: v.picklist(['shortRest', 'longRest']), of: characterId })),
+});
 
 /** Once detached, an effect names nobody but the character itself. */
 const effect = v.strictObject({
@@ -97,11 +100,16 @@ function detachedEffect(c: Character, e: ActiveEffect): ActiveEffect {
   return { ...e, cause: own ? e.cause : null, addedBy: '', concentration: held ? e.concentration : null, ends: null };
 }
 
+/** Items made until a rest, as made by the character `of`: who made them may not be where it goes, and they would never end. */
+const madeBy = (inventory: Character['inventory'], of: string): Character['inventory'] =>
+  Object.fromEntries(Object.entries(inventory).map(([key, i]) => [key, i.lasts === undefined ? i : { ...i, lasts: { ...i.lasts, of } }]));
+
 /** The character as it leaves its campaign. */
 export function detach(character: Character): CarriedCharacter {
   const { owner: _owner, rev: _rev, archived: _archived, ...kept } = character;
   return {
     ...kept,
+    inventory: madeBy(character.inventory, character.id),
     conditions: Object.fromEntries(Object.keys(character.conditions).map((condition) => [condition, {}])),
     effects: Object.fromEntries(Object.entries(character.effects).map(([key, e]) => [key, detachedEffect(character, e)])),
   };
@@ -136,5 +144,5 @@ export function renamed(c: CarriedCharacter, to: string, addedBy: string): Carri
       { ...e, addedBy, group: groupOf(e.group), cause: e.cause && { character: to }, concentration: e.concentration && (concentration?.id ?? null) },
     ]),
   );
-  return { ...c, id: to, concentration, effects };
+  return { ...c, id: to, concentration, effects, inventory: madeBy(c.inventory, to) };
 }

@@ -335,7 +335,8 @@ function full(): Character {
   const s = armedMage();
   correct(s, { field: 'resourceUsed', resource: RECOVERY, from: 0, to: 1 });
   const c = hero(s);
-  return { ...c, archived: true, experience: 300, resources: { ...c.resources, 'uses:filled': { used: 0, held: 1 } } };
+  const inventory = Object.fromEntries(Object.entries(c.inventory).map(([id, item]) => [id, { ...item, lasts: { until: 'longRest' as const, of: HERO } }]));
+  return { ...c, archived: true, experience: 300, inventory, resources: { ...c.resources, 'uses:filled': { used: 0, held: 1 } } };
 }
 
 describe('the list of stored fields is whole', () => {

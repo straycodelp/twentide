@@ -73,6 +73,7 @@ export const CHARACTER_FIELDS = {
   arms: { by: ['setArms'] },
   'hp.damage': { by: ['applyDamage', 'heal', 'damageTargets', 'healTargets'] },
   'hp.temp': { correct: 'tempHp' },
+  'inventory.*.lasts': { by: ['makeItems', 'removeItem'] },
   'hp.bonusMax': { correct: 'bonusMax' },
   'deathSaves.successes': { correct: 'deathSaves' },
   'deathSaves.failures': { correct: 'deathSaves' },

@@ -5,11 +5,12 @@ import { headFields, kindOf, parseWith, plainRecord, structureProblems, texts } 
 import { DATA_KINDS, dataProblems, TEXT_KINDS } from './data.ts';
 import { effectSchema, effectsIn, type Effect } from './effects.ts';
 import { actionProblems } from './monster.ts';
-import { contentId, integer, strict } from './vocabulary.ts';
+import { contentId, idOf, integer, strict } from './vocabulary.ts';
 
 const maybe = v.optional;
 const MAX_MODES = 10;
 const MAX_ROUNDS = 14_400;
+const MAX_MADE = 100;
 
 const useSchema = v.pipe(
   strict({
@@ -25,10 +26,20 @@ const useSchema = v.pipe(
     ),
     /** Used in the casting of a spell, with its cost (Metamagic). */
     withSpell: maybe(v.literal(true)),
+    /** Items it puts in the inventory until a rest, each for its cost. */
+    makes: maybe(
+      strict({
+        items: v.pipe(v.array(idOf('item')), v.minLength(1), v.maxLength(MAX_MADE)),
+        lasts: maybe(v.picklist(['shortRest', 'longRest'])),
+        /** A spell slot of this level or higher makes one too. */
+        slot: maybe(integer(1, 9)),
+      }),
+    ),
     /** Gives Heroic Inspiration by itself: at a long rest, or at the start of the turn. */
     inspiration: maybe(v.picklist(['longRest', 'turnStart'])),
   }),
   v.check((use) => use.modes === undefined || use.withSpell === undefined, 'withSpell is for a feature with no modes'),
+  v.check((use) => use.makes === undefined || (use.modes === undefined && use.withSpell === undefined), 'makes is for a feature with no modes and no withSpell'),
 );
 export type Use = v.InferOutput<typeof useSchema>;
 

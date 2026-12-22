@@ -3,7 +3,6 @@ import { Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { type Character, type DerivedSheet } from '@twentide/core';
 import { concentrationId, effectId } from '../ids.ts';
-import { cn } from '../ui/cn.ts';
 import { Btn, Overlay, Switch, Warning } from '../ui/kit.tsx';
 import { useI18n, type Translate } from '../i18n/index.ts';
 import { resourceName } from './class-numbers.tsx';
@@ -11,18 +10,12 @@ import { EffectFields, FIELD, MAX_ROUNDS, whole, type Lasts } from './EffectFiel
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
 import { SpellFeatures, useSpellFeatures } from './SpellFeatures.tsx';
+import { PayWays, slotWays, type Way } from './PayWays.tsx';
 import type { Send } from './Play.tsx';
 import { RichText } from './RichText.tsx';
 
 const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'] as const;
-const MAX_LEVEL = 9;
 const MAX_COINS = 1_000_000;
-
-interface Way {
-  readonly key: string
-  readonly label: string
-  readonly pay: Record<string, unknown> | null
-}
 
 /** Who casts, and where. */
 export interface CastContext {
@@ -91,15 +84,7 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
         {ways.length === 0 ? (
           <p className="m-0 text-sm text-muted-foreground">{t('cast.noWay')}</p>
         ) : (
-          <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-            <legend className="mb-1 p-0 text-sm font-semibold text-foreground">{t('cast.pay')}</legend>
-            {ways.map((w) => (
-              <label key={w.key} className={cn('m-0 flex min-h-12 cursor-pointer flex-row items-center gap-3 rounded-md border px-3 text-base', w.key === way?.key ? 'border-primary bg-primary/10' : 'border-border')}>
-                <input type="radio" className="size-5 min-h-0 accent-primary" name={`pay-${spell}`} checked={w.key === way?.key} onChange={() => setPick(w.key)} />
-                {w.label}
-              </label>
-            ))}
-          </fieldset>
+          <PayWays name={spell} title={t('cast.pay')} ways={ways} picked={way?.key} onPick={setPick} />
         )}
         <SpellFeatures character={character} beside={beside} />
         {beside.short(use) && <Warning>{t('use.short')}</Warning>}
@@ -144,14 +129,7 @@ function waysToCast(
 ): Way[] {
   if (facts.level === 0) return [{ key: 'free', label: t('cast.free'), pay: null }];
   const ways: Way[] = sheet.grantedSpells.some((g) => g.spell === spell && g.atWill) ? [{ key: 'free', label: t('cast.atWill'), pay: null }] : [];
-  for (let level = facts.level; level <= MAX_LEVEL; level++) {
-    const left = (sheet.spellSlots[level - 1] ?? 0) - (character.slots.used[String(level)] ?? 0);
-    if (left > 0) ways.push({ key: `slot:${level}`, label: t('cast.slot', { level: String(level), left: String(left) }), pay: { slot: level } });
-  }
-  const pact = sheet.pactSlots;
-  if (pact && pact.level >= facts.level && pact.count - character.slots.pactUsed > 0) {
-    ways.push({ key: 'pact', label: t('cast.pact', { level: String(pact.level), left: String(pact.count - character.slots.pactUsed) }), pay: { pact: true } });
-  }
+  ways.push(...slotWays(character, sheet, facts.level, t));
   for (const resource of sheet.resources) {
     if (resource.spell === spell || resource.casts?.includes(spell) === true) ways.push({ key: `use:${resource.id}`, label: t('cast.use', { name: resourceName(t, nameOf, resource) }), pay: { use: resource.id } });
   }

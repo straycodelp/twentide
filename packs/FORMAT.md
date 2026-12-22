@@ -429,10 +429,14 @@ of `choose`); `featCategory` (feats of this category from other packs are offere
 |---|---|
 | `modes` | the entry's `option` children can be switched on: `max?` at once (1), `duration?` `{ rounds, at: "start" \| "end" }`, `lasts?` until `shortRest`, `longRest` (the default) or `removed`, `pays?`, `freeChangeWith?` |
 | `withSpell` | `true`: used while casting a spell, with its cost. Not together with `modes` |
+| `makes` | the entry puts items in the inventory of whoever has it: `items` (ids), `lasts?` until the `longRest` (the default) or `shortRest` of who made them, `slot?` (1-9: a spell slot of that level or higher makes one too). Not together with `modes` or `withSpell` |
 | `inspiration` | gives Heroic Inspiration at a `longRest` or at `turnStart` |
 
 `pays` says when the cost is due: `always` (the default), `start` (changing mode is free) or `change` (only changing is paid).
 With `freeChangeWith`, changing is free for a character that has that entry.
+
+Each item made takes the entry's cost once: a use of its counter, or what it `spends`. So a feature that prepares three potions a day has `uses`
+with a `term` of 3. The items left go at that rest of who made them, whoever carries them.
 
 ## When a pack is refused
 

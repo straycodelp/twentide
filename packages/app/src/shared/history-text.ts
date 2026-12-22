@@ -34,6 +34,17 @@ function coinsOf(t: Translate, coins: unknown): string | undefined {
   return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
+/** What a feature makes, each with how many. */
+function madeOf(content: Content, items: unknown, locale: 'en' | 'it'): string | undefined {
+  if (typeof items !== 'object' || items === null) return undefined;
+  const parts = Object.values(items).flatMap((made: unknown) => {
+    const { item, quantity } = (made ?? {}) as Record<string, unknown>;
+    if (typeof item !== 'string') return [];
+    return [`${content.nameOf(item, locale)}${typeof quantity === 'number' && quantity > 1 ? ` ×${quantity}` : ''}`];
+  });
+  return parts.length > 0 ? parts.join(', ') : undefined;
+}
+
 /** The character and what else a command names, as words. */
 export function about(t: Translate, content: Content, known: Known, args: Readonly<Record<string, unknown>>, locale: 'en' | 'it'): string {
   // An import carries the whole character, under no id of this campaign.
@@ -54,7 +65,7 @@ export function about(t: Translate, content: Content, known: Known, args: Readon
   const entry = typeof args['entry'] === 'string' ? content.nameOf(args['entry'], locale) : undefined;
   const level = typeof args['level'] === 'number' ? t('sheet.slotLevel', { level: String(args['level']) }) : undefined;
   const numbers = ['amount', 'die', 'roll'].flatMap((k) => (typeof args[k] === 'number' || typeof args[k] === 'string' ? [String(args[k])] : []));
-  return [character ?? name, stash, hands, cls, subclass, entry, ...used, condition, level, item, quantity, coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
+  return [character ?? name, stash, hands, cls, subclass, entry, ...used, condition, level, item, quantity, madeOf(content, args['items'], locale), coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
 }
 
 /** The targets of a command on several creatures, each with its amount; one gone from the fight is a question mark. */

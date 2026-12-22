@@ -161,6 +161,7 @@ function extensionProblems(key: string, e: ContentExtension, others: readonly An
     ...(e.parent !== undefined && e.parent !== entry.parent ? ['another parent'] : []),
     ...(twice.length > 0 ? [`already given: ${twice.join(', ')}`] : []),
     ...(has(use, e.use, 'modes') && has(use, e.use, 'withSpell') ? ['withSpell is for a feature with no modes'] : []),
+    ...(has(use, e.use, 'makes') && (has(use, e.use, 'modes') || has(use, e.use, 'withSpell')) ? ['makes is for a feature with no modes and no withSpell'] : []),
     ...(e.data !== undefined && owner.format === 2 ? dataProblems(entry.kind, { ...data, ...e.data }) : []),
   ];
 }

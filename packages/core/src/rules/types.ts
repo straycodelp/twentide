@@ -350,6 +350,8 @@ export interface RulesPacks {
   incapacitates(id: ContentId): boolean;
   /** Whether a feature is used in the casting of a spell, with its cost. */
   withSpell(id: ContentId): boolean;
+  /** The items a feature makes, or null when it makes none. */
+  makes(id: ContentId): MakesFacts | null;
   /** What of the packs does not count, for the DM: a name no pack has any more, or a fact the entry has got since. */
   readonly skipped: readonly Skipped[];
 }
@@ -379,6 +381,15 @@ export interface ModesFacts {
   /** An entry that makes replacing a mode free for who holds it. */
   readonly freeChangeWith: ContentId | null;
   readonly options: readonly ContentId[];
+}
+
+/** The items a feature makes: each takes the feature's cost, or a slot. */
+export interface MakesFacts {
+  readonly items: readonly ContentId[];
+  /** The rest of who made them that takes them away. */
+  readonly lasts: 'shortRest' | 'longRest';
+  /** The lowest level of a spell slot that makes one; null when none does. */
+  readonly slot: number | null;
 }
 
 /** A long rest gives it; or the character gives it to themselves at the start of their turn in a fight. */

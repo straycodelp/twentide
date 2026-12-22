@@ -49,6 +49,13 @@ function Item({ holder, whose, id, item, party, isDm, worn = false, correcting =
   const act = (type: string, extra: Record<string, unknown> = {}): void => send?.(type, { ...whose, instance: id, ...extra });
   const steps = useBatched((delta) => act(delta > 0 ? 'gainItem' : 'removeItem', { quantity: Math.abs(delta) }));
   const shown = item.quantity + steps.pending;
+  /** Whose rest takes it away; a maker the viewer does not know is not named. */
+  const lastsText = (): string => {
+    const short = item.lasts?.until === 'shortRest';
+    if (item.lasts?.of === holder) return t(short ? 'inv.untilShort' : 'inv.untilLong');
+    const maker = party.find((p) => p.id === item.lasts?.of)?.name;
+    return maker === undefined ? t(short ? 'inv.untilMakerShort' : 'inv.untilMakerLong') : t(short ? 'inv.untilShortOf' : 'inv.untilLongOf', { name: maker });
+  };
   return (
     <li className="rounded-md border border-border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -58,6 +65,7 @@ function Item({ holder, whose, id, item, party, isDm, worn = false, correcting =
         </p>
         <div className="flex flex-wrap items-center gap-1">
           {item.shownAs !== null && <Badge tone="pending">{t('inv.looksLike', { name: nameOf(item.shownAs, locale) })}</Badge>}
+          {item.lasts && <Badge tone="neutral">{lastsText()}</Badge>}
           {item.equipped && <Badge tone="success">{t('inv.equipped')}</Badge>}
           {item.attuned && <Badge tone="accent">{t('inv.attuned')}</Badge>}
           {correcting && (

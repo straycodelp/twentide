@@ -6,14 +6,15 @@ import { givenOf } from '../rules/check.ts';
 import type { DerivedSheet, ResourceSheet, RulesEngine, RulesPacks, SpellcastingSheet, SpellFacts } from '../rules/types.ts';
 import { counterAmong, keysFor } from '../rules/stored-ids.ts';
 import type { ActiveEffect, CampaignState, Character, SpellSection } from '../state/types.ts';
-import { concentrationDrops, concentrationId, durationSchema, effectId, integer, lastsSchema, placed } from './active.ts';
+import { concentrationDrops, concentrationId, durationSchema, effectId, lastsSchema, placed } from './active.ts';
 import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
 import { usesLeft } from './counters.ts';
-import { add, done, drop, own, put, refuse, set } from './effects.ts';
+import { done, drop, own, put, refuse, set } from './effects.ts';
 import { coinAmount, coinEffects, lacksCoins } from './inventory.ts';
 import { costOf, holdsEntry, takeCosts, type Cost } from './modes.ts';
 import { counterLimit, playSheet } from './play.ts';
+import { levelSlot, pactSlot, slotFor } from './slots.ts';
 
 const MAX_PREPARED_CHANGES = 50;
 const MAX_WITH = 10;
@@ -27,8 +28,8 @@ const prepareSchema = v.strictObject({ character: characterId, class: contentId,
 
 const pay = v.nullable(
   v.union([
-    v.strictObject({ slot: integer(1, 9) }),
-    v.strictObject({ pact: v.literal(true) }),
+    levelSlot,
+    pactSlot,
     v.strictObject({ use: v.pipe(v.string(), v.minLength(1), v.maxLength(200)) }),
     v.strictObject({ ritual: v.literal(true) }),
   ]),
@@ -93,15 +94,9 @@ function payFor(packs: RulesPacks, c: Character, sheet: DerivedSheet, spell: str
   if (paid === null) return facts.level === 0 || sheet.grantedSpells.some((g) => g.spell === spell && g.atWill) ? { effects: [], costs: [], level: facts.level } : 'invalidArgs';
   if (facts.level === 0) return 'invalidArgs';
   if ('ritual' in paid) return facts.ritual ? { effects: [], costs: [], level: facts.level } : 'notRitual';
-  if ('slot' in paid) {
-    const used = own(c.slots.used, String(paid.slot)) ?? 0;
-    if (paid.slot < facts.level || used >= (sheet.spellSlots[paid.slot - 1] ?? 0)) return 'noSlot';
-    return { effects: [add(['characters', c.id, 'slots', 'used', String(paid.slot)], 1)], costs: [], level: paid.slot };
-  }
-  if ('pact' in paid) {
-    const pact = sheet.pactSlots;
-    if (!pact || pact.level < facts.level || c.slots.pactUsed >= pact.count) return 'noSlot';
-    return { effects: [add(['characters', c.id, 'slots', 'pactUsed'], 1)], costs: [], level: pact.level };
+  if ('slot' in paid || 'pact' in paid) {
+    const slot = slotFor(c, sheet, paid, facts.level);
+    return slot === null ? 'noSlot' : { effects: [slot.effect], costs: [], level: slot.level };
   }
   const resource = sheet.resources.find((r) => r.id === counterAmong(packs.counter(paid.use), sheet.resources) && castBy(r, spell));
   if (!resource || usesLeft(c, resource) < 1) return 'noUse';
