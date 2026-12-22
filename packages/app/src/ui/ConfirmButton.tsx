@@ -3,6 +3,45 @@ import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, Overlay, type ButtonVariant } from './kit.tsx';
 
+/** The question itself, for what is not a button. */
+export function ConfirmDialog({ open, onClose, label, question, details, disabled, onConfirm }: {
+  readonly open: boolean
+  readonly onClose: () => void
+  /** Names the action: the title, and the button that does it. */
+  readonly label: string
+  readonly question: string
+  readonly details?: ReactNode
+  readonly disabled?: boolean | undefined
+  readonly onConfirm: () => void
+}) {
+  const { t } = useI18n();
+  return (
+    <Overlay open={open} onClose={onClose} title={label}>
+      <div className="mx-auto flex max-w-md flex-col gap-4">
+        <p className="m-0">{question}</p>
+        {details}
+        <div className="flex flex-wrap justify-end gap-2">
+          <Btn variant="outline" onClick={onClose}>
+            {t('common.cancel')}
+          </Btn>
+          <Btn
+            // The dialog gives its focus to this one, so that Enter confirms.
+            ref={(button) => button?.setAttribute('autofocus', '')}
+            variant="danger"
+            disabled={disabled}
+            onClick={() => {
+              onClose();
+              onConfirm();
+            }}
+          >
+            {label}
+          </Btn>
+        </div>
+      </div>
+    </Overlay>
+  );
+}
+
 export function ConfirmButton({ label, question, onConfirm, disabled, blocked, className, variant = 'outline', size = 'sm', children, details, onAsk }: {
   /** Names the action, on the button and on the one that does it. */
   readonly label: string
@@ -20,7 +59,6 @@ export function ConfirmButton({ label, question, onConfirm, disabled, blocked, c
   /** Called as the dialog opens. */
   readonly onAsk?: (() => void) | undefined
 }) {
-  const { t } = useI18n();
   const [asking, setAsking] = useState(false);
   const close = (): void => setAsking(false);
   return (
@@ -31,29 +69,7 @@ export function ConfirmButton({ label, question, onConfirm, disabled, blocked, c
         }}>
         {children ?? label}
       </Btn>
-      <Overlay open={asking} onClose={close} title={label}>
-        <div className="mx-auto flex max-w-md flex-col gap-4">
-          <p className="m-0">{question}</p>
-          {details}
-          <div className="flex flex-wrap justify-end gap-2">
-            <Btn variant="outline" onClick={close}>
-              {t('common.cancel')}
-            </Btn>
-            <Btn
-              // The dialog gives its focus to this one, so that Enter confirms.
-              ref={(button) => button?.setAttribute('autofocus', '')}
-              variant="danger"
-              disabled={disabled || blocked}
-              onClick={() => {
-                close();
-                onConfirm();
-              }}
-            >
-              {label}
-            </Btn>
-          </div>
-        </div>
-      </Overlay>
+      <ConfirmDialog open={asking} onClose={close} label={label} question={question} details={details} disabled={disabled || blocked} onConfirm={onConfirm} />
     </>
   );
 }

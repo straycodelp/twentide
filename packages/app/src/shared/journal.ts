@@ -23,3 +23,9 @@ export function isTouched({ from, title, date, text }: Draft): boolean {
   if (from === null) return title.trim() !== '' || text.trim() !== '';
   return title !== from.title || date !== from.date || text !== from.text;
 }
+
+const LONG_TEXT = 500;
+const LONG_LINES = 6;
+
+/** Whether a text would fill the page of the journal by itself. */
+export const isLong = (text: string): boolean => text.length > LONG_TEXT || text.split('\n').length > LONG_LINES;

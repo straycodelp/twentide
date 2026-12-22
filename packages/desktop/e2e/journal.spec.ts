@@ -28,26 +28,37 @@ test('journal: an entry is private until it is revealed, and a phone reads it as
   await expect(text).toHaveValue('The miller knows.\nthe cellar is locked');
   await page.getByRole('button', { name: either('Save', 'Salva') }).click();
   const entry = page.locator('.note', { hasText: 'The mill' });
-  await expect(entry).toContainText(/Private|Privata/);
+  const reveal = entry.getByRole('switch');
+  await expect(reveal).not.toBeChecked();
   await expect(phone.locator('.menu-item', { hasText: JOURNAL })).toHaveCount(0);
+  await program.shot('journal-card');
 
-  await program.shot('journal-open');
-  await entry.getByRole('button', { name: either('Reveal', 'Rivela') }).click();
+  // Revealing asks first: closing the question reveals nothing.
+  await reveal.click();
   await program.shot('journal-reveal');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(reveal).not.toBeChecked();
+  await reveal.click();
   await page.getByRole('dialog').getByRole('button', { name: either('Reveal', 'Rivela') }).click();
-  await expect(entry).toContainText(/Revealed|Rivelata/);
+  await expect(reveal).toBeChecked();
   await openSection(phone, JOURNAL);
   await expect(phone.locator('.note')).toContainText('the cellar is locked');
-  await program.shot('journal-phone', phone);
-  expect(await phone.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth)).toBeLessThanOrEqual(0);
 
   await entry.getByRole('button', { name: either('Edit', 'Modifica') }).click();
-  await text.fill('The mill burnt down.');
+  await text.fill('The mill burnt down.\n\n' + 'Nobody knows who lit the fire, and the miller is gone. '.repeat(20));
   await program.shot('journal-edit-revealed');
   await page.getByRole('button', { name: either('Save', 'Salva') }).click();
   await expect(phone.locator('.note')).toContainText('The mill burnt down.');
+  await program.shot('journal-phone', phone);
+  expect(await phone.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth)).toBeLessThanOrEqual(0);
+  const height = async (): Promise<number> => (await entry.boundingBox())?.height ?? 0;
+  const cut = await height();
+  await program.shot('journal-cards');
+  await entry.getByRole('button', { name: either('Read it all', 'Leggi tutto') }).click();
+  expect(await height()).toBeGreaterThan(cut);
 
-  await entry.getByRole('button', { name: either('Hide', 'Nascondi') }).click();
+  await reveal.click();
   await expect(phone.locator('.note')).toHaveCount(0);
 
   await entry.getByRole('button', { name: either('Remove', 'Togli') }).click();

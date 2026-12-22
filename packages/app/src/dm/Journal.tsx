@@ -6,8 +6,9 @@ import { useI18n } from '../i18n/index.ts';
 import { noteId } from '../ids.ts';
 import { dayOf, isTouched, type Draft } from '../shared/journal.ts';
 import { NoteCard } from '../shared/NoteCard.tsx';
-import { ConfirmButton } from '../ui/ConfirmButton.tsx';
-import { Badge, Btn, EmptyState, PageHeader, Panel, Warning } from '../ui/kit.tsx';
+import { cn } from '../ui/cn.ts';
+import { ConfirmButton, ConfirmDialog } from '../ui/ConfirmButton.tsx';
+import { Btn, EmptyState, PageHeader, Panel, Switch, Warning } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 
 const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
@@ -15,12 +16,11 @@ const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
 const newDraft = (): Draft => ({ id: noteId(), title: '', date: dayOf(new Date()), text: '', from: null });
 const draftOf = ({ id, title, date, text }: Note): Draft => ({ id, title, date, text, from: { title, date, text } });
 
-function Editor({ draft, revealed, run, onDraft, onSaved }: {
+function Editor({ draft, revealed, run, onDraft }: {
   readonly draft: Draft
   readonly revealed: boolean
   readonly run: Run
   readonly onDraft: (draft: Draft | null) => void
-  readonly onSaved: () => void
 }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -29,7 +29,7 @@ function Editor({ draft, revealed, run, onDraft, onSaved }: {
     setBusy(true);
     const saved = await run('writeNote', { id: draft.id, title, date: draft.date, text: draft.text });
     setBusy(false);
-    if (saved) onSaved();
+    if (saved) onDraft(null);
   };
   return (
     <Panel className="p-5">
@@ -76,21 +76,22 @@ function Editor({ draft, revealed, run, onDraft, onSaved }: {
 
 function Actions({ note, run, onEdit }: { readonly note: Note, readonly run: Run, readonly onEdit: () => void }) {
   const { t } = useI18n();
+  const [asking, setAsking] = useState(false);
+  const Shown = note.revealed ? Eye : EyeOff;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Btn size="sm" variant="outline" onClick={onEdit}>
-        <Pencil className="size-4" aria-hidden /> {t('journal.edit')}
-      </Btn>
-      {note.revealed ? (
-        <Btn size="sm" variant="outline" onClick={() => void run('hideNote', { id: note.id })}>
-          <EyeOff className="size-4" aria-hidden /> {t('journal.hide')}
+    <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-2">
+      <Shown className={cn('size-4 shrink-0', note.revealed ? 'text-success' : 'text-muted-foreground')} aria-hidden />
+      <div className="min-w-52 flex-1">
+        <Switch checked={note.revealed === true} label={t('journal.revealToPlayers')} onChange={(on) => (on ? setAsking(true) : void run('hideNote', { id: note.id }))} />
+      </div>
+      <div className="flex gap-2">
+        <Btn size="sm" variant="outline" onClick={onEdit}>
+          <Pencil className="size-4" aria-hidden /> {t('journal.edit')}
         </Btn>
-      ) : (
-        <ConfirmButton label={t('journal.reveal')} question={t('journal.revealConfirm', { title: note.title })} onConfirm={() => void run('revealNote', { id: note.id })}>
-          <Eye className="size-4" aria-hidden /> {t('journal.reveal')}
-        </ConfirmButton>
-      )}
-      <ConfirmButton label={t('journal.remove')} question={t('journal.removeConfirm', { title: note.title })} onConfirm={() => void run('removeNote', { id: note.id })} />
+        <ConfirmButton label={t('journal.remove')} question={t('journal.removeConfirm', { title: note.title })} onConfirm={() => void run('removeNote', { id: note.id })} />
+      </div>
+      {/* What was read cannot be taken back. */}
+      <ConfirmDialog open={asking} onClose={() => setAsking(false)} label={t('journal.reveal')} question={t('journal.revealConfirm', { title: note.title })} onConfirm={() => void run('revealNote', { id: note.id })} />
     </div>
   );
 }
@@ -104,16 +105,11 @@ export function Journal({ view, run, draft, onDraft }: {
 }) {
   const { t } = useI18n();
   const notes = notesOf(view.state);
-  const [open, setOpen] = useState<string | null>(notes[0]?.id ?? null);
   if (draft !== null) {
-    const saved = (): void => {
-      setOpen(draft.id);
-      onDraft(null);
-    };
     return (
       <div className="flex flex-col gap-6">
         <PageHeader title={t(draft.from === null ? 'journal.new' : 'journal.editTitle')} />
-        <Editor draft={draft} revealed={noteOf(view.state, draft.id)?.revealed === true} run={run} onDraft={onDraft} onSaved={saved} />
+        <Editor draft={draft} revealed={noteOf(view.state, draft.id)?.revealed === true} run={run} onDraft={onDraft} />
       </div>
     );
   }
@@ -128,19 +124,13 @@ export function Journal({ view, run, draft, onDraft }: {
       {notes.length === 0 ? (
         <EmptyState icon={<NotebookPen className="size-8" aria-hidden />} title={t('journal.none')} text={t('journal.noneText')} action={create} />
       ) : (
-        <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        <div className="flex flex-col gap-3">
           {notes.map((note) => (
-            <NoteCard
-              key={note.id}
-              note={note}
-              open={open === note.id}
-              onToggle={() => setOpen(open === note.id ? null : note.id)}
-              badge={note.revealed ? <Badge tone="accent">{t('journal.revealed')}</Badge> : <Badge>{t('journal.private')}</Badge>}
-            >
+            <NoteCard key={note.id} note={note}>
               <Actions note={note} run={run} onEdit={() => onDraft(draftOf(note))} />
             </NoteCard>
           ))}
-        </ul>
+        </div>
       )}
     </div>
   );
