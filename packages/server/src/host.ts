@@ -24,7 +24,7 @@ import {
 import { Gateway, Table, type Processor, type Renderer } from '@twentide/table';
 import { genesisHashOf, openKeys, readCampaign, type CampaignKeys, type CampaignRecord } from './campaign.ts';
 import { addedPacks, AddPackError, checkPackFile, checkRemoval, dropPack, keepPack, type CheckedPack, type PackFile } from './packs.ts';
-import { keepSecret, openingSecret } from './join-secret.ts';
+import { keepSecret, lastingSecret, newSecret, openingSecret } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
 
 export const HISTORY_LIMIT = 200;
@@ -40,6 +40,19 @@ export interface HostOptions {
   readonly sealer: KeySealer
   /** Version of this program, recorded in snapshots. */
   readonly code: string
+  /** The invitation lasts until it is replaced, by the DM or because a member is removed; otherwise it is the table's, for as long as it is open. */
+  readonly lastingInvitation?: boolean
+  /** The invitation was replaced. */
+  readonly invitationChanged?: () => void
+}
+
+/** The invitation as the table keeps it. */
+interface Invitations {
+  readonly secret: string
+  readonly lasting: boolean
+  readonly make: () => Promise<string>
+  readonly keep: (secret: string) => Promise<void>
+  readonly changed: () => void
 }
 
 /** The QR's payload. */
@@ -63,7 +76,10 @@ export class Host {
   readonly table: Table;
   readonly gateway: Gateway;
   readonly #local = new MemoryTransport();
-  readonly #secret: string;
+  readonly #invitations: Invitations;
+  #secret: string;
+  /** The replacement of the invitation being stored. */
+  #renewing: Promise<void> = Promise.resolve();
   /** The hash of each pack, by id, as `createCampaign` pins them. */
   readonly packs: Readonly<Record<string, string>>;
   /** Every pack loaded: the program's and the added ones. */
@@ -75,17 +91,15 @@ export class Host {
   readonly #builtIn: ReadonlySet<string>;
   readonly #storage: Storage;
   readonly #history: () => Promise<HistoryEntry[]>;
-  readonly #keepSecret: () => Promise<void>;
 
   private constructor(
     record: CampaignRecord,
     keys: CampaignKeys,
     table: Table,
     gateway: Gateway,
-    secret: string,
+    invitations: Invitations,
     packs: Readonly<Record<string, string>>,
     readHistory: () => Promise<HistoryEntry[]>,
-    keep: () => Promise<void>,
     content: { readonly files: readonly PackFile[], readonly unreadable: readonly string[], readonly skipped: readonly Skipped[], readonly builtIn: ReadonlySet<string>, readonly storage: Storage },
   ) {
     this.files = content.files;
@@ -97,10 +111,10 @@ export class Host {
     this.keys = keys;
     this.packs = packs;
     this.#history = readHistory;
-    this.#keepSecret = keep;
     this.table = table;
     this.gateway = gateway;
-    this.#secret = secret;
+    this.#invitations = invitations;
+    this.#secret = invitations.secret;
   }
 
   static async open(options: HostOptions): Promise<Host> {
@@ -135,7 +149,8 @@ export class Host {
       render: NO_RENDER,
       takeOver: { dm: toBase64Url(keys.dm.publicKey), roomSecret: record.roomSecret },
     });
-    const secret = await openingSecret({ storage, clock, random, sealer: options.sealer });
+    const { sealer, lastingInvitation: lasting = false, invitationChanged = () => {} } = options;
+    const secret = await (lasting ? lastingSecret : openingSecret)({ storage, clock, random, sealer });
     const gateway = await Gateway.start({
       table,
       key: keys.table,
@@ -159,13 +174,26 @@ export class Host {
       const viewer = { person: '', isDm: true, session: 'open' as const };
       return historyOf(table.state, facts, viewer, { categoryOf: (type) => handlers[type]?.category }).slice(-HISTORY_LIMIT);
     };
-    const host = new Host(record, keys, table, gateway, secret, packHashes, readHistory, () => keepSecret(secret, { storage, clock, sealer: options.sealer }), {
+    const invitations: Invitations = {
+      secret,
+      lasting,
+      make: () => newSecret(random),
+      keep: (made) => keepSecret(made, { storage, clock, sealer }),
+      changed: invitationChanged,
+    };
+    const host = new Host(record, keys, table, gateway, invitations, packHashes, readHistory, {
       files,
       unreadable: added.unreadable,
       skipped: packs.skipped,
       builtIn: new Set(programPacks.map((f) => f.id)),
       storage,
     });
+    if (lasting) {
+      // Who was removed still has the link.
+      await table.watch((fact) => {
+        if (fact.command?.type === 'removeMember' && fact.status === 'accepted') host.newInvitation().catch((error: unknown) => console.error('the invitation was not replaced:', error));
+      });
+    }
     void host.#serveLocal();
     return host;
   }
@@ -221,6 +249,20 @@ export class Host {
     return this.#local.connect();
   }
 
+  /** Replaces the invitation: the links given until now admit nobody new. */
+  newInvitation(): Promise<void> {
+    const { lasting, make, keep, changed } = this.#invitations;
+    const renewed = this.#renewing.then(async () => {
+      const secret = await make();
+      if (lasting) await keep(secret);
+      this.#secret = secret;
+      this.gateway.renewSecret(secret);
+      changed();
+    });
+    this.#renewing = renewed.catch(() => {});
+    return renewed;
+  }
+
   joinPayload(): JoinPayload {
     return { v: JOIN_VERSION, table: toBase64Url(this.keys.table.publicKey), secret: this.#secret, campaign: { id: this.record.id, name: this.record.name } };
   }
@@ -229,8 +271,10 @@ export class Host {
   async stop(reason: 'paused' | 'closed' = 'paused'): Promise<void> {
     await this.gateway.pause(reason);
     await this.table.read(() => null);
+    await this.#renewing;
     // Without it the next opening makes a new secret, and the phones scan the QR again.
-    if (!this.table.closed) await this.#keepSecret().catch(() => {});
+    const { lasting, keep } = this.#invitations;
+    if (!lasting && !this.table.closed) await keep(this.#secret).catch(() => {});
     await this.#local.close();
   }
 }

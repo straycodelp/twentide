@@ -1,11 +1,24 @@
 // The QR stays good across a short stop, and only then.
 import { describe, expect, it } from 'vitest';
 import { canonicalJson, ManualClock, MemoryStorage, SeededRandom } from '@twentide/core';
-import { keepSecret, openingSecret, SECRET_KEPT_MS } from '../src/join-secret.ts';
+import { keepSecret, lastingSecret, openingSecret, SECRET_KEPT_MS } from '../src/join-secret.ts';
 import { unsealed, type KeySealer } from '../src/sealer.ts';
 
 const reversing: KeySealer = { kind: 'reversing', seal: async (b) => b.toReversed(), open: async (b) => b.toReversed() };
 const ports = (sealer: KeySealer = reversing) => ({ storage: new MemoryStorage(), clock: new ManualClock(1000), random: new SeededRandom(1), sealer });
+
+describe('the secret of a link', () => {
+  it('lasts, sealed, however the table ends, until it is replaced', async () => {
+    const p = ports();
+    const secret = await lastingSecret(p);
+    expect(canonicalJson(await p.storage.get('joinSecret'))).not.toContain(secret);
+    await p.clock.advance(365 * 24 * 60 * 60_000);
+    expect(await lastingSecret(p)).toBe(secret);
+    await keepSecret('AAAA', p);
+    expect(await lastingSecret(p)).toBe('AAAA');
+    expect(await lastingSecret({ ...p, sealer: unsealed })).not.toBe('AAAA');
+  });
+});
 
 describe('the secret of the QR', () => {
   it('is kept for a table that is back within minutes, sealed, and used once', async () => {

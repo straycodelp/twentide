@@ -22,13 +22,19 @@ async function open(): Promise<IDBDatabase> {
 export interface DeviceStore extends PackStore {
   /** The device's key at a campaign, made the first time: a restored one is another campaign, where the old key is revoked. */
   readonly seed: (campaign: string) => Promise<Uint8Array>
+  /** The invitation to the table of this page. */
   readonly invitation: () => Promise<{ invitation: Invitation, name: string } | null>
+  /** The name given at the last table joined from this address. */
+  readonly name: () => Promise<string | null>
   readonly saveInvitation: (invitation: Invitation, name: string) => Promise<void>
   readonly client: (campaign: string) => Promise<ClientState | null>
   readonly saveClient: (state: ClientState) => Promise<void>
 }
 
-export async function openDeviceStore(): Promise<DeviceStore> {
+/** `folder` is the page's: each has an invitation of its own. */
+export async function openDeviceStore(folder: string): Promise<DeviceStore> {
+  // On the local network the page is the whole address, whose invitation is the last one scanned.
+  const invitationKey = folder === '/' ? 'invitation' : `invitation:${folder}`;
   const db = await open();
   const get = <T>(key: string): Promise<T | undefined> => request(db.transaction(STORE).objectStore(STORE).get(key) as IDBRequest<T | undefined>);
   const put = async (key: string, value: unknown): Promise<void> => {
@@ -49,8 +55,12 @@ export async function openDeviceStore(): Promise<DeviceStore> {
       await put(`device-seed:${campaign}`, seed);
       return seed;
     },
-    invitation: async () => (await get<{ invitation: Invitation, name: string }>('invitation')) ?? null,
-    saveInvitation: (invitation, name) => put('invitation', { invitation, name }),
+    invitation: async () => (await get<{ invitation: Invitation, name: string }>(invitationKey)) ?? null,
+    name: async () => (await get<string>('name')) ?? null,
+    saveInvitation: async (invitation, name) => {
+      await put(invitationKey, { invitation, name });
+      await put('name', name);
+    },
     client: async (campaign) => (await get<ClientState>(`client:${campaign}`)) ?? null,
     saveClient: (state) => put(`client:${state.campaign}`, state),
     getPack: async (hash) => (await get<Uint8Array>(`pack:${hash}`)) ?? null,

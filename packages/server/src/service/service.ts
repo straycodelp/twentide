@@ -2,13 +2,14 @@
 // connection on to the process of its campaign; it opens none of their data itself.
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { createServer, type IncomingMessage, type Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo, BlockList } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
-import { pageHandler, pathOf, sameOrigin, TABLE_PATH } from '../http.ts';
+import { pageHandler, pathOf, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
 import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
+import { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
 import { ServiceDatabase } from './database.ts';
 import { forwardUpgrade, refuseUpgrade } from './forward.ts';
 import { campaignKeys, type ServiceKey } from './keys.ts';
@@ -19,7 +20,7 @@ import { WorkerProcess, type WorkerLimits } from './worker-process.ts';
 /** How long the service that had the data before may take to let it go. */
 const LOCK_WAIT_MS = 10_000;
 
-export type ServiceLimits = WorkerLimits & CampaignLimits;
+export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits;
 
 export const SERVICE_LIMITS: ServiceLimits = {
   memoryMb: 512,
@@ -30,6 +31,9 @@ export const SERVICE_LIMITS: ServiceLimits = {
   open: 40,
   opening: 2,
   idleMs: 10 * 60_000,
+  connections: 2000,
+  clientConnections: 100,
+  clientPerMinute: 200,
 };
 
 export interface ServiceOptions {
@@ -44,6 +48,8 @@ export interface ServiceOptions {
   readonly appDir: string | null
   /** The address people reach the service at, such as `https://example.com`. */
   readonly origin: string
+  /** The addresses or networks of the proxies in front of the service, which say who connects. */
+  readonly proxies?: readonly string[]
   /** The built `worker.ts`. */
   readonly worker: string
   readonly limits?: Partial<ServiceLimits>
@@ -59,6 +65,8 @@ const SLUG_BYTES = 16;
 const SLUG = /^[0-9a-f]{32}$/;
 /** The address of a campaign's table, with the campaign's slug. */
 const CAMPAIGN_TABLE = new RegExp(`^/c/([^/]+)${TABLE_PATH}$`);
+/** The address of a campaign, and what is asked for there. */
+const CAMPAIGN_PAGE = /^\/c\/([^/]*)(\/.*)?$/;
 
 export class Service {
   readonly #options: ServiceOptions;
@@ -69,6 +77,10 @@ export class Service {
   /** Where the local sockets are: only this user enters. */
   readonly #sockets: string;
   readonly #connections = new Set<Duplex>();
+  readonly #clients: Clients;
+  readonly #proxies: BlockList;
+  readonly #files: (request: IncomingMessage, response: ServerResponse) => void;
+  #warned = false;
 
   private constructor(options: ServiceOptions, lock: Lock, database: ServiceDatabase) {
     this.#options = options;
@@ -77,7 +89,10 @@ export class Service {
     this.#sockets = mkdtempSync(join(tmpdir(), 'twentide-'));
     const limits = { ...SERVICE_LIMITS, ...options.limits };
     this.#campaigns = new Campaigns((slug, create) => this.#startWorker(slug, create, limits), limits);
-    this.#server = createServer(pageHandler(options.appDir));
+    this.#clients = new Clients(limits);
+    this.#proxies = proxyList(options.proxies ?? []);
+    this.#files = pageHandler(options.appDir);
+    this.#server = createServer((request, response) => this.#page(request, response));
     this.#server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => void this.#connect(request, socket, head));
   }
 
@@ -165,19 +180,54 @@ export class Service {
     );
   }
 
+  /** The app is the same everywhere: under a campaign's address its files are asked for there. */
+  #page(request: IncomingMessage, response: ServerResponse): void {
+    const [found, slug = '', rest] = CAMPAIGN_PAGE.exec(pathOf(request) ?? '') ?? [];
+    if (found === undefined) return this.#files(request, response);
+    if (!this.#isCampaign(slug)) response.writeHead(404, SECURITY_HEADERS).end();
+    else if (rest === undefined) response.writeHead(308, { ...SECURITY_HEADERS, Location: `/c/${slug}/` }).end();
+    else {
+      request.url = rest;
+      this.#files(request, response);
+    }
+  }
+
+  #isCampaign(slug: string): boolean {
+    return SLUG.test(slug) && this.#database.hasCampaign(slug);
+  }
+
+  /** Who connects, as counted by the limits. */
+  #clientOf(request: IncomingMessage): string {
+    const remote = request.socket.remoteAddress ?? '';
+    const forwarded = request.headers['x-forwarded-for'];
+    const address = clientAddress(remote, Array.isArray(forwarded) ? forwarded.join() : forwarded, this.#proxies);
+    if (forwarded !== undefined && address === clientAddress(remote, undefined, this.#proxies) && !this.#warned) {
+      // Behind a proxy not named as one, everybody would share the limits of one address.
+      this.#warned = true;
+      console.error(`${remote} says who it connects for, and is not among the proxies: its connections are counted as its own`);
+    }
+    return clientOf(address);
+  }
+
   /** The campaign a request connects to, or the status that refuses it. */
   #campaignOf(request: IncomingMessage): string | number {
     const pathname = pathOf(request);
     if (pathname === null) return 400;
     const slug = CAMPAIGN_TABLE.exec(pathname)?.[1];
-    if (slug === undefined || !SLUG.test(slug) || !this.#database.hasCampaign(slug)) return 404;
-    return sameOrigin(request) ? slug : 403;
+    if (slug === undefined || !this.#isCampaign(slug)) return 404;
+    // A browser's connection must come from a page of the service; apps send no Origin.
+    const { origin } = request.headers;
+    return origin === undefined || origin === this.#options.origin ? slug : 403;
   }
 
   async #connect(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
     socket.on('error', () => socket.destroy());
     this.#connections.add(socket);
     socket.once('close', () => this.#connections.delete(socket));
+    const client = this.#clientOf(request);
+    const refused = this.#clients.enter(client, Date.now());
+    if (refused !== null) return refuseUpgrade(socket, refused);
+    socket.once('close', () => this.#clients.leave(client));
     const slug = this.#campaignOf(request);
     if (typeof slug === 'number') return refuseUpgrade(socket, slug);
     let hold;

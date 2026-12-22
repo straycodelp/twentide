@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { STATE_SCHEMA_VERSION, type Fact, type Storage } from '@twentide/core';
 import { openKeys, readCampaign, renewCampaign, type CampaignRecord, type KeyMaking } from './campaign.ts';
+import { forgetSecret } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
 import { SCHEMA_VERSION, SqliteStorage } from './storage.ts';
 
@@ -105,17 +106,17 @@ export async function prepareRestore(backupPath: string, databasePath: string, m
   const partial = `${databasePath}.restoring`;
   discard(partial, ['', ...JOURNALS]);
   copyFileSync(backupPath, partial);
-  if (making) {
-    const storage = new SqliteStorage(partial);
-    try {
-      await renewCampaign(storage, making);
-    } catch (error) {
-      storage.close();
-      discard(partial, ['', ...JOURNALS]);
-      throw new BackupError(`the campaign in this file cannot be read: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
-    }
+  const storage = new SqliteStorage(partial);
+  try {
+    if (making) await renewCampaign(storage, making);
+    // An invitation replaced since the backup does not come back with it.
+    await forgetSecret(storage);
+  } catch (error) {
     storage.close();
+    discard(partial, ['', ...JOURNALS]);
+    throw new BackupError(`the campaign in this file cannot be read: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
+  storage.close();
   return () => {
     discard(databasePath, JOURNALS);
     renameSync(partial, databasePath);

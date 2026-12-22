@@ -1,4 +1,5 @@
 import type { Clock, Connection, Random } from '@twentide/core';
+import { tableUrl } from './page.ts';
 
 export const browserClock: Clock = {
   now: async () => Date.now(),
@@ -12,7 +13,7 @@ export const browserRandom: Random = {
 const OPEN_TIMEOUT_MS = 8000;
 
 /** A WebSocket to the table this page came from, as a Connection. */
-export async function connectTable(url = `ws://${location.host}/table`): Promise<Connection> {
+export async function connectTable(url = tableUrl(location.href)): Promise<Connection> {
   const socket = new WebSocket(url);
   socket.binaryType = 'arraybuffer';
   const inbox: Uint8Array[] = [];

@@ -2,10 +2,11 @@
 // modules).
 import { build } from 'esbuild';
 
-export async function bundle(entry: string, outfile: string): Promise<void> {
+export async function bundle(entry: string, outfile: string, define: Readonly<Record<string, string>> = {}): Promise<void> {
   await build({
     entryPoints: [entry],
     outfile,
+    define,
     bundle: true,
     platform: 'node',
     format: 'esm',

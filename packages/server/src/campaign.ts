@@ -25,7 +25,6 @@ import {
   type Storage,
 } from '@twentide/core';
 import { forgetDm } from './dm.ts';
-import { forgetSecret } from './join-secret.ts';
 import type { SqliteStorage } from './storage.ts';
 import { openSeeds, sealSeeds, type KeySealer, type SealedSeeds } from './sealer.ts';
 
@@ -126,7 +125,6 @@ export async function renewCampaign(storage: SqliteStorage, making: KeyMaking): 
   replay(logStart(record.id), await storage.readFacts(null));
   storage.dropSnapshot();
   await forgetDm(storage);
-  await forgetSecret(storage);
   await storage.put(RECORD_KEY, record as unknown as Json);
 }
 

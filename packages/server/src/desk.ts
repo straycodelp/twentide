@@ -46,6 +46,8 @@ export interface DeskOptions {
   readonly code: string
   readonly files: DeskFiles
   readonly reach: Reach
+  /** The invitation is a link that lasts, not the QR of an open table. */
+  readonly lastingInvitation?: boolean
   /** Keeps the machine from sleeping while a table is open; returns what lets it again. */
   keepAwake(): () => void
   /** The snapshot changed. */
@@ -141,6 +143,12 @@ export class Desk {
   refuse(key: unknown): void {
     if (typeof key !== 'string') throw new Error('a device key is a string');
     this.#host?.gateway.refuse(key);
+  }
+
+  /** Replaces the invitation: the links given until now admit nobody new. */
+  async newInvitation(): Promise<void> {
+    if (!this.#host) throw new Error('no campaign is open');
+    await this.#host.newInvitation();
   }
 
   async retry(): Promise<void> {
@@ -268,9 +276,9 @@ export class Desk {
 
   async #openTable(): Promise<{ readonly host: Host, readonly dm: TableClient }> {
     const storage = this.#requireStorage();
-    const { dir, packs, sealer, code, reach, keepAwake } = this.#options;
+    const { dir, packs, sealer, code, reach, keepAwake, lastingInvitation = false } = this.#options;
     await backupBeforeUpdate(storage, dir);
-    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code });
+    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code, lastingInvitation, invitationChanged: () => this.#changed() });
     // Held from here, so that what fails next still stops it.
     this.#host = host;
     await reach.open(host, () => this.#changed());

@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { fromBase64Url, newClientState, signingKeyFromSeed, TableClient, utf8Decode } from '@twentide/core';
 import { bundle } from '../../scripts/bundle.ts';
@@ -16,15 +16,17 @@ const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url
 const root = mkdtempSync(join(tmpdir(), 'twentide-service-'));
 const worker = join(root, 'worker.mjs');
 const dir = join(root, 'data');
+const appDir = join(root, 'app');
 const options: ServiceOptions = {
   dir,
   keys: parseServiceKeys(randomBytes(32).toString('base64url')),
   packs: [at('../../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json')],
   code: 'test',
-  appDir: null,
+  appDir,
   origin: 'https://play.example',
+  proxies: ['127.0.0.1'],
   worker,
-  limits: { pingMs: 200, hangMs: 2000 },
+  limits: { pingMs: 200, hangMs: 2000, clientConnections: 3 },
 };
 const dirOf = (slug: string): string => join(dir, 'campaigns', slug);
 
@@ -40,6 +42,9 @@ async function start(): Promise<void> {
 
 beforeAll(async () => {
   mkdirSync(dir);
+  mkdirSync(join(appDir, 'assets'), { recursive: true });
+  writeFileSync(join(appDir, 'index.html'), 'page');
+  writeFileSync(join(appDir, 'assets', 'app-1a2b.js'), 'script');
   await bundle(at('../fixtures/worker-that-breaks.ts'), worker);
   await start();
   [one, two] = await Promise.all([service.create({ name: 'One', dmName: 'Sam' }), service.create({ name: 'Two', dmName: 'Kim' })]);
@@ -53,8 +58,8 @@ afterAll(async () => {
 const payloadOf = ({ invitation }: CreatedCampaign): JoinPayload =>
   JSON.parse(utf8Decode(fromBase64Url(new URL(invitation).hash.slice('#j='.length)))) as JoinPayload;
 
-async function dial(slug: string, headers: Record<string, string> = {}): Promise<WebSocket> {
-  const socket = new WebSocket(`ws://127.0.0.1:${port}/c/${slug}/table`, { headers });
+async function dial(slug: string, headers: Record<string, string> = {}, on = port): Promise<WebSocket> {
+  const socket = new WebSocket(`ws://127.0.0.1:${on}/c/${slug}/table`, { headers });
   await new Promise<void>((done, fail) => {
     socket.once('open', done);
     socket.once('error', fail);
@@ -122,6 +127,32 @@ describe('the service', () => {
     for (const slug of ['x', '0'.repeat(32), '..', '%2e%2e', one.slug.toUpperCase().replace(/^\d*$/, 'A')]) await expect(dial(slug), slug).rejects.toThrow('HTTP 404');
     await expect(dial(one.slug, { origin: 'https://evil.example' })).rejects.toThrow('HTTP 403');
     expect(service.running.size).toBe(before);
+    (await dial(one.slug, { origin: 'https://play.example', host: 'inside:8788' })).close();
+  });
+
+  it('serves the app under the address of each campaign, and of no other', async () => {
+    const get = async (path: string): Promise<[number, string]> => {
+      const response = await fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual' });
+      return [response.status, response.headers.get('location') ?? (await response.text())];
+    };
+    expect(await get(`/c/${one.slug}/`)).toEqual([200, 'page']);
+    expect(await get(`/c/${two.slug}/assets/app-1a2b.js`)).toEqual([200, 'script']);
+    expect(await get(`/c/${one.slug}`)).toEqual([308, `/c/${one.slug}/`]);
+    for (const path of ['/c', '/c/', `/c/${'0'.repeat(32)}/`, '/c/x/assets/app-1a2b.js']) expect((await get(path))[0], path).toBe(path === '/c' ? 200 : 404);
+    expect(await get(`/c/${one.slug}/..%2f..%2fdata%2fservice.db`)).toEqual([200, 'page']);
+  });
+
+  it('limits the connections of each address the proxy names, and frees them when they close', async () => {
+    const from = (address: string): Record<string, string> => ({ 'x-forwarded-for': `10.9.9.9, ${address}` });
+    const open = [];
+    for (let i = 0; i < 3; i++) open.push(await dial(two.slug, from('203.0.113.7')));
+    await expect(dial(two.slug, from('203.0.113.7'))).rejects.toThrow('HTTP 429');
+    (await dial(two.slug, from('203.0.113.8'))).close();
+    const [first] = open as [WebSocket];
+    first.close();
+    await over(first);
+    await vi.waitFor(async () => (await dial(two.slug, from('203.0.113.7'))).close());
+    for (const socket of open) socket.close();
   });
 
   it('keeps one table quick while another hangs, then opens the hung one again', async () => {
@@ -174,19 +205,21 @@ describe('the service', () => {
     mkdirSync(data);
     await bundle(at('../fixtures/service-to-kill.ts'), script);
     const key = randomBytes(32).toString('base64url');
-    const run = async (slug: string[]): Promise<{ readonly child: ChildProcess, readonly slug: string, readonly pid: number }> => {
+    const run = async (slug: string[]): Promise<{ readonly child: ChildProcess, readonly pid: number, readonly port: number } & CreatedCampaign> => {
       const child = spawn(process.execPath, [script, data, key, options.packs[0] as string, worker, ...slug], { stdio: ['ignore', 'pipe', 'inherit'] });
       const line = await new Promise<string>((done, fail) => {
         child.stdout.once('data', (text: Buffer) => done(text.toString()));
         child.once('exit', () => fail(new Error('the service ended')));
       });
-      return { child, ...(JSON.parse(line) as { slug: string, pid: number }) };
+      return { child, ...(JSON.parse(line) as { pid: number, port: number } & CreatedCampaign) };
     };
     const first = await run([]);
     await kill(first.child);
     const second = await run([first.slug]);
     expect(second.pid).not.toBe(first.pid);
     expect(alive(first.pid)).toBe(false);
+    // Killed, not stopped: the link given still holds.
+    expect(await ask(first, await dial(first.slug, {}, second.port))).toBe('waiting');
     await kill(second.child);
     for (let i = 0; i < 100 && alive(second.pid); i++) await new Promise((done) => setTimeout(done, 50));
     expect(alive(second.pid)).toBe(false);

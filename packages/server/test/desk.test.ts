@@ -3,10 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
-import { Desk, Lan, readPackFiles, unsealed, type DeskOptions, type Reach } from '../src/index.ts';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { toBase64Url } from '@twentide/core';
+import { Desk, Lan, readPackFiles, unsealed, type DeskOptions, type Host, type Reach } from '../src/index.ts';
 
 const packs = readPackFiles([fileURLToPath(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url))]);
+const ALICE = toBase64Url(new Uint8Array(32).fill(14));
 const root = mkdtempSync(join(tmpdir(), 'twentide-desk-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
@@ -15,13 +17,21 @@ interface Fixture {
   readonly lan: Lan
   readonly dir: string
   readonly awake: () => number
+  /** The secret of the invitation in use. */
+  readonly secret: () => string
 }
 
 /** A desk whose files are chosen by the test; `picks` is read at each call. */
-async function start(name: string, picks: { save?: string, open?: string | null, folder?: string } = {}, dir = join(root, name)): Promise<Fixture> {
+async function start(name: string, picks: { save?: string, open?: string | null, folder?: string } = {}, dir = join(root, name), lastingInvitation = false): Promise<Fixture> {
   mkdirSync(dir, { recursive: true });
   let awake = 0;
   const reach = new Lan({ appDir: null, port: 0, network: { warns: false, check: async () => false, trust: () => {} } });
+  let host: Host | null = null;
+  const open = reach.open.bind(reach);
+  reach.open = (opened, changed) => {
+    host = opened;
+    return open(opened, changed);
+  };
   const options: DeskOptions = {
     dir,
     sealer: unsealed,
@@ -34,6 +44,7 @@ async function start(name: string, picks: { save?: string, open?: string | null,
       pickBackupFolder: async () => picks.folder ?? null,
     },
     reach,
+    lastingInvitation,
     keepAwake: () => {
       awake++;
       return () => void awake--;
@@ -42,7 +53,7 @@ async function start(name: string, picks: { save?: string, open?: string | null,
   };
   const desk = new Desk(options);
   await desk.start();
-  return { desk, lan: reach, dir, awake: () => awake };
+  return { desk, lan: reach, dir, awake: () => awake, secret: () => host?.joinPayload().secret ?? '' };
 }
 
 describe('the desk', () => {
@@ -89,6 +100,46 @@ describe('the desk', () => {
     await expect(desk.pickBackup()).resolves.toMatchObject({ name: 'The Keep', newKeys: false });
     await desk.restoreBackup();
     expect(desk.snapshot()).toMatchObject({ phase: 'open', campaign: { name: 'The Keep' } });
+    await desk.stop();
+  });
+
+  it('keeps a lasting invitation until the DM replaces it, a member is removed or a backup is restored', async () => {
+    const file = join(root, 'link.backup');
+    const { desk, secret } = await start('link', { save: file, open: file }, undefined, true);
+    await expect(desk.newInvitation()).rejects.toThrow('no campaign is open');
+    await desk.create({ name: 'The Keep', dmName: 'Sam' });
+    const first = secret();
+    await desk.backupNow();
+
+    await desk.newInvitation();
+    const second = secret();
+    expect(second).not.toBe(first);
+
+    await desk.submit('addMember', { person: ALICE, name: 'Alice' });
+    await desk.submit('removeMember', { person: ALICE });
+    await vi.waitFor(() => expect(secret()).not.toBe(second));
+    const third = secret();
+
+    // The invitation replaced since the backup does not come back with it.
+    await desk.pickBackup();
+    await desk.restoreBackup();
+    const fourth = secret();
+    expect([first, second, third]).not.toContain(fourth);
+    await desk.stop();
+
+    const again = await start('link', {}, undefined, true);
+    expect(again.secret()).toBe(fourth);
+    await again.desk.stop();
+  });
+
+  it('on the local network keeps the QR when a member is removed', async () => {
+    const { desk, secret } = await start('qr');
+    await desk.create({ name: 'The Keep', dmName: 'Sam' });
+    const before = secret();
+    await desk.submit('addMember', { person: ALICE, name: 'Alice' });
+    await desk.submit('removeMember', { person: ALICE });
+    await vi.waitFor(() => expect(desk.snapshot().outbox.every((e) => e.status === 'accepted')).toBe(true));
+    expect(secret()).toBe(before);
     await desk.stop();
   });
 

@@ -11,6 +11,7 @@
   },
   "scripts": {
     "build": "node scripts/build.ts",
+    "start": "node dist/service.mjs",
     "memory": "node scripts/memory.ts",
     "typecheck": "tsc -p tsconfig.json"
   },

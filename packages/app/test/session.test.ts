@@ -31,6 +31,7 @@ function memoryStore(kept: Kept = { client: null, packs: new Map() }): DeviceSto
     putPack: async (hash, bytes) => void kept.packs.set(hash, bytes),
     seed: async () => new Uint8Array(32).fill(7),
     invitation: async () => null,
+    name: async () => null,
     saveInvitation: async () => {},
     client: async () => kept.client,
     saveClient: async (state) => {

@@ -63,6 +63,8 @@ export const HANDSHAKE_TIMEOUT_MS = 30_000;
 export const SESSION_SEND_LIMIT = 4096;
 /** Bytes that may wait to go out on one connection: a pack window and the views around it. */
 export const SESSION_SEND_BYTES = 32 * 1024 * 1024;
+/** Connections that have not said anything yet: past these, the one silent for longest gives its place to a new one. */
+export const MAX_SILENT = 64;
 /** Handshakes of devices that are not members, answered and not yet followed by a transport message. */
 export const MAX_HALF_OPEN = 8;
 export const MAX_WAITING = 8;
@@ -199,6 +201,10 @@ export class Gateway {
   #derived: Readonly<Record<CharacterId, DerivedSheet>> = {};
   /** The sheets that may go to players, with the items not identified as they look. */
   #seen: Readonly<Record<CharacterId, DerivedSheet>> = {};
+  /** What a new device must know to ask to join. */
+  #secret: string;
+  /** The connections still to send their first message, oldest first. */
+  readonly #silent = new Set<Connection>();
   #halfOpen = 0;
   readonly #memberHalfOpen = new Map<string, Connection>();
   /**
@@ -218,6 +224,7 @@ export class Gateway {
 
   private constructor(options: GatewayOptions) {
     this.#options = options;
+    this.#secret = options.secret;
   }
 
   static async start(options: GatewayOptions): Promise<Gateway> {
@@ -254,6 +261,11 @@ export class Gateway {
   onWaiting(listener: () => void): () => void {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
+  }
+
+  /** From now on only `secret` lets a new device ask to join. Members and the requests already waiting stay. */
+  renewSecret(secret: string): void {
+    this.#secret = secret;
   }
 
   /** Turns a waiting device away. */
@@ -333,9 +345,24 @@ export class Gateway {
     return Promise.race([work, timeout]);
   }
 
+  /** A device speaks as soon as it is connected: when too many are silent, the oldest is the one that will not. */
+  async #firstMessage(connection: Connection): Promise<Uint8Array | null> {
+    const [oldest] = this.#silent;
+    if (oldest && this.#silent.size >= MAX_SILENT) {
+      this.#silent.delete(oldest);
+      void oldest.close().catch(() => {});
+    }
+    this.#silent.add(connection);
+    try {
+      return await this.#within(connection.receive());
+    } finally {
+      this.#silent.delete(connection);
+    }
+  }
+
   async #handshake(connection: Connection): Promise<Session | null> {
     const { key, campaign, random } = this.#options;
-    const first = await this.#within(connection.receive());
+    const first = await this.#firstMessage(connection);
     if (!first) return null;
     const noise = new IKHandshake({
       initiator: false,
@@ -466,7 +493,7 @@ export class Gateway {
   }
 
   async #admission(hello: Hello, remote: Uint8Array): Promise<'member' | 'waiting' | 'refused'> {
-    const { campaign, trust, presented, secret, table } = this.#options;
+    const { campaign, trust, presented, table } = this.#options;
     const [low, high] = hello.protocol;
     if (hello.campaign !== campaign || low > PROTOCOL_VERSION || high < PROTOCOL_VERSION) return 'refused';
     let own: Uint8Array;
@@ -484,7 +511,7 @@ export class Gateway {
     if (member || canActAsDm(trust, hello.key, presented)) return 'member';
     // A device of someone removed from the campaign does not ask again with the secret.
     if (entry) return 'refused';
-    return hello.secret !== undefined && hello.secret === secret ? 'waiting' : 'refused';
+    return hello.secret !== undefined && hello.secret === this.#secret ? 'waiting' : 'refused';
   }
 
   async #welcome(hello: Hello, admission: 'member' | 'waiting'): Promise<Welcome> {

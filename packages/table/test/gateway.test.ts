@@ -40,6 +40,7 @@ import {
   tableKey,
   until,
 } from './room.ts';
+import { MAX_SILENT } from '../src/gateway.ts';
 
 let room: Room | null = null;
 afterEach(async () => {
@@ -246,6 +247,29 @@ describe('a table on the LAN', () => {
     await newer.send({ p: 1, t: 'ready' });
     expect(await next(newer, 'view')).toMatchObject({ view: { kind: 'player' } });
     await newer.close();
+  });
+
+  it('lets a device in however many connections stay silent, at the cost of the oldest', async () => {
+    const { room: r } = await campaign();
+    const silent = [];
+    for (let i = 0; i < MAX_SILENT; i++) silent.push(await r.transport.connect());
+    expect(await r.join(r.client(alice, { secret: SECRET }))).toBe('waiting');
+    expect(await silent[0]!.receive()).toBeNull();
+    const second = silent[1]!.receive();
+    expect(await Promise.race([second, new Promise((done) => setTimeout(done, 50, 'open'))])).toBe('open');
+  });
+
+  it('with a new secret takes no request made with the old one, and keeps members and who is waiting', async () => {
+    const { room: r, dm } = await campaign();
+    const member = await admit(r, dm, alice, ALICE);
+    expect(await r.join(r.client(bob, { secret: SECRET }))).toBe('waiting');
+    r.gateway.renewSecret('another');
+    await expect(r.join(r.client(stranger, { secret: SECRET }))).rejects.toBeInstanceOf(ClientError);
+    expect(await r.join(r.client(stranger, { secret: 'another' }))).toBe('waiting');
+    await until(() => r.gateway.waiting.length === 2, 'both requests');
+    expect(member.connected).toBe(true);
+    await member.close();
+    expect(await r.join(r.client(alice))).toBe('member');
   });
 
   it('lets the DM refuse a waiting device', async () => {

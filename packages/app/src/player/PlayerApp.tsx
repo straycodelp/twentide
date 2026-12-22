@@ -26,6 +26,7 @@ import { openDeviceStore, type DeviceStore } from './device-store.ts';
 import { History, useDueSaves, useSaves } from './History.tsx';
 import { Journal } from './Journal.tsx';
 import { parseHash, type Invitation } from './join.ts';
+import { folderOf } from './page.ts';
 import { PlayerSession } from './session.ts';
 
 type Start =
@@ -52,7 +53,7 @@ export function PlayerApp() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const opened = await openDeviceStore();
+      const opened = await openDeviceStore(folderOf(location.href));
       if (!active) return;
       setStore(opened);
       const hash = parseHash(location.hash);
@@ -60,7 +61,7 @@ export function PlayerApp() {
       if (hash.kind === 'bad') setStart({ step: 'badLink' });
       else if (hash.kind === 'ok') {
         if (saved && saved.invitation.campaign.id === hash.invitation.campaign.id) await enter(opened, hash.invitation, saved.name);
-        else setStart({ step: 'name', invitation: hash.invitation, known: saved?.name ?? '' });
+        else setStart({ step: 'name', invitation: hash.invitation, known: saved?.name ?? (await opened.name()) ?? '' });
       } else if (saved) setStart({ step: 'session', session: await PlayerSession.open(opened, saved) });
       else setStart({ step: 'noLink' });
     })();
@@ -111,7 +112,7 @@ function NameForm({ invitation, known, onJoin }: { readonly invitation: Invitati
 function useSingleTab(session: PlayerSession): void {
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
-    const channel = new BroadcastChannel(TAB_CHANNEL);
+    const channel = new BroadcastChannel(`${TAB_CHANNEL}:${folderOf(location.href)}`);
     channel.addEventListener('message', () => session.yieldTab());
     // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
     channel.postMessage('taken');
