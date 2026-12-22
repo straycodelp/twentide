@@ -1,4 +1,5 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { notesOf } from '@twentide/core';
 import type { DeskBridge } from '@twentide/desktop/bridge';
 import { loadContent, type Content } from '../content.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
@@ -6,7 +7,8 @@ import { ContentContext } from '../shared/content-context.ts';
 import { DueSavesContext, dueSaves, type AskDue } from '../shared/due-saves.ts';
 import type { Draft } from '../shared/journal.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
-import { NOTHING_LOOKED, SearchPage } from '../shared/SearchPage.tsx';
+import { characterResults, journalResults } from '../shared/own-search.ts';
+import { NOTHING_LOOKED, SearchWindow } from '../shared/SearchWindow.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import { Shell } from '../shared/Shell.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
@@ -22,7 +24,7 @@ import { useDesk } from './desk.ts';
 import { FightTab } from './Fight.tsx';
 import { Players } from './JoinPanel.tsx';
 
-const TABS = ['join', 'requests', 'fight', 'characters', 'encounters', 'journal', 'search', 'history', 'campaign', 'settings'] as const;
+const TABS = ['join', 'requests', 'fight', 'characters', 'encounters', 'journal', 'history', 'campaign', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 const SHORT: Readonly<Partial<Record<Tab, MessageKey>>> = { campaign: 'nav.short.campaign', settings: 'nav.short.settings' };
@@ -95,6 +97,9 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const [tab, setTab] = useState<Tab>('join');
   const [visit, setVisit] = useState(0);
   const [looked, setLooked] = useState(NOTHING_LOOKED);
+  const [searching, setSearching] = useState(false);
+  const openSearch = useCallback(() => setSearching(true), []);
+  const [character, setCharacter] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const { content, failed } = useProgramContent(bridge, snapshot?.packs.map((p) => p.hash).join(' ') ?? '');
   const askDue = useCallback<AskDue>(
@@ -132,6 +137,12 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
     if (!backupsOff) dismiss('backups-off');
   }, [backupsOff, dismiss]);
 
+  const state = snapshot?.view?.kind === 'dm' ? snapshot.view.state : null;
+  const own = useMemo(
+    () => (state === null || content === null ? [] : [...characterResults(content, Object.values(state.characters).filter((c) => !c.archived), locale), ...journalResults(notesOf(state), locale)]),
+    [state, content, locale],
+  );
+
   if (!snapshot) return <Status>{t('common.loading')}</Status>;
   if (snapshot.phase === 'new') return <NewCampaign bridge={bridge} onRestored={() => setRestored(true)} />;
   if (snapshot.phase === 'newer') {
@@ -166,7 +177,9 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
         title={snapshot.campaign?.name ?? ''}
         items={TABS.map((id) => ({ id, label: t(`dm.tab.${id}`), short: SHORT[id] && t(SHORT[id]), rank: RANK[id], count: counts[id], group: GROUPS[id] && t(GROUPS[id]) }))}
         value={tab}
+        onSearch={openSearch}
         onChange={(next) => {
+          setCharacter(null);
           // The section already open, chosen again, goes back to its start.
           if (next === tab) setVisit(visit + 1);
           setTab(next);
@@ -174,17 +187,29 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
       >
         <Fragment key={visit}>
           {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} />}
-          {tab === 'characters' && <Characters view={view} run={run} />}
+          {tab === 'characters' && <Characters view={view} run={run} picked={character} onPick={setCharacter} />}
           {tab === 'encounters' && <Encounters view={view} run={run} onFight={() => setTab('fight')} />}
           {tab === 'fight' && <FightTab view={view} run={run} removed={() => bridge.removedMonsters()} />}
           {tab === 'journal' && <Journal view={view} run={run} draft={draft} onDraft={setDraft} />}
-          {tab === 'search' && <SearchPage looked={looked} onChange={setLooked} />}
           {tab === 'requests' && <Requests state={view.state} run={run} />}
           {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
           {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} skipped={snapshot.skippedContent} />}
           {tab === 'settings' && <Settings />}
         </Fragment>
       </Shell>
+      <SearchWindow
+        open={searching}
+        onOpen={openSearch}
+        onClose={() => setSearching(false)}
+        looked={looked}
+        onChange={setLooked}
+        own={own}
+        onCharacter={(id) => {
+          setSearching(false);
+          setCharacter(id);
+          setTab('characters');
+        }}
+      />
       <Toasts toasts={toasts} onDismiss={dismiss} />
     </DueSavesContext.Provider>
     </ContentContext.Provider>

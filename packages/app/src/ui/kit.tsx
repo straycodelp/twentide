@@ -313,15 +313,23 @@ export function Bar({ value, max, temp = 0, className }: { readonly value: numbe
  * A dialog over the page: in the middle of a wide screen, from the bottom of a phone. The browser keeps the focus in
  * it and gives it back. Once something was typed, a click outside no longer closes it.
  */
-export function Overlay({ open, onClose, title, children }: { readonly open: boolean, readonly onClose: () => void, readonly title: string, readonly children: ReactNode }) {
+interface OverlayProps {
+  readonly onClose: () => void
+  readonly title: string
+  readonly children: ReactNode
+  /** To look something up and read it: larger, of one height, and nothing typed in it is lost by closing it. */
+  readonly reading?: boolean
+}
+
+export function Overlay({ open, onClose, title, children, reading }: OverlayProps & { readonly open: boolean }) {
   return open ? (
-    <Dialog onClose={onClose} title={title}>
+    <Dialog onClose={onClose} title={title} reading={reading ?? false}>
       {children}
     </Dialog>
   ) : null;
 }
 
-function Dialog({ onClose, title, children }: { readonly onClose: () => void, readonly title: string, readonly children: ReactNode }) {
+function Dialog({ onClose, title, children, reading }: OverlayProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const typed = useRef(false);
@@ -344,10 +352,11 @@ function Dialog({ onClose, title, children }: { readonly onClose: () => void, re
       onInput={() => {
         typed.current = true;
       }}
-      onMouseDown={(e) => e.target === e.currentTarget && !typed.current && leave()}
+      onMouseDown={(e) => e.target === e.currentTarget && (reading || !typed.current) && leave()}
       onAnimationEnd={(e) => leaving && e.target === e.currentTarget && onClose()}
       className={cn(
-        'm-auto text-left text-base font-normal whitespace-normal max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-border bg-popover p-0 text-foreground shadow-2xl open:flex backdrop:bg-background/70 backdrop:backdrop-blur-sm max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none',
+        'm-auto text-left text-base font-normal whitespace-normal max-h-[calc(100dvh-2rem)] flex-col overflow-hidden rounded-xl border border-border bg-popover p-0 text-foreground shadow-2xl open:flex backdrop:bg-background/70 backdrop:backdrop-blur-sm max-sm:mb-0 max-sm:w-full max-sm:max-w-full max-sm:rounded-b-none',
+        reading ? 'h-[min(46rem,calc(100dvh-2rem))] w-[min(46rem,calc(100vw-2rem))]' : 'w-[min(32rem,calc(100vw-2rem))]',
         leaving ? 'animate-out fade-out zoom-out-95' : 'animate-in fade-in zoom-in-95 max-sm:slide-in-from-bottom',
       )}
     >

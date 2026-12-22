@@ -160,13 +160,18 @@ function Archived({ characters, run, onOpen }: { readonly characters: readonly C
 }
 
 /** The party as cards; the chosen character opens as its sheet. */
-export function Characters({ view, run }: { readonly view: DmView, readonly run: Run }) {
+export function Characters({ view, run, picked, onPick: setPicked }: {
+  readonly view: DmView
+  readonly run: Run
+  /** The character whose sheet is open. */
+  readonly picked: string | null
+  readonly onPick: (id: string | null) => void
+}) {
   const { t } = useI18n();
   const { derive } = useContent();
   const everyone = Object.values(view.state.characters);
   const characters = everyone.filter((c) => !c.archived);
   const archived = everyone.filter((c) => c.archived);
-  const [picked, setPicked] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const current = everyone.find((c) => c.id === picked);
   const sheetOf = (c: Character) => view.derived[c.id] ?? derive(c);

@@ -5,7 +5,10 @@ import { LOCALES, type Locale } from '../i18n/index.ts';
 
 export const GROUPS = ['rule', 'spell', 'class', 'feature', 'feat', 'origin', 'item'] as const;
 export type Group = (typeof GROUPS)[number];
-export type Filter = Group | 'all';
+/** What the campaign itself has to find, listed before the content. */
+export const OWN_GROUPS = ['character', 'journal'] as const;
+export type OwnGroup = (typeof OWN_GROUPS)[number];
+export type Filter = OwnGroup | Group | 'all';
 
 export const KINDS: Readonly<Record<Group, readonly string[]>> = {
   rule: ['condition', 'rule', 'property', 'skill', 'ability', 'alignment', 'school', 'language', 'damage', 'component', 'resource', 'deity'],
@@ -31,18 +34,35 @@ const MIN_QUERY = 2;
 /** A text is read from this many letters on: shorter ones are in nearly all of them. */
 const MIN_TEXT_QUERY = 3;
 
-export interface Indexed {
+/** What a query is matched with. */
+interface Searchable {
   readonly id: string
+  readonly group: OwnGroup | Group
+  readonly name: string
+  /** The names it answers to, folded. */
+  readonly names: readonly string[]
+  /** The text it is found by, folded. */
+  readonly text: string
+}
+
+export interface Own extends Searchable {
+  readonly group: OwnGroup
+  /** The line under the name. */
+  readonly detail: string
+  /** What there is to read; null for what opens elsewhere. */
+  readonly body: string | null
+}
+
+export interface Indexed extends Searchable {
   readonly group: Group
   readonly kind: string
-  readonly name: string
   /** The name in another language, when it differs: many know the English one. */
   readonly other: string | null
   /** What it comes from, which tells apart entries of the same name. */
   readonly from: Origin
-  readonly names: readonly string[]
-  readonly text: string
 }
+
+export const isOwn = (entry: Indexed | Own): entry is Own => 'detail' in entry;
 
 export interface Origin {
   readonly ids: readonly string[]
@@ -50,7 +70,7 @@ export interface Origin {
 }
 
 /** Lower case, without accents, with one kind of apostrophe. */
-const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").toLowerCase();
+export const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').replace(/[’‘]/g, "'").toLowerCase();
 
 /** An entry's description and the texts of its parts, in `locale` or in the language it has. */
 function textOf(content: Content, id: string, locale: Locale): string {
@@ -100,7 +120,7 @@ export function indexOf(content: Content, locale: Locale): readonly Indexed[] {
 const startsAWord = (name: string, word: string): boolean => name.startsWith(word) || name.includes(` ${word}`) || name.includes(`'${word}`) || name.includes(`(${word}`);
 
 /** How well an entry answers, the best lowest; null when some word is nowhere in it. */
-function rank(entry: Indexed, query: string, words: readonly string[]): number | null {
+function rank(entry: Searchable, query: string, words: readonly string[]): number | null {
   const { names, text } = entry;
   if (names.includes(query)) return 0;
   if (names.some((n) => n.startsWith(query))) return 1;
@@ -110,12 +130,18 @@ function rank(entry: Indexed, query: string, words: readonly string[]): number |
   return words.every((w) => text.includes(w) || names.some((n) => n.includes(w))) ? 4 : null;
 }
 
+interface Scored<T> {
+  readonly entry: T
+  readonly score: number
+}
+
+const byName = (a: Searchable, b: Searchable): number => a.name.localeCompare(b.name);
+
 /** The entries that answer `typed`, the best first and by name among equals. With nothing typed, a group whole. */
-export function search(index: readonly Indexed[], typed: string, filter: Filter): readonly Indexed[] {
+function scored<T extends Searchable>(index: readonly T[], typed: string, filter: Filter): readonly Scored<T>[] {
   const query = fold(typed).trim().replace(/\s+/g, ' ');
   const within = filter === 'all' ? index : index.filter((entry) => entry.group === filter);
-  const byName = (a: Indexed, b: Indexed): number => a.name.localeCompare(b.name);
-  if (query === '') return filter === 'all' ? [] : within.toSorted(byName);
+  if (query === '') return filter === 'all' ? [] : within.toSorted(byName).map((entry) => ({ entry, score: 0 }));
   if (filter === 'all' && query.length < MIN_QUERY) return [];
   const words = query.split(' ');
   return within
@@ -123,6 +149,27 @@ export function search(index: readonly Indexed[], typed: string, filter: Filter)
       const score = rank(entry, query, words);
       return score === null ? [] : [{ entry, score }];
     })
-    .toSorted((a, b) => a.score - b.score || byName(a.entry, b.entry))
-    .map(({ entry }) => entry);
+    .toSorted((a, b) => a.score - b.score || byName(a.entry, b.entry));
+}
+
+export const search = <T extends Searchable>(index: readonly T[], typed: string, filter: Filter): readonly T[] => scored(index, typed, filter).map(({ entry }) => entry);
+
+/** The groups `entries` have something in, the campaign's own first. */
+export function groupsOf(entries: readonly Searchable[]): readonly (OwnGroup | Group)[] {
+  const present = new Set(entries.map((e) => e.group));
+  return [...OWN_GROUPS, ...GROUPS].filter((group) => present.has(group));
+}
+
+export interface Found<T> {
+  readonly group: OwnGroup | Group
+  readonly entries: readonly T[]
+}
+
+/** What answers `typed` over everything, by group: first the group with the best answer. */
+export function searchGroups<T extends Searchable>(index: readonly T[], typed: string): readonly Found<T>[] {
+  const found = scored(index, typed, 'all');
+  return groupsOf(found.map(({ entry }) => entry))
+    .map((group) => found.filter(({ entry }) => entry.group === group))
+    .toSorted((a, b) => (a[0]?.score ?? 0) - (b[0]?.score ?? 0))
+    .flatMap((of) => (of[0] === undefined ? [] : [{ group: of[0].entry.group, entries: of.map(({ entry }) => entry) }]));
 }

@@ -17,6 +17,7 @@ import {
 import { Fragment, type ReactNode } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { Popover } from '../ui/Popover.tsx';
+import { IconBtn } from '../ui/kit.tsx';
 import { useBarRoom } from './useBarRoom.ts';
 
 export interface NavItem<T extends string> {
@@ -41,7 +42,6 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   encounters: MapIcon,
   requests: Inbox,
   journal: NotebookPen,
-  search: Search,
   history: Clock,
   campaign: SlidersHorizontal,
   settings: SettingsIcon,
@@ -54,6 +54,8 @@ interface Props<T extends string> {
   readonly value: T
   readonly onChange: (id: T) => void
   readonly banner?: ReactNode
+  /** Opens the search, in reach from every section. */
+  readonly onSearch: () => void
   readonly children: ReactNode
 }
 
@@ -68,7 +70,7 @@ function Entry<T extends string>({ item, active, label = item.label, onPick }: {
   );
 }
 
-export function Shell<T extends string>({ title, items, value, onChange, banner, children }: Props<T>): ReactNode {
+export function Shell<T extends string>({ title, items, value, onChange, banner, onSearch, children }: Props<T>): ReactNode {
   const { t } = useI18n();
   const [bar, room] = useBarRoom();
   // When they do not all fit, the last place in the bar opens the rest.
@@ -79,8 +81,19 @@ export function Shell<T extends string>({ title, items, value, onChange, banner,
   const waiting = rest.reduce((n, item) => n + (item.count ?? 0), 0);
   return (
     <div className="shell">
+      <header className="topbar">
+        <p className="topbar-title">{title}</p>
+        <IconBtn label={t('search.title')} onClick={onSearch}>
+          <Search className="size-5" />
+        </IconBtn>
+      </header>
       <aside className="side">
         <h1 className="side-title">{title}</h1>
+        <button type="button" className="side-search" aria-keyshortcuts="Control+K" onClick={onSearch}>
+          <Search aria-hidden="true" size={16} />
+          <span className="flex-1">{t('search.title')}</span>
+          <kbd aria-hidden="true">Ctrl K</kbd>
+        </button>
         <nav ref={bar} className="menu" aria-label={title}>
           {shown.map((item) => (
             <Fragment key={item.id}>

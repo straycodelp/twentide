@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { loadContent } from '../src/content.ts';
 import { DATA_KINDS, TEXT_KINDS } from '../../core/src/packs/v2/data.ts';
-import { GROUPS, indexOf, KINDS, search, UNSEARCHED } from '../src/shared/search.ts';
+import { characterResults, journalResults } from '../src/shared/own-search.ts';
+import { GROUPS, groupsOf, indexOf, KINDS, search, searchGroups, UNSEARCHED } from '../src/shared/search.ts';
+import type { CharacterSummary } from '@twentide/core';
 
 const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8'));
 
@@ -87,5 +89,30 @@ describe('search', () => {
     expect(ids('hidden crown')).toContain('lore:item/crown');
     const player = indexOf(loadContent([srd, lore], { player: true }), 'it');
     expect(search(player, 'hidden crown', 'all')).toEqual([]);
+  });
+});
+
+describe("the campaign's own", () => {
+  const vex = { id: 'chr_vex', name: 'Vex', classes: [{ class: 'srd52:class/warlock', levels: 5 }] } as unknown as CharacterSummary;
+  const own = [...characterResults(content, [vex], 'it'), ...journalResults([{ id: 'note_mill', title: 'Il mulino', date: '2026-12-22', text: 'La Palla di Fuoco lo ha bruciato.' }], 'it')];
+  const all = [...own, ...index];
+
+  it('finds a character by name and by class, and an entry of the journal by its text', () => {
+    // A weapon mastery has the same name.
+    expect(searchGroups(all, 'vex')[0]).toMatchObject({ group: 'character', entries: [{ id: 'chr_vex' }] });
+    expect(search(all, 'warlock', 'character').map((e) => e.id)).toEqual(['chr_vex']);
+    expect(search(all, 'bruciato', 'journal').map((e) => e.id)).toEqual(['note_mill']);
+  });
+
+  it('puts first the group with the best answer, not one whose texts mention it', () => {
+    expect(searchGroups(all, 'fireball')[0]?.group).toBe('spell');
+    expect(searchGroups(all, 'elf')[0]?.entries[0]?.id).toBe('srd52:species/elf');
+    expect(searchGroups(all, 'palla di fuoco').map((g) => g.group)).toContain('journal');
+    expect(searchGroups(all, 'f')).toEqual([]);
+  });
+
+  it('lists the groups with something in them, the characters and the journal first', () => {
+    expect(groupsOf(all)).toEqual(['character', 'journal', ...GROUPS]);
+    expect(groupsOf(index)).toEqual(GROUPS);
   });
 });

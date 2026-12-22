@@ -1,5 +1,5 @@
 import { Inbox } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { commandKey, type Character, type CharacterSummary, type DerivedSheet, type PlayerView } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { SaveDialog } from '../shared/Concentration.tsx';
@@ -15,7 +15,8 @@ import { Shell } from '../shared/Shell.tsx';
 import { classLine, Sheet } from '../shared/Sheet.tsx';
 import { Stash } from '../shared/Stash.tsx';
 import { characterVitals, summaryVitals } from '../shared/vitals.ts';
-import { NOTHING_LOOKED, SearchPage } from '../shared/SearchPage.tsx';
+import { characterResults, journalResults } from '../shared/own-search.ts';
+import { NOTHING_LOOKED, SearchWindow } from '../shared/SearchWindow.tsx';
 import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
 import { Emblem } from '../ui/mark.tsx';
@@ -166,7 +167,7 @@ function Table({ session }: { readonly session: PlayerSession }) {
   return (
     <>
       {status !== 'online' && (
-        <p className="sticky top-0 z-30 m-0 border-b border-pending/50 bg-popover px-4 py-2 text-center text-sm shadow-md shadow-black/20" role="status">
+        <p className="connection sticky top-0 z-30 m-0 border-b border-pending/50 bg-popover px-4 py-2 text-center text-sm shadow-md shadow-black/20" role="status">
           {t(bannerOf(session))}
         </p>
       )}
@@ -200,7 +201,8 @@ function Downloading({ session }: { readonly session: PlayerSession }) {
 
 const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
 
-type Section = 'mine' | 'fight' | 'party' | 'journal' | 'search' | 'requests' | 'history' | 'settings';
+const SECTIONS = ['mine', 'fight', 'party', 'journal', 'requests', 'history', 'settings'] as const;
+type Section = (typeof SECTIONS)[number];
 
 /** State that a reload of the page keeps, in this tab. */
 function useKept<T extends string | null>(key: string, initial: T): [T, (value: T) => void] {
@@ -243,8 +245,16 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const askDue = useDueSaves(view);
   const [saving, setSaving] = useState<{ readonly character: string, readonly dc: number | undefined } | null>(null);
   useSaves(view, push, dismiss, (character) => void askDue(character).then((dc) => setSaving({ character, dc: dc ?? undefined })));
-  const [section, setSection] = useKept<Section>('twentide-section', 'mine');
+  const [kept, setSection] = useKept<Section>('twentide-section', 'mine');
+  // A page reloaded by an update may have kept a section that is gone.
+  const section = SECTIONS.includes(kept) ? kept : 'mine';
   const [looked, setLooked] = useState(NOTHING_LOOKED);
+  const [searching, setSearching] = useState(false);
+  const openSearch = useCallback(() => setSearching(true), []);
+  const own = useMemo(
+    () => [...characterResults(content, Object.values(view.characters), locale), ...journalResults(Object.entries(view.journal).map(([id, note]) => ({ id, ...note })), locale)],
+    [content, view.characters, view.journal, locale],
+  );
   const mine = view.me.characters.flatMap((id) => {
     const c = view.characters[id];
     return c && isWhole(c) ? [c] : [];
@@ -266,7 +276,6 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     ...(fight ? [{ id: 'fight' as const, label: t('fight.title'), count: turn ? 1 : undefined }] : []),
     { id: 'party' as const, label: t('player.others'), short: t('nav.short.party') },
     ...(Object.keys(view.journal).length > 0 ? [{ id: 'journal' as const, label: t('journal.title') }] : []),
-    { id: 'search' as const, label: t('search.title') },
     { id: 'requests' as const, label: t('player.requests'), short: t('nav.short.requests'), count: waiting },
     { id: 'history' as const, label: t('history.title') },
     { id: 'settings' as const, label: t('common.settings') },
@@ -277,6 +286,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
       title={view.campaign.name}
       items={items}
       value={section}
+      onSearch={openSearch}
       onChange={setSection}
       banner={
         turn &&
@@ -350,11 +360,23 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
         </section>
       )}
       {section === 'journal' && <Journal journal={view.journal} />}
-      {section === 'search' && <SearchPage looked={looked} onChange={setLooked} />}
       {section === 'requests' && <Requests session={session} names={namesOf(view)} />}
       {section === 'history' && <History view={view} session={session} />}
       {section === 'settings' && <Settings />}
     </Shell>
+    <SearchWindow
+      open={searching}
+      onOpen={openSearch}
+      onClose={() => setSearching(false)}
+      looked={looked}
+      onChange={setLooked}
+      own={own}
+      onCharacter={(id) => {
+        setSearching(false);
+        if (view.me.characters.includes(id)) setPicked(id);
+        setSection(view.me.characters.includes(id) ? 'mine' : 'party');
+      }}
+    />
     <Toasts toasts={toasts} onDismiss={dismiss} />
     {saver && <SaveDialog character={saver.character} dc={saver.dc} send={send} disabled={!online} onClose={() => setSaving(null)} />}
     </DueSavesContext.Provider>

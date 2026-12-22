@@ -91,6 +91,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .shell { display: grid; grid-template-columns: 14rem minmax(0, 1fr); min-height: 100vh; }
 .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 1.1rem; padding: 1.1rem 0.8rem; background: var(--panel); border-right: 1px solid var(--line); }
 .side-title { font-size: 1.4rem; margin: 0.2rem 0.6rem 0.4rem; overflow-wrap: anywhere; line-height: 1.15; color: var(--ink); }
+.side-search { display: flex; align-items: center; gap: 0.6rem; min-height: 2.5rem; padding: 0.3rem 0.6rem; background: var(--bg); color: var(--muted); text-align: left; }
+.side-search:hover { color: var(--ink); }
+.side-search kbd { font: inherit; font-size: 0.72rem; }
+.topbar { display: none; }
 .menu-group { margin: 0.9rem 0.6rem 0.25rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .menu-group:first-child { margin-top: 0; }
 .menu { display: flex; flex-direction: column; gap: 0.25rem; }
@@ -104,7 +108,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 52rem) {
   .shell { display: block; padding-bottom: 4.25rem; }
   .side { position: fixed; z-index: 10; inset: auto 0 0 0; height: auto; flex-direction: row; align-items: center; padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom)); border-right: none; border-top: 1px solid var(--line); }
-  .side-title, .menu-group { display: none; }
+  .side-title, .side-search, .menu-group { display: none; }
+  .topbar { position: sticky; top: 0; z-index: 9; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0.35rem 0.15rem 0.75rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .topbar-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  /* Under the line that says the table is out of reach. */
+  .connection ~ .shell .topbar { top: 2.3rem; }
   .menu { flex: 1; min-width: 0; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
   .menu-item { flex: 1 1 0; min-width: 5rem; flex-direction: column; justify-content: center; gap: 0.15rem; text-align: center; padding: 0.35rem 0.25rem; font-size: 0.72rem; line-height: 1.15; position: relative; }
   .menu-label { flex: none; }

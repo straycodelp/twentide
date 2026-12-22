@@ -85,6 +85,12 @@ test('restore: a backup of a lost PC brings the campaign back on another one', a
     await expect(dm.locator('img.qr')).toBeVisible();
     await expect(phone.getByText(/Connessione persa|Connection lost|Connessione al tavolo|Connecting to the table/)).toBeVisible();
     await shot('restore-phone-old-table', phone);
+    // The search is still in reach, under the line, however far the page is scrolled.
+    const bottomOf = async (selector: string): Promise<number> => phone.locator(selector).evaluate((e) => e.getBoundingClientRect().bottom);
+    const topOf = async (selector: string): Promise<number> => phone.locator(selector).evaluate((e) => e.getBoundingClientRect().top);
+    await phone.evaluate(() => window.scrollTo(0, 400));
+    expect(await topOf('.topbar button')).toBeGreaterThanOrEqual((await bottomOf('.connection')) - 1);
+    await shot('restore-phone-scrolled', phone);
     const again = await qrOf(dm);
     expect(new URL(again).origin).toBe(new URL(first).origin);
     await phone.goto(again);
