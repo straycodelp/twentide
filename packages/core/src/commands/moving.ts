@@ -57,8 +57,19 @@ const identifyItem: Handler['resolve'] = (state, args, _dice, by) => {
   return item.shownAs === null ? done() : done(set([...found.path, 'inventory', a.instance, 'shownAs'], null, item.shownAs));
 };
 
+/**
+ * What arrives at a character somebody plays: a gift needs the permission of who gives alone. What leaves still counts, so nobody
+ * takes from another's character by themselves.
+ */
+const arrives: NonNullable<Handler['consequential']> = (effect, state) => {
+  const [root, id, field] = effect.path;
+  const c = root === 'characters' && id !== undefined ? own(state.characters, id) : undefined;
+  if (!c || c.owner === null || c.archived) return false;
+  return (field === 'inventory' && effect.op === 'put') || (field === 'coins' && effect.op === 'add' && effect.by > 0);
+};
+
 export const movingHandlers: Readonly<Record<string, Handler>> = {
-  giveItem: { category: 'inventory', version: 1, resolve: giveItem },
-  moveCoins: { category: 'inventory', version: 1, resolve: moveCoins },
+  giveItem: { category: 'inventory', version: 1, consequential: arrives, resolve: giveItem },
+  moveCoins: { category: 'inventory', version: 1, consequential: arrives, resolve: moveCoins },
   identifyItem: { category: 'world', version: 1, resolve: identifyItem },
 };

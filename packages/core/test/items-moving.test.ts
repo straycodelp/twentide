@@ -84,13 +84,28 @@ describe('giving an item', () => {
     expect(give(s, { instance: 'itm_nothing1', id: 'itm_given002' }).reasons).toEqual([{ code: 'noItem' }]);
   });
 
-  it("a player's gift to another's character waits for the DM, as does taking from it", () => {
+  it("a player's gift to another's character applies at once; taking from it, or taking a gift back, waits for the DM", () => {
     const s = party();
     add(s, DAGGER, 'itm_first001');
+    ok(s.dm('gainCoins', { character: HERO, coins: { gp: 10 } }));
     const args = { from: HERO, to: ALLY, instance: 'itm_first001', id: 'itm_given001', quantity: 1 };
-    expect(s.send(alice, 'giveItem', args)).toMatchObject({ status: 'pending', reasons: [{ code: 'permission' }] });
-    expect(s.send(bob, 'giveItem', args)).toMatchObject({ status: 'pending' });
-    expect(of(s).inventory['itm_first001']).toBeDefined();
+    expect(s.send(bob, 'giveItem', args)).toMatchObject({ status: 'pending', reasons: [{ code: 'permission' }] });
+    expect(s.send(bob, 'moveCoins', { from: HERO, to: ALLY, coins: { gp: 1 } })).toMatchObject({ status: 'pending' });
+    const gift = ok(s.send(alice, 'giveItem', args));
+    ok(s.send(alice, 'moveCoins', { from: HERO, to: ALLY, coins: { gp: 4 } }));
+    expect(of(s, ALLY)).toMatchObject({ inventory: { itm_given001: { entry: DAGGER } }, coins: { gp: 4 } });
+    expect(s.send(alice, 'undo', { command: commandKey(gift.command as Command) })).toMatchObject({ status: 'pending' });
+  });
+
+  it('a gift to a character nobody plays, or one put away, is still the DM\'s to allow', () => {
+    const s = party();
+    add(s, DAGGER, 'itm_first001');
+    s.dm('assignCharacter', { character: ALLY, person: null });
+    const gift = (id: string) => s.send(alice, 'giveItem', { from: HERO, to: ALLY, instance: 'itm_first001', id, quantity: 1 }).status;
+    expect(gift('itm_given001')).not.toBe('accepted');
+    s.dm('assignCharacter', { character: ALLY, person: BOB });
+    ok(s.dm('archiveCharacter', { character: ALLY }));
+    expect(gift('itm_given002')).not.toBe('accepted');
   });
 });
 
@@ -226,7 +241,7 @@ describe("the party's stash", () => {
   it("follows the player's own permissions: new loot asks, and so does taking when spending one's own does", () => {
     const s = loot();
     expect(s.send(alice, 'gainCoins', { stash: true, coins: { gp: 1 } })).toMatchObject({ status: 'pending' });
-    expect(s.send(alice, 'giveItem', { from: 'stash', to: ALLY, instance: 'itm_loot0001', id: 'itm_taken001', quantity: 1 })).toMatchObject({ status: 'pending' });
+    ok(s.send(alice, 'giveItem', { from: 'stash', to: ALLY, instance: 'itm_loot0001', id: 'itm_taken001', quantity: 1 }));
     s.dm('setPermissions', { category: 'inventory', scope: 'mine', value: 'approval' });
     expect(s.send(alice, 'moveCoins', { from: 'stash', to: HERO, coins: { gp: 1 } })).toMatchObject({ status: 'pending' });
   });

@@ -118,7 +118,7 @@ export function permissionFor(
   if (handler.category === 'campaign') return 'no';
   const category: Category = handler.categoryOf?.(input.state, effects) ?? handler.category;
   const requests = requestsOf(input.state, author.person, category);
-  const counted = handler.consequential ? effects.filter((e) => !handler.consequential?.(e)) : effects;
+  const counted = handler.consequential ? effects.filter((e) => !handler.consequential?.(e, input.state)) : effects;
   return scopesOf(input.state, author.person, counted, handler.actingFor?.(input.state, args) ?? null)
     .map((scope) => asRequest(requests, category, scope, input.permission(input.state, author.person, category, scope)))
     .reduce<PermissionValue>((a, b) => (STRICTNESS[b] > STRICTNESS[a] ? b : a), 'yes');

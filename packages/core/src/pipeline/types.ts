@@ -42,7 +42,7 @@ export interface Handler {
   /** The category of these effects, when it depends on them (an effect written by hand is an override). */
   readonly categoryOf?: (state: CampaignState, effects: readonly Effect[]) => Category
   /** Whether an effect follows from another change and so does not count for the scope. */
-  readonly consequential?: (effect: Effect) => boolean
+  readonly consequential?: (effect: Effect, state: CampaignState) => boolean
   /** The character a command on the fight acts for: its effects on `combat` count in that character's scope. */
   readonly actingFor?: (state: CampaignState, args: Args) => CharacterId | null
 }
