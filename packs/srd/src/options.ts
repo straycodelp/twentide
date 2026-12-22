@@ -2,7 +2,7 @@ import type { SrdOptions } from './convert.ts';
 
 /** What the SRD pack says about itself. Changing the version changes the file name and the pack's hash. */
 export const SRD_OPTIONS: SrdOptions = {
-  version: '5.2.1-twentide.15',
+  version: '5.2.1-twentide.16',
   title: { en: 'System Reference Document 5.2.1', it: 'System Reference Document 5.2.1' },
   attribution:
     'This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at ' +

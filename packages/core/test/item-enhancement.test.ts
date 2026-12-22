@@ -5,7 +5,7 @@ import { srdEngine, type RulesCharacter } from '../src/index.ts';
 import { addingProblems, parseAnyPack, parseContentPack } from '../src/packs/index.ts';
 
 type Fields = Record<string, unknown>;
-const srd = parseAnyPack(JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8')));
+const srd = parseAnyPack(JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.16.twentide.json', import.meta.url), 'utf8')));
 const pack = (entries: Fields, more: Fields = {}) => ({
   kind: 'pack', format: 2, id: 'example', version: '1.0.0', title: { en: 'Example' }, licence: 'private', visibility: 'players', languages: ['en'],
   requires: [{ id: 'srd52', version: '5.2.1' }], entries, ...more,
@@ -78,6 +78,20 @@ it('of two copies of a weapon only the attuned one counts, with its magic', () =
   expect(found.map((a) => a.attackBonus)).toEqual([5]);
 });
 
+describe('a magic version of a weapon', () => {
+  const mastery = (data: Fields): string | null | undefined => {
+    const sword = { ...srd.entries['srd52:item/longsword']?.data, ...data };
+    const loaded = srdEngine.loadPacks([srd, pack({ 'example:item/sword': item(sword) })]);
+    const character = { ...vex([held('sword')]), choices: { 'srd52:feature/fighter-weapon-mastery/masteries': ['srd52:item/longsword'] } };
+    return srdEngine.derive(character, loaded).attacks.find((a) => a.source === 'example:item/sword')?.mastery;
+  };
+
+  it('keeps the mastery of who has mastered the plain one it names', () => {
+    expect(mastery({ enhancement: 1 })).toBeNull();
+    expect(mastery({ enhancement: 1, copyOf: 'srd52:item/longsword' })).toBe('srd52:property/mastery-sap');
+  });
+});
+
 describe('an enhancement is refused', () => {
   const problems = (data: Fields): string => {
     try {
@@ -91,6 +105,10 @@ describe('an enhancement is refused', () => {
   });
   it.each([{}, coat])('on what is not a weapon, where it would do nothing', (data) => {
     expect(problems({ ...data, enhancement: 1 })).toMatch(/enhancement: is for a weapon/);
+  });
+  it('and so is the name of a plain weapon, on what is not one', () => {
+    expect(problems({ copyOf: 'srd52:item/longsword' })).toMatch(/copyOf: is for a weapon/);
+    expect(problems({ ...blade, copyOf: 'srd52:item/no-such-thing' })).toMatch(/nothing is called srd52:item\/no-such-thing/);
   });
   it('given by an extension to what is not a weapon, but not to a weapon', () => {
     const extending = (id: string) => addingProblems(parseContentPack(pack({}, { extends: { [id]: { data: { enhancement: 1 } } } })), [srd]).join();

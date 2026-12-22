@@ -3,6 +3,7 @@
 // must belong to exactly one entry, or the conversion stops.
 import { LANGS, parseContentPack, type ContentPack, type Lang } from '@twentide/core/packs';
 import { fromEngine, type Draft } from './from-engine.ts';
+import { withMagicItems } from './magic-items.ts';
 import { withOurs } from './ours.ts';
 
 export interface SrdEntry {
@@ -70,7 +71,7 @@ export function convertSrd(source: SrdSource, options: SrdOptions): ContentPack 
     if (manifestKey(file) !== manifestKey(first)) throw new Error(`the manifest of ${name} differs from the others`);
   }
 
-  const entries: Record<string, Draft & { readonly visibility?: 'dm' }> = {};
+  const entries: Record<string, Draft> = {};
   for (const [name, file] of files) {
     const grouped = Object.fromEntries(
       LANGS.map((lang) => {
@@ -88,11 +89,7 @@ export function convertSrd(source: SrdSource, options: SrdOptions): ContentPack 
           return own ? [[lang, own] as const] : [];
         }),
       );
-      entries[entry.id] = {
-        ...withOurs(entry.id, fromEngine(entry, text)),
-        // Monsters are the DM's; everything else in the SRD is for the players too.
-        ...(entry.kind === 'monster' ? { visibility: 'dm' as const } : {}),
-      };
+      entries[entry.id] = withOurs(entry.id, fromEngine(entry, text));
     }
   }
 
@@ -106,6 +103,7 @@ export function convertSrd(source: SrdSource, options: SrdOptions): ContentPack 
     attribution: `${options.attribution}\n\n${options.notice}`,
     visibility: 'players',
     languages: [...LANGS],
-    entries,
+    // Monsters are the DM's; everything else in the SRD is for the players too.
+    entries: Object.fromEntries(Object.entries(withMagicItems(entries)).map(([id, e]) => [id, e.kind === 'monster' ? { ...e, visibility: 'dm' } : e])),
   });
 }

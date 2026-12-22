@@ -29,7 +29,18 @@ describe('the SRD in the content format', () => {
     const computed = vendor.filter((e) => e.kind !== 'monster');
     expect(computed.length).toBe(1427);
     for (const { id, kind, parent, effects, data } of computed) {
-      expect(engineOf(id), id).toEqual({ id, kind, ...(parent === undefined ? {} : { parent }), effects, data: engineFacts(data) });
+      const said = { id, kind, ...(parent === undefined ? {} : { parent }), effects, data: engineFacts(data) };
+      if (data['category'] !== 'magic-items') expect(engineOf(id), id).toEqual(said);
+    }
+  });
+
+  it('adds to a magic item and takes nothing away', () => {
+    const magic = vendor.filter((e) => e.data['category'] === 'magic-items');
+    expect(magic).toHaveLength(271);
+    for (const { id, effects, data } of magic) {
+      const got = engineOf(id);
+      expect(got?.data, id).toMatchObject(engineFacts(data));
+      expect(got?.effects?.slice(0, effects?.length ?? 0), id).toEqual(effects ?? []);
     }
   });
 

@@ -5,7 +5,7 @@ import { remindersOf, ROLLS } from '../src/shared/reminders.ts';
 import { readBlocks, readSpans } from '../src/shared/rich-text.ts';
 
 interface Text { readonly desc?: string, readonly castingTime?: string }
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8')) as {
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.16.twentide.json', import.meta.url), 'utf8')) as {
   entries: Record<string, { kind: string, data?: { activation?: string }, text: { en: Text, it?: Text } }>
 };
 const all = Object.entries(srd.entries);

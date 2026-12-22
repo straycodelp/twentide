@@ -5,7 +5,7 @@ import { srdEngine, RulesError, type RulesCharacter } from '../src/index.ts';
 
 // The SRD pack in our format, as the app loads it (packs/srd).
 const rawPacks: unknown[] = [
-  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8')) as unknown,
+  JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.16.twentide.json', import.meta.url), 'utf8')) as unknown,
 ];
 
 const deepFreeze = <T>(value: T): T => {
@@ -67,7 +67,7 @@ describe('RulesEngine over the engine', () => {
   });
 
   it('loads every entry of the SRD pack, monsters included', () => {
-    expect(srdEngine.loadPacks(rawPacks).ids.size).toBe(1769);
+    expect(srdEngine.loadPacks(rawPacks).ids.size).toBe(1883);
   });
 
   it('refuses a malformed pack', () => {

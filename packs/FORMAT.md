@@ -67,7 +67,7 @@ The program reads the content of the file, not its name. By convention it is `<i
 
 **Ids** are `pack:kind/slug`, such as `srd52:spell/fireball`: the id of the pack, the entry's `kind`, and a slug of lowercase
 letters, digits and hyphens. Those of the SRD are in [`srd/ids.snapshot.txt`](srd/ids.snapshot.txt), and
-[its pack](srd/srd52-5.2.1-twentide.15.twentide.json) has an example of nearly everything: look for an entry like yours.
+[its pack](srd/srd52-5.2.1-twentide.16.twentide.json) has an example of nearly everything: look for an entry like yours.
 
 **Unknown fields are errors**, everywhere but in the keys of `text`.
 
@@ -120,7 +120,7 @@ lowercase; *proficiency* is `skill:`, `save:`, `weapon:`, `armor:` or `tool:` an
 | Kind | `data` |
 |---|---|
 | `spell` | all optional: `level` (0-9), `school` (slug), `classes` (ids), `ritual`, `concentration`, `components` (`V`, `S`, `M`), `attackType` (`ranged`, `melee`), `damage`, `dc`, `areaOfEffect`, `healAtSlotLevel` |
-| `item` | all optional: `category`, `cost` `{ amount, unit }`, `weight` (pounds), `attunement`, `enhancement` (1 to 3, on a weapon), `rarity`, `slot`, and one of `gear`, `tool`, `poison`, `vehicle`, `weapon`, `armor` |
+| `item` | all optional: `category`, `cost` `{ amount, unit }`, `weight` (pounds), `attunement`, `enhancement` (1 to 3, on a weapon), `copyOf` (id of the plain weapon, on a weapon), `rarity`, `slot`, and one of `gear`, `tool`, `poison`, `vehicle`, `weapon`, `armor` |
 | `class` | [below](#classes): `hitDie`, `primaryAbility`, `startingChoices`, `multiclassing`, `spellcasting?`, `levels` `[{ level, abilityScoreImprovements, features, cantripsKnown?, spellsKnown?, spellSlots?, classSpecific }]` |
 | `subclass` | `levels` `[{ level, features }]`; `spells` always prepared `[{ classLevel, spell }]`; `expanded`, ids of spells added to the list the class chooses from |
 | `feature` | `level?`, `class?`, `subclass?`, `activation?` (`action`, `bonus`, `reaction`), `requires?` (a [condition](#conditions), checked when the feature is an option of a choice, not when a class gives it), `replaces?` (ids of features; not used yet). Give `class` or `subclass` to a feature that one of them gives: `minLevel` and `table` read the levels of that class, or else of the character |
@@ -195,7 +195,8 @@ actions:
 ```
 
 Any one of the proficiencies listed is enough. A magic weapon has `enhancement`, 1 to 3, added to the attack and damage rolls made with that
-weapon alone; an `attack` or `damage` modifier counts for every weapon attack. A magic armor, shield or ring gives its bonus with a `modifier` on `ac`.
+weapon alone; an `attack` or `damage` modifier counts for every weapon attack. A magic longsword names the plain one in `copyOf`
+(`srd52:item/longsword`), so that who has mastered longswords can use its `mastery`; it still needs a whole `weapon` of its own. A magic armor, shield or ring gives its bonus with a `modifier` on `ac`.
 The charges of an item are a counter on the sheet, spent by hand or by the spells in `casts`.
 
 ### Classes

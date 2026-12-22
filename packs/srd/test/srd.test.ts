@@ -11,6 +11,8 @@ const source = loadSource();
 const built = convertSrd(source, SRD_OPTIONS);
 const committedText = readFileSync(PACK_FILE, 'utf8');
 const committed = parseContentPack(JSON.parse(committedText));
+/** The weapons with a bonus are entries of ours: the source has one for all of them. */
+const isOurs = (id: string): boolean => /^srd52:item\/.+-[123]$/.test(id) && committed.entries[id]?.data?.['copyOf'] !== undefined;
 
 describe('the committed pack', () => {
   it('is exactly what the build makes from the pinned data (rerun `npm run build -w @twentide/srd` if not)', () => {
@@ -24,7 +26,7 @@ describe('the committed pack', () => {
   });
 
   it('carries the attribution CC BY 4.0 asks for', () => {
-    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.15', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
+    expect(committed).toMatchObject({ id: 'srd52', version: '5.2.1-twentide.16', licence: 'CC-BY-4.0', languages: ['en', 'it'] });
     // The statement is on the first page of the official PDF.
     expect(committed.attribution).toContain('This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode.');
     expect(committed.attribution).toContain('The material was modified');
@@ -56,14 +58,16 @@ describe('nothing is lost from the source', () => {
   const sourceEntries = Object.values(source.files).flatMap((file) => file.entries);
 
   it('has every entry once', () => {
-    expect(Object.keys(committed.entries).toSorted()).toEqual(sourceEntries.map((e) => e.id).toSorted());
+    const ids = Object.keys(committed.entries);
+    expect(ids.filter((id) => !isOurs(id)).toSorted()).toEqual(sourceEntries.map((e) => e.id).toSorted());
     expect(sourceEntries.length).toBe(1769);
+    expect(ids.filter(isOurs)).toHaveLength(38 * 3);
   });
 
   it('keeps every text key of both languages, each in exactly one entry', () => {
     for (const lang of ['en', 'it'] as const) {
       const inSource = Object.values(source.texts[lang]).reduce((n, file) => n + Object.keys(file).length, 0);
-      const inPack = Object.values(committed.entries).reduce((n, e) => n + Object.keys(e.text[lang] ?? {}).length, 0);
+      const inPack = Object.entries(committed.entries).reduce((n, [id, e]) => n + (isOurs(id) ? 0 : Object.keys(e.text[lang] ?? {}).length), 0);
       expect(inPack, lang).toBe(inSource);
       // Counted in the vendored locales at the pinned commit; Italian lacks four keys English has.
       expect(inSource, lang).toBe(lang === 'en' ? 8023 : 8019);

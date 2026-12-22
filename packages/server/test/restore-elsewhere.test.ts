@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { commandKey, keyId, newClientState, signingKeyFromSeed, TableClient, toBase64Url, type CampaignState, type Command, type OutboxEntry } from '@twentide/core';
 import { createCampaign, Host, inspectBackup, openDm, prepareRestore, readCampaign, SqliteStorage, startCampaign, systemClock, systemRandom, writeBackup, type KeySealer, type PackFile } from '../src/index.ts';
 
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.15.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.16.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const packs: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
 const dir = mkdtempSync(join(tmpdir(), 'twentide-elsewhere-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
