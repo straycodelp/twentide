@@ -299,12 +299,10 @@ export function Bar({ value, max, temp = 0, className }: { readonly value: numbe
       </div>
     );
   }
-  const scale = drawing === 'scale';
   return (
-    <div className={cn('relative h-2.5 w-full overflow-hidden bg-sunken ring-1 ring-border', !scale && 'rounded-full', className)} aria-hidden="true">
-      <div className={cn('h-full transition-all', !scale && 'rounded-full', tone)} style={{ width: `${pct}%` }} />
+    <div className={cn('relative h-2.5 w-full overflow-hidden rounded-full bg-sunken ring-1 ring-border', className)} aria-hidden="true">
+      <div className={cn('h-full rounded-full transition-all', tone)} style={{ width: `${pct}%` }} />
       {extra > 0 && <div className="absolute inset-y-0 right-0 bg-extra" style={{ width: `${extra}%` }} />}
-      {scale && <div className="absolute inset-0 bg-[repeating-linear-gradient(90deg,transparent_0_calc(10%-1px),var(--card)_calc(10%-1px)_10%)]" />}
     </div>
   );
 }

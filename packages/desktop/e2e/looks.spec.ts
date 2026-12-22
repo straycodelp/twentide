@@ -21,7 +21,7 @@ const SCREENS = [
 ] as const;
 
 /** The default theme keeps the plain names; the others are walked at the two ends of the widths. */
-const THEMES = ['heraldic', 'table', 'chart', 'ember'] as const;
+const THEMES = ['tide', 'heraldic', 'table', 'ember', 'harbour'] as const;
 
 /** The pointer stays where it clicked: parked in a corner, no control is shot in its hover state. */
 const parkPointer = (page: Page) => page.mouse.move(0, 0);
@@ -33,7 +33,7 @@ for (const theme of THEMES) {
     await page.evaluate((id) => localStorage.setItem('twentide.appearance', JSON.stringify({ theme: id })), theme);
     await page.reload();
     await page.waitForSelector('.shell');
-    const widths = Object.entries(WIDTHS).filter(([width]) => theme === 'heraldic' || width !== 'tablet');
+    const widths = Object.entries(WIDTHS).filter(([width]) => theme === 'tide' || width !== 'tablet');
     for (const scheme of SCHEMES) {
       await page.emulateMedia({ colorScheme: scheme });
       for (const [width, size] of widths) {
@@ -47,7 +47,7 @@ for (const theme of THEMES) {
           const overflow = await page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth);
           expect(overflow, `${screen} at ${width} in ${theme} ${scheme} scrolls sideways`).toBeLessThanOrEqual(0);
           await parkPointer(page);
-          await program.shot(`look-${theme === 'heraldic' ? '' : `${theme}-`}${screen}-${width}-${scheme}`);
+          await program.shot(`look-${theme === 'tide' ? '' : `${theme}-`}${screen}-${width}-${scheme}`);
         }
       }
     }

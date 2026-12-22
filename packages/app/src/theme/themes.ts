@@ -2,13 +2,13 @@
 // which drawing a few parts use. A screen never asks which theme is on: it reads the variables set from this.
 import type { Colour, Pattern, SecondColour } from '@twentide/core';
 
-export const THEME_IDS = ['heraldic', 'table', 'chart', 'ember'] as const;
+export const THEME_IDS = ['tide', 'heraldic', 'table', 'ember', 'harbour'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 /** The drawings a theme picks from, for the parts that differ in shape and not only in colour. */
 export interface Drawings {
-  /** Hit points: a bar, a row of pegs, or a graduated scale. */
-  readonly hitPoints: 'bar' | 'pegs' | 'scale'
+  /** Hit points: a bar or a row of pegs. */
+  readonly hitPoints: 'bar' | 'pegs'
   /** What a character is recognised by: a round token, a hexagon or a shield. */
   readonly mark: 'token' | 'hex' | 'shield'
   /** What a spell slot looks like. */
@@ -68,6 +68,22 @@ const armsLight: ArmsShades = {
 };
 
 export const THEMES: Readonly<Record<ThemeId, Theme>> = {
+  tide: {
+    id: 'tide',
+    fonts: { ui: `'Barlow'${SANS}`, name: `'Barlow Condensed'${SANS}` },
+    radius: 8,
+    drawings: { hitPoints: 'bar', mark: 'hex', slot: 'hex', head: 'banner' },
+    dark: {
+      background: '#0f1930', card: '#17243f', raise: '#203152', line: '#35496f', ink: '#eaf2f5', muted: '#a7b8d1',
+      accent: '#ff6b4a', accentInk: '#1f0700', bad: '#ff8fa6', ok: '#74cf9f', pending: '#f0b84a', focus: '#ffffff',
+      hole: '#0a1224', peg: '#8fb0d9', mark: '#ff7f61', extra: '#8fd3e8', arms: armsDark,
+    },
+    light: {
+      background: '#e3e9f1', card: '#ffffff', raise: '#f1f5f9', line: '#c2cedd', ink: '#14213d', muted: '#4a5b78',
+      accent: '#c23a1c', accentInk: '#ffffff', bad: '#a3123f', ok: '#1a6e52', pending: '#7d5600', focus: '#14213d',
+      hole: '#cdd8e5', peg: '#3f5f8a', mark: '#c23a1c', extra: '#2a7a94', arms: armsLight,
+    },
+  },
   heraldic: {
     id: 'heraldic',
     fonts: { ui: `'Atkinson Hyperlegible Next'${SANS}`, name: `'Spectral'${SERIF}` },
@@ -100,22 +116,6 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       hole: '#b4c7bf', peg: '#7a5000', mark: '#7a5000', extra: '#2f6f82', arms: armsLight,
     },
   },
-  chart: {
-    id: 'chart',
-    fonts: { ui: `'Barlow'${SANS}`, name: `'Barlow Condensed'${SANS}` },
-    radius: 0,
-    drawings: { hitPoints: 'scale', mark: 'hex', slot: 'hex', head: 'mark' },
-    dark: {
-      background: '#0e1b2a', card: '#14253a', raise: '#1b3049', line: '#33506f', ink: '#e3ecf5', muted: '#98b0c8',
-      accent: '#ff6b4a', accentInk: '#1f0700', bad: '#ff8a70', ok: '#7fd1b0', pending: '#f0b84a', focus: '#ffd9cf',
-      hole: '#0a1420', peg: '#e3ecf5', mark: '#ff6b4a', extra: '#7fd1b0', arms: armsDark,
-    },
-    light: {
-      background: '#dfe7ee', card: '#f3f7fa', raise: '#ffffff', line: '#9db3c6', ink: '#12283f', muted: '#4d6780',
-      accent: '#c5371a', accentInk: '#ffffff', bad: '#b32d12', ok: '#1a6e52', pending: '#7d5600', focus: '#12283f',
-      hole: '#c9d6e1', peg: '#12283f', mark: '#c5371a', extra: '#1a8a66', arms: armsLight,
-    },
-  },
   ember: {
     id: 'ember',
     fonts: { ui: `'Source Sans 3'${SANS}`, name: `'Spectral'${SERIF}` },
@@ -130,6 +130,22 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
       background: '#f4f1ee', card: '#ffffff', raise: '#ebe6e0', line: '#ddd6cf', ink: '#1f1b24', muted: '#645c6c',
       accent: '#b8412a', accentInk: '#ffffff', bad: '#b0334a', ok: '#2f7a4a', pending: '#7d5600', focus: '#1f1b24',
       hole: '#e0d9d2', peg: '#2f7a4a', mark: '#b8412a', extra: '#2b5aa8', arms: armsLight,
+    },
+  },
+  harbour: {
+    id: 'harbour',
+    fonts: { ui: `'Alegreya Sans'${SANS}`, name: `'Rokkitt'${SERIF}` },
+    radius: 10,
+    drawings: { hitPoints: 'bar', mark: 'hex', slot: 'hex', head: 'banner' },
+    dark: {
+      background: '#1f1718', card: '#2b2021', raise: '#3a2b2b', line: '#573f3c', ink: '#f8ede3', muted: '#cdb3a5',
+      accent: '#f0794f', accentInk: '#241008', bad: '#ff8fa3', ok: '#8ccb92', pending: '#e9b44c', focus: '#ffe3cf',
+      hole: '#171011', peg: '#e9b44c', mark: '#f48a63', extra: '#9dbbe0', arms: armsDark,
+    },
+    light: {
+      background: '#efe1cf', card: '#fbf4ea', raise: '#fffdf8', line: '#d8c0a5', ink: '#3a2420', muted: '#6f5145',
+      accent: '#b0401f', accentInk: '#ffffff', bad: '#9e1b3c', ok: '#2f6334', pending: '#7d5600', focus: '#3a2420',
+      hole: '#dfc9ae', peg: '#8f5410', mark: '#b0401f', extra: '#2f5f8f', arms: armsLight,
     },
   },
 };

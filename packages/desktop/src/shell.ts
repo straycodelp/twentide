@@ -1,5 +1,7 @@
 // The program around its window: the tray icon and the notifications.
-import { app, Menu, nativeImage, Notification, Tray, type BrowserWindow, type NativeImage } from 'electron';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { app, Menu, Notification, Tray, type BrowserWindow } from 'electron';
 import { en, type MessageKey } from '../../app/src/i18n/en.ts';
 import { it } from '../../app/src/i18n/it.ts';
 import { newNotices, type Attention, type Notice } from './notices.ts';
@@ -7,21 +9,10 @@ import { newNotices, type Attention, type Notice } from './notices.ts';
 export type Locale = 'en' | 'it';
 
 const TEXTS = { en, it } as const;
-const ICON_SIZE = 32;
-/** The app's accent, as blue, green, red. */
-const ICON_BGR = [0x3d, 0x55, 0xc8] as const;
+const here = dirname(fileURLToPath(import.meta.url));
 
-/** A filled disc, drawn here so that no image file is needed. */
-function icon(): NativeImage {
-  const pixels = Buffer.alloc(ICON_SIZE * ICON_SIZE * 4);
-  const middle = (ICON_SIZE - 1) / 2;
-  for (let y = 0; y < ICON_SIZE; y++) {
-    for (let x = 0; x < ICON_SIZE; x++) {
-      if (Math.hypot(x - middle, y - middle) <= middle) pixels.set([...ICON_BGR, 0xff], (y * ICON_SIZE + x) * 4);
-    }
-  }
-  return nativeImage.createFromBitmap(pixels, { width: ICON_SIZE, height: ICON_SIZE });
-}
+/** The program's icon, copied beside the bundle. Windows picks the size it needs from the .ico; elsewhere a PNG is read. */
+export const ICON = join(here, process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
 export class Shell {
   readonly #window: () => BrowserWindow | null;
@@ -40,7 +31,7 @@ export class Shell {
   }
 
   start(): void {
-    this.#tray = new Tray(icon());
+    this.#tray = new Tray(ICON);
     this.#tray.setToolTip('Twentide');
     this.#tray.on('click', () => this.#open(null));
     this.#menu();
@@ -81,7 +72,7 @@ export class Shell {
 
   #notify(body: MessageKey, tab: Notice | null): void {
     if (!Notification.isSupported()) return;
-    const notification = new Notification({ title: 'Twentide', body: this.#text(body), icon: icon() });
+    const notification = new Notification({ title: 'Twentide', body: this.#text(body), icon: ICON });
     this.#shown.add(notification);
     notification.on('click', () => this.#open(tab));
     notification.on('close', () => this.#shown.delete(notification));

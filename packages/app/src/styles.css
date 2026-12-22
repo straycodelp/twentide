@@ -51,7 +51,8 @@
 
 @layer legacy {
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.4; font-family: var(--font-ui); }
+/* Figures all of one height: some fonts give old-style ones, which make "11/11" uneven. */
+body { margin: 0; background: var(--bg); color: var(--ink); line-height: 1.4; font-family: var(--font-ui); font-feature-settings: 'lnum'; }
 h1, h2, h3 { font-family: var(--font-name); font-weight: 600; letter-spacing: 0.01em; }
 h1 { font-size: 1.4rem; margin: 0.5rem 0; }
 h2 { font-size: 1.75rem; margin: 0.25rem 0 0.9rem; line-height: 1.15; }
@@ -91,7 +92,7 @@ button:disabled { opacity: 0.45; cursor: default; }
 .shell { display: grid; grid-template-columns: 14rem minmax(0, 1fr); min-height: 100vh; }
 .side { position: sticky; top: 0; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; gap: 1.1rem; padding: 1.1rem 0.8rem; background: var(--panel); border-right: 1px solid var(--line); }
 .side-title { font-size: 1.4rem; margin: 0.2rem 0.6rem 0.4rem; overflow-wrap: anywhere; line-height: 1.15; color: var(--ink); }
-.side-search { display: flex; align-items: center; gap: 0.6rem; min-height: 2.5rem; padding: 0.3rem 0.6rem; background: var(--bg); color: var(--muted); text-align: left; }
+.side-search { display: flex; align-items: center; gap: 0.6rem; min-height: 2.5rem; padding: 0.3rem 0.6rem; background: var(--bg); border-color: var(--line); color: var(--muted); text-align: left; }
 .side-search:hover { color: var(--ink); }
 .side-search kbd { font: inherit; font-size: 0.72rem; }
 .topbar { display: none; }

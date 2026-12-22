@@ -7,7 +7,7 @@ import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type Ip
 import { BACKUP_SUFFIX, Desk, readPackFiles, type DeskFiles, type KeySealer } from '@twentide/server';
 import { NetworkWatch } from './network.ts';
 import { devOrigin, isDevUrl, isProgramUrl } from './origin.ts';
-import { Shell } from './shell.ts';
+import { ICON, Shell } from './shell.ts';
 import { systemSealer } from './sealer.ts';
 import { CHANNELS } from './bridge.ts';
 
@@ -166,6 +166,7 @@ class Program {
       minWidth: 360,
       minHeight: 480,
       title: 'Twentide',
+      icon: ICON,
       webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
     window.webContents.on('will-navigate', (event) => event.preventDefault());

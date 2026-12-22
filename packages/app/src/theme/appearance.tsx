@@ -17,7 +17,7 @@ export interface Appearance {
   readonly motion: Motion
 }
 
-export const DEFAULT_APPEARANCE: Appearance = { theme: 'heraldic', mode: 'system', size: 'normal', motion: 'system' };
+export const DEFAULT_APPEARANCE: Appearance = { theme: 'tide', mode: 'system', size: 'normal', motion: 'system' };
 
 const STORAGE_KEY = 'twentide.appearance';
 const FONT_PERCENT: Readonly<Record<Size, number>> = { normal: 100, large: 112.5, larger: 125 };

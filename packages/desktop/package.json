@@ -11,6 +11,7 @@
     "build": "node scripts/build.ts",
     "start": "node scripts/build.ts && electron .",
     "electron": "electron .",
+    "icons": "node scripts/icons.ts",
     "typecheck": "tsc -p tsconfig.json",
     "installer": "npm run build -w @twentide/app && node scripts/build.ts && electron-builder --win --publish never"
   },
@@ -68,7 +69,8 @@
       }
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "assets/icon.ico"
     },
     "nsis": {
       "oneClick": false,

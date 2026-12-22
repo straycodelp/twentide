@@ -1,6 +1,7 @@
 // Contrast of every theme in both modes: 4.5:1 for text, 3:1 for what is drawn.
 import { describe, expect, it } from 'vitest';
 import { COLOURS } from '@twentide/core';
+import { DEFAULT_APPEARANCE, readAppearance } from '../src/theme/appearance.tsx';
 import { contrast } from '../src/theme/contrast.ts';
 import { THEME_IDS, THEMES, type Palette } from '../src/theme/themes.ts';
 
@@ -31,5 +32,15 @@ describe.each(modes)('%s', (_name, palette) => {
     for (const name of COLOURS) expect(contrast(palette.arms[name], palette.card), name).toBeGreaterThanOrEqual(3);
     const shades = Object.values(palette.arms);
     expect(new Set(shades).size).toBe(shades.length);
+  });
+});
+
+describe('the stored theme', () => {
+  it('is kept while the app still has it', () => {
+    expect(readAppearance(JSON.stringify({ theme: 'heraldic' })).theme).toBe('heraldic');
+  });
+
+  it('falls back to the default when a release took it out, and leaves the rest as chosen', () => {
+    expect(readAppearance(JSON.stringify({ theme: 'chart', mode: 'dark' }))).toEqual({ ...DEFAULT_APPEARANCE, mode: 'dark' });
   });
 });

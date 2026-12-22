@@ -1,6 +1,7 @@
 // The screens before a table is open: one thing to do, in the middle.
 import { Children, type ReactNode } from 'react';
 import { cn } from './cn.ts';
+import { Logo } from './Logo.tsx';
 
 const GATE = 'm-auto flex w-full max-w-md animate-in flex-col gap-4 rounded-xl border border-border bg-card p-6 text-center shadow-2xl shadow-black/20 fade-in slide-in-from-bottom-2';
 
@@ -14,6 +15,7 @@ interface Props {
 export function Gate({ title, children, onSubmit }: Props) {
   const content = (
     <>
+      <Logo className="mx-auto w-36" />
       {title && <h2 className="m-0 font-serif text-2xl font-semibold text-balance">{title}</h2>}
       {Children.toArray(children)}
     </>

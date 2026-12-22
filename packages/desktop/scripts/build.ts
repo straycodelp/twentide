@@ -26,3 +26,4 @@ const { metafile } = await build({
 });
 writeFileSync(join(out, 'licenses.md'), licencesOf(packageFolders(Object.keys(metafile.inputs)).map((folder) => join(root, folder))));
 copyFileSync(join(root, 'src/preload.cjs'), join(out, 'preload.cjs'));
+for (const icon of ['icon.ico', 'icon.png']) copyFileSync(join(root, 'assets', icon), join(out, icon));
