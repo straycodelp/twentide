@@ -4,6 +4,7 @@ import { loadContent, type Content } from '../content.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext } from '../shared/content-context.ts';
 import { DueSavesContext, dueSaves, type AskDue } from '../shared/due-saves.ts';
+import type { Draft } from '../shared/journal.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { NOTHING_LOOKED, SearchPage } from '../shared/SearchPage.tsx';
 import { Settings } from '../shared/Settings.tsx';
@@ -16,11 +17,12 @@ import { Restore } from './Backups.tsx';
 import { CampaignSettings } from './CampaignSettings.tsx';
 import { Characters } from './Characters.tsx';
 import { Encounters } from './Encounters.tsx';
+import { Journal } from './Journal.tsx';
 import { useDesk } from './desk.ts';
 import { FightTab } from './Fight.tsx';
 import { Players } from './JoinPanel.tsx';
 
-const TABS = ['join', 'requests', 'fight', 'characters', 'encounters', 'search', 'history', 'campaign', 'settings'] as const;
+const TABS = ['join', 'requests', 'fight', 'characters', 'encounters', 'journal', 'search', 'history', 'campaign', 'settings'] as const;
 type Tab = (typeof TABS)[number];
 
 const SHORT: Readonly<Partial<Record<Tab, MessageKey>>> = { campaign: 'nav.short.campaign', settings: 'nav.short.settings' };
@@ -28,7 +30,7 @@ const SHORT: Readonly<Partial<Record<Tab, MessageKey>>> = { campaign: 'nav.short
 const RANK: Readonly<Partial<Record<Tab, number>>> = { fight: 0, characters: 1, join: 2 };
 
 /** The tab that starts each group of the menu. */
-const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', search: 'nav.world', campaign: 'nav.settings' };
+const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', journal: 'nav.world', campaign: 'nav.settings' };
 
 function NewCampaign({ bridge, onRestored }: { readonly bridge: DeskBridge, readonly onRestored: () => void }) {
   const { t } = useI18n();
@@ -93,6 +95,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const [tab, setTab] = useState<Tab>('join');
   const [visit, setVisit] = useState(0);
   const [looked, setLooked] = useState(NOTHING_LOOKED);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const { content, failed } = useProgramContent(bridge, snapshot?.packs.map((p) => p.hash).join(' ') ?? '');
   const askDue = useCallback<AskDue>(
     async (character) => {
@@ -111,7 +114,10 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const campaign = snapshot?.campaign?.id;
   const shown = useRef(campaign);
   useEffect(() => {
-    if (shown.current !== undefined && campaign !== undefined && shown.current !== campaign) setTab('join');
+    if (shown.current !== undefined && campaign !== undefined && shown.current !== campaign) {
+      setTab('join');
+      setDraft(null);
+    }
     shown.current = campaign ?? shown.current;
   }, [campaign]);
   useEffect(() => void bridge.setLocale(locale), [bridge, locale]);
@@ -171,6 +177,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
           {tab === 'characters' && <Characters view={view} run={run} />}
           {tab === 'encounters' && <Encounters view={view} run={run} onFight={() => setTab('fight')} />}
           {tab === 'fight' && <FightTab view={view} run={run} removed={() => bridge.removedMonsters()} />}
+          {tab === 'journal' && <Journal view={view} run={run} draft={draft} onDraft={setDraft} />}
           {tab === 'search' && <SearchPage looked={looked} onChange={setLooked} />}
           {tab === 'requests' && <Requests state={view.state} run={run} />}
           {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}

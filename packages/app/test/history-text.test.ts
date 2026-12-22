@@ -33,6 +33,14 @@ describe('a line of the history', () => {
     expect(text(known, { stash: 1, item: 'demo:item/lamp', quantity: 1 })).toBe('Party stash · [demo:item/lamp]');
   });
 
+  it("names an entry of the journal by the title written, or the one it has now", () => {
+    const now: Known = { ...known, world: { note_mill0001: { title: 'The mill', date: '2026-12-22', text: '' } } };
+    const text = (args: Record<string, unknown>): string => about(translate('en'), content, now, args, 'en');
+    expect(text({ id: 'note_mill0001', title: 'A mill', date: '2026-12-22', text: 'Burnt.' })).toBe('A mill');
+    expect(text({ id: 'note_mill0001' })).toBe('The mill');
+    expect(text({ id: 'note_gone0001' })).toBe('');
+  });
+
   it('says what a feature would make', () => {
     const items = { itm_a: { item: 'demo:item/tonic', quantity: 2 }, itm_b: { item: 'demo:item/venom', quantity: 1 } };
     expect(about(translate('en'), content, known, { character: 'chr_vex', feature: 'demo:feature/brews', items }, 'en')).toBe('Vex · [demo:feature/brews] · [demo:item/tonic] ×2, [demo:item/venom]');

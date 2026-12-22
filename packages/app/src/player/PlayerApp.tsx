@@ -23,6 +23,7 @@ import { Toasts, type Toast } from '../ui/toasts.tsx';
 import { useToasts } from '../ui/useToasts.ts';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
 import { History, useDueSaves, useSaves } from './History.tsx';
+import { Journal } from './Journal.tsx';
 import { parseHash, type Invitation } from './join.ts';
 import { PlayerSession } from './session.ts';
 
@@ -199,7 +200,7 @@ function Downloading({ session }: { readonly session: PlayerSession }) {
 
 const isWhole = (c: Character | CharacterSummary): c is Character => 'abilities' in c;
 
-type Section = 'mine' | 'fight' | 'party' | 'search' | 'requests' | 'history' | 'settings';
+type Section = 'mine' | 'fight' | 'party' | 'journal' | 'search' | 'requests' | 'history' | 'settings';
 
 /** State that a reload of the page keeps, in this tab. */
 function useKept<T extends string | null>(key: string, initial: T): [T, (value: T) => void] {
@@ -264,6 +265,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     { id: 'mine' as const, label: t('player.myCharacters'), short: t('nav.short.mine') },
     ...(fight ? [{ id: 'fight' as const, label: t('fight.title'), count: turn ? 1 : undefined }] : []),
     { id: 'party' as const, label: t('player.others'), short: t('nav.short.party') },
+    ...(Object.keys(view.journal).length > 0 ? [{ id: 'journal' as const, label: t('journal.title') }] : []),
     { id: 'search' as const, label: t('search.title') },
     { id: 'requests' as const, label: t('player.requests'), short: t('nav.short.requests'), count: waiting },
     { id: 'history' as const, label: t('history.title') },
@@ -347,6 +349,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
           <Stash stash={view.stash} party={party} send={send} disabled={!online} />
         </section>
       )}
+      {section === 'journal' && <Journal journal={view.journal} />}
       {section === 'search' && <SearchPage looked={looked} onChange={setLooked} />}
       {section === 'requests' && <Requests session={session} names={namesOf(view)} />}
       {section === 'history' && <History view={view} session={session} />}

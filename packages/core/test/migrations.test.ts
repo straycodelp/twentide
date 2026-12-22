@@ -165,13 +165,13 @@ describe('a saved view of an older format', () => {
     expect(client.state.viewFormat).toBe(STATE_SCHEMA_VERSION);
   });
 
-  it('gives an empty history to one saved before views carried it', () => {
-    expect(new TableClient({ ...saved, viewFormat: STATE_SCHEMA_VERSION }, options).view).toEqual({ ...view, history: {} });
-    expect(new TableClient(saved, options).view).toMatchObject({ history: {} });
+  it('gives an empty history and journal to one saved before views carried them', () => {
+    expect(new TableClient({ ...saved, viewFormat: STATE_SCHEMA_VERSION }, options).view).toEqual({ ...view, history: {}, journal: {} });
+    expect(new TableClient(saved, options).view).toMatchObject({ history: {}, journal: {} });
   });
 
   it('leaves today’s as it is, and drops one it cannot read', () => {
-    const today = { ...view, history: {} } as View;
+    const today = { ...view, history: {}, journal: {} } as View;
     expect(new TableClient({ ...saved, view: today, viewFormat: STATE_SCHEMA_VERSION }, options).view).toBe(today);
     expect(new TableClient({ ...saved, viewFormat: STATE_SCHEMA_VERSION + 1 }, options).view).toBeNull();
   });

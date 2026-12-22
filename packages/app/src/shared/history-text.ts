@@ -1,5 +1,5 @@
 // What a line of the history or a request is about, in words, for the DM and for the players.
-import type { HistoryEntry, HistoryTarget } from '@twentide/core';
+import { noteOf, type CampaignState, type HistoryEntry, type HistoryTarget } from '@twentide/core';
 import type { Content } from '../content.ts';
 import type { Translate } from '../i18n/index.ts';
 import { correctionText } from './correction-text.ts';
@@ -9,6 +9,8 @@ import { commandLabel } from './outcome.ts';
 export interface Known {
   readonly characters: Readonly<Record<string, { readonly name: string, readonly inventory?: Readonly<Record<string, { readonly entry: string }>> }>>
   readonly stash?: { readonly inventory: Readonly<Record<string, { readonly entry: string }>> }
+  /** The DM's alone. */
+  readonly world?: CampaignState['world']
   readonly combat: { readonly combatants: Readonly<Record<string, { readonly kind: 'character', readonly character: string } | { readonly kind: 'monster', readonly name: string }>> } | null
 }
 
@@ -60,12 +62,14 @@ export function about(t: Translate, content: Content, known: Known, args: Readon
   // A correction names its subclass among the changes; a choice names it here.
   const subclass = typeof args['subclass'] === 'string' && args['field'] === undefined ? content.nameOf(args['subclass'], locale) : undefined;
   const name = typeof args['name'] === 'string' ? args['name'] : undefined;
+  // An entry of the journal by its title, as written or as it is now.
+  const note = typeof args['title'] === 'string' ? args['title'] : typeof args['id'] === 'string' && known.world ? noteOf({ world: known.world }, args['id'])?.title : undefined;
   const used = ['spell', 'feature', 'option'].flatMap((k) => (typeof args[k] === 'string' ? [content.nameOf(args[k], locale)] : []));
   const condition = typeof args['condition'] === 'string' ? content.nameOf(args['condition'], locale) : undefined;
   const entry = typeof args['entry'] === 'string' ? content.nameOf(args['entry'], locale) : undefined;
   const level = typeof args['level'] === 'number' ? t('sheet.slotLevel', { level: String(args['level']) }) : undefined;
   const numbers = ['amount', 'die', 'roll'].flatMap((k) => (typeof args[k] === 'number' || typeof args[k] === 'string' ? [String(args[k])] : []));
-  return [character ?? name, stash, hands, cls, subclass, entry, ...used, condition, level, item, quantity, madeOf(content, args['items'], locale), coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
+  return [character ?? name, note, stash, hands, cls, subclass, entry, ...used, condition, level, item, quantity, madeOf(content, args['items'], locale), coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
 }
 
 /** The targets of a command on several creatures, each with its amount; one gone from the fight is a question mark. */

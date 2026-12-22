@@ -76,6 +76,8 @@ export { indexIds, LANGS, PackError, packBytes, packHash, packHashOfBytes, parse
 export type { AnyPack, EnginePack, IdIndex, Lang, PackV1Entry, PackV1, PackErrorCode, Skipped } from './packs/index.ts';
 export * from './state/types.ts';
 export { encounterOf, encountersOf, type Encounter, type EncounterMonster } from './state/encounters.ts';
+export { byDay, noteOf, notesOf, type Note, type NoteId, type NoteText, type StoredNote } from './state/journal.ts';
+export { MAX_NAME, MAX_TEXT } from './commands/args.ts';
 export { MAX_ENCOUNTER_MONSTERS, MAX_MONSTER_COPIES } from './commands/encounters.ts';
 export { monsterNumbers, type MonsterNumbers } from './packs/monster-numbers.ts';
 export { COLOURS, PATTERNS, SECOND_COLOURS, type Arms, type Colour, type Pattern, type SecondColour } from './state/arms.ts';

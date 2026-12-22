@@ -4,6 +4,7 @@ import type { Command } from '../log/types.ts';
 import { cellFor, requestsFor } from '../permissions/matrix.ts';
 import type { DerivedSheet } from '../rules/types.ts';
 import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, Combatant, ItemInstance, PermissionRow, PersonId, Scope, Stash, Visibility } from '../state/types.ts';
+import { notesOf } from '../state/journal.ts';
 import { keyId } from '../trust/keys.ts';
 import { seenItems } from './seen.ts';
 import type { Band, CharacterSummary, CombatView, HistoryEntry, Life, MonsterView, PendingView, PlayerView, RecentHistory, View, ViewContext, Viewer } from './types.ts';
@@ -247,6 +248,7 @@ function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext): Pla
     members: Object.fromEntries(Object.entries(state.members).map(([id, m]) => [id, { name: m.name, role: m.role }])),
     characters: { ...others(state, viewer, ctx), ...Object.fromEntries(mine.map((c) => [c.id, ownCharacter(c, shownCombatants(state.combat))])) },
     stash: stashView(state.stash),
+    journal: Object.fromEntries(notesOf(state).flatMap(({ id, title, date, text, revealed }) => (revealed ? [[id, { title, date, text }]] : []))),
     combat: state.combat ? combatView(state.combat) : null,
     pending: Object.fromEntries(pending),
     history: ctx.history ?? {},

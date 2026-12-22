@@ -21,6 +21,7 @@ import type {
   Visibility,
 } from '../state/types.ts';
 import type { ContentId } from '../rules/types.ts';
+import type { NoteId, NoteText } from '../state/journal.ts';
 
 /** Who receives the view, and whether a session is open (which visibility setting applies). */
 export interface Viewer {
@@ -126,6 +127,8 @@ export interface PlayerView {
   readonly characters: Readonly<Record<CharacterId, Character | CharacterSummary>>
   /** The party's: its items as they look until identified. */
   readonly stash: Stash
+  /** The entries of the DM's journal revealed to the players. */
+  readonly journal: Readonly<Record<NoteId, NoteText>>
   readonly combat: CombatView | null
   readonly pending: Readonly<Record<CommandKey, PendingView>>
   /** The last entries of the open session; older ones are asked for. */
