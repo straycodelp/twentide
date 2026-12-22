@@ -38,7 +38,7 @@ function write(content: unknown): string {
 }
 
 const open = (storage: SqliteStorage) =>
-  Host.open({ storage, clock: systemClock, random: systemRandom, packs: builtIn, sealer: unsealed, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' });
+  Host.open({ storage, clock: systemClock, random: systemRandom, packs: builtIn, sealer: unsealed, code: 'test' });
 
 async function until(check: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 400; i++) {
@@ -219,7 +219,7 @@ describe('a pack from a file', () => {
     await dm.close();
     await host.stop();
     const { 'srd52:trait/brave': _gone, ...entries } = (srd as unknown as { entries: Record<string, unknown> }).entries;
-    const again = await Host.open({ storage, clock: systemClock, random: systemRandom, packs: [{ ...builtIn[0] as PackFile, json: { ...srd, entries } }], sealer: unsealed, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' });
+    const again = await Host.open({ storage, clock: systemClock, random: systemRandom, packs: [{ ...builtIn[0] as PackFile, json: { ...srd, entries } }], sealer: unsealed, code: 'test' });
     expect(again.unreadable).toEqual([]);
     expect(again.skipped).toContainEqual({ pack: 'table', entry: 'table:species/mothfolk', problem: 'missing', what: 'srd52:trait/brave' });
     await again.stop();

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { Desk, readPackFiles, unsealed, type DeskOptions } from '../src/index.ts';
+import { Desk, Lan, readPackFiles, unsealed, type DeskOptions, type Reach } from '../src/index.ts';
 
 const packs = readPackFiles([fileURLToPath(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url))]);
 const root = mkdtempSync(join(tmpdir(), 'twentide-desk-'));
@@ -12,6 +12,7 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 interface Fixture {
   readonly desk: Desk
+  readonly lan: Lan
   readonly dir: string
   readonly awake: () => number
 }
@@ -20,20 +21,19 @@ interface Fixture {
 async function start(name: string, picks: { save?: string, open?: string | null, folder?: string } = {}, dir = join(root, name)): Promise<Fixture> {
   mkdirSync(dir, { recursive: true });
   let awake = 0;
+  const reach = new Lan({ appDir: null, port: 0, network: { warns: false, check: async () => false, trust: () => {} } });
   const options: DeskOptions = {
     dir,
     sealer: unsealed,
     packs,
     code: 'test',
-    appDir: null,
-    port: 0,
     files: {
       pickPack: async () => picks.open ?? null,
       pickBackup: async () => picks.open ?? null,
       saveBackup: async () => picks.save ?? null,
       pickBackupFolder: async () => picks.folder ?? null,
     },
-    network: { warns: false, check: async () => false, trust: () => {} },
+    reach,
     keepAwake: () => {
       awake++;
       return () => void awake--;
@@ -42,7 +42,7 @@ async function start(name: string, picks: { save?: string, open?: string | null,
   };
   const desk = new Desk(options);
   await desk.start();
-  return { desk, dir, awake: () => awake };
+  return { desk, lan: reach, dir, awake: () => awake };
 }
 
 describe('the desk', () => {
@@ -64,13 +64,13 @@ describe('the desk', () => {
   });
 
   it('refuses what the screens may not ask', async () => {
-    const { desk } = await start('refusals');
+    const { desk, lan } = await start('refusals');
     await expect(desk.create({ name: '', dmName: 'Sam' })).rejects.toThrow('the campaign name');
     await expect(desk.submit('setPacks', {})).rejects.toThrow('no campaign is open');
     await desk.create({ name: 'The Keep', dmName: 'Sam' });
     await expect(desk.submit('setPacks', {})).rejects.toThrow('campaign settings');
     await expect(desk.submit('rename', [])).rejects.toThrow('type and its arguments');
-    await expect(desk.listenOn('203.0.113.1')).rejects.toThrow('not an address');
+    await expect(lan.listenOn('203.0.113.1')).rejects.toThrow('not an address');
     expect(() => desk.refuse(1)).toThrow('device key');
     await desk.stop();
   });
@@ -90,6 +90,35 @@ describe('the desk', () => {
     await desk.restoreBackup();
     expect(desk.snapshot()).toMatchObject({ phase: 'open', campaign: { name: 'The Keep' } });
     await desk.stop();
+  });
+
+  it('leaves nothing half open when the devices cannot reach the table, and opens when they can', async () => {
+    const dir = join(root, 'unreachable');
+    mkdirSync(dir, { recursive: true });
+    let taken = true;
+    let closed = 0;
+    const reach: Reach = {
+      open: async () => {
+        if (taken) throw new Error('the port is taken');
+      },
+      close: async () => void closed++,
+      joinUrls: ['http://192.168.1.2:8787/'],
+      publicNetwork: false,
+    };
+    const noFiles = { pickPack: async () => null, pickBackup: async () => null, saveBackup: async () => null, pickBackupFolder: async () => null };
+    const desk = new Desk({ dir, sealer: unsealed, packs, code: 'test', reach, files: noFiles, keepAwake: () => () => {}, changed: () => {} });
+    await desk.start();
+    await expect(desk.create({ name: 'The Keep', dmName: 'Sam' })).rejects.toThrow('the port is taken');
+    expect([desk.isOpen, closed]).toEqual([false, 1]);
+    await desk.stop();
+
+    const again = new Desk({ dir, sealer: unsealed, packs, code: 'test', reach, files: noFiles, keepAwake: () => () => {}, changed: () => {} });
+    await again.start();
+    expect(again.snapshot()).toMatchObject({ phase: 'failed', failure: { detail: 'the port is taken' } });
+    taken = false;
+    await again.retry();
+    expect(again.snapshot()).toMatchObject({ phase: 'open', joinUrls: ['http://192.168.1.2:8787/'] });
+    await again.stop();
   });
 
   it('says a database it cannot read is damaged', async () => {

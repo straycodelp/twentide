@@ -18,7 +18,7 @@ import {
   type Connection,
   type OutboxEntry,
 } from '@twentide/core';
-import { createCampaign, Host, openDm, prepareRestore, writeBackup, socketConnection, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type JoinPayload, type KeySealer, type PackFile } from '../src/index.ts';
+import { createCampaign, Host, joinUrl, Listener, openDm, prepareRestore, writeBackup, socketConnection, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type JoinPayload, type KeySealer, type PackFile } from '../src/index.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const packs: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
@@ -55,7 +55,11 @@ const outcome = async (client: TableClient, type: string, args: Record<string, u
 const reversing: KeySealer = { kind: 'reversing', seal: async (b) => b.toReversed(), open: async (b) => b.toReversed() };
 
 const open = (storage: SqliteStorage) =>
-  Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer: unsealed, code: 'test', appDir, port: 0, listen: '127.0.0.1' });
+  Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer: unsealed, code: 'test' });
+
+/** The host's table over HTTP, on a free port of this machine. */
+const listen = (host: Host): Promise<Listener> =>
+  Listener.open({ appDir, onConnection: (connection) => void host.gateway.accept(connection) }, '127.0.0.1', 0);
 
 describe('the program on the LAN', () => {
   it('creates a campaign, admits a phone joining by QR over WebSocket, and picks up again after a restart', async () => {
@@ -74,8 +78,9 @@ describe('the program on the LAN', () => {
     await until(() => dm.state.outbox.every((e) => e.result), 'createCampaign');
     expect(dm.view?.kind === 'dm' && dm.view.state.campaign.name).toBe('The Keep');
 
-    const [url] = host.joinUrls(['127.0.0.1']);
-    const payload = JSON.parse(utf8Decode(fromBase64Url(new URL(url as string).hash.slice('#j='.length)))) as JoinPayload;
+    const listener = await listen(host);
+    const url = joinUrl('http://127.0.0.1/', host.joinPayload());
+    const payload = JSON.parse(utf8Decode(fromBase64Url(new URL(url).hash.slice('#j='.length)))) as JoinPayload;
     expect(payload).toMatchObject({ v: 1, campaign: { id: record.id, name: 'The Keep' } });
 
     const phoneKey = signingKeyFromSeed(new Uint8Array(32).fill(4));
@@ -92,7 +97,7 @@ describe('the program on the LAN', () => {
         saved = state;
       },
     });
-    expect(await phone.connect(await dial(host.port))).toBe('waiting');
+    expect(await phone.connect(await dial(listener.port))).toBe('waiting');
     await until(() => host.gateway.waiting.length === 1, 'the request');
     expect(host.gateway.waiting[0]?.code).toBe(phone.code);
     const alice = toBase64Url(new Uint8Array(32).fill(14));
@@ -114,21 +119,24 @@ describe('the program on the LAN', () => {
     await phone.close();
     await dm.close();
     await host.stop();
+    await listener.close();
     storage.close();
 
     // The program starts again at once: same campaign, same epoch, same QR; the phone rejoins without waiting.
     const reopened = new SqliteStorage(path);
     const again = await open(reopened);
+    const listenerAgain = await listen(again);
     expect(again.joinPayload().secret).toBe(payload.secret);
     const dmAgain = await openDm(again, { storage: reopened, clock: systemClock, random: systemRandom });
     await until(() => dmAgain.view !== null, 'the DM view after the restart');
     expect(await startCampaign(dmAgain, again, 'Sam')).toBeNull();
     const back = new TableClient(saved as unknown as ClientState, { key: phoneKey, random: systemRandom, clock: systemClock });
-    expect(await back.connect(await dial(again.port))).toBe('member');
+    expect(await back.connect(await dial(listenerAgain.port))).toBe('member');
     await until(() => back.view?.kind === 'player', 'the view after the restart');
     await back.close();
     await dmAgain.close();
     await again.stop();
+    await listenerAgain.close();
     reopened.close();
   });
 
@@ -138,6 +146,7 @@ describe('the program on the LAN', () => {
     const storage = new SqliteStorage(path);
     await createCampaign(storage, { name: 'Rewind', random: systemRandom, now: new Date(), sealer: unsealed });
     const host = await open(storage);
+    const listener = await listen(host);
     const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
     await until(() => dm.view !== null, 'the DM view');
     await startCampaign(dm, host, 'Sam');
@@ -154,7 +163,7 @@ describe('the program on the LAN', () => {
         saved = state;
       },
     });
-    await phone.connect(await dial(host.port));
+    await phone.connect(await dial(listener.port));
     // As the DM does: admit only a request that shows in the waiting list.
     await until(() => host.gateway.waiting.length === 1, 'the request');
     const alice = toBase64Url(new Uint8Array(32).fill(14));
@@ -170,18 +179,21 @@ describe('the program on the LAN', () => {
     await phone.close();
     await dm.close();
     await host.stop();
+    await listener.close();
     storage.close();
 
     (await prepareRestore(backup, path, null))();
     const reopened = new SqliteStorage(path);
     const again = await open(reopened);
+    const listenerAgain = await listen(again);
     const back = new TableClient(saved as unknown as ClientState, { key: phoneKey, random: systemRandom, clock: systemClock });
-    expect(await back.connect(await dial(again.port))).toBe('member');
+    expect(await back.connect(await dial(listenerAgain.port))).toBe('member');
     await until(() => back.view?.kind === 'player' && back.view.campaign.name === 'Rewind', 'the older state');
     // A new command gets a number of its own and an outcome.
     expect((await outcome(back, 'setText', { character: 'chr_none', field: 'notes', value: 'y' })).result?.status).toBe('rejected');
     await back.close();
     await again.stop();
+    await listenerAgain.close();
     reopened.close();
   });
 
@@ -189,6 +201,7 @@ describe('the program on the LAN', () => {
     const storage = new SqliteStorage(':memory:');
     await createCampaign(storage, { name: 'Web', random: systemRandom, now: new Date(), sealer: unsealed });
     const host = await open(storage);
+    const listener = await listen(host);
     try {
       const page = await fetch(`http://127.0.0.1:${listener.port}/characters/1`);
       expect(page.status).toBe(200);
@@ -199,13 +212,14 @@ describe('the program on the LAN', () => {
         const response = await fetch(`http://127.0.0.1:${listener.port}${path}`);
         expect(await response.text(), path).not.toContain('SECRET');
       }
-      expect((await fetch(`http://127.0.0.1:${host.port}/%00`)).status).toBe(400);
-      expect((await fetch(`http://127.0.0.1:${host.port}/`, { method: 'POST' })).status).toBe(405);
-      await expect(dial(host.port, 'http://evil.example')).rejects.toThrow('HTTP 403');
-      const same = await dial(host.port, `http://127.0.0.1:${host.port}`);
+      expect((await fetch(`http://127.0.0.1:${listener.port}/%00`)).status).toBe(400);
+      expect((await fetch(`http://127.0.0.1:${listener.port}/`, { method: 'POST' })).status).toBe(405);
+      await expect(dial(listener.port, 'http://evil.example')).rejects.toThrow('HTTP 403');
+      const same = await dial(listener.port, `http://127.0.0.1:${listener.port}`);
       await same.close();
     } finally {
       await host.stop();
+      await listener.close();
       storage.close();
     }
   });
@@ -214,7 +228,7 @@ describe('the program on the LAN', () => {
     const path = join(dir, 'sealed.db');
     const storage = new SqliteStorage(path);
     const record = await createCampaign(storage, { name: 'Sealed', random: systemRandom, now: new Date(), sealer: reversing });
-    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer: reversing, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' });
+    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer: reversing, code: 'test' });
     const seeds = [host.keys.authority.secretKey, host.keys.table.secretKey, host.keys.dm.secretKey].map((k) => toBase64Url(k));
     await host.stop();
     storage.close();
@@ -223,7 +237,7 @@ describe('the program on the LAN', () => {
     expect(record.keys.sealer).toBe('reversing');
 
     const again = new SqliteStorage(path);
-    await expect(Host.open({ storage: again, clock: systemClock, random: systemRandom, packs, sealer: unsealed, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' })).rejects.toThrow('sealed by "reversing"');
+    await expect(Host.open({ storage: again, clock: systemClock, random: systemRandom, packs, sealer: unsealed, code: 'test' })).rejects.toThrow('sealed by "reversing"');
     again.close();
   });
 
@@ -231,6 +245,7 @@ describe('the program on the LAN', () => {
     const storage = new SqliteStorage(':memory:');
     await createCampaign(storage, { name: 'Moving', random: systemRandom, now: new Date(), sealer: unsealed });
     const host = await open(storage);
+    const listener = await listen(host);
     const reach = async (address: string): Promise<boolean> =>
       fetch(`http://${address}:${listener.port}/`).then(() => true, () => false);
     try {
@@ -238,9 +253,8 @@ describe('the program on the LAN', () => {
       expect(await reach('127.0.0.2')).toBe(false);
       const before = new WebSocket(`ws://127.0.0.1:${listener.port}/table`);
       await new Promise((done) => before.once('open', done));
-      await host.listenOn('127.0.0.2');
-      expect(host.address).toBe('127.0.0.2');
-      expect(new URL(host.joinUrls()[0] as string).host).toBe(`127.0.0.2:${host.port}`);
+      await listener.moveTo('127.0.0.2');
+      expect(listener.address).toBe('127.0.0.2');
       expect(await reach('127.0.0.2')).toBe(true);
       expect(await reach('127.0.0.1')).toBe(false);
       // A connection made before the move stays open.
@@ -248,6 +262,7 @@ describe('the program on the LAN', () => {
       before.close();
     } finally {
       await host.stop();
+      await listener.close();
       storage.close();
     }
   });
@@ -258,11 +273,12 @@ describe('stopping the table', () => {
     const storage = new SqliteStorage(join(dir, 'stop.db'));
     await createCampaign(storage, { name: 'The Keep', random: systemRandom, now: new Date('2026-12-16T20:00:00Z'), sealer: unsealed });
     const host = await open(storage);
-    const socket = new WebSocket(`ws://127.0.0.1:${host.port}/table`);
+    const listener = await listen(host);
+    const socket = new WebSocket(`ws://127.0.0.1:${listener.port}/table`);
     await new Promise<void>((done) => socket.once('open', () => done()));
     // A phone asleep or gone without a word: it never answers the close.
     socket.pause();
-    const stopped = await Promise.race([host.stop().then(() => true), new Promise<boolean>((done) => setTimeout(() => done(false), 3000))]);
+    const stopped = await Promise.race([host.stop().then(() => listener.close()).then(() => true), new Promise<boolean>((done) => setTimeout(() => done(false), 3000))]);
     socket.terminate();
     storage.close();
     expect(stopped).toBe(true);

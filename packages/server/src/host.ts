@@ -1,6 +1,4 @@
-// One campaign's table on this machine: storage, table, gateway, and the LAN listener.
-import type { Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
+// One campaign's table in this process: storage, table and gateway. How devices reach it is the caller's.
 import { packBytes, packHashOfBytes, parseAnyPack, type Skipped } from '@twentide/core/packs';
 import {
   addRotation,
@@ -25,26 +23,12 @@ import {
 } from '@twentide/core';
 import { Gateway, Table, type Processor, type Renderer } from '@twentide/table';
 import { genesisHashOf, openKeys, readCampaign, type CampaignKeys, type CampaignRecord } from './campaign.ts';
-import { createHttpServer } from './http.ts';
-import { lanAddresses } from './addresses.ts';
 import { addedPacks, AddPackError, checkPackFile, checkRemoval, dropPack, keepPack, type CheckedPack, type PackFile } from './packs.ts';
 import { keepSecret, openingSecret } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
 
-export const DEFAULT_PORT = 8787;
 export const HISTORY_LIMIT = 200;
 const JOIN_VERSION = 1;
-export const LOOPBACK = '127.0.0.1';
-
-function bind(server: Server, address: string, port: number): Promise<Server> {
-  return new Promise((done, fail) => {
-    server.once('error', fail);
-    server.listen(port, address, () => {
-      server.off('error', fail);
-      done(server);
-    });
-  });
-}
 
 export interface HostOptions {
   readonly storage: Storage
@@ -56,13 +40,6 @@ export interface HostOptions {
   readonly sealer: KeySealer
   /** Version of this program, recorded in snapshots. */
   readonly code: string
-  readonly appDir: string | null
-  readonly port?: number
-  /**
-   * The one address to listen on: the one in the QR, so other networks the machine is on reach nothing.
-   * The loopback address by default.
-   */
-  readonly listen?: string
 }
 
 /** The QR's payload. */
@@ -73,6 +50,9 @@ export interface JoinPayload {
   readonly campaign: { readonly id: string, readonly name: string }
 }
 
+/** The link a QR holds: the invitation in the fragment, which no server is sent. */
+export const joinUrl = (page: string, payload: JoinPayload): string => `${page}#j=${toBase64Url(canonicalBytes(payload))}`;
+
 // Connections receive views through the gateway, never the table's own rendering.
 const NO_RENDER: Renderer = { full: () => canonicalBytes(null), update: () => canonicalBytes(null) };
 
@@ -82,12 +62,6 @@ export class Host {
   readonly keys: CampaignKeys;
   readonly table: Table;
   readonly gateway: Gateway;
-  #server: Server;
-  #address: string;
-  readonly #port: number;
-  readonly #listener: () => Server;
-  /** Servers replaced by another address, kept until the host stops so their connections can be closed. */
-  readonly #retired = new Set<Server>();
   readonly #local = new MemoryTransport();
   readonly #secret: string;
   /** The hash of each pack, by id, as `createCampaign` pins them. */
@@ -108,7 +82,6 @@ export class Host {
     keys: CampaignKeys,
     table: Table,
     gateway: Gateway,
-    listening: { readonly server: Server, readonly address: string, readonly listener: () => Server },
     secret: string,
     packs: Readonly<Record<string, string>>,
     readHistory: () => Promise<HistoryEntry[]>,
@@ -122,10 +95,6 @@ export class Host {
     this.#storage = content.storage;
     this.record = record;
     this.keys = keys;
-    this.#server = listening.server;
-    this.#address = listening.address;
-    this.#port = (listening.server.address() as AddressInfo).port;
-    this.#listener = listening.listener;
     this.packs = packs;
     this.#history = readHistory;
     this.#keepSecret = keep;
@@ -184,16 +153,13 @@ export class Host {
       // The storage too: a pack just added is pinned by the state before the table reopens with it.
       packBytes: async (hash) => bytesByHash.get(hash) ?? (await storage.getPack(hash)),
     });
-    const listener = (): Server => createHttpServer({ appDir: options.appDir, onConnection: (connection) => void gateway.accept(connection) });
-    const address = options.listen ?? LOOPBACK;
-    const server = await bind(listener(), address, options.port ?? DEFAULT_PORT);
     // The DM's history: the last entries of the whole log.
     const readHistory = async (): Promise<HistoryEntry[]> => {
       const facts = await storage.readFacts(null);
       const viewer = { person: '', isDm: true, session: 'open' as const };
       return historyOf(table.state, facts, viewer, { categoryOf: (type) => handlers[type]?.category }).slice(-HISTORY_LIMIT);
     };
-    const host = new Host(record, keys, table, gateway, { server, address, listener }, secret, packHashes, readHistory, () => keepSecret(secret, { storage, clock, sealer: options.sealer }), {
+    const host = new Host(record, keys, table, gateway, secret, packHashes, readHistory, () => keepSecret(secret, { storage, clock, sealer: options.sealer }), {
       files,
       unreadable: added.unreadable,
       skipped: packs.skipped,
@@ -239,29 +205,6 @@ export class Host {
     return dropPack(this.#storage, id);
   }
 
-  get port(): number {
-    return this.#port;
-  }
-
-  /** The address the table listens on. */
-  get address(): string {
-    return this.#address;
-  }
-
-  /**
-   * Listens on `address` instead, on the same port, so the QR changes only its host. Connections already open stay;
-   * the previous address accepts no new one.
-   */
-  async listenOn(address: string): Promise<void> {
-    if (address === this.#address) return;
-    const next = await bind(this.#listener(), address, this.#port);
-    const previous = this.#server;
-    this.#server = next;
-    this.#address = address;
-    this.#retired.add(previous);
-    previous.close(() => this.#retired.delete(previous));
-  }
-
   /** What happened at the table, oldest first. */
   history(): Promise<HistoryEntry[]> {
     return this.#history();
@@ -282,12 +225,6 @@ export class Host {
     return { v: JOIN_VERSION, table: toBase64Url(this.keys.table.publicKey), secret: this.#secret, campaign: { id: this.record.id, name: this.record.name } };
   }
 
-  /** The URLs to show as QR, for the address listened on first and then the others the DM may choose. */
-  joinUrls(addresses: readonly string[] = [this.#address, ...lanAddresses().filter((a) => a !== this.#address)]): string[] {
-    const fragment = toBase64Url(canonicalBytes(this.joinPayload()));
-    return addresses.map((address) => `http://${address}:${this.port}/#j=${fragment}`);
-  }
-
   /** Stops the table once what it is doing is stored. The storage must still be open. `closed`: its phones will not find it again. */
   async stop(reason: 'paused' | 'closed' = 'paused'): Promise<void> {
     await this.gateway.pause(reason);
@@ -295,10 +232,5 @@ export class Host {
     // Without it the next opening makes a new secret, and the phones scan the QR again.
     if (!this.table.closed) await this.#keepSecret().catch(() => {});
     await this.#local.close();
-    await Promise.all([this.#server, ...this.#retired].map(async (server) => {
-      const closed = new Promise<void>((done) => server.close(() => done()));
-      server.closeAllConnections();
-      await closed;
-    }));
   }
 }

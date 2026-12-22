@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it } from 'vitest';
 import { signingKeyFromSeed, toBase64Url, type ClientState, type Connection } from '@twentide/core';
-import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile } from '@twentide/server';
+import { createCampaign, Host, joinUrl, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile } from '@twentide/server';
 import type { DeviceStore } from '../src/player/device-store.ts';
 import { parseHash, type Invitation } from '../src/player/join.ts';
 import { PlayerSession } from '../src/player/session.ts';
@@ -47,7 +47,7 @@ afterEach(async () => {
 async function table() {
   const storage = new SqliteStorage(':memory:');
   await createCampaign(storage, { name: 'Keep', random: systemRandom, now: new Date(), sealer: unsealed });
-  const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer: unsealed, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' });
+  const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer: unsealed, code: 'test' });
   const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
   await until(() => dm.view !== null, 'the DM view');
   await startCampaign(dm, host, 'Sam');
@@ -56,7 +56,7 @@ async function table() {
     await host.stop();
     storage.close();
   });
-  const url = host.joinUrls(['127.0.0.1'])[0] as string;
+  const url = joinUrl('http://127.0.0.1/', host.joinPayload());
   const parsed = parseHash(new URL(url).hash);
   if (parsed.kind !== 'ok') throw new Error('the table made a bad invitation');
   return { host, dm, invitation: parsed.invitation as Invitation };

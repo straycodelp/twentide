@@ -3,23 +3,17 @@
 import { existsSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { commandKey, type AnyPack, type CommandKey, type HistoryEntry, type RemovedMonster, type TableClient } from '@twentide/core';
-import { lanAddresses } from './addresses.ts';
 import { BackupFolder } from './backup-folder.ts';
 import { BACKUP_SUFFIX, backupBeforeUpdate, backupName, inspectBackup, prepareRestore, writeBackup } from './backup.ts';
 import type { DeskSnapshot, LoadedPack, PickedBackup, PickedPack } from './bridge.ts';
 import { createCampaign, readCampaign } from './campaign.ts';
 import { cleanName, fileSize, fileStamp, openStorage, outboxOf, whenAnswered, whenView } from './desk-helpers.ts';
 import { openDm, startCampaign } from './dm.ts';
-import { Host, LOOPBACK } from './host.ts';
+import { Host } from './host.ts';
 import { systemClock, systemRandom } from './node-ports.ts';
 import { AddPackError, type CheckedPack, type PackFile } from './packs.ts';
 import type { KeySealer } from './sealer.ts';
 import type { SqliteStorage } from './storage.ts';
-
-/** How often a change of network is looked for, to follow the machine's address. */
-const NETWORK_CHECK_MS = 5000;
-/** Looks at the network's category every so many checks: another network can give the same address. */
-const PROFILE_EVERY = 12;
 
 /** The files and folders the DM chooses; null when they cancel. */
 export interface DeskFiles {
@@ -30,13 +24,16 @@ export interface DeskFiles {
   pickBackupFolder(): Promise<string | null>
 }
 
-/** Whether the network the table listens on is one to warn about. */
-export interface NetworkWarning {
-  readonly warns: boolean
-  /** Looks at the network of `address`; true when whether to warn changed. */
-  check(address: string): Promise<boolean>
-  /** The DM trusts the network looked at last. */
-  trust(): void
+/** How the devices of the players reach the open table. */
+export interface Reach {
+  /** Takes the devices to `host` until `close`; `changed` when what is below does. */
+  open(host: Host, changed: () => void): Promise<void>
+  /** After the table stopped. Does nothing when it is not open. */
+  close(): Promise<void>
+  /** The links to show as QR, the one in use first. */
+  readonly joinUrls: readonly string[]
+  /** The table is on a network the DM should be warned about. */
+  readonly publicNetwork: boolean
 }
 
 export interface DeskOptions {
@@ -47,20 +44,12 @@ export interface DeskOptions {
   readonly packs: readonly PackFile[]
   /** Version of this program. */
   readonly code: string
-  /** The built app served to the phones, once it is there. */
-  readonly appDir: string | null
-  readonly port?: number
   readonly files: DeskFiles
-  readonly network: NetworkWarning
+  readonly reach: Reach
   /** Keeps the machine from sleeping while a table is open; returns what lets it again. */
   keepAwake(): () => void
   /** The snapshot changed. */
   changed(): void
-}
-
-interface Listening {
-  readonly listen?: string
-  readonly port?: number
 }
 
 export class Desk {
@@ -79,9 +68,6 @@ export class Desk {
   #host: Host | null = null;
   #dm: TableClient | null = null;
   #letSleep: (() => void) | null = null;
-  #network: ReturnType<typeof setInterval> | null = null;
-  #addresses = '';
-  #checks = 0;
 
   constructor(options: DeskOptions) {
     this.#options = options;
@@ -120,13 +106,12 @@ export class Desk {
       phase: 'open',
       failure: null,
       campaign: { id: host.record.id, name: host.record.name },
-      // On the loopback address no phone can reach the table: no QR.
-      joinUrls: host.address === LOOPBACK ? [] : host.joinUrls(),
+      joinUrls: this.#options.reach.joinUrls,
       view: dm.view,
       outbox: outboxOf(dm),
       waiting: host.gateway.waiting,
       alerts: host.gateway.alerts,
-      publicNetwork: this.#options.network.warns,
+      publicNetwork: this.#options.reach.publicNetwork,
       backup,
       packs: this.#loadedPacks(host),
       unreadablePacks: host.unreadable,
@@ -156,18 +141,6 @@ export class Desk {
   refuse(key: unknown): void {
     if (typeof key !== 'string') throw new Error('a device key is a string');
     this.#host?.gateway.refuse(key);
-  }
-
-  async listenOn(address: unknown): Promise<void> {
-    if (typeof address !== 'string' || !lanAddresses().includes(address)) throw new Error('not an address of this PC');
-    await this.#host?.listenOn(address);
-    this.#changed();
-    if (this.#host) await this.#checkProfile(this.#host);
-  }
-
-  trustNetwork(): void {
-    this.#options.network.trust();
-    this.#changed();
   }
 
   async retry(): Promise<void> {
@@ -211,7 +184,7 @@ export class Desk {
     if (!checked || !host || !dm) throw new Error('no pack was picked');
     this.#pickedPack = null;
     await this.#setPacks(dm, await host.keepPack(checked));
-    await this.#reopen(host);
+    await this.#reopen();
   }
 
   async removePack(id: unknown): Promise<string | null> {
@@ -227,7 +200,7 @@ export class Desk {
     }
     await this.#setPacks(dm, args);
     await host.dropPack(id);
-    await this.#reopen(host);
+    await this.#reopen();
     return null;
   }
 
@@ -284,43 +257,39 @@ export class Desk {
     if (typeof opened === 'string') this.#unusable = opened;
   }
 
-  async #open(at: Listening = {}): Promise<{ readonly host: Host, readonly dm: TableClient }> {
+  async #open(): Promise<{ readonly host: Host, readonly dm: TableClient }> {
+    try {
+      return await this.#openTable();
+    } catch (error) {
+      await this.#closeTable();
+      throw error;
+    }
+  }
+
+  async #openTable(): Promise<{ readonly host: Host, readonly dm: TableClient }> {
     const storage = this.#requireStorage();
-    const { dir, packs, sealer, code, appDir, port } = this.#options;
+    const { dir, packs, sealer, code, reach, keepAwake } = this.#options;
     await backupBeforeUpdate(storage, dir);
-    const host = await Host.open({
-      storage,
-      clock: systemClock,
-      random: systemRandom,
-      packs,
-      sealer,
-      code,
-      appDir: appDir !== null && existsSync(join(appDir, 'index.html')) ? appDir : null,
-      listen: lanAddresses()[0] ?? LOOPBACK,
-      ...(port === undefined ? {} : { port }),
-      ...at,
-    });
+    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code });
     // Held from here, so that what fails next still stops it.
     this.#host = host;
+    await reach.open(host, () => this.#changed());
     const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
     this.#dm = dm;
     dm.onChange(() => this.#changed());
     host.gateway.onWaiting(() => this.#changed());
     // The table must keep answering while the DM's machine sits idle through the session.
-    this.#letSleep = this.#options.keepAwake();
-    this.#network = setInterval(() => void this.#followNetwork(), NETWORK_CHECK_MS);
-    void this.#checkProfile(host);
+    this.#letSleep = keepAwake();
     return { host, dm };
   }
 
   /** Opens the table, or keeps why it could not: nothing on disk is taken away. */
-  async #tryOpen(at: Listening = {}): Promise<TableClient | null> {
+  async #tryOpen(): Promise<TableClient | null> {
     this.#failure = null;
     try {
-      return (await this.#open(at)).dm;
+      return (await this.#open()).dm;
     } catch (error) {
       console.error(error);
-      await this.#closeTable();
       this.#failure = error instanceof Error ? error.message : String(error);
       return null;
     }
@@ -340,15 +309,14 @@ export class Desk {
 
   async #closeTable(reason?: 'closed'): Promise<void> {
     this.#letSleep?.();
-    if (this.#network !== null) clearInterval(this.#network);
     this.#letSleep = null;
-    this.#network = null;
     const dm = this.#dm;
     const host = this.#host;
     this.#dm = null;
     this.#host = null;
     await dm?.close().catch(() => {});
     await host?.stop(reason).catch(() => {});
+    await this.#options.reach.close();
   }
 
   async #setPacks(dm: TableClient, args: Readonly<Record<string, unknown>>): Promise<void> {
@@ -356,13 +324,12 @@ export class Desk {
     if (!(await whenAnswered(dm, key))) throw new Error('the table refused the change of packs');
   }
 
-  /** Reopens the table on the same address: the next epoch validates with the packs now recorded. */
-  async #reopen(host: Host): Promise<void> {
-    const at = { listen: host.address, port: host.port };
+  /** Reopens the table: the next epoch validates with the packs now recorded. */
+  async #reopen(): Promise<void> {
     this.#reopening = true;
     try {
       await this.#closeTable();
-      const dm = await this.#tryOpen(lanAddresses().includes(at.listen) ? at : { port: at.port });
+      const dm = await this.#tryOpen();
       if (dm) await whenView(dm);
     } finally {
       this.#reopening = false;
@@ -376,33 +343,6 @@ export class Desk {
       const { title, version } = f.json as AnyPack;
       return { id: f.id, hash: host.packs[f.id] ?? '', title, version, added: !builtIn.has(f.id) };
     });
-  }
-
-  /** A network gone or joined: the table moves to an address the machine still has, and the DM sees the new QR. */
-  async #followNetwork(): Promise<void> {
-    const host = this.#host;
-    if (!host) return;
-    const found = lanAddresses();
-    const seen = found.join(' ');
-    if (!found.includes(host.address)) {
-      const next = found[0] ?? LOOPBACK;
-      try {
-        await host.listenOn(next);
-      } catch {
-        return;
-      }
-    }
-    this.#checks = (this.#checks + 1) % PROFILE_EVERY;
-    const changed = seen !== this.#addresses;
-    if (changed) {
-      this.#addresses = seen;
-      this.#changed();
-    }
-    if (changed || this.#checks === 0) await this.#checkProfile(host);
-  }
-
-  async #checkProfile(host: Host): Promise<void> {
-    if (await this.#options.network.check(host.address)) this.#changed();
   }
 
   #changed(): void {

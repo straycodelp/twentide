@@ -41,7 +41,7 @@ async function outcome(client: TableClient, type: string, args: Record<string, u
 
 async function program(path: string, sealer: KeySealer) {
   const storage = new SqliteStorage(path);
-  const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code: 'test', appDir: null, port: 0, listen: '127.0.0.1' });
+  const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code: 'test' });
   const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
   await until(() => dm.view !== null, 'the DM view');
   const stop = async (): Promise<void> => {

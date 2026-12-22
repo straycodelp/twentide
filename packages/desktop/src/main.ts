@@ -4,7 +4,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
-import { BACKUP_SUFFIX, Desk, readPackFiles, type DeskFiles, type KeySealer } from '@twentide/server';
+import { BACKUP_SUFFIX, Desk, Lan, readPackFiles, type DeskFiles, type KeySealer } from '@twentide/server';
 import { NetworkWatch } from './network.ts';
 import { devOrigin, isDevUrl, isProgramUrl } from './origin.ts';
 import { ICON, Shell } from './shell.ts';
@@ -35,6 +35,7 @@ const QUIT_SWITCH = '--quit';
 
 class Program {
   readonly #desk: Desk;
+  readonly #lan: Lan;
   #window: BrowserWindow | null = null;
   #quitting = false;
   readonly #shell = new Shell(
@@ -47,15 +48,14 @@ class Program {
   );
 
   constructor(dir: string, sealer: KeySealer) {
+    this.#lan = new Lan({ appDir: APP_DIR, ...portFromEnv(), network: new NetworkWatch(dir) });
     this.#desk = new Desk({
       dir,
       sealer,
       packs: readPackFiles(PACK_PATHS),
       code: app.getVersion(),
-      appDir: APP_DIR,
-      ...portFromEnv(),
       files: this.#dialogs(),
-      network: new NetworkWatch(dir),
+      reach: this.#lan,
       keepAwake: () => {
         const id = powerSaveBlocker.start('prevent-app-suspension');
         return () => powerSaveBlocker.stop(id);
@@ -141,11 +141,11 @@ class Program {
     this.#handle(CHANNELS.create, (input) => desk.create(input));
     this.#handle(CHANNELS.submit, (type, args) => desk.submit(type, args));
     this.#handle(CHANNELS.refuse, (key) => desk.refuse(key));
-    this.#handle(CHANNELS.listenOn, (address) => desk.listenOn(address));
+    this.#handle(CHANNELS.listenOn, (address) => this.#lan.listenOn(address));
     this.#handle(CHANNELS.retry, () => desk.retry());
     this.#handle(CHANNELS.history, () => desk.history());
     this.#handle(CHANNELS.removedMonsters, () => desk.removedMonsters());
-    this.#handle(CHANNELS.trustNetwork, () => desk.trustNetwork());
+    this.#handle(CHANNELS.trustNetwork, () => this.#lan.trustNetwork());
     this.#handle(CHANNELS.chooseBackupFolder, () => desk.chooseBackupFolder());
     this.#handle(CHANNELS.backupNow, () => desk.backupNow());
     this.#handle(CHANNELS.pickBackup, () => desk.pickBackup());
