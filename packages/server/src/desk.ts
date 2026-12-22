@@ -2,7 +2,7 @@
 // Whoever runs it brings the screens and what belongs to the machine: see DeskOptions.
 import { existsSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { commandKey, type AnyPack, type CommandKey, type HistoryEntry, type RemovedMonster, type TableClient } from '@twentide/core';
+import { commandKey, type AnyPack, type CommandKey, type HistoryEntry, type LogPoint, type RemovedMonster, type TableClient } from '@twentide/core';
 import { BackupFolder } from './backup-folder.ts';
 import { BACKUP_SUFFIX, backupBeforeUpdate, backupName, inspectBackup, prepareRestore, writeBackup } from './backup.ts';
 import type { DeskSnapshot, LoadedPack, PickedBackup, PickedPack } from './bridge.ts';
@@ -34,6 +34,13 @@ export interface Reach {
   readonly joinUrls: readonly string[]
   /** The table is on a network the DM should be warned about. */
   readonly publicNetwork: boolean
+}
+
+/** A command from screens that may ask again: its id, and what they showed when the DM gave it. */
+export interface AskedAs {
+  readonly nonce: string
+  readonly campaign: string
+  readonly base: LogPoint
 }
 
 export interface DeskOptions {
@@ -132,12 +139,13 @@ export class Desk {
     await startCampaign(opened.dm, opened.host, dm);
   }
 
-  async submit(type: unknown, args: unknown): Promise<CommandKey> {
-    if (!this.#dm) throw new Error('no campaign is open');
+  async submit(type: unknown, args: unknown, as?: AskedAs): Promise<CommandKey> {
+    if (!this.#dm || !this.#host) throw new Error('no campaign is open');
+    if (as && as.campaign !== this.#host.record.id) throw new Error('the campaign was replaced');
     if (typeof type !== 'string' || typeof args !== 'object' || args === null || Array.isArray(args)) throw new Error('a command is a type and its arguments');
     // Only adding a pack sets the packs: the table must hold the bytes it pins.
     if (type === 'setPacks') throw new Error('packs are changed in the campaign settings');
-    return commandKey(await this.#dm.submit(type, args as Record<string, unknown>));
+    return commandKey(await this.#dm.submit(type, args as Record<string, unknown>, as && { nonce: as.nonce, base: as.base }));
   }
 
   refuse(key: unknown): void {

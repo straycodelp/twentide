@@ -5,7 +5,7 @@ import { runCampaign } from '../../../server/src/service/campaign-process.ts';
 const random = (): Uint8Array => crypto.getRandomValues(new Uint8Array(16));
 const seen = new Set<string>();
 
-runCampaign((desk) => {
+runCampaign({ changed: (desk) => {
   const { waiting, campaign } = desk.snapshot();
   for (const { key, name } of waiting) {
     if (seen.has(key)) continue;
@@ -27,4 +27,4 @@ runCampaign((desk) => {
       await desk.submit('admitDevice', { device: key, person });
     })();
   }
-});
+} });

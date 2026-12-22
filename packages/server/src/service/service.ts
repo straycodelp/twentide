@@ -7,9 +7,9 @@ import type { AddressInfo, BlockList } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
-import { pageHandler, pathOf, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
-import type { Registration } from './accounts.ts';
-import { Api, API_PATH, type Mailer } from './api.ts';
+import { pageHandler, pathOf, DM_PATH, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
+import type { Registration, SignedIn } from './accounts.ts';
+import { Api, API_PATH, sessionToken, type Mailer } from './api.ts';
 import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
 import { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
 import { ServiceDatabase, type Maker } from './database.ts';
@@ -25,6 +25,8 @@ const LOCK_WAIT_MS = 10_000;
 export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & {
   /** Attempts to sign in a minute from one address: emails asked for, codes and links tried. */
   readonly signInsPerMinute: number
+  /** How often an open connection of a DM is checked again: its session may be over, or the role gone. */
+  readonly recheckMs: number
 };
 
 export const SERVICE_LIMITS: ServiceLimits = {
@@ -40,6 +42,7 @@ export const SERVICE_LIMITS: ServiceLimits = {
   clientConnections: 100,
   clientPerMinute: 200,
   signInsPerMinute: 20,
+  recheckMs: 60_000,
 };
 
 export interface ServiceOptions {
@@ -73,10 +76,16 @@ export interface CreatedCampaign {
 export const DATABASE_FILE = 'service.db';
 const SLUG_BYTES = 16;
 const SLUG = /^[0-9a-f]{32}$/;
-/** The address of a campaign's table, with the campaign's slug. */
-const CAMPAIGN_TABLE = new RegExp(`^/c/([^/]+)${TABLE_PATH}$`);
+/** The address of a campaign's table, or of its DM's screens, with the campaign's slug. */
+const CAMPAIGN_SOCKET = new RegExp(`^/c/([^/]+)(${TABLE_PATH}|${DM_PATH})$`);
 /** The address of a campaign, and what is asked for there. */
 const CAMPAIGN_PAGE = /^\/c\/([^/]*)(\/.*)?$/;
+
+/** A connection the service lets through: to which campaign, and, of a DM, whose it is. */
+interface Admitted {
+  readonly slug: string
+  readonly dm: SignedIn | null
+}
 
 export class Service {
   readonly #options: ServiceOptions;
@@ -87,12 +96,17 @@ export class Service {
   /** Where the local sockets are: only this user enters. */
   readonly #sockets: string;
   readonly #connections = new Set<Duplex>();
+  /** The connections being served, each until all of it is over and written down. */
+  readonly #connecting = new Set<Promise<void>>();
   readonly #clients: Clients;
   readonly #proxies: BlockList;
   readonly #signIns: Clients;
   readonly #api: Api;
   /** The campaigns being made, by who asked. */
   readonly #making = new Map<string, Promise<{ readonly slug: string }>>();
+  /** The open connections of the DMs. */
+  readonly #dms = new Map<Duplex, { readonly slug: string, readonly dm: SignedIn }>();
+  readonly #recheck: ReturnType<typeof setInterval>;
   readonly #files: (request: IncomingMessage, response: ServerResponse) => void;
   #warned = false;
 
@@ -117,11 +131,19 @@ export class Service {
         return allowed;
       },
       create: (input, maker) => this.#createOnce(input, maker),
-      closed: () => {},
+      closed: (session) => this.#endDms((dm) => dm.session === session),
     });
+    this.#recheck = setInterval(() => this.#endDms((dm, slug) => !database.accounts.stillOpen(dm.session) || !database.accounts.isDm(slug, dm.account.id)), limits.recheckMs);
     this.#files = pageHandler(options.appDir);
     this.#server = createServer((request, response) => this.#page(request, response));
-    this.#server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => void this.#connect(request, socket, head));
+    this.#server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+      const connecting = this.#connect(request, socket, head).catch((error: unknown) => {
+        console.error(error);
+        socket.destroy();
+      });
+      this.#connecting.add(connecting);
+      void connecting.then(() => this.#connecting.delete(connecting));
+    });
   }
 
   /** Takes the data in `dir`, which one service at a time may have. */
@@ -172,7 +194,8 @@ export class Service {
     const dir = this.#dirOf(slug);
     mkdirSync(dir, { recursive: true });
     try {
-      const { invitation, release } = await this.#campaigns.hold(slug, input);
+      const { invitation, release } = await this.#campaigns.hold(slug, { create: input });
+      if (invitation === null) throw new Error('the campaign was made and is not open');
       this.#database.addCampaign(slug, input.name, new Date(), maker);
       release();
       return { slug, invitation };
@@ -185,11 +208,13 @@ export class Service {
 
   /** Stops every campaign once what it is doing is stored; its devices are told it will be back. */
   async stop(): Promise<void> {
+    clearInterval(this.#recheck);
     const closed = new Promise<void>((done) => this.#server.close(() => done()));
     await this.#campaigns.stop();
     this.#server.closeAllConnections();
     for (const socket of this.#connections) socket.destroy();
     await closed;
+    await Promise.all(this.#connecting);
     this.#database.close();
     rmSync(this.#sockets, { recursive: true, force: true });
     this.#lock.release();
@@ -249,15 +274,26 @@ export class Service {
     return clientOf(address);
   }
 
-  /** The campaign a request connects to, or the status that refuses it. */
-  #campaignOf(request: IncomingMessage): string | number {
+  /** Ends the connections of the DMs that `over` names. */
+  #endDms(over: (dm: SignedIn, slug: string) => boolean): void {
+    for (const [socket, { dm, slug }] of this.#dms) if (over(dm, slug)) socket.destroy();
+  }
+
+  /** What a request connects to, or the status that refuses it. */
+  #admit(request: IncomingMessage): Admitted | number {
     const pathname = pathOf(request);
     if (pathname === null) return 400;
-    const slug = CAMPAIGN_TABLE.exec(pathname)?.[1];
+    const [, slug, path] = CAMPAIGN_SOCKET.exec(pathname) ?? [];
     if (slug === undefined || !this.#isCampaign(slug)) return 404;
-    // A browser's connection must come from a page of the service; apps send no Origin.
+    // A browser's connection must come from a page of the service; the players' apps send no Origin.
     const { origin } = request.headers;
-    return origin === undefined || origin === this.#options.origin ? slug : 403;
+    if (origin !== this.#options.origin && !(origin === undefined && path === TABLE_PATH)) return 403;
+    if (path === TABLE_PATH) return { slug, dm: null };
+    const token = sessionToken(request);
+    const { accounts } = this.#database;
+    const dm = token === null ? null : accounts.signedIn(token);
+    if (!dm) return 401;
+    return accounts.isDm(slug, dm.account.id) ? { slug, dm } : 404;
   }
 
   async #connect(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
@@ -268,18 +304,30 @@ export class Service {
     const refused = this.#clients.enter(client, Date.now());
     if (refused !== null) return refuseUpgrade(socket, refused);
     socket.once('close', () => this.#clients.leave(client));
-    const slug = this.#campaignOf(request);
-    if (typeof slug === 'number') return refuseUpgrade(socket, slug);
+    const admitted = this.#admit(request);
+    if (typeof admitted === 'number') return refuseUpgrade(socket, admitted);
+    const { slug, dm } = admitted;
+    if (dm) {
+      // Before anything is waited for: a session closed meanwhile ends this too.
+      this.#dms.set(socket, { slug, dm });
+      socket.once('close', () => this.#dms.delete(socket));
+    }
     let hold;
     try {
-      hold = await this.#campaigns.hold(slug);
+      hold = await this.#campaigns.hold(slug, { asDm: dm !== null });
     } catch (error) {
       if (!(error instanceof CampaignRefused)) console.error(error);
       else if (error.cause) console.error(`campaign ${slug}:`, error.cause);
       return refuseUpgrade(socket, error instanceof CampaignRefused ? 503 : 500);
     }
+    const record = (action: 'openCampaign' | 'leaveCampaign'): void => {
+      if (dm) this.#database.accounts.record({ action, account: dm.account.id, session: dm.session, client, campaign: slug });
+    };
     try {
-      if (!socket.destroyed) await forwardUpgrade(request, socket, head, hold.socket, TABLE_PATH);
+      if (socket.destroyed) return;
+      record('openCampaign');
+      await forwardUpgrade(request, socket, head, hold.socket, dm ? DM_PATH : TABLE_PATH);
+      record('leaveCampaign');
     } finally {
       hold.release();
     }

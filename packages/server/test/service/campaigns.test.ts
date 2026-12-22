@@ -5,16 +5,18 @@ import { Campaigns, type CampaignLimits, type WorkerProcess } from '../../src/se
 class Fake {
   readonly socket: string;
   readonly pid = 1;
-  readonly ready: Promise<string>;
+  readonly ready: Promise<void>;
+  readonly invitation: string | null;
   readonly gone: Promise<boolean>;
   open!: () => void;
   end!: (asked: boolean) => void;
 
-  constructor(slug: string) {
+  constructor(slug: string, opens = true) {
     this.socket = slug;
+    this.invitation = opens ? `link ${slug}` : null;
     this.gone = new Promise((done) => (this.end = done));
     this.ready = new Promise((done, fail) => {
-      this.open = () => done(`link ${slug}`);
+      this.open = () => done();
       void this.gone.then(() => fail(new Error('ended')));
     });
     this.ready.catch(() => {});
@@ -46,6 +48,31 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(() => vi.useRealTimers());
+
+it('gives a campaign that does not open to its DM alone, and lets go of it when the DM leaves', async () => {
+  const all = new Campaigns(
+    (slug) => {
+      const fake = new Fake(slug, false);
+      started.push(fake);
+      fake.open();
+      return fake as unknown as WorkerProcess;
+    },
+    { open: 10, opening: 10, idleMs: 1000 },
+  );
+  await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
+  await settle();
+  expect(all.running.size).toBe(0);
+  // Not opened again for the next player who tries, and at once for the DM.
+  await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
+  expect(slugs()).toEqual(['x']);
+  const dm = await all.hold('x', { asDm: true });
+  expect([dm.invitation, slugs()]).toEqual([null, ['x', 'x']]);
+  await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
+  expect(all.running.size).toBe(1);
+  dm.release();
+  await settle();
+  expect(all.running.size).toBe(0);
+});
 
 describe('the open campaigns', () => {
   it('are opened once for everybody, and closed when nobody has been there for a while', async () => {

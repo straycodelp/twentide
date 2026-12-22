@@ -23,13 +23,14 @@ const childEnv = (): NodeJS.ProcessEnv => Object.fromEntries(KEPT_ENV.flatMap((n
 export class WorkerProcess {
   readonly socket: string;
   readonly pid: number | undefined;
-  /** The campaign takes connections: the invitation to it. Rejects when it does not open. */
-  readonly ready: Promise<string>;
+  /** The process takes connections. Rejects when it ends first. */
+  readonly ready: Promise<void>;
   /** The process is gone; `true` when it had been asked to stop. */
   readonly gone: Promise<boolean>;
   readonly #child: ChildProcess;
   readonly #limits: WorkerLimits;
   #stopping = false;
+  #invitation: string | null = null;
   /** Pings sent since the process was last heard. */
   #unanswered = 0;
 
@@ -64,10 +65,14 @@ export class WorkerProcess {
       child.on('message', (message: FromWorker) => {
         this.#unanswered = 0;
         if (message.t === 'pong') return;
+        if (message.t === 'invitation') {
+          this.#invitation = message.invitation;
+          return;
+        }
         clearTimeout(late);
         if (message.t === 'failed') return fail(new Error(message.detail));
         this.#watch();
-        done(message.invitation);
+        done();
       });
       void this.gone.then(() => {
         clearTimeout(late);
@@ -77,6 +82,11 @@ export class WorkerProcess {
     // Who opens the campaign waits for it; a failure nobody waits for is not an error of the service.
     this.ready.catch(() => {});
     this.#send(open);
+  }
+
+  /** The link to the campaign; null while it is not open, and only its DM is taken. */
+  get invitation(): string | null {
+    return this.#invitation;
   }
 
   /** Resolves once the process is gone. */

@@ -4,11 +4,13 @@ import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import type { Duplex } from 'node:stream';
-import { WebSocketServer } from 'ws';
-import { NOISE_MAX_MESSAGE, type Connection } from '@twentide/core';
+import { WebSocketServer, type WebSocket } from 'ws';
+import { MAX_CLIENT_MESSAGE, NOISE_MAX_MESSAGE, type Connection } from '@twentide/core';
 import { socketConnection } from './websocket.ts';
 
 export const TABLE_PATH = '/table';
+/** Where a server takes the DM's screens. */
+export const DM_PATH = '/dm';
 
 const TYPES: Readonly<Record<string, string>> = {
   '.html': 'text/html; charset=utf-8',
@@ -37,6 +39,10 @@ export interface HttpOptions {
   /** The built app; null serves no page. */
   readonly appDir: string | null
   readonly onConnection: (connection: Connection) => void
+  /** False refuses the players' devices; absent, they are taken. */
+  readonly isOpen?: () => boolean
+  /** Takes the DM's screens; absent, nobody can be the DM from here. Who may was checked before. */
+  readonly onDm?: (socket: WebSocket) => void
 }
 
 /** The path a request asks for, or null when its address cannot be read: anyone on the network can send one. */
@@ -109,6 +115,9 @@ export const pageHandler = (appDir: string | null) => (request: IncomingMessage,
 
 export function createHttpServer(options: HttpOptions): Server {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: NOISE_MAX_MESSAGE, perMessageDeflate: false });
+  const { onDm, isOpen = () => true } = options;
+  // Text that repeats itself, unlike what Noise encrypts.
+  const dmSockets = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE, perMessageDeflate: { threshold: 1024 } });
   const server = createServer(pageHandler(options.appDir));
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const pathname = pathOf(request);
@@ -116,18 +125,29 @@ export function createHttpServer(options: HttpOptions): Server {
       socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
       return;
     }
+    if (onDm && pathname === DM_PATH) {
+      dmSockets.handleUpgrade(request, socket, head, onDm);
+      return;
+    }
     if (pathname !== TABLE_PATH || !sameOrigin(request)) {
       socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
       return;
     }
+    if (!isOpen()) {
+      socket.end('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+      return;
+    }
     sockets.handleUpgrade(request, socket, head, (ws) => options.onConnection(socketConnection(ws)));
   });
-  server.on('close', () => sockets.close());
+  server.on('close', () => {
+    sockets.close();
+    dmSockets.close();
+  });
   // An upgraded connection is no longer the server's: closing all must end the WebSockets too, or a silent peer
   // keeps the server from closing.
   const closePlain = server.closeAllConnections.bind(server);
   server.closeAllConnections = () => {
-    for (const socket of sockets.clients) socket.terminate();
+    for (const socket of [...sockets.clients, ...dmSockets.clients]) socket.terminate();
     closePlain();
   };
   return server;

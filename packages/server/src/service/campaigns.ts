@@ -32,14 +32,14 @@ export class CampaignRefused extends Error {
 /** A campaign kept open until `release`. */
 export interface Hold {
   readonly socket: string
-  readonly invitation: string
+  /** Null when the campaign did not open. */
+  readonly invitation: string | null
   release(): void
 }
 
 interface Entry {
   worker: WorkerProcess | null
-  /** Resolves with the invitation. */
-  ready: Promise<string>
+  ready: Promise<void>
   uses: number
   idle: { readonly since: number, readonly timer: ReturnType<typeof setTimeout> } | null
   closing: Promise<void> | null
@@ -76,9 +76,12 @@ export class Campaigns {
     return new Map([...this.#entries].map(([slug, entry]) => [slug, entry.worker?.pid]));
   }
 
-  /** Opens the campaign unless it is open, and keeps it so until released. Throws CampaignRefused. */
-  async hold(slug: string, create: NewCampaign | null = null): Promise<Hold> {
-    const entry = await this.#take(slug, create);
+  /**
+   * Opens the campaign unless it is open, and keeps it so until released. Throws CampaignRefused. Its DM (`asDm`) is
+   * also given one that does not open, to repair it, and does not wait for it to be tried again.
+   */
+  async hold(slug: string, { create = null, asDm = false }: { readonly create?: NewCampaign | null, readonly asDm?: boolean } = {}): Promise<Hold> {
+    const entry = await this.#take(slug, create, asDm);
     let held = true;
     const release = (): void => {
       if (!held) return;
@@ -87,8 +90,10 @@ export class Campaigns {
       if (entry.uses === 0) this.#rest(slug, entry);
     };
     try {
-      const invitation = await entry.ready;
-      return { socket: entry.worker?.socket ?? '', invitation, release };
+      await entry.ready;
+      const { socket = '', invitation = null } = entry.worker ?? {};
+      if (invitation === null && !asDm) throw new CampaignRefused('failing');
+      return { socket, invitation, release };
     } catch (error) {
       release();
       throw error instanceof CampaignRefused ? error : new CampaignRefused('failing', { cause: error });
@@ -108,7 +113,7 @@ export class Campaigns {
   }
 
   /** The open campaign, or a new one, counted as in use at once: nothing can close it in between. */
-  async #take(slug: string, create: NewCampaign | null): Promise<Entry> {
+  async #take(slug: string, create: NewCampaign | null, asDm: boolean): Promise<Entry> {
     for (;;) {
       if (this.#stopping) throw new CampaignRefused('stopping');
       const found = this.#entries.get(slug);
@@ -117,7 +122,7 @@ export class Campaigns {
         await found.closing;
         continue;
       }
-      if ((this.#failures.get(slug)?.until ?? 0) > Date.now()) throw new CampaignRefused('failing');
+      if (!asDm && (this.#failures.get(slug)?.until ?? 0) > Date.now()) throw new CampaignRefused('failing');
       if (this.#entries.size < this.#limits.open) return use(this.#add(slug, create));
       const idle = this.#longestIdle();
       if (!idle) throw new CampaignRefused('full');
@@ -132,14 +137,14 @@ export class Campaigns {
   }
 
   #add(slug: string, create: NewCampaign | null): Entry {
-    const entry: Entry = { worker: null, ready: Promise.resolve(''), uses: 0, idle: null, closing: null };
+    const entry: Entry = { worker: null, ready: Promise.resolve(), uses: 0, idle: null, closing: null };
     entry.ready = this.#open(slug, entry, create);
     entry.ready.catch(() => {});
     this.#entries.set(slug, entry);
     return entry;
   }
 
-  async #open(slug: string, entry: Entry, create: NewCampaign | null): Promise<string> {
+  async #open(slug: string, entry: Entry, create: NewCampaign | null): Promise<void> {
     await this.#turn();
     try {
       if (entry.closing || this.#stopping) {
@@ -152,10 +157,10 @@ export class Campaigns {
       void worker.gone.then((asked) => {
         this.#entries.delete(slug);
         if (entry.idle) clearTimeout(entry.idle.timer);
-        if (asked) this.#failures.delete(slug);
+        if (asked && worker.invitation !== null) this.#failures.delete(slug);
         else this.#failed(slug, started);
       });
-      return await worker.ready;
+      await worker.ready;
     } finally {
       this.#opening--;
       this.#waiting.shift()?.();
@@ -187,6 +192,8 @@ export class Campaigns {
 
   #rest(slug: string, entry: Entry): void {
     if (entry.closing || this.#entries.get(slug) !== entry) return;
+    // One that did not open is no use to anybody: whoever comes next has it tried again.
+    if (entry.worker?.invitation === null) return void this.#close(entry);
     entry.idle = { since: Date.now(), timer: setTimeout(() => void this.#close(entry), this.#limits.idleMs) };
   }
 

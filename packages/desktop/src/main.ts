@@ -4,7 +4,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
-import { BACKUP_SUFFIX, Desk, Lan, readPackFiles, type DeskFiles, type KeySealer } from '@twentide/server';
+import { BACKUP_SUFFIX, Desk, deskCalls, Lan, readPackFiles, type DeskCallName, type DeskFiles, type KeySealer } from '@twentide/server';
 import { NetworkWatch } from './network.ts';
 import { devOrigin, isDevUrl, isProgramUrl } from './origin.ts';
 import { ICON, Shell } from './shell.ts';
@@ -137,23 +137,12 @@ class Program {
 
   #serveBridge(): void {
     const desk = this.#desk;
-    this.#handle(CHANNELS.snapshot, () => desk.snapshot());
+    for (const [name, answer] of Object.entries(deskCalls(desk))) this.#handle(CHANNELS[name as DeskCallName], answer);
     this.#handle(CHANNELS.create, (input) => desk.create(input));
     this.#handle(CHANNELS.submit, (type, args) => desk.submit(type, args));
-    this.#handle(CHANNELS.refuse, (key) => desk.refuse(key));
     this.#handle(CHANNELS.listenOn, (address) => this.#lan.listenOn(address));
-    this.#handle(CHANNELS.retry, () => desk.retry());
-    this.#handle(CHANNELS.history, () => desk.history());
-    this.#handle(CHANNELS.removedMonsters, () => desk.removedMonsters());
     this.#handle(CHANNELS.trustNetwork, () => this.#lan.trustNetwork());
     this.#handle(CHANNELS.chooseBackupFolder, () => desk.chooseBackupFolder());
-    this.#handle(CHANNELS.backupNow, () => desk.backupNow());
-    this.#handle(CHANNELS.pickBackup, () => desk.pickBackup());
-    this.#handle(CHANNELS.restoreBackup, () => desk.restoreBackup());
-    this.#handle(CHANNELS.packs, () => desk.packs());
-    this.#handle(CHANNELS.pickPack, () => desk.pickPack());
-    this.#handle(CHANNELS.addPack, () => desk.addPack());
-    this.#handle(CHANNELS.removePack, (id) => desk.removePack(id));
     this.#handle(CHANNELS.setLocale, (locale) => {
       if (locale === 'en' || locale === 'it') this.#shell.setLocale(locale);
     });

@@ -74,6 +74,23 @@ export interface DeskSnapshot {
   readonly skippedContent: readonly Skipped[]
 }
 
+/** What a browser asks over its connection to a server. */
+export interface DeskCall {
+  /** 16 random bytes in base64url. Asked again under the same id, what was done is not done twice; a command takes it as its own. */
+  readonly id: string
+  /** A call of DeskBridge, or `newInvitation`. */
+  readonly call: string
+  /** Of `submit`: the type, the arguments, the campaign and the point of its log that the screens showed. */
+  readonly args: readonly unknown[]
+}
+
+export type DeskMessage =
+  | { readonly t: 'answer', readonly id: string, readonly value: unknown }
+  | { readonly t: 'failed', readonly id: string, readonly error: string }
+  | { readonly t: 'snapshot', readonly snapshot: DeskSnapshot }
+  /** Nothing happened, and the connection still holds. */
+  | { readonly t: 'alive' };
+
 /** Exposed to the screens as `window.twentide`. */
 export interface DeskBridge {
   snapshot(): Promise<DeskSnapshot>

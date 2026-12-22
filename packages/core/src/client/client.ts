@@ -1,6 +1,7 @@
 // The client's side of a table connection: handshake, checks of the table, outbox and confirmed view.
 import type { SigningKeyPair } from '../crypto/ed25519.ts';
 import { fromBase64Url, toBase64Url } from '../encoding/base64url.ts';
+import { canonicalJson, type Json } from '../encoding/json.ts';
 import { utf8Decode, utf8Encode } from '../encoding/utf8.ts';
 import { commandKey, newNonce, signCommand } from '../log/command.ts';
 import type { CampaignId, Command, CommandKey, Key, LogPoint } from '../log/types.ts';
@@ -57,6 +58,15 @@ export interface ClientState {
   readonly heard?: number
 }
 
+/** What the caller of `submit` may choose. */
+export interface SubmitOptions {
+  readonly version?: number
+  /** The command's id on this device: submitting the same again gives the command already there. */
+  readonly nonce?: string
+  /** The point of the log the author saw; the view's when absent. */
+  readonly base?: LogPoint
+}
+
 export interface ClientOptions {
   readonly key: SigningKeyPair
   readonly random: Random
@@ -71,7 +81,7 @@ export interface ClientOptions {
   readonly predict?: Predictor
 }
 
-export type ClientErrorCode = 'refused' | 'protocol' | 'table' | 'closed';
+export type ClientErrorCode = 'refused' | 'protocol' | 'table' | 'closed' | 'idReused';
 
 export class ClientError extends Error {
   override readonly name = 'ClientError';
@@ -282,20 +292,30 @@ export class TableClient {
     await this.#set({ ...this.#state, genesis: welcome.genesis, rotations: trust.rotations });
   }
 
-  /** Signs a command, keeps it in the outbox and sends it when connected. */
-  async submit(type: string, args: Readonly<Record<string, unknown>>, version = 1): Promise<Command> {
+  /**
+   * Signs a command, keeps it in the outbox and sends it when connected. With the `nonce` of one in the outbox it
+   * returns that one, and throws `idReused` when it is not the same command: signed again it would be another.
+   */
+  async submit(type: string, args: Readonly<Record<string, unknown>>, options: SubmitOptions = {}): Promise<Command> {
     const now = await this.#options.clock.now();
-    const nonce = await newNonce(this.#options.random);
-    const entry = this.#sign(type, args, version, now, nonce);
+    const nonce = options.nonce ?? (await newNonce(this.#options.random));
+    // Nothing is awaited from here to the outbox, or two calls at once would both find it without the command.
+    const known = this.#state.outbox.find((e) => e.command.id.nonce === nonce)?.command;
+    if (known) {
+      if (known.type !== type || canonicalJson(known.args as Json) !== canonicalJson(args as Json)) throw new ClientError('idReused', 'another command has this id');
+      return known;
+    }
+    const entry = this.#sign(type, args, options, now, nonce);
     await this.#set({ ...this.#state, outbox: [...this.#state.outbox, entry] });
     this.#enqueue([entry.command]);
     return entry.command;
   }
 
-  /** A command on the confirmed view. */
-  #sign(type: string, args: Readonly<Record<string, unknown>>, version: number, now: number, nonce: string): OutboxEntry {
+  /** A command on the confirmed view, or on the point given. */
+  #sign(type: string, args: Readonly<Record<string, unknown>>, options: SubmitOptions, now: number, nonce: string): OutboxEntry {
     const { key } = this.#options;
-    const base = this.#state.view?.at;
+    const { version = 1 } = options;
+    const base = options.base ?? this.#state.view?.at;
     if (!base) throw new ClientError('closed', 'no view yet');
     const command = signCommand(
       { v: version, id: { dev: toBase64Url(key.publicKey), nonce }, campaign: this.#state.campaign, type, args, base, at: new Date(now).toISOString() },

@@ -12,8 +12,8 @@ export function refuseUpgrade(socket: Duplex, status: number): void {
 
 /** Passes the upgrade `request` on to `path` at the local socket `to`. Resolves when the connection is over. */
 export function forwardUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer, to: string, path: string): Promise<void> {
-  // Where the page comes from was checked by the service, which knows its own address.
-  const { origin: _origin, ...headers } = request.headers;
+  // Where the page comes from was checked by the service, which knows its own address; the session is its own affair.
+  const { origin: _origin, cookie: _cookie, ...headers } = request.headers;
   return new Promise((done) => {
     const upstream = httpRequest({ socketPath: to, path, method: 'GET', headers, agent: false });
     socket.once('close', () => {

@@ -27,6 +27,9 @@ export interface NewCampaign {
 export type ToWorker = OpenCampaign | { readonly t: 'ping' } | { readonly t: 'stop' };
 
 export type FromWorker =
-  | { readonly t: 'ready', readonly invitation: string }
+  /** The process takes connections. */
+  | { readonly t: 'ready' }
+  /** The link that asks to join; null while the campaign is not open and only its DM is taken. Told before `ready`. */
+  | { readonly t: 'invitation', readonly invitation: string | null }
   | { readonly t: 'failed', readonly detail: string }
   | { readonly t: 'pong' };
