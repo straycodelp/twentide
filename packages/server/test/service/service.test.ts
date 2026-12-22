@@ -10,13 +10,14 @@ import { WebSocket } from 'ws';
 import { fromBase64Url, newClientState, signingKeyFromSeed, TableClient, utf8Decode } from '@twentide/core';
 import { bundle } from '../../scripts/bundle.ts';
 import { socketConnection, systemClock, systemRandom, type JoinPayload } from '../../src/index.ts';
-import { parseServiceKeys, Service, type CreatedCampaign, type ServiceOptions } from '../../src/service/index.ts';
+import { parseServiceKeys, Service, type CreatedCampaign, type ServiceOptions, type SignInSecrets } from '../../src/service/index.ts';
 
 const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'twentide-service-'));
 const worker = join(root, 'worker.mjs');
 const dir = join(root, 'data');
 const appDir = join(root, 'app');
+const mails: SignInSecrets[] = [];
 const options: ServiceOptions = {
   dir,
   keys: parseServiceKeys(randomBytes(32).toString('base64url')),
@@ -26,6 +27,7 @@ const options: ServiceOptions = {
   origin: 'https://play.example',
   proxies: ['127.0.0.1'],
   worker,
+  mailer: async (mail) => void mails.push(mail),
   limits: { pingMs: 200, hangMs: 2000, clientConnections: 3 },
 };
 const dirOf = (slug: string): string => join(dir, 'campaigns', slug);

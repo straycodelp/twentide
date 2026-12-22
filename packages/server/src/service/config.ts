@@ -1,6 +1,7 @@
 // How the service is told where its things are: environment variables, read once at the start.
 import { isIP } from 'node:net';
 import { isAbsolute, relative, resolve } from 'node:path';
+import type { Registration } from './accounts.ts';
 import { proxyList } from './clients.ts';
 
 const MAX_PORT = 65_535;
@@ -16,6 +17,7 @@ export interface ServiceConfig {
   readonly address: string
   readonly port: number
   readonly proxies: readonly string[]
+  readonly registration: Registration
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -41,6 +43,11 @@ function readListen(text: string): { readonly address: string, readonly port: nu
   return { address, port };
 }
 
+function readRegistration(text: string): Registration {
+  if (text !== 'invite' && text !== 'open') throw new Error('TWENTIDE_REGISTRATION is not "invite" or "open"');
+  return text;
+}
+
 /** Throws, naming the variable, on what is missing or cannot be read. */
 export function readConfig(env: Env): ServiceConfig {
   const dir = resolve(required(env, 'TWENTIDE_DATA'));
@@ -53,5 +60,5 @@ export function readConfig(env: Env): ServiceConfig {
   } catch (error) {
     throw new Error(`TWENTIDE_PROXIES: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
-  return { dir, keyFile, origin: readOrigin(required(env, 'TWENTIDE_ORIGIN')), ...readListen(env['TWENTIDE_LISTEN']?.trim() || DEFAULT_LISTEN), proxies };
+  return { dir, keyFile, origin: readOrigin(required(env, 'TWENTIDE_ORIGIN')), ...readListen(env['TWENTIDE_LISTEN']?.trim() || DEFAULT_LISTEN), proxies, registration: readRegistration(env['TWENTIDE_REGISTRATION']?.trim() || 'invite') };
 }

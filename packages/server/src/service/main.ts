@@ -1,12 +1,18 @@
 // The program of the service.
 //   node dist/service.mjs        runs it, as the environment says (config.ts)
 //   node dist/service.mjs key    writes a new service key
+//   node dist/service.mjs invite <email>    lets that address have an account
+//   node dist/service.mjs link <email>      the same, and writes a link that signs it in
+// The last two may run beside the service.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { readEmail } from './accounts.ts';
+import { signInLink, type Mailer } from './api.ts';
 import { readConfig } from './config.ts';
+import { ServiceDatabase } from './database.ts';
 import { KEY_BYTES, parseServiceKeys } from './keys.ts';
-import { Service } from './service.ts';
+import { DATABASE_FILE, Service } from './service.ts';
 
 /** Replaced when the program is bundled. */
 declare const PROGRAM_VERSION: string;
@@ -25,12 +31,31 @@ function readKeyFile(path: string): string {
   }
 }
 
+/** Until the service sends emails, whoever runs it reads here the code and the link. */
+const toConsole: Mailer = async ({ email, code, link }) => say(`to sign in as ${email}: code ${code}, or ${link}`);
+
+/** The operator's commands on accounts. */
+function onAccount(command: 'invite' | 'link', address: string | undefined): void {
+  const { dir, origin } = readConfig(process.env);
+  const email = readEmail(address);
+  if (email === null) throw new Error(`"${address ?? ''}" is not an email address`);
+  mkdirSync(dir, { recursive: true });
+  const database = new ServiceDatabase(join(dir, DATABASE_FILE));
+  try {
+    if (command === 'link') return say(signInLink(origin, database.accounts.operatorLink(email)));
+    database.accounts.invite(email);
+    say(`${email} may sign in at ${origin}`);
+  } finally {
+    database.close();
+  }
+}
+
 async function run(): Promise<void> {
-  const { dir, keyFile, origin, address, port, proxies } = readConfig(process.env);
+  const { dir, keyFile, origin, address, port, proxies, registration } = readConfig(process.env);
   if (!existsSync(join(APP_DIR, 'index.html'))) throw new Error('the app is not built: npm run build -w @twentide/app');
   const keys = parseServiceKeys(readKeyFile(keyFile));
   mkdirSync(dir, { recursive: true });
-  const service = Service.open({ dir, keys, packs: PACK_PATHS, code: PROGRAM_VERSION, appDir: APP_DIR, origin, proxies, worker: join(here, 'worker.mjs') });
+  const service = Service.open({ dir, keys, packs: PACK_PATHS, code: PROGRAM_VERSION, appDir: APP_DIR, origin, proxies, registration, mailer: toConsole, worker: join(here, 'worker.mjs') });
   let stopping = false;
   const stop = (): void => {
     if (stopping) return;
@@ -51,5 +76,11 @@ function fail(error: unknown): void {
   process.exit(1);
 }
 
-if (process.argv[2] === 'key') say(randomBytes(KEY_BYTES).toString('base64url'));
-else run().catch(fail);
+async function main([command, address]: readonly string[]): Promise<void> {
+  if (command === 'key') say(randomBytes(KEY_BYTES).toString('base64url'));
+  else if (command === 'invite' || command === 'link') onAccount(command, address);
+  else if (command === undefined) await run();
+  else throw new Error(`"${command}" is not a command: key, invite, link`);
+}
+
+main(process.argv.slice(2)).catch(fail);

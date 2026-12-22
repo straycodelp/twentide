@@ -8,9 +8,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { pageHandler, pathOf, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
+import type { Registration } from './accounts.ts';
+import { Api, API_PATH, type Mailer } from './api.ts';
 import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
 import { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
-import { ServiceDatabase } from './database.ts';
+import { ServiceDatabase, type Maker } from './database.ts';
 import { forwardUpgrade, refuseUpgrade } from './forward.ts';
 import { campaignKeys, type ServiceKey } from './keys.ts';
 import { takeLock, type Lock } from './lock.ts';
@@ -20,7 +22,10 @@ import { WorkerProcess, type WorkerLimits } from './worker-process.ts';
 /** How long the service that had the data before may take to let it go. */
 const LOCK_WAIT_MS = 10_000;
 
-export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits;
+export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & {
+  /** Attempts to sign in a minute from one address: emails asked for, codes and links tried. */
+  readonly signInsPerMinute: number
+};
 
 export const SERVICE_LIMITS: ServiceLimits = {
   memoryMb: 512,
@@ -34,6 +39,7 @@ export const SERVICE_LIMITS: ServiceLimits = {
   connections: 2000,
   clientConnections: 100,
   clientPerMinute: 200,
+  signInsPerMinute: 20,
 };
 
 export interface ServiceOptions {
@@ -50,6 +56,9 @@ export interface ServiceOptions {
   readonly origin: string
   /** The addresses or networks of the proxies in front of the service, which say who connects. */
   readonly proxies?: readonly string[]
+  /** Who may have an account; `invite` unless told. */
+  readonly registration?: Registration
+  readonly mailer: Mailer
   /** The built `worker.ts`. */
   readonly worker: string
   readonly limits?: Partial<ServiceLimits>
@@ -61,6 +70,7 @@ export interface CreatedCampaign {
   readonly invitation: string
 }
 
+export const DATABASE_FILE = 'service.db';
 const SLUG_BYTES = 16;
 const SLUG = /^[0-9a-f]{32}$/;
 /** The address of a campaign's table, with the campaign's slug. */
@@ -79,6 +89,10 @@ export class Service {
   readonly #connections = new Set<Duplex>();
   readonly #clients: Clients;
   readonly #proxies: BlockList;
+  readonly #signIns: Clients;
+  readonly #api: Api;
+  /** The campaigns being made, by who asked. */
+  readonly #making = new Map<string, Promise<{ readonly slug: string }>>();
   readonly #files: (request: IncomingMessage, response: ServerResponse) => void;
   #warned = false;
 
@@ -91,6 +105,20 @@ export class Service {
     this.#campaigns = new Campaigns((slug, create) => this.#startWorker(slug, create, limits), limits);
     this.#clients = new Clients(limits);
     this.#proxies = proxyList(options.proxies ?? []);
+    this.#signIns = new Clients({ connections: Infinity, clientConnections: Infinity, clientPerMinute: limits.signInsPerMinute });
+    this.#api = new Api({
+      database,
+      origin: options.origin,
+      mailer: options.mailer,
+      clientOf: (request) => this.#clientOf(request),
+      mayTry: (client) => {
+        const allowed = this.#signIns.enter(client, Date.now()) === null;
+        if (allowed) this.#signIns.leave(client);
+        return allowed;
+      },
+      create: (input, maker) => this.#createOnce(input, maker),
+      closed: () => {},
+    });
     this.#files = pageHandler(options.appDir);
     this.#server = createServer((request, response) => this.#page(request, response));
     this.#server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => void this.#connect(request, socket, head));
@@ -101,7 +129,7 @@ export class Service {
     const lock = takeLock(join(options.dir, 'lock.db'), LOCK_WAIT_MS);
     let database: ServiceDatabase | null = null;
     try {
-      database = new ServiceDatabase(join(options.dir, 'service.db'));
+      database = new ServiceDatabase(join(options.dir, DATABASE_FILE), options.registration);
       database.useKeys(options.keys.map((k) => k.id));
       return new Service(options, lock, database);
     } catch (error) {
@@ -128,14 +156,24 @@ export class Service {
     return (this.#server.address() as AddressInfo).port;
   }
 
+  /** Makes the campaign of a request, or finds the one it already made. */
+  #createOnce(input: NewCampaign, maker: Maker): Promise<{ readonly slug: string }> {
+    const made = this.#database.madeBy(maker);
+    if (made !== null) return Promise.resolve({ slug: made });
+    const key = `${maker.account}/${maker.operation}`;
+    const making = this.#making.get(key) ?? this.create(input, maker).finally(() => this.#making.delete(key));
+    this.#making.set(key, making);
+    return making;
+  }
+
   /** The campaign exists once it is in the service's database: a folder without it is what a failure left. */
-  async create(input: NewCampaign): Promise<CreatedCampaign> {
+  async create(input: NewCampaign, maker: Maker | null = null): Promise<CreatedCampaign> {
     const slug = randomBytes(SLUG_BYTES).toString('hex');
     const dir = this.#dirOf(slug);
     mkdirSync(dir, { recursive: true });
     try {
       const { invitation, release } = await this.#campaigns.hold(slug, input);
-      this.#database.addCampaign(slug, new Date());
+      this.#database.addCampaign(slug, input.name, new Date(), maker);
       release();
       return { slug, invitation };
     } catch (error) {
@@ -182,7 +220,9 @@ export class Service {
 
   /** The app is the same everywhere: under a campaign's address its files are asked for there. */
   #page(request: IncomingMessage, response: ServerResponse): void {
-    const [found, slug = '', rest] = CAMPAIGN_PAGE.exec(pathOf(request) ?? '') ?? [];
+    const pathname = pathOf(request) ?? '';
+    if (pathname.startsWith(API_PATH)) return void this.#api.answer(request, response, pathname.slice(API_PATH.length));
+    const [found, slug = '', rest] = CAMPAIGN_PAGE.exec(pathname) ?? [];
     if (found === undefined) return this.#files(request, response);
     if (!this.#isCampaign(slug)) response.writeHead(404, SECURITY_HEADERS).end();
     else if (rest === undefined) response.writeHead(308, { ...SECURITY_HEADERS, Location: `/c/${slug}/` }).end();

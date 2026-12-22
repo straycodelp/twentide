@@ -30,6 +30,7 @@ const service = Service.open({
   keys: parseServiceKeys(randomBytes(32).toString('base64url')),
   packs: [join(root, '../../packs/srd/srd52-5.2.1-twentide.17.twentide.json')],
   code: 'memory',
+  mailer: async () => {},
   appDir: null,
   origin: 'http://localhost',
   worker,
