@@ -120,7 +120,7 @@ lowercase; *proficiency* is `skill:`, `save:`, `weapon:`, `armor:` or `tool:` an
 | Kind | `data` |
 |---|---|
 | `spell` | all optional: `level` (0-9), `school` (slug), `classes` (ids), `ritual`, `concentration`, `components` (`V`, `S`, `M`), `attackType` (`ranged`, `melee`), `damage`, `dc`, `areaOfEffect`, `healAtSlotLevel` |
-| `item` | all optional: `category`, `cost` `{ amount, unit }`, `weight` (pounds), `attunement`, `rarity`, `slot`, and one of `gear`, `tool`, `poison`, `vehicle`, `weapon`, `armor` |
+| `item` | all optional: `category`, `cost` `{ amount, unit }`, `weight` (pounds), `attunement`, `enhancement` (1 to 3, on a weapon), `rarity`, `slot`, and one of `gear`, `tool`, `poison`, `vehicle`, `weapon`, `armor` |
 | `class` | [below](#classes): `hitDie`, `primaryAbility`, `startingChoices`, `multiclassing`, `spellcasting?`, `levels` `[{ level, abilityScoreImprovements, features, cantripsKnown?, spellsKnown?, spellSlots?, classSpecific }]` |
 | `subclass` | `levels` `[{ level, features }]`; `spells` always prepared `[{ classLevel, spell }]`; `expanded`, ids of spells added to the list the class chooses from |
 | `feature` | `level?`, `class?`, `subclass?`, `activation?` (`action`, `bonus`, `reaction`), `requires?` (a [condition](#conditions), checked when the feature is an option of a choice, not when a class gives it), `replaces?` (ids of features; not used yet). Give `class` or `subclass` to a feature that one of them gives: `minLevel` and `table` read the levels of that class, or else of the character |
@@ -159,7 +159,7 @@ actions:
 `category` is `adventuring-gear`, `magic-items`, `mounts-and-vehicles`, `tools`, `weapon` or `armor`; `rarity` is `common`,
 `uncommon`, `rare`, `very-rare`, `legendary` or `artifact`; `slot` is `body`, `oneHand`, `twoHands`, `neck`, `shield`, `waist`, `feet`,
 `arms`, `shoulders`, `head`, `hands` or `ring`; the `unit` of a cost is `cp`, `sp` or `gp`. The effects of an item count while it is equipped, and also attuned when `attunement` is
-`true`. A `weapon` and an `armor` need `category` and `cost`:
+`true`; until then a weapon or an armor is a plain one, with no `enhancement` or effects. A `weapon` and an `armor` need `category` and `cost`:
 
 ```json
 {
@@ -194,8 +194,9 @@ actions:
 }
 ```
 
-Any one of the proficiencies listed is enough. An `attack` or `damage` modifier on a weapon counts for every attack: there is no bonus
-for one weapon only yet. The charges of an item are a counter on the sheet, spent by hand or by the spells in `casts`.
+Any one of the proficiencies listed is enough. A magic weapon has `enhancement`, 1 to 3, added to the attack and damage rolls made with that
+weapon alone; an `attack` or `damage` modifier counts for every weapon attack. A magic armor, shield or ring gives its bonus with a `modifier` on `ac`.
+The charges of an item are a counter on the sheet, spent by hand or by the spells in `casts`.
 
 ### Classes
 

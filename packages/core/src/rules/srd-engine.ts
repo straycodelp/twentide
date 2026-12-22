@@ -34,6 +34,7 @@ import { grantedWarnings, outsideClasses, withGranted, withTotalLevel } from './
 import { knownHitDice, missingClassWarnings, withMissingClasses, type Completed } from './srd-engine-missing.ts';
 import { srdPlay } from './srd-engine-play.ts';
 import { grantedOf } from './srd-engine-spells.ts';
+import { withUnattuned } from './srd-engine-unattuned.ts';
 import { indexModes, type ModeIndex } from './modes.ts';
 import { byLiveKey, counterIds, liveChoiceKey } from './stored-ids.ts';
 import { indexFacts } from './pack-facts.ts';
@@ -236,8 +237,7 @@ function toSelections(choices: Readonly<Record<string, unknown>>) {
 /**
  * The items whose entry a loaded pack holds, as the engine counts them: an item that asks for attunement is
  * equipped for the engine only once attuned, since until then it does nothing (2024); a weapon or an armor is a plain
- * one by then (`withUnattuned`) and asks for none. Of several worn copies of an item with charges one counts, or the
- * engine would add their charges up. An item no pack holds any more is left out, so the rest of the
+ * one by then (`withUnattuned`) and asks for none. An item no pack holds any more is left out, so the rest of the
  * sheet still derives.
  */
 function toInventory(items: readonly RulesItem[], packs: RulesPacks, index: PackIndex, active: readonly RulesActive[]): InventoryItem[] {
@@ -597,7 +597,7 @@ function prepared(character: RulesCharacter, packs: RulesPacks): Prepared {
   checkCharacter(resolved);
   const { index: complete, standIns } = withMissingClasses(resolved, packs, loaded);
   const outside = outsideClasses(resolved, complete);
-  const index = withTotalLevel(complete, outside);
+  const index = withUnattuned(withTotalLevel(complete, outside), resolved.inventory ?? [], (id) => packs.resolve(id));
   const bare: Prepared = { resolved, index, held: new Set(), standIns, outside };
   const on = (resolved.active ?? []).flatMap((a) => {
     const id = a.kind === 'entry' ? packs.resolve(a.entry) : null;

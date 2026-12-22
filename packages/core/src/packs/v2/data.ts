@@ -119,6 +119,8 @@ const itemFields = {
   cost: maybe(strict({ amount, unit: v.picklist(['cp', 'sp', 'gp']) })),
   weight: maybe(amount),
   attunement: maybe(v.boolean()),
+  /** What a magic weapon adds to its own attack and damage rolls. */
+  enhancement: maybe(integer(1, 3)),
   rarity: maybe(v.picklist(['common', 'uncommon', 'rare', 'very-rare', 'legendary', 'artifact'])),
   slot: maybe(v.picklist(['body', 'oneHand', 'twoHands', 'neck', 'shield', 'waist', 'feet', 'arms', 'shoulders', 'head', 'hands', 'ring'])),
   gear: maybe(strict({ category: slug, bundleSize: maybe(natural), contents: maybe(v.array(strict({ item: idOf('item'), quantity: natural }))) })),
@@ -199,6 +201,7 @@ export function dataProblems(kind: string, data: Readonly<Record<string, unknown
   const result = v.safeParse(schema, data);
   if (!result.success) return describeIssues(result.issues).map((problem) => `data.${problem}`);
   if (kind === 'reserve' && !partial && data['livesWith'] !== undefined && data['fills'] !== 'play') return ["data.livesWith: is for a reserve that fills in 'play'"];
+  if (kind === 'item' && !partial && data['enhancement'] !== undefined && data['weapon'] === undefined) return ['data.enhancement: is for a weapon'];
   // The engine does not see a weapon or an armor without these.
   const worn = kind === 'item' && !partial && (data['weapon'] !== undefined || data['armor'] !== undefined);
   return worn ? ['category', 'cost'].filter((field) => data[field] === undefined).map((field) => `data.${field}: a weapon or an armor needs it`) : [];
