@@ -22,6 +22,17 @@ describe('a line of the history', () => {
     expect(say({ combatant: 'cbt_gob' })).toBe('Goblin');
   });
 
+  it('says who gave an item and to whom, and finds it where it went or where it still is', () => {
+    const lamp = { inventory: { itm_new: { entry: 'demo:item/lamp' } } };
+    const text = (now: Known, summary: Record<string, unknown>): string =>
+      entryText(translate('en'), content, now, { type: 'giveItem', summary } as unknown as HistoryEntry, 'en');
+    const given = { from: 'chr_vex', to: 'stash', instance: 'itm_old', id: 'itm_new', quantity: 2 };
+    expect(text({ ...known, stash: lamp }, given)).toBe('Vex → Party stash · [demo:item/lamp] · ×2');
+    expect(text({ ...known, characters: { chr_vex: { name: 'Vex', inventory: { itm_old: { entry: 'demo:item/lamp' } } } } }, given)).toBe('Vex → Party stash · [demo:item/lamp] · ×2');
+    expect(text(known, { from: 'stash', to: 'chr_gone', instance: 'itm_old', id: 'itm_new', quantity: 1 })).toBe('Party stash → ?');
+    expect(text(known, { stash: 1, item: 'demo:item/lamp', quantity: 1 })).toBe('Party stash · [demo:item/lamp]');
+  });
+
   it('names a monster of a fight that is over from the entry itself', () => {
     const over: Known = { ...known, combat: null };
     const entry = { type: 'damageTargets', summary: {}, targets: [{ target: { combatant: 'cbt_gone' }, amount: 28, name: 'Kobold 2' }, { target: { combatant: 'cbt_lost' }, amount: 3 }] };

@@ -57,9 +57,13 @@ const MAX_TEXT = 200;
 const cut = (summary: Readonly<Record<string, string | number>>): Record<string, string | number> =>
   Object.fromEntries(Object.entries(summary).map(([k, value]) => [k, typeof value === 'string' && value.length > MAX_TEXT ? `${value.slice(0, MAX_TEXT)}…` : value]));
 
+/** The party's stash in a summary, which holds only words and numbers. */
+const IN_STASH = { stash: 1 };
+
 /** The scalar arguments of a command: what the author or the DM may read again. */
 function scalars(args: Readonly<Record<string, unknown>>): Record<string, string | number> {
-  return Object.fromEntries(Object.entries(args).filter((e): e is [string, string | number] => typeof e[1] === 'string' || typeof e[1] === 'number'));
+  const plain = Object.fromEntries(Object.entries(args).filter((e): e is [string, string | number] => typeof e[1] === 'string' || typeof e[1] === 'number'));
+  return args['stash'] === true ? { ...plain, ...IN_STASH } : plain;
 }
 
 export interface ViewHistoryOptions {
@@ -173,11 +177,12 @@ export function historyEntry(state: CampaignState, fact: Fact, viewer: Viewer, {
   const kept = targets.filter(sees);
   if (owned.length > 0) return { ...base, summary: listed('character', owned), ...withTargets(kept) };
 
-  // The group's events: a command in plain sight that touched only characters the viewer may see now and monsters of
-  // the fight; what it did to a hidden monster is left out, and an event with nothing left is not shown.
-  const onCreatures = fact.effects.every((e) => e.path[0] === 'characters' || onMonster(e));
-  if (!plain || !onCreatures || (characters.length > 0 && !seesParty) || characters.length + monsters.length === 0) return null;
-  return { ...base, summary: { ...listed('character', characters), ...listed('combatant', monsters) }, ...withTargets(kept) };
+  // The group's events: a command in plain sight that touched only characters the viewer may see now, the party's stash
+  // and monsters of the fight; what it did to a hidden monster is left out, and an event with nothing left is not shown.
+  const stash = seesGroup && fact.effects.some((e) => e.path[0] === 'stash');
+  const inSight = fact.effects.every((e) => e.path[0] === 'characters' || e.path[0] === 'stash' || onMonster(e));
+  if (!plain || !inSight || (characters.length > 0 && !seesParty) || (characters.length + monsters.length === 0 && !stash)) return null;
+  return { ...base, summary: { ...listed('character', characters), ...listed('combatant', monsters), ...(stash && IN_STASH) }, ...withTargets(kept) };
 }
 
 /** The command a decision or an undo is about. */

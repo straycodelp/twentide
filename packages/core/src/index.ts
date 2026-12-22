@@ -78,7 +78,7 @@ export { encounterOf, encountersOf, type Encounter, type EncounterMonster } from
 export { MAX_ENCOUNTER_MONSTERS, MAX_MONSTER_COPIES } from './commands/encounters.ts';
 export { monsterNumbers, type MonsterNumbers } from './packs/monster-numbers.ts';
 export { COLOURS, PATTERNS, SECOND_COLOURS, type Arms, type Colour, type Pattern, type SecondColour } from './state/arms.ts';
-export { emptyState } from './state/initial.ts';
+export { emptyStash, emptyState } from './state/initial.ts';
 export { StateError, type StateErrorCode } from './state/errors.ts';
 export { applyFact, replay, type Replayed } from './state/apply.ts';
 export { convertFact } from './state/convert.ts';
@@ -130,6 +130,7 @@ export { EXPERIENCE_BY_LEVEL, experienceFloor, experienceOf, levelsDue, MAX_EXPE
 export { isOverrideKey, overrideKeys, overrideRange, PROFICIENCY_LEVELS } from './rules/overrides.ts';
 export type { Band, CharacterSummary, CombatView, CommandResult, DmView, HistoryEntry, HistoryTarget, Life, MonsterView, PendingView, PlayerView, PlayerVisibleSettings, View, ViewContext, Viewer } from './views/types.ts';
 export { authorPerson, bandOf, lifeOf, outsideView, view, visibilityNow } from './views/view.ts';
+export { seenState } from './views/seen.ts';
 export { filterReasons, history, historyEntry, NOT_POSSIBLE, resultFor, type ViewHistoryOptions } from './views/history.ts';
 export { removedMonsters, type RemovedMonster } from './views/removed-monsters.ts';
 export { HISTORY_PAGE, historyPage, inOrder, recentHistory, type HistoryPage } from './views/history-pages.ts';

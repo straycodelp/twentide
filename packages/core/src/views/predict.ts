@@ -39,6 +39,7 @@ function stateOf(view: PlayerView): CampaignState {
     members: view.members,
     permissions: { table: view.campaign.settings.permissions, players: {} },
     characters: Object.fromEntries(mine),
+    stash: view.stash,
   };
 }
 
@@ -61,6 +62,6 @@ export function predict(
   if (resolution.status === 'rejected' || resolution.rolls) return SENT;
   // Effects outside the author's own characters and the party's stash are the table's to show.
   const own = new Set(view.me.characters);
-  const local = resolution.effects.every((e) => e.path[0] === 'characters' && own.has(e.path[1] ?? ''));
+  const local = resolution.effects.every((e) => e.path[0] === 'stash' || (e.path[0] === 'characters' && own.has(e.path[1] ?? '')));
   return local ? { kind: 'applied', effects: resolution.effects } : SENT;
 }

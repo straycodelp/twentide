@@ -15,6 +15,7 @@ import type {
   PermissionRow,
   PersonId,
   Role,
+  Stash,
   Timer,
   TimerId,
   Visibility,
@@ -32,6 +33,7 @@ export interface Viewer {
 export interface ViewContext {
   readonly at: LogPoint | null
   readonly time: number
+  /** For a player, those of `seenState`: the true ones would give away an item not identified. */
   readonly derived: Readonly<Record<CharacterId, DerivedSheet>>
   /** The ids of the campaign's packs whose visibility is `players`. */
   readonly playerPacks: ReadonlySet<string>
@@ -122,6 +124,8 @@ export interface PlayerView {
   readonly me: { readonly person: PersonId, readonly role: Role, readonly characters: readonly CharacterId[] }
   readonly members: Readonly<Record<PersonId, { readonly name: string, readonly role: Role }>>
   readonly characters: Readonly<Record<CharacterId, Character | CharacterSummary>>
+  /** The party's: its items as they look until identified. */
+  readonly stash: Stash
   readonly combat: CombatView | null
   readonly pending: Readonly<Record<CommandKey, PendingView>>
   /** The last entries of the open session; older ones are asked for. */

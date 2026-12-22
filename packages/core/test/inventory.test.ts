@@ -21,7 +21,7 @@ function given(item: string, id: string, quantity = 1): Session {
 describe('items', () => {
   it('an item enters unequipped and unattuned, and leaves in part or whole', () => {
     const s = given('srd52:item/dagger', 'itm_dagger01', 3);
-    expect(hero(s).inventory['itm_dagger01']).toEqual({ entry: 'srd52:item/dagger', shownAs: null, quantity: 3, charges: 0, equipped: false, attuned: false });
+    expect(hero(s).inventory['itm_dagger01']).toEqual({ entry: 'srd52:item/dagger', shownAs: null, quantity: 3, charges: 0, used: 0, equipped: false, attuned: false });
     mine(s, 'removeItem', { instance: 'itm_dagger01', quantity: 1 });
     expect(hero(s).inventory['itm_dagger01']?.quantity).toBe(2);
     expect(mine(s, 'removeItem', { instance: 'itm_dagger01', quantity: 3 }).reasons).toEqual([{ code: 'notEnough' }]);

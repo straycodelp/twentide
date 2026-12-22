@@ -15,7 +15,9 @@ import { concentrationDue } from './concentration.ts';
 import { counterHandlers, emptied, savedUnder } from './counters.ts';
 import { dyingHandlers } from './dying.ts';
 import { add, done, drop, own, put, refuse } from './effects.ts';
+import { itemInstanceId } from './inventory.ts';
 import { MAX_INSPIRATION, gainInspiration, grantsInspiration, inspirationHandlers } from './inspiration.ts';
+import { recharge } from './recharge.ts';
 
 const MAX_AMOUNT = 100_000;
 const MAX_EXHAUSTION = 6;
@@ -30,6 +32,9 @@ const slotSchema = v.union([
 ]);
 
 type Run = (c: Character, sheet: DerivedSheet) => HandlerResult;
+
+/** `regained`: the charges rolled by hand for each item that gets back what its dice say; the table rolls the others. */
+const restSchema = v.strictObject({ character: characterId, regained: v.optional(v.record(itemInstanceId, v.pipe(v.number(), v.integer(), v.minValue(0)))) });
 
 /** On a character, or on a monster of the named fight: the DM's, as the fight is the table's. */
 const conditionSchema = v.union([
@@ -109,6 +114,7 @@ function limitOf(sheet: DerivedSheet, path: Path): number | null {
   if (field === 'hitDice' && key === 'used' && sub !== undefined) return own(sheet.hitPoints.hitDice, sub) ?? 0;
   if (field === 'slots' && key === 'used' && sub !== undefined) return sheet.spellSlots[Number(sub) - 1] ?? 0;
   if (field === 'slots' && key === 'pactUsed') return sheet.pactSlots?.count ?? 0;
+  if (field === 'inventory' && sub === 'used') return sheet.resources.find((r) => r.item === key)?.max ?? null;
   if (field === 'resources' && (sub === 'used' || sub === 'held')) return savedUnder(sheet, key ?? '')?.max ?? null;
   return null;
 }
@@ -237,12 +243,14 @@ export function playHandlers(engine: RulesEngine, packs: RulesPacks, players: Pl
   };
 
   /** A rest, with what ends at it; a long one also gives Heroic Inspiration where a feature says so. */
-  const rest = (kind: 'shortRest' | 'longRest'): Handler['resolve'] => (state, args) => {
-    const a = parseArgs(v.strictObject({ character: characterId }), args);
+  const rest = (kind: 'shortRest' | 'longRest'): Handler['resolve'] => (state, args, dice) => {
+    const a = parseArgs(restSchema, args);
     return withSheet(state, a.character, (c, sheet) => {
       const before = countersOf(c);
       const inspired = kind === 'longRest' && grantsInspiration(packs, sheet, 'longRest') ? gainInspiration(c) : [];
-      return done(...counterEffects(c, before, rules[kind](before, sheet)), ...emptied(c, sheet, kind), ...restDrops(c, kind), ...inspired);
+      const items = recharge(packs, c, kind, a.regained ?? {}, dice);
+      if ('reject' in items) return items;
+      return { ...items, effects: [...counterEffects(c, before, rules[kind](before, sheet)), ...items.effects, ...emptied(c, sheet, kind), ...restDrops(c, kind), ...inspired] };
     });
   };
 

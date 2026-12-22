@@ -137,8 +137,12 @@ export interface ResourceSheet {
   readonly id: string;
   /** The id the character's uses are saved under, when it is one retired since. */
   readonly stored?: string;
+  /** The item whose charges these are, which keeps those spent; of several copies, the first with some left. */
+  readonly item?: string;
   readonly max: number;
   readonly recovery: 'short' | 'long';
+  /** What a long rest gives back, as dice, when it is not all of them. */
+  readonly regains?: string;
   /** It starts empty, is filled in play and emptied by its rest; absent: it starts full. */
   readonly fills?: 'play';
   /** With `long`, the uses a short rest gives back all the same. */
@@ -326,6 +330,8 @@ export interface RulesPacks {
   hitDie(id: ContentId): number | null;
   /** Whether an item asks for attunement before its magic works. */
   attunement(id: ContentId): boolean;
+  /** How the charges of an item come back, or null when the packs count none. */
+  charges(id: ContentId): ChargesFacts | null;
   /** The classes whose spell list has the spell; empty for anything else. */
   spellClasses(id: ContentId): readonly ContentId[];
   /** What casting the spell needs to know, or null when the id is not a spell. */
@@ -346,6 +352,14 @@ export interface RulesPacks {
   withSpell(id: ContentId): boolean;
   /** What of the packs does not count, for the DM: a name no pack has any more, or a fact the entry has got since. */
   readonly skipped: readonly Skipped[];
+}
+
+export interface ChargesFacts {
+  readonly recovery: 'short' | 'long';
+  /** With `long`, the charges a short rest gives back all the same. */
+  readonly shortRegain?: number;
+  /** Dice for what a long rest gives back; null when it gives them all. */
+  readonly regains: string | null;
 }
 
 export interface RollDie {

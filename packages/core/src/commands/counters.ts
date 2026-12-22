@@ -17,8 +17,9 @@ const schema = v.strictObject({
   amount: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_AMOUNT)),
 });
 
-/** What the character keeps of a counter; undefined until its first use. */
-export const usesRecord = (c: Character, r: ResourceSheet): Character['resources'][string] | undefined => own(c.resources, r.stored ?? r.id);
+/** What is kept of a counter, by the character or by the item whose charges they are; undefined until its first use. */
+export const usesRecord = (c: Character, r: ResourceSheet): Character['resources'][string] | undefined =>
+  r.item === undefined ? own(c.resources, r.stored ?? r.id) : own(c.inventory, r.item);
 
 /** The counter of the sheet whose uses are saved under `key`. */
 export const savedUnder = (sheet: DerivedSheet, key: string): ResourceSheet | undefined => sheet.resources.find((r) => (r.stored ?? r.id) === key);
@@ -32,7 +33,7 @@ export function usesLeft(c: Character, r: ResourceSheet): number {
 /** The effects that leave `left` uses or points, from none to the maximum. */
 export function leaveUses(c: Character, r: ResourceSheet, left: number): Effect[] {
   const record = usesRecord(c, r);
-  const path = ['characters', c.id, 'resources', r.stored ?? r.id];
+  const path = ['characters', c.id, ...(r.item === undefined ? ['resources', r.stored ?? r.id] : ['inventory', r.item])];
   const field = r.fills === 'play' ? 'held' : 'used';
   const next = r.fills === 'play' ? left : r.max - left;
   const by = next - (record?.[field] ?? 0);

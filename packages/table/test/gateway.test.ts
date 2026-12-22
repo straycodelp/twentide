@@ -88,6 +88,27 @@ describe('a table on the LAN', () => {
     expect(playerView(alicePhone).characters[HERO]).toMatchObject({ classes: [{ levels: 2 }] });
   });
 
+  it("an item not identified reaches no phone, in the items or in the numbers of a sheet", async () => {
+    const { room: r, dm } = await campaign();
+    const alicePhone = await admit(r, dm, alice, ALICE);
+    const bobPhone = await admit(r, dm, bob, BOB);
+    await r.accepted(dm, 'createCharacter', character(HERO, 'Vex'));
+    await r.accepted(dm, 'assignCharacter', { character: HERO, person: ALICE });
+    const ring = { character: HERO, instance: 'itm_ring00001' };
+    await r.accepted(dm, 'addItem', { character: HERO, id: ring.instance, item: 'srd52:item/ring-of-protection', shownAs: 'srd52:item/dagger', quantity: 1 });
+    await r.accepted(dm, 'equip', ring);
+    await r.accepted(dm, 'attune', ring);
+    const attuned = (phone: TableClient): boolean => JSON.stringify(playerView(phone).characters[HERO] ?? null).includes('"attuned":true');
+    await until(() => attuned(alicePhone), 'the item');
+    // Dexterity 14: 12, and 13 with the ring.
+    await until(() => (playerView(bobPhone).characters[HERO] as { ac?: number } | undefined)?.ac === 12, 'the armor class');
+    for (const phone of [alicePhone, bobPhone]) expect(JSON.stringify(playerView(phone))).not.toContain('ring-of-protection');
+
+    await r.accepted(dm, 'identifyItem', ring);
+    await until(() => (playerView(bobPhone).characters[HERO] as { ac?: number } | undefined)?.ac === 13, 'the ring in the numbers');
+    expect(JSON.stringify(playerView(alicePhone))).toContain('ring-of-protection');
+  });
+
   it('turns away a device without the QR secret, with the wrong one, or of another campaign', async () => {
     const { room: r } = await campaign();
     await expect(r.join(r.client(stranger))).rejects.toMatchObject({ code: 'refused' });

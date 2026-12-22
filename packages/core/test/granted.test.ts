@@ -146,7 +146,7 @@ describe('an entry the DM grants', () => {
 type Table = Session & { readonly loaded: RulesPacks };
 
 describe('a granted entry of another pack', () => {
-  const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.16.twentide.json', import.meta.url), 'utf8'));
+  const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8'));
   const extra = (aliases: Record<string, string>, entries: Record<string, unknown>) => ({
     kind: 'pack', format: 2, id: 'extra', version: '1.0.0', title: { en: 'Test' }, licence: 'private', visibility: 'players', languages: ['en'],
     requires: [{ id: 'srd52', version: '1.0.0' }], aliases, entries,

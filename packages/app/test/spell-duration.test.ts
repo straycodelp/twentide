@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { loadContent } from '../src/content.ts';
 import { readDuration } from '../src/shared/spell-duration.ts';
 
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.16.twentide.json', import.meta.url), 'utf8')) as {
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8')) as {
   entries: Record<string, { kind: string, text: { en: { duration: string, desc: string }, it?: { duration: string, desc: string } } }>
 };
 const spells = Object.entries(srd.entries).filter(([, e]) => e.kind === 'spell');

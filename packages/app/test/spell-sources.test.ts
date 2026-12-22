@@ -3,12 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { toRules, srdEngine, type Character, type DerivedSheet } from '@twentide/core';
 import { casterOf, castWithUse, givenSpells, spellSources } from '../src/shared/spell-sources.ts';
 
-const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.16.twentide.json', import.meta.url), 'utf8')) as unknown;
+const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8')) as unknown;
 const effect = (type: string, more: object) => ({ type, ...more });
 /** Invented: a circle that always prepares two spells and casts one of them for free, and a species that gives a cantrip. */
 const pack = {
   kind: 'pack', format: 2, id: 'table', version: '1.0.0', title: { en: 'Table pack' }, licence: 'private', visibility: 'players', languages: ['en'],
-  requires: [{ id: 'srd52', version: '5.2.1-twentide.16' }],
+  requires: [{ id: 'srd52', version: '5.2.1-twentide.17' }],
   entries: {
     'table:subclass/lantern': {
       kind: 'subclass', parent: 'srd52:class/druid', text: { en: { name: 'Lantern' } },

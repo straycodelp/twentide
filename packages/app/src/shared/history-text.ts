@@ -8,16 +8,23 @@ import { commandLabel } from './outcome.ts';
 /** The creatures a screen knows: the DM's whole state, or a player's view. */
 export interface Known {
   readonly characters: Readonly<Record<string, { readonly name: string, readonly inventory?: Readonly<Record<string, { readonly entry: string }>> }>>
+  readonly stash?: { readonly inventory: Readonly<Record<string, { readonly entry: string }>> }
   readonly combat: { readonly combatants: Readonly<Record<string, { readonly kind: 'character', readonly character: string } | { readonly kind: 'monster', readonly name: string }>> } | null
 }
 
 const COIN_KEYS = { pp: 'coin.pp', gp: 'coin.gp', ep: 'coin.ep', sp: 'coin.sp', cp: 'coin.cp' } as const;
 
-/** The item a command names: a new entry, or an instance the character carries. */
+const STASH = 'stash';
+
+/** Who holds items: a character by id, or the party's stash. */
+const itemsOf = (known: Known, holder: unknown): Readonly<Record<string, { readonly entry: string }>> | undefined =>
+  holder === STASH ? known.stash?.inventory : typeof holder === 'string' ? known.characters[holder]?.inventory : undefined;
+
+/** The item a command names: a new entry, or an instance somebody holds. One that was given is found where it went, or where it still is. */
 function itemOf(content: Content, known: Known, args: Readonly<Record<string, unknown>>, locale: 'en' | 'it'): string | undefined {
   if (typeof args['item'] === 'string') return content.nameOf(args['item'], locale);
-  if (typeof args['character'] !== 'string' || typeof args['instance'] !== 'string') return undefined;
-  const entry = known.characters[args['character']]?.inventory?.[args['instance']]?.entry;
+  const at = (holder: unknown, id: unknown): string | undefined => (typeof id === 'string' ? itemsOf(known, holder)?.[id]?.entry : undefined);
+  const entry = at(args['stash'] === undefined ? args['character'] : STASH, args['instance']) ?? at(args['to'], args['id']) ?? at(args['from'], args['instance']);
   return entry === undefined ? undefined : content.nameOf(entry, locale);
 }
 
@@ -33,6 +40,9 @@ export function about(t: Translate, content: Content, known: Known, args: Readon
   const carried = args['character'] as { readonly name?: unknown } | string | null | undefined;
   const character = typeof carried === 'string' ? known.characters[carried]?.name : typeof carried?.name === 'string' ? carried.name : undefined;
   const item = itemOf(content, known, args, locale);
+  const holder = (id: unknown): string => (id === STASH ? t('stash.name') : (known.characters[String(id)]?.name ?? '?'));
+  const hands = typeof args['from'] === 'string' && typeof args['to'] === 'string' ? `${holder(args['from'])} → ${holder(args['to'])}` : undefined;
+  const stash = args['stash'] === undefined ? undefined : t('stash.name');
   const quantity = typeof args['quantity'] === 'number' && args['quantity'] > 1 ? `×${args['quantity']}` : undefined;
   const coins = coinsOf(t, args['coins']);
   const cls = typeof args['class'] === 'string' ? content.nameOf(args['class'], locale) : undefined;
@@ -44,7 +54,7 @@ export function about(t: Translate, content: Content, known: Known, args: Readon
   const entry = typeof args['entry'] === 'string' ? content.nameOf(args['entry'], locale) : undefined;
   const level = typeof args['level'] === 'number' ? t('sheet.slotLevel', { level: String(args['level']) }) : undefined;
   const numbers = ['amount', 'die', 'roll'].flatMap((k) => (typeof args[k] === 'number' || typeof args[k] === 'string' ? [String(args[k])] : []));
-  return [character ?? name, cls, subclass, entry, ...used, condition, level, item, quantity, coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
+  return [character ?? name, stash, hands, cls, subclass, entry, ...used, condition, level, item, quantity, coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
 }
 
 /** The targets of a command on several creatures, each with its amount; one gone from the fight is a question mark. */

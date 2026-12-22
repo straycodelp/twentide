@@ -28,6 +28,7 @@ import { parseAnyPack } from '../packs/any.ts';
 import { composePacks, type Composed, type Skipped } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { indexCasting } from './casting.ts';
+import { indexCharges } from './charges.ts';
 import { givenBy, withLent } from './srd-engine-active.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
 import { grantedWarnings, outsideClasses, withGranted, withTotalLevel } from './srd-engine-granted.ts';
@@ -137,6 +138,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       return live !== null && spells.has(live) ? live : null;
     };
     const casting = indexCasting(entries, spellOf);
+    const charges = indexCharges(entries, index);
     const handle: RulesPacks = Object.freeze({
       engine: VERSION,
       // Every entry of every pack, whether or not the engine computes it: a character may use a text-only entry.
@@ -145,6 +147,7 @@ function loadPacks(packs: readonly unknown[]): RulesPacks {
       counter,
       hitDie: (id: string) => hitDice.get(ids.resolve(id) ?? '') ?? null,
       attunement: (id: string) => attuned.has(ids.resolve(id) ?? ''),
+      charges: (id: string) => charges.get(ids.resolve(id) ?? '') ?? null,
       spellClasses: (id: string) => spellClasses.get(ids.resolve(id) ?? '') ?? [],
       spell: (id: string) => spells.get(ids.resolve(id) ?? '') ?? null,
       rollDie: (id: string) => {
@@ -237,7 +240,8 @@ function toSelections(choices: Readonly<Record<string, unknown>>) {
 /**
  * The items whose entry a loaded pack holds, as the engine counts them: an item that asks for attunement is
  * equipped for the engine only once attuned, since until then it does nothing (2024); a weapon or an armor is a plain
- * one by then (`withUnattuned`) and asks for none. An item no pack holds any more is left out, so the rest of the
+ * one by then (`withUnattuned`) and asks for none. Of several worn copies of an item with charges one counts, or the
+ * engine would add their charges up. An item no pack holds any more is left out, so the rest of the
  * sheet still derives.
  */
 function toInventory(items: readonly RulesItem[], packs: RulesPacks, index: PackIndex, active: readonly RulesActive[]): InventoryItem[] {
@@ -250,13 +254,16 @@ function toInventory(items: readonly RulesItem[], packs: RulesPacks, index: Pack
       enchanted.set(item, Math.max(enchanted.get(item) ?? 0, magicWeaponBonus(a.level)));
     }
   }
+  const charged = new Set<string>();
   return items.flatMap((i) => {
     const id = packs.resolve(i.item);
     const entry = id === null ? undefined : index.get(id);
     if (id === null || !entry) return [];
     const needsAttunement = entry.data.attunement === true;
     const bonus = enchanted.get(id);
-    return [{ itemId: id, quantity: i.quantity, equipped: i.equipped && (!needsAttunement || i.attuned), ...(bonus !== undefined && { bonus, magical: true }) }];
+    const equipped = i.equipped && (!needsAttunement || i.attuned) && !charged.has(id);
+    if (equipped && packs.charges(id) !== null) charged.add(id);
+    return [{ itemId: id, quantity: i.quantity, equipped, ...(bonus !== undefined && { bonus, magical: true }) }];
   });
 }
 

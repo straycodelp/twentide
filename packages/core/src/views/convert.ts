@@ -1,5 +1,6 @@
 // A player's saved view in today's format, so an updated app shows the sheet before it reaches the table.
 import { migrateState, STATE_SCHEMA_VERSION } from '../state/migrations.ts';
+import { emptyStash } from '../state/initial.ts';
 import type { CampaignState, Character } from '../state/types.ts';
 import type { PlayerView, View } from './types.ts';
 
@@ -15,5 +16,5 @@ export function convertView(view: View, from: number): View | null {
     view.me.characters.flatMap((id): [string, Character][] => (Object.hasOwn(view.characters, id) ? [[id, view.characters[id] as Character]] : [])),
   );
   const { characters } = migrateState({ characters: own } as unknown as CampaignState, from);
-  return { ...view, characters, combat: null, pending: {}, history: {} };
+  return { ...view, characters, stash: view.stash ?? emptyStash(), combat: null, pending: {}, history: {} };
 }

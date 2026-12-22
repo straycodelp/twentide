@@ -26,7 +26,7 @@ function Removal({ pack, uses, busy, onConfirm, onCancel }: {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   const holder = (use: PackUse): string =>
-    use.kind === 'request' ? t('dm.packs.request', { command: commandLabel(t, use.name) }) : use.name;
+    use.kind === 'request' ? t('dm.packs.request', { command: commandLabel(t, use.name) }) : use.kind === 'stash' ? t('stash.name') : use.name;
   return (
     <div role="alertdialog" aria-label={t('dm.packs.remove')} className="flex animate-in flex-col gap-3 rounded-md border border-pending/50 bg-pending/10 p-4 fade-in">
       <p className="m-0 font-medium">{t(uses.length > 0 ? 'dm.packs.inUse' : 'dm.packs.confirmRemove', { name: pack })}</p>

@@ -107,7 +107,7 @@ function character(id: string, owner: string | null, secret: string): Character 
     concentration: null,
     inspiration: 0, experience: 0, experienceLent: {},
     forms: { active: null },
-    inventory: { [`itm_${secret}`]: { entry: `srd52:item/${secret}`, shownAs: null, quantity: 1, charges: 0, equipped: false, attuned: false } },
+    inventory: { [`itm_${secret}`]: { entry: `srd52:item/${secret}`, shownAs: null, quantity: 1, charges: 0, used: 0, equipped: false, attuned: false } },
     coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 },
     effects: {
       eff_bless001: {
@@ -242,7 +242,7 @@ describe("a player's view", () => {
     const s = withHero();
     const hero = s.state.characters[HERO] as Character;
     const hidden = { dmOnly: SECRET };
-    const item = { entry: 'srd52:item/shield', shownAs: null, quantity: 1, charges: 0, equipped: false, attuned: false, ...hidden };
+    const item = { entry: 'srd52:item/shield', shownAs: null, quantity: 1, charges: 0, used: 0, equipped: false, attuned: false, ...hidden };
     const state = { ...s.state, characters: { [HERO]: { ...hero, ...hidden, inventory: { itm_1: item } } } } as CampaignState;
     expect(JSON.stringify(view(state, { person: ALICE, isDm: false, session: 'open' }, { at: null, time: 0, derived: {}, playerPacks: new Set() }))).not.toContain(SECRET);
   });
@@ -250,10 +250,10 @@ describe("a player's view", () => {
   it('shows an unidentified item as what it looks like', () => {
     const state = campaign();
     const mine = state.characters['chr_mine'] as Character;
-    const cursed = { ...mine, inventory: { itm_1: { entry: 'srd52:item/cursed-sword', shownAs: 'srd52:item/longsword', quantity: 1, charges: 0, equipped: false, attuned: false } } };
+    const cursed = { ...mine, inventory: { itm_1: { entry: 'srd52:item/cursed-sword', shownAs: 'srd52:item/longsword', quantity: 1, charges: 0, used: 0, equipped: false, attuned: false } } };
     const v = playerView({ ...state, characters: { ...state.characters, chr_mine: cursed } });
     expect((v.characters['chr_mine'] as Character).inventory).toEqual({
-      itm_1: { entry: 'srd52:item/longsword', shownAs: null, quantity: 1, charges: 0, equipped: false, attuned: false },
+      itm_1: { entry: 'srd52:item/longsword', shownAs: null, quantity: 1, charges: 0, used: 0, equipped: false, attuned: false },
     });
   });
 

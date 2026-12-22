@@ -22,6 +22,7 @@ import {
   recentHistory,
   resultFor,
   sameKey,
+  seenState,
   toBase64Url,
   utf8Decode,
   utf8Encode,
@@ -196,6 +197,8 @@ export class Gateway {
   readonly #listeners = new Set<() => void>();
   #unwatch: (() => void) | null = null;
   #derived: Readonly<Record<CharacterId, DerivedSheet>> = {};
+  /** The sheets that may go to players, with the items not identified as they look. */
+  #seen: Readonly<Record<CharacterId, DerivedSheet>> = {};
   #halfOpen = 0;
   readonly #memberHalfOpen = new Map<string, Connection>();
   /**
@@ -222,7 +225,7 @@ export class Gateway {
     gateway.#unwatch = await options.table.watch(
       (fact, state) => gateway.#onFact(fact, state),
       (state) => {
-        gateway.#derived = options.derive(state);
+        gateway.#deriveFrom(state);
       },
     );
     // In the table's queue: a fact recorded since `watch` is in the log it reads.
@@ -231,6 +234,11 @@ export class Gateway {
       gateway.#recent = log.filter((f) => f.epoch === epoch).slice(-RECENT_FACTS);
     });
     return gateway;
+  }
+
+  #deriveFrom(state: CampaignState): void {
+    this.#derived = this.#options.derive(state);
+    this.#seen = this.#options.derive(seenState(state));
   }
 
   /** Devices waiting for the DM. */
@@ -583,7 +591,7 @@ export class Gateway {
   #viewOf(session: Session, state: CampaignState, closing = false): View {
     const { table, playerPacks } = this.#options;
     const viewer = this.#viewerOf(session, state, closing);
-    const ctx = { at: table.at, time: 0, derived: this.#derived, playerPacks };
+    const ctx = { at: table.at, time: 0, derived: viewer.isDm ? this.#derived : this.#seen, playerPacks };
     // The DM's program reads the history from the log.
     return view(state, viewer, viewer.isDm ? ctx : { ...ctx, history: recentHistory(state, this.#recent, viewer, this.#options) });
   }
@@ -631,7 +639,7 @@ export class Gateway {
   #onFact(fact: Fact, state: CampaignState): void {
     this.#recent = [...this.#recent.filter((f) => f.epoch === fact.epoch), fact].slice(-RECENT_FACTS);
     try {
-      this.#derived = this.#options.derive(state);
+      this.#deriveFrom(state);
     } catch {
       // A sheet the engine cannot derive is left out of the views until it can.
     }

@@ -91,7 +91,7 @@ const wizard = (cls: string, species: string): RulesCharacter => ({
 });
 
 describe('a pack the engine does not compute loads beside the SRD', () => {
-  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.16.twentide.json', import.meta.url), 'utf8'));
+  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8'));
   // No `engine` field: text, and data in shapes the engine does not know.
   const ours = {
     ...base({ requires: [{ id: 'srd52', version: '5.2.1' }], languages: ['it'] }),
@@ -123,7 +123,7 @@ describe('a pack the engine does not compute loads beside the SRD', () => {
 });
 
 describe('the rules engine reads retired ids', () => {
-  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.16.twentide.json', import.meta.url), 'utf8'));
+  const srdPack: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8'));
   const retiring = {
     ...base({ aliases: { 'homebrew:class/old-wizard': 'srd52:class/wizard', 'homebrew:species/old-human': 'srd52:species/human' } }),
     entries: {},

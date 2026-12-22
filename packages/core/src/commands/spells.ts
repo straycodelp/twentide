@@ -11,7 +11,7 @@ import { characterId, contentId, parseArgs } from './args.ts';
 import { knownTo, type PlayerPacks } from './character.ts';
 import { usesLeft } from './counters.ts';
 import { add, done, drop, own, put, refuse, set } from './effects.ts';
-import { coinAmount, coinEffects, COINS } from './inventory.ts';
+import { coinAmount, coinEffects, lacksCoins } from './inventory.ts';
 import { costOf, holdsEntry, takeCosts, type Cost } from './modes.ts';
 import { counterLimit, playSheet } from './play.ts';
 
@@ -212,7 +212,7 @@ export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: 
     if ('reject' in taken) return taken;
     if (spell.facts.concentration !== (a.concentration !== null)) return refuse(spell.facts.concentration ? 'invalidArgs' : 'notConcentration');
     if (a.concentration !== null && c.concentration?.id === a.concentration) return refuse('exists');
-    if (a.coins && COINS.some((coin) => (a.coins?.[coin] ?? 0) > c.coins[coin])) return refuse('notEnoughCoins');
+    if (a.coins && lacksCoins(c, a.coins)) return refuse('notEnoughCoins');
 
     const source: ActiveEffect['source'] = { kind: 'entry', entry: spell.id, ...(payment.level > 0 && { level: payment.level }) };
     const targets = a.effect === null ? [] : placed(state, c, by, source, a.effect, a.concentration, givenOf(engine, packs, spell.id, c));
@@ -223,7 +223,7 @@ export function spellHandlers(engine: RulesEngine, packs: RulesPacks, players?: 
         ? []
         : [...(c.concentration ? concentrationDrops(state, c.concentration.id) : []), set(['characters', c.id, 'concentration'], { spell: spell.id, id: a.concentration }, c.concentration)];
     const broken: RuleId[] = [...(isReady(sheet, caster, spell.id, a.pay) ? [] : ['spellNotReady']), ...beside.broken];
-    return { effects: [...payment.effects, ...taken.effects, ...concentration, ...targets, ...(a.coins ? coinEffects(c, a.coins, -1) : [])], broken };
+    return { effects: [...payment.effects, ...taken.effects, ...concentration, ...targets, ...(a.coins ? coinEffects(['characters', c.id], a.coins, -1) : [])], broken };
   };
 
   return {

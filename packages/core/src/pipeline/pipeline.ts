@@ -89,11 +89,13 @@ function scopeOf(state: CampaignState, person: PersonId, character: CharacterId 
 /**
  * The scope of each entity an effect touches. Effects on the fight count as
  * `fighting`'s when a command acts for that character. An active effect is put in its cause's scope, and
- * ended in its cause's or its target's, whichever is the author's.
+ * ended in its cause's or its target's, whichever is the author's. The party's stash is as much the author's as
+ * what their own characters carry.
  */
 export function scopesOf(state: CampaignState, person: PersonId, effects: readonly Effect[], fighting: CharacterId | null = null): Scope[] {
   return effects.map((effect): Scope => {
     if (effect.path[0] === 'combat') return scopeOf(state, person, fighting);
+    if (effect.path[0] === 'stash') return 'mine';
     if (effect.path[0] !== 'characters') return 'table';
     const target = scopeOf(state, person, effect.path[1]);
     const cause = causeOf(effect);

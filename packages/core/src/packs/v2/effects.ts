@@ -81,6 +81,8 @@ const uses = v.strictObject({
   reserve: maybe(idOf('reserve')),
   min: maybe(whole),
   shortRegain: maybe(integer(1, MAX_PICKS)),
+  /** What a long rest gives back to an item, when it is not all of its charges. */
+  regains: maybe(dice),
   /** The counter starts empty and is filled in play. */
   fills: maybe(v.literal('play')),
   /** The feature whose modes a counter filled in play lives with. */
@@ -178,7 +180,8 @@ function contradiction(e: PlainEffect): string | null {
     }
     case 'uses':
       if (e.reserve === undefined && e.recharge === undefined) return 'recharge: missing';
-      if (e.reserve !== undefined && (e.recharge ?? e.fills ?? e.livesWith ?? e.shortRegain) !== undefined) return 'reserve: its own entry says how it comes back';
+      if (e.reserve !== undefined && (e.recharge ?? e.fills ?? e.livesWith ?? e.shortRegain ?? e.regains) !== undefined) return 'reserve: its own entry says how it comes back';
+      if (e.regains !== undefined && (e.recharge !== 'long' || e.fills !== undefined)) return "regains: is for a counter that comes back on a 'long' rest";
       return e.livesWith !== undefined && e.fills === undefined ? "livesWith: is for a counter that fills in 'play'" : null;
     case 'spends':
       return [e.pool, e.reserve, e.entry].filter((x) => x !== undefined).length === 1 ? null : 'exactly one of pool, reserve and entry';

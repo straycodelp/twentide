@@ -10,6 +10,7 @@ exports[`a change of shape needs a new format > a new character and a new campai
     "members",
     "pending",
     "permissions",
+    "stash",
     "world",
   ],
   "character": [
@@ -60,7 +61,7 @@ exports[`a change of shape needs a new format > a new character and a new campai
     ".text.backstory",
     ".text.notes",
   ],
-  "format": 5,
+  "format": 6,
   "playerView": [
     ".at",
     ".campaign.id",
@@ -110,6 +111,12 @@ exports[`a change of shape needs a new format > a new character and a new campai
     ".me",
     ".members",
     ".pending",
+    ".stash.coins.cp",
+    ".stash.coins.ep",
+    ".stash.coins.gp",
+    ".stash.coins.pp",
+    ".stash.coins.sp",
+    ".stash.inventory",
     ".time",
   ],
 }

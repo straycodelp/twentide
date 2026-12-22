@@ -197,7 +197,8 @@ actions:
 Any one of the proficiencies listed is enough. A magic weapon has `enhancement`, 1 to 3, added to the attack and damage rolls made with that
 weapon alone; an `attack` or `damage` modifier counts for every weapon attack. A magic longsword names the plain one in `copyOf`
 (`srd52:item/longsword`), so that who has mastered longswords can use its `mastery`; it still needs a whole `weapon` of its own. A magic armor, shield or ring gives its bonus with a `modifier` on `ac`.
-The charges of an item are a counter on the sheet, spent by hand or by the spells in `casts`.
+The charges of an item are a counter on the sheet, spent by hand or by the spells in `casts`. Those spent are kept with the item, so they go with it
+to whoever receives it.
 
 ### Classes
 
@@ -395,7 +396,7 @@ These are accepted and not applied or shown yet, so say in `desc` what they do: 
 
 | Type | Fields | What it does |
 |---|---|---|
-| `uses` | `term`, `recharge`, `minLevel?`, `pool?`, `min?`, `shortRegain?`, `fills?`, `livesWith?`, `casts?`, `reserve?` | a counter of `term` uses that a rest gives back, or points added to a `reserve` (then without `recharge`, `shortRegain`, `fills` and `livesWith`). `pool`: an amount instead of single uses. `shortRegain`: uses a short rest gives back too. `fills: "play"`: it starts empty. `livesWith`: it empties when the last mode of that feature ends. `casts`: spells one use casts without a slot. Several `uses` of one entry add up into one counter: give them the same `recharge` |
+| `uses` | `term`, `recharge`, `minLevel?`, `pool?`, `min?`, `shortRegain?`, `regains?`, `fills?`, `livesWith?`, `casts?`, `reserve?` | a counter of `term` uses that a rest gives back, or points added to a `reserve` (then without `recharge`, `shortRegain`, `regains`, `fills` and `livesWith`). `pool`: an amount instead of single uses. `shortRegain`: uses a short rest gives back too. `regains`: on an item with `recharge: "long"`, what a long rest gives back, as dice or a number (`"1d6+4"`), instead of all. `fills: "play"`: it starts empty. `livesWith`: it empties when the last mode of that feature ends. `casts`: spells one use casts without a slot. Several `uses` of one entry add up into one counter: give them the same `recharge` |
 | `spends` | one of `pool`, `reserve`, `entry`; `cost?`, `own?` | what using the entry costs (1): from a class's pool (`focus`, `channelDivinity`, `bardicInspiration`, `sorceryPoints`, `wildShape`), a reserve, or another entry's counter. `own: "first"`: its own uses first; `"too"`: one of them as well |
 | `selfHeal` | `dice?`, `perLevel?`, `martialArts?`, `plus?`, `minimum?` | hit points regained by using it |
 | `checkBoost` | `dice`, `spends` | dice added to a failed check, for a use of the entry `spends` |

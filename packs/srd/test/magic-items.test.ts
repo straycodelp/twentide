@@ -42,6 +42,30 @@ describe('a weapon with a bonus', () => {
   });
 });
 
+describe('the charges of an item', () => {
+  const counted = (slug: string) => {
+    const uses = sheet(slug).resources.find((r) => r.id === `uses:${id(slug)}`);
+    return [uses?.max, uses?.recovery, packs.charges(id(slug))?.regains];
+  };
+
+  it.each([
+    ['wand-of-fireballs', [7, 'long', '1d6+1']],
+    ['staff-of-the-magi', [50, 'long', '4d6+2']],
+    ['staff-of-power', [20, 'long', '2d8+4']],
+    ['gem-of-seeing', [3, 'long', '1d3']],
+    ['rod-of-resurrection', [5, 'long', '1']],
+    ['eyes-of-charming', [3, 'long', null]],
+  ] as const)('%s', (slug, expected) => {
+    expect(counted(slug)).toEqual(expected);
+  });
+
+  it('that never come back, or not by the day, stay in the text', () => {
+    for (const slug of ['gem-of-brightness', 'luck-blade', 'ring-of-three-wishes', 'talisman-of-pure-good', 'figurine-of-wondrous-power']) {
+      expect(counted(slug)[0], slug).toBeUndefined();
+    }
+  });
+});
+
 describe('a magic weapon of one kind', () => {
   it.each([
     ['dagger-of-venom', [6, '1d4', 4, 'piercing']],

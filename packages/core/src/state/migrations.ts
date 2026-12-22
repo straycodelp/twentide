@@ -90,8 +90,32 @@ function toFormat5(state: Tree): Tree {
   return { ...state, characters: mapTree(treeOf(state['characters']), character) };
 }
 
+/** The counter of an item's uses, as format 5 kept it on the character. */
+const ITEM_USES = /^uses:([^:]+:item\/.+)$/;
+
+/** 6 gives the campaign a stash, and moves the charges spent from the character to the item: to the one worn, of several. */
+function toFormat6(state: Tree): Tree {
+  const character = (c: Tree): Tree => {
+    const inventory = mapTree(treeOf(c['inventory']), (item) => ({ used: 0, ...item }));
+    const resources = Object.entries(treeOf(c['resources'])).map(([key, record]) => ({ key, record, entry: treeOf(record)['held'] === undefined ? ITEM_USES.exec(key)?.[1] : undefined }));
+    const spent = resources.flatMap(({ record, entry }): [string, Tree][] => {
+      if (entry === undefined) return [];
+      const copies = Object.keys(inventory).filter((id) => treeOf(inventory[id])['entry'] === entry).toSorted();
+      const id = copies.find((copy) => treeOf(inventory[copy])['equipped'] === true) ?? copies[0];
+      return id === undefined ? [] : [[id, { ...treeOf(inventory[id]), used: treeOf(record)['used'] ?? 0 }]];
+    });
+    return {
+      ...c,
+      ...(c['inventory'] === undefined ? {} : { inventory: { ...inventory, ...Object.fromEntries(spent) } }),
+      ...(c['resources'] === undefined ? {} : { resources: Object.fromEntries(resources.flatMap(({ key, record, entry }) => (entry === undefined ? [[key, record]] : []))) }),
+    };
+  };
+  const stash = { inventory: {}, coins: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 } };
+  return { stash, ...state, characters: mapTree(treeOf(state['characters']), character) };
+}
+
 /** `STEPS[0]` goes from format 1 to 2, and so on. */
-const STEPS: readonly Step[] = [toFormat2, toFormat3, toFormat4, toFormat5];
+const STEPS: readonly Step[] = [toFormat2, toFormat3, toFormat4, toFormat5, toFormat6];
 
 /** The format facts are written against today. A change of the state's shape needs a new step. */
 export const STATE_SCHEMA_VERSION = STEPS.length + 1;

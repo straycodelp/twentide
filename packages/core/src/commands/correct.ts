@@ -88,13 +88,14 @@ export const CHARACTER_FIELDS = {
   experience: { correct: 'experience' },
   experienceLent: { by: ['gainLevel', 'gainLevels', 'removeLevel'] },
   'forms.active': { not: 'no command writes it' },
-  'inventory.*.entry': { by: ['removeItem', 'addItem'] },
-  'inventory.*.shownAs': { not: 'no command writes it' },
+  'inventory.*.entry': { by: ['removeItem', 'addItem', 'giveItem'] },
+  'inventory.*.shownAs': { by: ['addItem', 'identifyItem'] },
   'inventory.*.quantity': { correct: 'itemQuantity' },
   'inventory.*.charges': { correct: 'itemCharges' },
+  'inventory.*.used': { correct: 'resourceUsed' },
   'inventory.*.equipped': { by: ['equip', 'unequip'] },
   'inventory.*.attuned': { by: ['attune', 'unattune'] },
-  coins: { by: ['gainCoins', 'spendCoins'] },
+  coins: { by: ['gainCoins', 'spendCoins', 'moveCoins'] },
   effects: { by: ['addEffect', 'endEffect'] },
   overrides: { by: ['setOverride'] },
 } as const satisfies Readonly<Record<string, FieldRepair>>;
@@ -156,6 +157,9 @@ function item(c: Character, at: Path, instance: string, field: 'quantity' | 'cha
 
 function resourceUsed(c: Character, sheet: DerivedSheet, at: Path, a: Extract<Correction, { field: 'resourceUsed' }>, counter: string, granted: boolean): HandlerResult {
   const resource = sheet.resources.find((r) => r.id === counter);
+  if (resource?.item !== undefined) {
+    return move({ path: [...at, 'inventory', resource.item, 'used'], current: own(c.inventory, resource.item)?.used ?? 0, min: 0, max: resource.max }, a, granted);
+  }
   // A record the sheet has no counter for is named by its own id.
   const key = resource ? (resource.stored ?? resource.id) : a.resource;
   const record = own(c.resources, key);

@@ -33,7 +33,7 @@ const characterClass = v.pipe(
   v.check((c) => c.hpRolls.length === c.levels, 'one roll of hit points for each level'),
 );
 
-const item = v.strictObject({ entry: id, shownAs: v.nullable(id), quantity: integer(1, MAX_NUMBER), charges: counter, equipped: v.boolean(), attuned: v.boolean() });
+const item = v.strictObject({ entry: id, shownAs: v.nullable(id), quantity: integer(1, MAX_NUMBER), charges: counter, used: counter, equipped: v.boolean(), attuned: v.boolean() });
 
 /** Once detached, an effect names nobody but the character itself. */
 const effect = v.strictObject({

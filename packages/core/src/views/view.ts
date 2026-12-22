@@ -3,8 +3,9 @@ import { commandKey } from '../log/command.ts';
 import type { Command } from '../log/types.ts';
 import { cellFor, requestsFor } from '../permissions/matrix.ts';
 import type { DerivedSheet } from '../rules/types.ts';
-import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, Combatant, ItemInstance, PermissionRow, PersonId, Scope, Visibility } from '../state/types.ts';
+import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, Combatant, ItemInstance, PermissionRow, PersonId, Scope, Stash, Visibility } from '../state/types.ts';
 import { keyId } from '../trust/keys.ts';
+import { seenItems } from './seen.ts';
 import type { Band, CharacterSummary, CombatView, HistoryEntry, Life, MonsterView, PendingView, PlayerView, RecentHistory, View, ViewContext, Viewer } from './types.ts';
 
 const CATEGORIES: readonly Category[] = ['play', 'inventory', 'acquire', 'override', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'];
@@ -55,7 +56,7 @@ const OWN_CHARACTER: Listed<Character> = {
   spells: true, text: true, arms: true, hp: true, deathSaves: true, hitDice: true, exhaustion: true, conditions: true, slots: true,
   resources: true, concentration: true, inspiration: true, experience: true, experienceLent: true, forms: true, inventory: true, coins: true, effects: true, overrides: true,
 };
-const OWN_ITEM: Listed<ItemInstance> = { entry: true, shownAs: true, quantity: true, charges: true, equipped: true, attuned: true };
+const OWN_ITEM: Listed<ItemInstance> = { entry: true, shownAs: true, quantity: true, charges: true, used: true, equipped: true, attuned: true };
 const OWN_EFFECT: Listed<ActiveEffect> = {
   source: true, cause: true, addedBy: true, group: true, concentration: true, duration: true, ends: true, lasts: true, given: true,
 };
@@ -63,17 +64,18 @@ const OWN_EFFECT: Listed<ActiveEffect> = {
 const only = <T extends object>(value: T, listed: Listed<T>): T =>
   Object.fromEntries(Object.entries(value).filter(([field]) => Object.hasOwn(listed, field))) as T;
 
+/** Items as a player receives them: one not identified is what it looks like. */
+const playerItems = (inventory: Character['inventory']): Character['inventory'] =>
+  Object.fromEntries(Object.entries(seenItems(inventory)).map(([id, item]) => [id, only(item, OWN_ITEM)]));
+
+const stashView = ({ inventory, coins: { cp, sp, ep, gp, pp } }: Stash): Stash => ({ inventory: playerItems(inventory), coins: { cp, sp, ep, gp, pp } });
+
 /**
  * An own character as stored, except that an unidentified item shows what it looks like, and a condition's
  * source is removed when it is a combatant the player does not see.
  */
 function ownCharacter(c: Character, shown: ReadonlySet<string>): Character {
-  const inventory = Object.fromEntries(
-    Object.entries(c.inventory).map(([id, stored]) => {
-      const item = only(stored, OWN_ITEM);
-      return [id, item.shownAs === null ? item : { ...item, entry: item.shownAs, shownAs: null }];
-    }),
-  );
+  const inventory = playerItems(c.inventory);
   const conditions = Object.fromEntries(
     Object.entries(c.conditions).map(([id, cond]) => [id, cond.source === undefined || shown.has(cond.source) ? cond : {}]),
   );
@@ -244,6 +246,7 @@ function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext): Pla
     me: { person: viewer.person, role: member?.role ?? 'player', characters: mine.map((c) => c.id) },
     members: Object.fromEntries(Object.entries(state.members).map(([id, m]) => [id, { name: m.name, role: m.role }])),
     characters: { ...others(state, viewer, ctx), ...Object.fromEntries(mine.map((c) => [c.id, ownCharacter(c, shownCombatants(state.combat))])) },
+    stash: stashView(state.stash),
     combat: state.combat ? combatView(state.combat) : null,
     pending: Object.fromEntries(pending),
     history: ctx.history ?? {},

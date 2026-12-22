@@ -17,6 +17,8 @@ export interface CounterFacts {
   readonly fills?: 'play' | undefined;
   readonly livesWith?: string | undefined;
   readonly casts?: readonly string[] | undefined;
+  /** Dice for what a long rest gives back, when it is not all. */
+  readonly regains?: string | undefined;
 }
 
 const modesSchema = v.strictObject({

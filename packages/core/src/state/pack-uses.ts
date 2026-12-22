@@ -3,8 +3,8 @@ import { encountersOf } from './encounters.ts';
 import type { CampaignState, Character, Combatant } from './types.ts';
 
 export interface PackUse {
-  readonly kind: 'character' | 'combat' | 'encounter' | 'request'
-  /** The character's, monster's or encounter's name; for a request, the command's type. */
+  readonly kind: 'character' | 'combat' | 'encounter' | 'stash' | 'request'
+  /** The character's, monster's or encounter's name; for a request, the command's type; empty for the stash. */
   readonly name: string
   readonly ids: readonly string[]
 }
@@ -44,6 +44,7 @@ export function packUses(state: CampaignState, packId: string, resolve: (id: str
     ...Object.values(state.characters).flatMap((c) => use('character', c.name, contentIdsOf(c))),
     ...Object.values(state.combat?.combatants ?? {}).flatMap((c) => (c.kind === 'monster' ? use('combat', c.name, ofCombatant(c)) : [])),
     ...encountersOf(state).flatMap((e) => use('encounter', e.name, idsIn(e.monsters.map((m) => m.monster)))),
+    ...use('stash', '', idsIn(state.stash.inventory)),
     ...Object.values(state.pending).flatMap((p) => use('request', p.command.type, idsIn(p.command.args))),
   ];
 }

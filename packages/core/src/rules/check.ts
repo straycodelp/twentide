@@ -6,7 +6,7 @@ import type { RulesCheck } from '../pipeline/types.ts';
 import type { ActiveEffect, CampaignState, Character, CharacterId } from '../state/types.ts';
 import { levelOf, levelsDue } from './experience.ts';
 import { counterAmong, keysFor } from './stored-ids.ts';
-import { RulesError, type DerivedSheet, type Given, type RulesActive, type RulesCharacter, type RulesEngine, type ContentId, type RollDie, type RulesPacks, type RulesWarning } from './types.ts';
+import { RulesError, type DerivedSheet, type Given, type ResourceSheet, type RulesActive, type RulesCharacter, type RulesEngine, type ContentId, type RollDie, type RulesPacks, type RulesWarning } from './types.ts';
 
 /** The engine's warning codes that carry another name in our rules; the others keep theirs. */
 const RULE_IDS: Readonly<Record<string, RuleId>> = {
@@ -202,10 +202,25 @@ export function createRulesCheck(engine: RulesEngine, packs: RulesPacks): RulesC
   };
 }
 
-/** The sheet with the id each counter is saved under, where it is not the live one. */
+/** The copy of the item `entry` that its charges are taken from: of those worn, the first with some left. */
+function chargedItem(c: Character, r: ResourceSheet, packs: RulesPacks): string | undefined {
+  if (r.entry === undefined || r.fills === 'play' || r.id !== `uses:${r.entry}` || packs.charges(r.entry) === null) return undefined;
+  const worn = Object.keys(c.inventory).toSorted().filter((id) => {
+    const item = c.inventory[id];
+    return item !== undefined && item.equipped && packs.resolve(item.entry) === r.entry && (item.attuned || !packs.attunement(item.entry));
+  });
+  return worn.find((id) => (c.inventory[id]?.used ?? 0) < r.max) ?? worn[0];
+}
+
+/** The sheet with where each counter is saved: on an item, or under an id that is not the live one. */
 function withStored(sheet: DerivedSheet, c: Character, packs: RulesPacks): DerivedSheet {
   const liveOf = (id: string): string => counterAmong(packs.counter(id), sheet.resources);
-  const resources = sheet.resources.map((r) => {
+  const resources = sheet.resources.map((r): ResourceSheet => {
+    const item = chargedItem(c, r, packs);
+    if (item !== undefined) {
+      const regains = packs.charges(r.entry ?? '')?.regains ?? null;
+      return { ...r, item, ...(regains !== null && { regains }) };
+    }
     const [stored] = keysFor(c.resources, r.id, liveOf);
     return stored === undefined || stored === r.id ? r : { ...r, stored };
   });

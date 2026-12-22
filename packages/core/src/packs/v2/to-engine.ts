@@ -24,7 +24,7 @@ function effectOf(e: Effect, recharge: ReserveRecharge): unknown[] {
     case 'featureValue':
       return [{ ...e, term: termOf(e.term) }];
     case 'uses': {
-      const { fills: _fills, livesWith: _livesWith, casts: _casts, ...rest } = e;
+      const { fills: _fills, livesWith: _livesWith, casts: _casts, regains: _regains, ...rest } = e;
       const back = e.reserve === undefined ? e.recharge : recharge(e.reserve);
       // A reserve of a pack that is gone gives no points; the rest of the entry stays.
       return back === null || back === undefined ? [] : [{ ...rest, term: termOf(e.term), recharge: back }];
@@ -54,7 +54,7 @@ export const countersOf = (entry: string, effects: readonly Effect[], by: string
   effectsIn(effects).flatMap((e) => {
     if (e.type !== 'uses') return [];
     const { fills, livesWith } = (e.reserve === undefined ? e : (factsOf(e.reserve) ?? {})) as Pick<typeof e, 'fills' | 'livesWith'>;
-    return [{ id: counterOf(entry, e.reserve), by, ...(fills === 'play' && { fills }), livesWith, casts: e.casts }];
+    return [{ id: counterOf(entry, e.reserve), by, ...(fills === 'play' && { fills }), livesWith, casts: e.casts, regains: e.regains }];
   });
 
 /** The engine's entry, or null for one it has nothing to compute of: only text, or a monster. */

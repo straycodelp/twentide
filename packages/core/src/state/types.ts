@@ -89,10 +89,27 @@ export interface ItemInstance {
   /** What the owner sees until the item is identified. */
   readonly shownAs: ContentId | null
   readonly quantity: number
+  /** Charges noted by hand, for an item whose packs count none. */
   readonly charges: number
+  /** Charges spent of those the packs count: they stay with the item, whoever carries it. */
+  readonly used: number
   /** Worn or held. */
   readonly equipped: boolean
   readonly attuned: boolean
+}
+
+export interface Coins {
+  readonly cp: number
+  readonly sp: number
+  readonly ep: number
+  readonly gp: number
+  readonly pp: number
+}
+
+/** What the party holds and nobody has taken: every player sees it. */
+export interface Stash {
+  readonly inventory: Readonly<Record<ItemInstanceId, ItemInstance>>
+  readonly coins: Coins
 }
 
 export type Die = 4 | 6 | 8 | 10 | 12;
@@ -208,7 +225,7 @@ export interface Character {
   readonly experienceLent: Readonly<Record<string, number>>
   readonly forms: { readonly active: ContentId | null }
   readonly inventory: Readonly<Record<ItemInstanceId, ItemInstance>>
-  readonly coins: { readonly cp: number, readonly sp: number, readonly ep: number, readonly gp: number, readonly pp: number }
+  readonly coins: Coins
   readonly effects: Readonly<Record<EffectId, ActiveEffect>>
   /** By override key: `ac`, `save.dex`, `skill.<id>`... */
   readonly overrides: Readonly<Record<string, Override>>
@@ -274,6 +291,7 @@ export interface CampaignState {
   readonly devices: Readonly<Record<DeviceId, DeviceEntry>>
   readonly permissions: PermissionMatrix
   readonly characters: Readonly<Record<CharacterId, Character>>
+  readonly stash: Stash
   readonly world: World
   readonly combat: Combat | null
   readonly pending: Readonly<Record<CommandKey, Pending>>

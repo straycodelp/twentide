@@ -3,7 +3,7 @@
 import * as v from 'valibot';
 import { headFields, kindOf, parseWith, plainRecord, structureProblems, texts } from '../schema.ts';
 import { DATA_KINDS, dataProblems, TEXT_KINDS } from './data.ts';
-import { effectSchema } from './effects.ts';
+import { effectSchema, effectsIn, type Effect } from './effects.ts';
 import { actionProblems } from './monster.ts';
 import { contentId, integer, strict } from './vocabulary.ts';
 
@@ -50,8 +50,13 @@ const extensionSchema = strict({ kind: maybe(kind), text: maybe(texts), ...entry
 export type ContentEntry = v.InferOutput<typeof entrySchema>;
 export type ContentExtension = v.InferOutput<typeof extensionSchema>;
 
+/** Only the charges of an item are rolled for: those of a feature come back whole. */
+const effectProblems = (kindOfEntry: string, effects: readonly Effect[] = []): string[] =>
+  kindOfEntry !== 'item' && effectsIn(effects).some((e) => e.type === 'uses' && e.regains !== undefined) ? ['effects: regains is for an item'] : [];
+
 function entryProblems(entry: ContentEntry): string[] {
-  if (entry.data === undefined) return [];
+  const wrong = effectProblems(entry.kind, entry.effects);
+  if (entry.data === undefined || wrong.length > 0) return wrong;
   const facts = dataProblems(entry.kind, entry.data);
   if (entry.kind !== 'monster' || facts.length > 0) return facts;
   return actionProblems(entry.data, [...new Set(Object.values(entry.text).flatMap((text) => Object.keys(text ?? {})))]);
@@ -78,6 +83,7 @@ const packSchema = v.pipe(
         ...(owner !== pack.id && !required.has(owner) ? [`an entry of ${owner}, which the pack does not require`] : []),
         ...(e.kind !== undefined && e.kind !== kindOf(id) ? [`the entry is a ${kindOf(id)}`] : []),
         ...(e.data === undefined ? [] : dataProblems(kindOf(id), e.data, true)),
+        ...effectProblems(kindOf(id), e.effects),
       ].map((problem) => `extends ${id}: ${problem}`);
     });
     for (const message of [...structureProblems(pack), ...entries, ...extensions]) addIssue({ message });
