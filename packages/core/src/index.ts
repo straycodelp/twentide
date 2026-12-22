@@ -122,6 +122,7 @@ export { usesLeft, usesRecord } from './commands/counters.ts';
 export { concentrationDc } from './commands/concentration.ts';
 export { concentrationDue } from './commands/concentration.ts';
 export { rollRange } from './commands/recharge.ts';
+export { grantsInspiration } from './commands/inspiration.ts';
 export { characterFile, characterFileName, MAX_EXPORT_BYTES, readCharacterFile, type CharacterFile, type CharacterFileProblem, type ReadCharacterFile } from './commands/character-file.ts';
 export type { CarriedCharacter } from './commands/carried.ts';
 export { missingContent } from './commands/import.ts';

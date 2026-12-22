@@ -20,7 +20,7 @@ import { AbilitiesTab, Entries, Part, ProficienciesTab, State, Warnings, signed 
 import { SpellsSection } from './Spellbook.tsx';
 import { useFeatureUse } from './UseFeature.tsx';
 import { useGranted } from './useGranted.tsx';
-import { InspirationToggle } from './InspirationToggle.tsx';
+import { Inspiration } from './Inspiration.tsx';
 import { QuickActions } from './QuickActions.tsx';
 import { ArmsPicker } from './ArmsPicker.tsx';
 import { Choices } from './choices/Choices.tsx';
@@ -101,7 +101,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
     </div>
   );
   const header = (
-    <Header character={character} sheet={sheet} send={send} disabled={disabled} edit={edit} force={force} experience={experience} onToggle={editing === false || send === undefined ? undefined : () => setEditOn(!editOn)} />
+    <Header character={character} sheet={sheet} send={send} disabled={disabled} isDm={canForce} edit={edit} force={force} experience={experience} onToggle={editing === false || send === undefined ? undefined : () => setEditOn(!editOn)} />
   );
   const body = (
     <div role="tabpanel" className="p-5">
@@ -195,11 +195,12 @@ function Figure({ label, children, className }: { readonly label: string, readon
 
 const TILE = 'rounded-lg border border-border bg-sunken px-3 py-2 text-center font-normal text-foreground hover:border-primary/60';
 
-function Header({ character, sheet, send, disabled, edit, force, experience, onToggle }: {
+function Header({ character, sheet, send, disabled, isDm, edit, force, experience, onToggle }: {
   readonly character: Character
   readonly sheet: DerivedSheet | null
   readonly send: Send | undefined
   readonly disabled: boolean | undefined
+  readonly isDm: boolean
   readonly edit: boolean
   readonly force: Send | undefined
   readonly experience: boolean
@@ -229,7 +230,6 @@ function Header({ character, sheet, send, disabled, edit, force, experience, onT
           )}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <InspirationToggle character={character} send={send} disabled={disabled} />
           {onToggle && (
             <Btn size="sm" variant={edit ? 'primary' : 'outline'} aria-pressed={edit} onClick={onToggle}>
               {t(edit ? 'edit.done' : 'edit.title')}
@@ -259,8 +259,9 @@ function Header({ character, sheet, send, disabled, edit, force, experience, onT
           {tile(t('sheet.ac'), 'ac', { kind: 'ac' }, sheet.armorClass)}
           {tile(t('sheet.initiative'), 'initiative', { kind: 'initiative' }, signed(sheet.initiative))}
           {sheet.speed !== null && tile(t('sheet.speed'), 'speed', { kind: 'speed' }, distance(sheet.speed))}
-          <div className="col-span-3 grid grid-cols-2 gap-2">
+          <div className="col-span-3 grid grid-cols-3 gap-2">
             {tile(t('sheet.proficiency'), 'proficiency', undefined, signed(sheet.proficiencyBonus))}
+            <Inspiration character={character} sheet={sheet} send={send} disabled={disabled} isDm={isDm} className={TILE} />
             {tile(t('sheet.passivePerception'), 'passivePerception', { kind: 'passivePerception' }, sheet.passivePerception)}
           </div>
         </div>

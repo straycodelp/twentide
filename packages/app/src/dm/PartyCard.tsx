@@ -1,4 +1,4 @@
-import { Sparkles, Star } from 'lucide-react';
+import { Sparkle, Sparkles } from 'lucide-react';
 import { experienceOf, levelsDue, type Character, type DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
@@ -60,7 +60,6 @@ export function PartyCard({ character, sheet, player, experience = false, onOpen
           <p className="m-0 font-serif text-xl font-semibold">{character.name}</p>
           <p className="m-0 text-sm text-muted-foreground">{line}</p>
         </div>
-        {character.inspiration > 0 && <Star className="size-5 shrink-0 self-start fill-primary text-primary" role="img" aria-label={t('play.inspiration')} />}
       </div>
       {current !== null && max !== null && (
         <div>
@@ -82,6 +81,11 @@ export function PartyCard({ character, sheet, player, experience = false, onOpen
       )}
       <div className="flex flex-wrap gap-1.5">
         {due && <Badge tone="pending">{t('level.due')}</Badge>}
+        {character.inspiration > 0 && (
+          <Badge tone="accent">
+            <Sparkle className="size-3.5 fill-primary text-primary" aria-hidden /> {t('inspiration.box')}
+          </Badge>
+        )}
         {concentration && (
           <Badge tone="accent">
             <Sparkles className="size-3.5 text-mark" aria-hidden /> {concentration}
@@ -98,7 +102,7 @@ export function PartyCard({ character, sheet, player, experience = false, onOpen
           </Badge>
         ))}
         {character.exhaustion > 0 && <Badge tone="error">{t('party.exhaustion', { n: character.exhaustion })}</Badge>}
-        {!due && !concentration && on.length === 0 && conditions.length === 0 && character.exhaustion === 0 && <span className="text-sm text-muted-foreground">{t('party.none')}</span>}
+        {!due && character.inspiration === 0 && !concentration && on.length === 0 && conditions.length === 0 && character.exhaustion === 0 && <span className="text-sm text-muted-foreground">{t('party.none')}</span>}
       </div>
     </button>
   );
