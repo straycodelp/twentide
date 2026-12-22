@@ -6,9 +6,12 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./bridge": "./src/bridge.ts"
+    "./bridge": "./src/bridge.ts",
+    "./service": "./src/service/index.ts"
   },
   "scripts": {
+    "build": "node scripts/build.ts",
+    "memory": "node scripts/memory.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -17,6 +20,7 @@
     "ws": "8.23.3"
   },
   "devDependencies": {
-    "@types/ws": "8.18.2"
+    "@types/ws": "8.18.2",
+    "esbuild": "0.28.2"
   }
 }

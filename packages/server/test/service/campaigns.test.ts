@@ -1,0 +1,148 @@
+// Which campaigns are open, with processes that only pretend.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Campaigns, type CampaignLimits, type WorkerProcess } from '../../src/service/index.ts';
+
+class Fake {
+  readonly socket: string;
+  readonly pid = 1;
+  readonly ready: Promise<string>;
+  readonly gone: Promise<boolean>;
+  open!: () => void;
+  end!: (asked: boolean) => void;
+
+  constructor(slug: string) {
+    this.socket = slug;
+    this.gone = new Promise((done) => (this.end = done));
+    this.ready = new Promise((done, fail) => {
+      this.open = () => done(`link ${slug}`);
+      void this.gone.then(() => fail(new Error('ended')));
+    });
+    this.ready.catch(() => {});
+  }
+
+  async stop(): Promise<void> {
+    this.end(true);
+    await this.gone;
+  }
+}
+
+let started: Fake[] = [];
+function campaigns(limits: Partial<CampaignLimits> = {}, opens = true): Campaigns {
+  return new Campaigns(
+    (slug) => {
+      const fake = new Fake(slug);
+      started.push(fake);
+      if (opens) fake.open();
+      return fake as unknown as WorkerProcess;
+    },
+    { open: 10, opening: 10, idleMs: 1000, ...limits },
+  );
+}
+const slugs = (): string[] => started.map((f) => f.socket);
+const settle = (): Promise<unknown> => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => {
+  started = [];
+  vi.useFakeTimers();
+});
+afterEach(() => vi.useRealTimers());
+
+describe('the open campaigns', () => {
+  it('are opened once for everybody, and closed when nobody has been there for a while', async () => {
+    const all = campaigns();
+    const [a, b] = await Promise.all([all.hold('x'), all.hold('x')]);
+    expect([a.socket, a.invitation, slugs()]).toEqual(['x', 'link x', ['x']]);
+    a.release();
+    a.release();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(all.running.size).toBe(1);
+    b.release();
+    await vi.advanceTimersByTimeAsync(999);
+    (await all.hold('x')).release();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(all.running.size).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(all.running.size).toBe(0);
+    await all.hold('x');
+    expect(slugs()).toEqual(['x', 'x']);
+  });
+
+  it('make room by closing the one unused for longest, never one in use', async () => {
+    const all = campaigns({ open: 2 });
+    const x = await all.hold('x');
+    const y = await all.hold('y');
+    await expect(all.hold('z')).rejects.toMatchObject({ refusal: 'full' });
+    y.release();
+    await vi.advanceTimersByTimeAsync(10);
+    x.release();
+    await all.hold('z');
+    expect([...all.running.keys()]).toEqual(['x', 'z']);
+    await all.hold('x');
+    await expect(all.hold('y')).rejects.toMatchObject({ refusal: 'full' });
+  });
+
+  it('open a few at a time', async () => {
+    const all = campaigns({ opening: 1 }, false);
+    const both = [all.hold('x'), all.hold('y')];
+    await settle();
+    expect(slugs()).toEqual(['x']);
+    started[0]?.open();
+    await settle();
+    expect(slugs()).toEqual(['x', 'y']);
+    started[1]?.open();
+    await Promise.all(both);
+  });
+
+  it('leave one that fails alone for longer each time, and the others go on', async () => {
+    const all = campaigns();
+    const fail = async (): Promise<void> => {
+      await all.hold('x');
+      started.at(-1)?.end(false);
+      await settle();
+    };
+    await fail();
+    await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
+    await all.hold('y');
+    await vi.advanceTimersByTimeAsync(1000);
+    await fail();
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
+    await vi.advanceTimersByTimeAsync(1000);
+    await all.hold('x');
+    // One that ran for long starts the count again.
+    await vi.advanceTimersByTimeAsync(60_000);
+    started.at(-1)?.end(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    await all.hold('x');
+  });
+
+  it('try again later when the system starts no process', async () => {
+    let refuse = true;
+    const all = new Campaigns(
+      (slug) => {
+        if (refuse) throw new Error('no more processes');
+        const fake = new Fake(slug);
+        fake.open();
+        return fake as unknown as WorkerProcess;
+      },
+      { open: 1, opening: 1, idleMs: 1000 },
+    );
+    await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
+    expect(all.running.size).toBe(0);
+    refuse = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await all.hold('x')).socket).toBe('x');
+  });
+
+  it('say that one did not open, and stop with those still waiting for their turn', async () => {
+    const all = campaigns({ opening: 1 }, false);
+    const x = all.hold('x');
+    const y = all.hold('y');
+    const refused = [expect(x).rejects.toMatchObject({ refusal: 'failing' }), expect(y).rejects.toMatchObject({ refusal: 'stopping' })];
+    await settle();
+    await all.stop();
+    await Promise.all(refused);
+    expect([slugs(), all.running.size]).toEqual([['x'], 0]);
+    await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'stopping' });
+  });
+});

@@ -1,4 +1,4 @@
-// HTTP for the LAN: the app's files and the table's WebSocket at /table.
+// HTTP: the app's files and the table's WebSocket at /table.
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
@@ -40,7 +40,7 @@ export interface HttpOptions {
 }
 
 /** The path a request asks for, or null when its address cannot be read: anyone on the network can send one. */
-function pathOf(request: IncomingMessage): string | null {
+export function pathOf(request: IncomingMessage): string | null {
   try {
     return new URL(request.url ?? '/', 'http://table').pathname;
   } catch {
@@ -94,19 +94,22 @@ export function sameOrigin(request: IncomingMessage): boolean {
   }
 }
 
+/** Answers with the files of the app; null serves none. */
+export const pageHandler = (appDir: string | null) => (request: IncomingMessage, response: ServerResponse): void => {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.writeHead(405, SECURITY_HEADERS).end();
+    return;
+  }
+  if (!appDir) {
+    response.writeHead(404, SECURITY_HEADERS).end();
+    return;
+  }
+  serveFile(appDir, request, response).catch(() => response.destroy());
+};
+
 export function createHttpServer(options: HttpOptions): Server {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: NOISE_MAX_MESSAGE, perMessageDeflate: false });
-  const server = createServer((request, response) => {
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      response.writeHead(405, SECURITY_HEADERS).end();
-      return;
-    }
-    if (!options.appDir) {
-      response.writeHead(404, SECURITY_HEADERS).end();
-      return;
-    }
-    serveFile(options.appDir, request, response).catch(() => response.destroy());
-  });
+  const server = createServer(pageHandler(options.appDir));
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const pathname = pathOf(request);
     if (pathname === null) {

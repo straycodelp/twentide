@@ -1,0 +1,32 @@
+// What the service and the process of a campaign tell each other.
+import type { ServiceKey } from './keys.ts';
+
+/** The first message of the service: the campaign to open. */
+export interface OpenCampaign {
+  readonly t: 'open'
+  /** The folder of the campaign, which exists. */
+  readonly dir: string
+  /** Those of this campaign alone. */
+  readonly keys: readonly ServiceKey[]
+  /** The files of the packs the program brings. */
+  readonly packs: readonly string[]
+  readonly code: string
+  /** The page of the campaign, which its invitation opens. */
+  readonly page: string
+  /** The local socket to take connections on. */
+  readonly socket: string
+  /** Makes the campaign, in a folder that has none. */
+  readonly create: NewCampaign | null
+}
+
+export interface NewCampaign {
+  readonly name: string
+  readonly dmName: string
+}
+
+export type ToWorker = OpenCampaign | { readonly t: 'ping' } | { readonly t: 'stop' };
+
+export type FromWorker =
+  | { readonly t: 'ready', readonly invitation: string }
+  | { readonly t: 'failed', readonly detail: string }
+  | { readonly t: 'pong' };
