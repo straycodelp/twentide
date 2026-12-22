@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Smartphone } from 'lucide-react';
 import QRCode from 'qrcode';
-import type { DeskSnapshot } from '@twentide/desktop/bridge';
+import type { DeskSnapshot } from '@twentide/server/bridge';
 import type { CampaignState } from '@twentide/core';
 import { personId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';

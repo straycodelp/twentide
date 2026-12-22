@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CampaignState, Skipped } from '@twentide/core';
-import type { BackupStatus, DeskBridge, LoadedPack } from '@twentide/desktop/bridge';
+import type { BackupStatus, DeskBridge, LoadedPack } from '@twentide/server/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { PageHeader, Tabs } from '../ui/kit.tsx';
 import { AdvancementSetting } from './AdvancementSetting.tsx';

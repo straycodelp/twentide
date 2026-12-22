@@ -1,7 +1,7 @@
 // The campaign's content: the packs loaded, adding one from a file and removing it.
 import { useState } from 'react';
 import { packUses, type CampaignState, type PackUse, type Skipped } from '@twentide/core';
-import type { DeskBridge, LoadedPack, PickedPack } from '@twentide/desktop/bridge';
+import type { DeskBridge, LoadedPack, PickedPack } from '@twentide/server/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { commandLabel } from '../shared/outcome.ts';

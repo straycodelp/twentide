@@ -1,7 +1,7 @@
 // The program's state, pushed from the main process, and commands that report their outcome.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CampaignState } from '@twentide/core';
-import type { DeskBridge, DeskSnapshot, OutboxItem } from '@twentide/desktop/bridge';
+import type { DeskBridge, DeskSnapshot, OutboxItem } from '@twentide/server/bridge';
 import { useI18n, type Translate } from '../i18n/index.ts';
 import { commandLabel, NOTIFIED, reasonText, REMOVALS } from '../shared/outcome.ts';
 import { useToasts } from '../ui/useToasts.ts';

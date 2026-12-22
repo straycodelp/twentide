@@ -1,5 +1,6 @@
 // Packs the DM adds from a file. The file comes from outside: nothing of it is kept
 // until it has been read whole, validated and loaded together with the campaign's other packs.
+import { readFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { srdEngine, type Json, type Storage } from '@twentide/core';
 import { addingProblems, PackError, packBytes, packHashOfBytes, parseAnyPack, type AnyPack } from '@twentide/core/packs';
@@ -12,6 +13,14 @@ export interface PackFile {
   readonly id: string
   readonly visibility: string
   readonly json: unknown
+}
+
+/** The packs the program brings, read from their files. */
+export function readPackFiles(paths: readonly string[]): PackFile[] {
+  return paths.map((path) => {
+    const json = JSON.parse(readFileSync(path, 'utf8')) as { id: string, visibility: string };
+    return { id: json.id, visibility: json.visibility, json };
+  });
 }
 
 export type PackProblem = 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'mistakes' | 'unsupported';

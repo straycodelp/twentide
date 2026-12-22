@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { BackupStatus, DeskBridge, PickedBackup } from '@twentide/desktop/bridge';
+import type { BackupStatus, DeskBridge, PickedBackup } from '@twentide/server/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 

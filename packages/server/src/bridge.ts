@@ -1,0 +1,112 @@
+// What the DM's screens may ask of the program that holds the campaign, and what they are told.
+import type { CommandKey, HistoryEntry, Lang, Reason, RemovedMonster, Skipped, View } from '@twentide/core';
+import type { JoinAlerts, WaitingRequest } from '@twentide/table';
+
+export interface OutboxItem {
+  readonly command: CommandKey
+  readonly type: string
+  readonly status: 'sent' | 'accepted' | 'rejected' | 'pending' | 'dropped'
+  readonly reasons?: readonly Reason[]
+  readonly dropped?: string
+}
+
+export interface BackupStatus {
+  /** Where automatic backups go; null until the DM picks a folder. */
+  readonly folder: string | null
+  /** The folder is on the disk the program's database is on. */
+  readonly onSameDisk: boolean
+  /** When the last automatic backup of this run was written, as ISO 8601. */
+  readonly last: string | null
+  /** The folder cannot be reached or written. */
+  readonly failed: boolean
+}
+
+/** A backup the DM picked, to confirm before it replaces the campaign. */
+export interface PickedBackup {
+  readonly name: string
+  readonly lastChange: string | null
+  /** Its keys do not open here: the campaign gets new ones, and every phone scans the QR again. */
+  readonly newKeys: boolean
+}
+
+/** A pack the open table has loaded. */
+export interface LoadedPack {
+  readonly id: string
+  readonly hash: string
+  readonly title: Partial<Record<Lang, string>>
+  readonly version: string
+  /** Added by the DM from a file, not brought by the program. */
+  readonly added: boolean
+}
+
+/** A pack file the DM picked: what to confirm before adding it, or why it cannot be added. */
+export type PickedPack =
+  | {
+      readonly problem: null
+      readonly title: Partial<Record<Lang, string>>
+      readonly version: string
+      readonly entries: number
+      readonly visibility: 'players' | 'dm'
+      /** The version of the pack it replaces, or null for a new one. */
+      readonly replaces: string | null
+    }
+  | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'mistakes' | 'unsupported', readonly detail: string }
+
+export interface DeskSnapshot {
+  /** `damaged`: the campaign database cannot be read, and only a restore helps. `failed`: it can, but did not open. */
+  readonly phase: 'new' | 'open' | 'damaged' | 'newer' | 'failed'
+  /** Why it did not open, and the folder of its data; only when `failed`. */
+  readonly failure: { readonly detail: string, readonly folder: string } | null
+  readonly campaign: { readonly id: string, readonly name: string } | null
+  /** Join URLs to show as QR: the one the table listens on first, then the other addresses it could use. */
+  readonly joinUrls: readonly string[]
+  readonly view: View | null
+  readonly outbox: readonly OutboxItem[]
+  readonly waiting: readonly WaitingRequest[]
+  readonly alerts: JoinAlerts
+  /** The table listens on a network Windows calls public and the DM has not marked as trusted. */
+  readonly publicNetwork: boolean
+  readonly backup: BackupStatus
+  readonly packs: readonly LoadedPack[]
+  /** Ids of added packs that could not be loaded. */
+  readonly unreadablePacks: readonly string[]
+  /** What of the loaded packs does not count. */
+  readonly skippedContent: readonly Skipped[]
+}
+
+/** Exposed to the screens as `window.twentide`. */
+export interface DeskBridge {
+  snapshot(): Promise<DeskSnapshot>
+  create(input: { readonly name: string, readonly dmName: string }): Promise<void>
+  submit(type: string, args: Readonly<Record<string, unknown>>): Promise<CommandKey>
+  refuse(key: string): Promise<void>
+  /** Moves the table to another of this PC's addresses: the QR's host. */
+  listenOn(address: string): Promise<void>
+  /** Opens again a campaign that did not open. */
+  retry(): Promise<void>
+  history(): Promise<HistoryEntry[]>
+  /** The monsters taken out of the order of the fight that is on. */
+  removedMonsters(): Promise<RemovedMonster[]>
+  /** Stops warning about the network the table listens on. */
+  trustNetwork(): Promise<void>
+  chooseBackupFolder(): Promise<void>
+  /** Saves a backup where the DM says; false when they cancel. */
+  backupNow(): Promise<boolean>
+  /** Asks for a backup file and checks it; null when the DM cancels. */
+  pickBackup(): Promise<PickedBackup | null>
+  /** Replaces the campaign with the backup picked last; the one replaced is kept beside it. */
+  restoreBackup(): Promise<void>
+  /** The parsed pack files in effect. */
+  packs(): Promise<unknown[]>
+  /** Asks for a pack file and checks it; null when the DM cancels. */
+  pickPack(): Promise<PickedPack | null>
+  /** Adds the pack picked last; the table reopens with it. */
+  addPack(): Promise<void>
+  /** Takes an added pack out and reopens the table; the ids of the packs that need it when it cannot go. */
+  removePack(id: string): Promise<string | null>
+  onUpdate(listener: (snapshot: DeskSnapshot) => void): () => void
+  /** A notification was clicked: the tab it is about. */
+  onOpen(listener: (tab: 'requests' | 'join') => void): () => void
+  /** The language of the tray menu and the notifications. */
+  setLocale(locale: 'en' | 'it'): Promise<void>
+}

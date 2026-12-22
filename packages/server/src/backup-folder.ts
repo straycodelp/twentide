@@ -1,8 +1,9 @@
 // Automatic backups of the open campaign: the folder they go to and when they run.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { AutoBackup, sameVolume, type SqliteStorage } from '@twentide/server';
+import { AutoBackup, sameVolume } from './backup.ts';
 import type { BackupStatus } from './bridge.ts';
+import type { SqliteStorage } from './storage.ts';
 
 /** How often something new to back up is looked for; also run when the program stops. */
 const AUTO_BACKUP_MS = 10 * 60_000;
@@ -12,7 +13,7 @@ interface Settings {
   readonly backupFolder?: string
 }
 
-export class Backups {
+export class BackupFolder {
   readonly #settingsPath: string;
   readonly #dataDir: string;
   readonly #storage: () => SqliteStorage | null;
@@ -70,7 +71,8 @@ export class Backups {
         const now = new Date();
         if (await this.#auto.run(storage, this.#folder, now)) this.#last = now.toISOString();
         this.#failed = false;
-      } catch {
+      } catch (error) {
+        console.error(error);
         this.#failed = true;
       }
       this.#changed();

@@ -1,7 +1,7 @@
 import { Check, Inbox, Undo2, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { keyId, type CampaignState, type HistoryEntry, type LogPoint, type Pending } from '@twentide/core';
-import type { DeskBridge } from '@twentide/desktop/bridge';
+import type { DeskBridge } from '@twentide/server/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { useContent } from '../shared/content-context.ts';

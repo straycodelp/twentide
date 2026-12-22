@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { notesOf } from '@twentide/core';
-import type { DeskBridge } from '@twentide/desktop/bridge';
+import type { DeskBridge } from '@twentide/server/bridge';
 import { loadContent, type Content } from '../content.ts';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { ContentContext } from '../shared/content-context.ts';

@@ -7,9 +7,6 @@
   "description": "The program on the DM's PC: the server inside Electron",
   "type": "module",
   "main": "dist/main.mjs",
-  "exports": {
-    "./bridge": "./src/bridge.ts"
-  },
   "scripts": {
     "build": "node scripts/build.ts",
     "start": "node scripts/build.ts && electron .",
