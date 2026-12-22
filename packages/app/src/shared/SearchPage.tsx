@@ -1,4 +1,4 @@
-// The one search, the same for the DM and for a player: rules, spells, feats, species and items of the campaign.
+// The one search over the campaign's content, the same for the DM and for a player.
 import { ChevronDown, Search } from 'lucide-react';
 import { useDeferredValue, useMemo, useState, type ReactNode } from 'react';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
@@ -70,7 +70,10 @@ export function SearchPage({ looked, onChange }: Props): ReactNode {
 }
 
 function Result({ entry, open, onToggle, onSee }: { readonly entry: Indexed, readonly open: boolean, readonly onToggle: () => void, readonly onSee: (id: string) => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const { nameOf } = useContent();
+  const { ids, level } = entry.from;
+  const from = [...ids.map((id) => nameOf(id, locale)), ...(level === null ? [] : [t('spells.level', { level })])].join(', ');
   return (
     <li className="rounded-md border border-border">
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex min-h-12 w-full flex-wrap items-center gap-2 border-0 bg-transparent px-3 text-left text-foreground">
@@ -78,6 +81,7 @@ function Result({ entry, open, onToggle, onSee }: { readonly entry: Indexed, rea
         <span className="min-w-0 flex-1">
           <span className="font-medium">{entry.name}</span>
           {entry.other !== null && <span className="ml-2 text-sm text-muted-foreground">{entry.other}</span>}
+          {from !== '' && <span className="block text-sm text-muted-foreground">{from}</span>}
         </span>
         <Badge>{t(`search.kind.${entry.kind}` as MessageKey)}</Badge>
       </button>
@@ -89,7 +93,7 @@ function Result({ entry, open, onToggle, onSee }: { readonly entry: Indexed, rea
 function Found({ id, onSee }: { readonly id: string, readonly onSee: (id: string) => void }) {
   const { t, locale, unit, distance } = useI18n();
   const content = useContent();
-  const { lines, parts, see } = factsOf(content, id, { t, locale, unit, distance });
+  const { lines, parts, links } = factsOf(content, id, { t, locale, unit, distance });
   return (
     <div className="flex flex-col gap-3 border-t border-border px-3 py-3 text-sm">
       {lines.length > 0 && (
@@ -108,17 +112,17 @@ function Found({ id, onSee }: { readonly id: string, readonly onSee: (id: string
           <RichText text={part.text} className="text-muted-foreground" />
         </div>
       ))}
-      {lines.length === 0 && parts.length === 0 && see.length === 0 && <p className="m-0 text-muted-foreground">{t('search.noText')}</p>}
-      {see.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold">{t('search.see')}</span>
-          {see.map((other) => (
+      {lines.length === 0 && parts.length === 0 && links.length === 0 && <p className="m-0 text-muted-foreground">{t('search.noText')}</p>}
+      {links.map((link) => (
+        <div key={link.label} className="flex flex-wrap items-center gap-2">
+          <span className="font-semibold">{link.label}</span>
+          {link.ids.map((other) => (
             <Btn key={other} size="sm" variant="outline" onClick={() => onSee(other)}>
               {content.nameOf(other, locale)}
             </Btn>
           ))}
         </div>
-      )}
+      ))}
     </div>
   );
 }

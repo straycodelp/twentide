@@ -39,7 +39,16 @@ export interface PackEntry {
   readonly parent?: string
   readonly visibility?: 'dm'
   /** What the entry gives; only those that name another entry are read here. */
-  readonly effects?: readonly { readonly type: string, readonly id?: string }[]
+  readonly effects?: readonly {
+    readonly type: string
+    readonly id?: string
+    /** Of a choice: what is picked from, and as what. */
+    readonly from?: readonly string[]
+    readonly grants?: string
+    /** Of a proficiency. */
+    readonly category?: string
+    readonly target?: string
+  }[]
   readonly data?: { readonly class?: string, readonly level?: number, readonly builtIn?: boolean } & Readonly<Record<string, unknown>>
   readonly text: { readonly en?: EntryText, readonly it?: EntryText }
 }

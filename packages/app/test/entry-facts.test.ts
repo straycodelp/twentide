@@ -53,6 +53,25 @@ describe('the facts of an entry', () => {
   });
 
   it('point a rule to those it names that a pack still has', () => {
-    expect(facts('lore:rule/check').see).toEqual(['lore:rule/bonus']);
+    expect(facts('lore:rule/check').links).toEqual([{ label: 'See also', ids: ['lore:rule/bonus'] }]);
+  });
+
+  it('lay out a class by level and name its subclasses', () => {
+    expect(valuesOf('srd52:class/barbarian')).toMatchObject({ hitDie: 'd12' });
+    expect(valuesOf('srd52:class/fighter')).toMatchObject({ primaryAbility: 'STR, DEX' });
+    const { links } = facts('srd52:class/barbarian');
+    expect(links.find((link) => link.label === 'Level 1')?.ids).toContain('srd52:feature/barbarian-rage');
+    expect(links.find((link) => link.label === 'Subclasses')?.ids).toEqual(['srd52:subclass/path-of-the-berserker']);
+  });
+
+  it("say whose a subclass and a feature are", () => {
+    expect(valuesOf('srd52:subclass/champion')).toMatchObject({ class: 'Fighter' });
+    expect(facts('srd52:subclass/champion').links[0]?.label).toBe('Level 3');
+    expect(valuesOf('srd52:feature/barbarian-rage')).toMatchObject({ class: 'Barbarian', level: '1' });
+  });
+
+  it('say what a background gives', () => {
+    expect(valuesOf('srd52:background/acolyte')).toMatchObject({ abilityScores: 'INT, WIS, CHA', proficiencies: "Insight, Religion, Tool: Calligrapher's Supplies" });
+    expect(facts('srd52:background/acolyte').links).toEqual([{ label: 'Feat', ids: ['srd52:feat/magic-initiate-cleric'] }]);
   });
 });

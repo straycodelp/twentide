@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { loadContent } from '../src/content.ts';
-import { indexOf, search } from '../src/shared/search.ts';
+import { DATA_KINDS, TEXT_KINDS } from '../../core/src/packs/v2/data.ts';
+import { GROUPS, indexOf, KINDS, search, UNSEARCHED } from '../src/shared/search.ts';
 
 const srd: unknown = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8'));
 
@@ -58,6 +59,27 @@ describe('search', () => {
     const conditions = search(index, '', 'rule').map((found) => found.name);
     expect(conditions).toEqual(conditions.toSorted((a, b) => a.localeCompare(b, 'it')));
     expect(conditions.length).toBeGreaterThan(15);
+  });
+
+  it('finds class features, subclasses, traits and backgrounds, and says whose they are', () => {
+    expect(ids('ira', 'feature')[0]).toBe('srd52:feature/barbarian-rage');
+    expect(ids('champion', 'class')).toContain('srd52:subclass/champion');
+    expect(ids('barbaro', 'class')[0]).toBe('srd52:class/barbarian');
+    expect(ids('acolyte', 'origin')).toContain('srd52:background/acolyte');
+    const from = (id: string) => index.find((found) => found.id === id)?.from;
+    expect(from('srd52:feature/barbarian-rage')).toEqual({ ids: ['srd52:class/barbarian'], level: 1 });
+    expect(from('srd52:subclass/champion')).toEqual({ ids: ['srd52:class/fighter'], level: null });
+    expect(from('srd52:trait/trance')).toEqual({ ids: ['srd52:species/elf'], level: null });
+  });
+
+  it('leaves out a trait that is only a name', () => {
+    expect(index.map((found) => found.id)).not.toContain('srd52:trait/elemental-affinity-acid');
+  });
+
+  it('has decided for every kind of entry: searched, or left out for a reason', () => {
+    const searched = GROUPS.flatMap((group) => KINDS[group]);
+    const decided = [...searched, ...Object.keys(UNSEARCHED)];
+    expect(decided.toSorted()).toEqual([...new Set([...DATA_KINDS, ...TEXT_KINDS])].toSorted());
   });
 
   it('never holds monsters, nor for a player what is for the DM alone', () => {

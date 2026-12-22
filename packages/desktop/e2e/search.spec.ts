@@ -17,7 +17,15 @@ test('search: the DM finds a spell, a condition and an item, and comes back to w
   await box.fill('longsword');
   await page.getByRole('button', { name: /Longsword/ }).first().click();
   await program.shot('search-item');
+  await box.fill('barbarian');
+  await page.getByRole('button', { name: /^Barbarian/ }).first().click();
+  await program.shot('search-class');
+  await page.getByRole('button', { name: either('Rage', 'Ira'), exact: true }).click();
+  await expect(box).toHaveValue(/Rage|Ira/);
+  await program.shot('search-feature');
   await box.fill('');
+  await page.getByRole('radio', { name: either('Features', 'Privilegi') }).click();
+  await program.shot('search-features');
   await page.getByRole('radio', { name: either('Rules', 'Regole') }).click();
   await expect(page.locator('[role=status]')).toBeVisible();
   await program.shot('search-rules');

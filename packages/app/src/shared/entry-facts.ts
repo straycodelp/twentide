@@ -20,8 +20,13 @@ export interface EntryFacts {
   readonly lines: readonly Line[]
   /** The description, and what has a name of its own under it (a species' traits). */
   readonly parts: readonly { readonly name: string | null, readonly text: string }[]
-  /** Other entries the pack points to. */
-  readonly see: readonly string[]
+  /** Other entries it leads to, under what they are to it. */
+  readonly links: readonly Link[]
+}
+
+export interface Link {
+  readonly label: string
+  readonly ids: readonly string[]
 }
 
 type Data = Readonly<Record<string, unknown>>;
@@ -96,6 +101,102 @@ function itemLines(content: Content, data: Data, say: Say): Line[] {
   ]);
 }
 
+const abilities = (t: Translate, value: unknown): string => listed(value).map((ability) => word(t, 'ability', ability)).join(', ');
+
+function classLines(data: Data, say: Say): Line[] {
+  const die = numeric(data['hitDie']);
+  return lineList(say, [
+    ['hitDie', die === null ? null : `d${die}`],
+    ['primaryAbility', abilities(say.t, data['primaryAbility'])],
+  ]);
+}
+
+/** Whose a subclass, a feature or an option is. */
+function ownerLines(content: Content, id: string, data: Data, say: Say): Line[] {
+  const { locale } = say;
+  const name = (value: unknown): string | null => {
+    const of = textual(value);
+    return of === null ? null : content.nameOf(of, locale);
+  };
+  const kind = content.entry(id)?.kind;
+  const level = numeric(data['level']);
+  return lineList(say, [
+    ['class', name(kind === 'subclass' ? content.parentOf(id) : data['class'])],
+    ['subclass', name(data['subclass'])],
+    ['feature', kind === 'option' && name(content.parentOf(id))],
+    ['level', level === null ? null : String(level)],
+  ]);
+}
+
+function backgroundLines(content: Content, entry: PackEntry, data: Data, say: Say): Line[] {
+  const given = (entry.effects ?? []).flatMap((effect) =>
+    effect.type === 'proficiency' && effect.target !== undefined ? [named(content, effect.category === 'skill' ? 'skill' : 'proficiency', effect.target, say.locale)] : [],
+  );
+  return lineList(say, [
+    ['abilityScores', abilities(say.t, data['abilityScores'])],
+    ['proficiencies', given.join(', ')],
+  ]);
+}
+
+function languageLines(data: Data, text: Readonly<Record<string, string | undefined>>, say: Say): Line[] {
+  return lineList(say, [
+    ['type', word(say.t, 'search.language', data['type'])],
+    ['note', text['note']],
+  ]);
+}
+
+/** The features of a class or a subclass, level by level. */
+function levelLinks(content: Content, data: Data, say: Say): Link[] {
+  const levels = Array.isArray(data['levels']) ? data['levels'] : [];
+  return levels.flatMap((value) => {
+    const row = record(value);
+    const level = numeric(row?.['level']);
+    const ids = listed(row?.['features']).filter((id) => content.entry(id) !== null);
+    return level === null || ids.length === 0 ? [] : [{ label: say.t('spells.level', { level }), ids }];
+  });
+}
+
+function linksOf(content: Content, id: string, entry: PackEntry, data: Data, say: Say): Link[] {
+  const childrenOf = (kind: string): string[] => content.idsOfKind(kind).filter((other) => content.parentOf(other) === id);
+  const under = (label: MessageKey, ids: readonly string[]): Link[] => (ids.length === 0 ? [] : [{ label: say.t(label), ids }]);
+  const see = under('search.see', listed(data['see']).filter((other) => content.entry(other) !== null));
+  switch (entry.kind) {
+    case 'class':
+      return [...under('search.subclasses', childrenOf('subclass')), ...levelLinks(content, data, say), ...see];
+    case 'subclass':
+      return [...levelLinks(content, data, say), ...see];
+    case 'species':
+      return [...under('search.lineages', childrenOf('subspecies')), ...see];
+    case 'feature':
+      return [...under('search.options', childrenOf('option')), ...see];
+    case 'background':
+      return [...under('search.kind.feat', (entry.effects ?? []).flatMap((e) => (e.type === 'trait' && e.id?.includes(':feat/') ? [e.id] : []))), ...see];
+    default:
+      return see;
+  }
+}
+
+function linesOf(content: Content, id: string, entry: PackEntry, data: Data, text: Readonly<Record<string, string | undefined>>, say: Say): Line[] {
+  switch (entry.kind) {
+    case 'spell':
+      return spellLines(content, data, text, say);
+    case 'item':
+      return itemLines(content, data, say);
+    case 'class':
+      return classLines(data, say);
+    case 'subclass':
+    case 'feature':
+    case 'option':
+      return ownerLines(content, id, data, say);
+    case 'background':
+      return backgroundLines(content, entry, data, say);
+    case 'language':
+      return languageLines(data, text, say);
+    default:
+      return otherLines(entry, data, say);
+  }
+}
+
 /** A species' numbers and what a feat asks. */
 function otherLines(entry: PackEntry, data: Data, say: Say): Line[] {
   const speed = numeric(data['speed']);
@@ -119,14 +220,13 @@ function traitsOf(content: Content, entry: PackEntry, locale: Locale): EntryFact
 
 export function factsOf(content: Content, id: string, say: Say): EntryFacts {
   const entry = content.entry(id);
-  if (entry === null) return { lines: [], parts: [], see: [] };
+  if (entry === null) return { lines: [], parts: [], links: [] };
   const data: Data = entry.data ?? {};
   const own = entry.text[say.locale] ?? entry.text.en ?? entry.text.it ?? {};
   const desc = content.descOf(id, say.locale) || own['summary'] || '';
   const described = desc === '' ? [] : [{ name: null, text: desc }];
-  const lines =
-    entry.kind === 'spell' ? spellLines(content, data, own, say) : entry.kind === 'item' ? itemLines(content, data, say) : otherLines(entry, data, say);
+  const lines = linesOf(content, id, entry, data, own, say);
   const higher = own['higherLevel'] ? [{ name: say.t('search.higherLevel'), text: own['higherLevel'] }] : [];
   const traits = entry.kind === 'species' || entry.kind === 'subspecies' ? traitsOf(content, entry, say.locale) : [];
-  return { lines, parts: [...described, ...higher, ...traits], see: listed(data['see']).filter((other) => content.entry(other) !== null) };
+  return { lines, parts: [...described, ...higher, ...traits], links: linksOf(content, id, entry, data, say) };
 }
