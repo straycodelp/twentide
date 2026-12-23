@@ -14,7 +14,7 @@ import { Api, API_PATH, type Made } from './api.ts';
 import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
 import { NO_LIMITS, PlanRefused, type Plan, type PlanLimit } from './plans.ts';
 import type { Player } from './players.ts';
-import { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
+import { clientAddress, clientOf, Clients, proxyList, type ClientHeader, type ClientLimits } from './clients.ts';
 import { ServiceDatabase, type Maker } from './database.ts';
 import { forwardUpgrade } from './forward.ts';
 import { accountsSecret, campaignKeys, type ServiceKey } from './keys.ts';
@@ -79,6 +79,8 @@ export interface ServiceOptions {
   readonly origin: string
   /** The addresses or networks of the proxies in front of the service, which say who connects. */
   readonly proxies?: readonly string[]
+  /** The one header they say it in; the others are not read. `x-forwarded-for` unless told. */
+  readonly clientHeader?: ClientHeader
   /** Who may have an account; `invite` unless told. */
   readonly registration?: Registration
   /** The plan of the accounts that were given none; no limits unless told. */
@@ -466,7 +468,7 @@ export class Service {
   /** Who connects, as counted by the limits. */
   #clientOf(request: IncomingMessage): string {
     const remote = request.socket.remoteAddress ?? '';
-    const forwarded = request.headers['x-forwarded-for'];
+    const forwarded = request.headers[this.#options.clientHeader ?? 'x-forwarded-for'];
     const address = clientAddress(remote, Array.isArray(forwarded) ? forwarded.join() : forwarded, this.#proxies);
     if (forwarded !== undefined && address === clientAddress(remote, undefined, this.#proxies) && !this.#warned) {
       // Behind a proxy not named as one, everybody would share the limits of one address.

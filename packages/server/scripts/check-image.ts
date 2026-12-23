@@ -1,4 +1,5 @@
-// Tries an image of the service as it will run: with deploy/compose.yaml, behind a Traefik, from two machines.
+// Tries an image of the service as it will run: with deploy/compose.yaml, from two machines, behind what stands for the
+// tunnel: a proxy at its address that writes the header Cloudflare writes.
 //   node scripts/check-image.ts <image>
 // Everything it makes in Docker is named twentide-check, and is taken away at the end.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
@@ -11,8 +12,9 @@ const [image] = process.argv.slice(2);
 if (!image) throw new Error('check-image.ts <image>');
 const NAME = 'twentide-check';
 const HOST = 'play.example';
-const TRAEFIK = 'traefik:v3.6.1';
-const TRAEFIK_AT = '172.31.250.2';
+const TUNNEL_AT = '172.31.250.2';
+const TUNNEL_PORT = 8080;
+const DEPLOY = join(import.meta.dirname, '../../../deploy');
 const PROGRAM = '/app/packages/server/dist/service.mjs';
 const FILES = [
   /^\/app\/LICENSE$/,
@@ -31,17 +33,28 @@ const say = (text: string): void => void process.stdout.write(`${text}\n`);
 
 let environment: Record<string, string> = {};
 const compose = (...args: string[]): string =>
-  execFileSync('docker', ['compose', '-p', NAME, '-f', join(import.meta.dirname, '../../../deploy/compose.yaml'), ...args], { encoding: 'utf8', env: { ...process.env, ...environment }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  execFileSync('docker', ['compose', '-p', NAME, '-f', join(DEPLOY, 'compose.yaml'), ...args], { encoding: 'utf8', env: { ...process.env, ...environment }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const operator = (...args: string[]): string => compose('exec', '-T', 'service', 'node', PROGRAM, ...args);
 
-/** Runs `script` on a machine of its own that reaches the service through Traefik, and returns what it prints. */
-const client = (script: string, traefik: string): string =>
-  docker('run', '--rm', '--network', `${NAME}-clients`, '--add-host', `${HOST}:${traefik}`, '-e', 'NODE_TLS_REJECT_UNAUTHORIZED=0', '-e', 'NODE_NO_WARNINGS=1', '--entrypoint', 'node', image, '--input-type=module', '-e', script);
+/** Runs `script` on a machine of its own that reaches the service through the tunnel, and returns what it prints. */
+const client = (script: string, tunnel: string): string =>
+  docker('run', '--rm', '--network', `${NAME}-clients`, '--add-host', `${HOST}:${tunnel}`, '--entrypoint', 'node', image, '--input-type=module', '-e', script);
 
-const POST = `const post = (path, body, cookie = '') => fetch('https://${HOST}/api/' + path, { method: 'POST', headers: { origin: 'https://${HOST}', 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.9', cookie }, body: JSON.stringify(body) });`;
+/** What stands for the tunnel. */
+const PROXY = `import { createServer, request } from 'node:http';
+  createServer((from, to) => {
+    const headers = { ...from.headers, 'cf-connecting-ip': from.socket.remoteAddress.replace('::ffff:', '') };
+    from.pipe(request({ host: 'service', port: 8788, method: from.method, path: from.url, headers }, (answer) => {
+      to.writeHead(answer.statusCode, answer.headers);
+      answer.pipe(to);
+    }).on('error', () => to.destroy()));
+  }).listen(${TUNNEL_PORT});`;
+
+const AT = `http://${HOST}:${TUNNEL_PORT}`;
+const POST = `const post = (path, body, cookie = '') => fetch('${AT}/api/' + path, { method: 'POST', headers: { origin: 'https://${HOST}', 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.9', 'cf-connecting-ip': '203.0.113.9', cookie }, body: JSON.stringify(body) });`;
 
 function clean(): void {
-  tidy('rm', '-f', `${NAME}-traefik`);
+  tidy('rm', '-f', `${NAME}-tunnel`);
   spawnSync('docker', ['compose', '-p', NAME, 'down', '-v'], { stdio: 'ignore' });
   tidy('network', 'rm', `${NAME}-clients`);
   tidy('volume', 'rm', `${NAME}-restored`);
@@ -55,49 +68,57 @@ function checkFiles(): void {
   say(`files: ${files.length}, each expected`);
 }
 
+/** The real one starts as it is told to, reads its token and refuses this one, which is none. */
+function checkTunnel(): void {
+  const { stderr } = spawnSync('docker', ['compose', '-p', NAME, '-f', join(DEPLOY, 'compose.yaml'), 'run', '--rm', '--no-deps', 'tunnel'], { encoding: 'utf8', env: { ...process.env, ...environment } });
+  match(stderr, /Provided Tunnel token is not valid/);
+  say('the tunnel reads its token');
+}
+
 function start(): string {
   const pair = once('backup-key');
   const publicKey = /age1[0-9a-z]+/.exec(pair)?.[0] ?? '';
   writeFileSync(join(folder, 'private.key'), pair);
-  docker('run', '--rm', '-v', `${folder}:/out`, '--user', 'root', '--entrypoint', 'sh', image ?? '', '-c', `install -d -m 700 /out/secrets && node ${PROGRAM} key > /out/secrets/service.keys && chown -R 1000:1000 /out/secrets`);
+  docker('run', '--rm', '-v', `${folder}:/out`, '--user', 'root', '--entrypoint', 'sh', image ?? '', '-c', `install -d -m 700 /out/secrets && node ${PROGRAM} key > /out/secrets/service.keys && echo none > /out/secrets/tunnel.token && chown -R 1000:1000 /out/secrets`);
   environment = { TWENTIDE_IMAGE: image ?? '', TWENTIDE_HOST: HOST, TWENTIDE_SECRETS: secrets, TWENTIDE_BACKUP_TO: publicKey, TWENTIDE_MAIL: 'console' };
-  compose('up', '-d', '--wait', '--pull', 'never');
+  checkTunnel();
+  compose('up', '-d', '--wait', 'service');
+  equal(docker('ps', '-q', '-f', `label=com.docker.compose.project=${NAME}`, '-f', 'publish=1-65535'), '', 'a port is published');
   docker('network', 'create', `${NAME}-clients`);
-  docker('create', '--name', `${NAME}-traefik`, '--network', `${NAME}-clients`, '-v', '/var/run/docker.sock:/var/run/docker.sock:ro', TRAEFIK,
-    '--entrypoints.websecure.address=:443', '--providers.docker=true', '--providers.docker.exposedbydefault=false', `--providers.docker.constraints=Label(\`com.docker.compose.project\`,\`${NAME}\`)`);
-  docker('network', 'connect', '--ip', TRAEFIK_AT, 'twentide-edge', `${NAME}-traefik`);
-  docker('start', `${NAME}-traefik`);
-  return docker('inspect', `${NAME}-traefik`, '--format', `{{(index .NetworkSettings.Networks "${NAME}-clients").IPAddress}}`);
+  docker('create', '--name', `${NAME}-tunnel`, '--network', `${NAME}-clients`, '--entrypoint', 'node', image ?? '', '--input-type=module', '-e', PROXY);
+  docker('network', 'connect', '--ip', TUNNEL_AT, 'twentide-edge', `${NAME}-tunnel`);
+  docker('start', `${NAME}-tunnel`);
+  return docker('inspect', `${NAME}-tunnel`, '--format', `{{(index .NetworkSettings.Networks "${NAME}-clients").IPAddress}}`);
 }
 
 /** Signs in with the operator's link, and makes a campaign, which starts a process of its own. */
-function makeCampaign(traefik: string): string {
+function makeCampaign(tunnel: string): string {
   operator('invite', 'sam@example.com');
   const token = operator('link', 'sam@example.com').split('#t=')[1];
   const slug = client(`${POST}
-    for (let i = 0; i < 50; i++) { if ((await fetch('https://${HOST}/health').catch(() => null))?.ok) break; await new Promise((done) => setTimeout(done, 200)); }
+    for (let i = 0; i < 50; i++) { if ((await fetch('${AT}/health').catch(() => null))?.ok) break; await new Promise((done) => setTimeout(done, 200)); }
     const entered = await post('sign-in/link', { token: '${token}' });
     const cookie = entered.headers.get('set-cookie').split(';')[0];
     const made = await (await post('campaigns', { operation: '${'A'.repeat(22)}', name: 'Trial', dmName: 'Sam' }, cookie)).json();
-    const page = await fetch('https://${HOST}/c/' + made.slug + '/');
-    console.log(made.slug, page.status);`, traefik);
+    const page = await fetch('${AT}/c/' + made.slug + '/');
+    console.log(made.slug, page.status);`, tunnel);
   match(slug, /^[0-9a-f]{32} 200$/);
   say('a campaign was made, and its page served');
   return slug.split(' ')[0] ?? '';
 }
 
 /** Each is counted by its own address, and neither by the one it claims. */
-function checkVisitors(traefik: string): void {
+function checkVisitors(tunnel: string): void {
   const visit = `${POST}
     const { networkInterfaces } = await import('node:os');
     const { request } = await (await post('sign-in', { email: 'sam@example.com' })).json();
     await post('sign-in/code', { request, code: 'x' });
     console.log(Object.values(networkInterfaces()).flat().find((i) => !i.internal && i.family === 'IPv4').address);`;
-  const first = client(visit, traefik);
+  const first = client(visit, tunnel);
   // Holds the address of the first, which the second would be given.
   const holder = docker('run', '-d', '--network', `${NAME}-clients`, '--entrypoint', 'sleep', image ?? '', '60');
   try {
-    const second = client(visit, traefik);
+    const second = client(visit, tunnel);
     ok(first !== second, 'the two visitors had one address');
     const counted = [...operator('log', 'action=wrongCode').matchAll(/from=(\S+)/g)].map((found) => found[1]);
     deepEqual(counted, [first, second]);
@@ -118,6 +139,24 @@ function checkBackup(slug: string): void {
   say('the backup was restored in an empty volume');
 }
 
+/** deploy/fetch-backup.sh, with an `ssh` that gives 1 MB: how many copies stay, and which. */
+function checkFetch(): void {
+  const script = `mkdir /tmp/bin && printf '#!/bin/sh\\nprintf age-encryption.org/v1; head -c 1000000 /dev/zero\\n' > /tmp/bin/ssh && chmod +x /tmp/bin/ssh
+    export PATH=/tmp/bin:$PATH
+    for day in 1 2 3 4 5; do mkdir -p /tmp/b; head -c 1000000 /dev/zero > /tmp/b/twentide-2026-01-0$day.tar.age; done
+    echo mine > /tmp/b/notes.txt
+    KEPT=5 sh /deploy/fetch-backup.sh host /tmp/b && ls /tmp/b | tr '\\n' ' ' && echo
+    KEPT_MB=3 sh /deploy/fetch-backup.sh host /tmp/b && ls /tmp/b | wc -l
+    head -c 3000000 /dev/zero > /tmp/b/twentide-2026-01-01.tar.age
+    KEPT_MB=1 sh /deploy/fetch-backup.sh host /tmp/b && ls /tmp/b | wc -l
+    KEPT_MB=0 sh /deploy/fetch-backup.sh host /tmp/b || echo refused`;
+  const [five = '', ...rest] = docker('run', '--rm', '-v', `${DEPLOY}:/deploy:ro`, '--entrypoint', 'sh', image ?? '', '-c', script).split('\n');
+  match(five, /^notes\.txt twentide-2026-01-02\S+ .*twentide-2026-01-05\S+ twentide-\S+ $/);
+  // With what is not a backup, which is never touched.
+  deepEqual(rest, ['4', '2', 'refused']);
+  say('the copies fetched stay within their number and their space');
+}
+
 function checkStop(): void {
   const from = Date.now();
   const id = docker('ps', '-q', '-f', `label=com.docker.compose.project=${NAME}`);
@@ -129,13 +168,14 @@ function checkStop(): void {
 clean();
 try {
   checkFiles();
-  const traefik = start();
-  const slug = makeCampaign(traefik);
-  checkVisitors(traefik);
+  const tunnel = start();
+  const slug = makeCampaign(tunnel);
+  checkVisitors(tunnel);
   checkBackup(slug);
+  checkFetch();
   checkStop();
 } catch (error) {
-  process.stderr.write(spawnSync('docker', ['logs', '--tail', '20', `${NAME}-traefik`], { encoding: 'utf8' }).stderr);
+  process.stderr.write(spawnSync('docker', ['logs', '--tail', '20', `${NAME}-tunnel`], { encoding: 'utf8' }).stderr);
   process.stderr.write(spawnSync('docker', ['logs', '--tail', '20', `${NAME}-service-1`], { encoding: 'utf8' }).stderr);
   throw error;
 } finally {

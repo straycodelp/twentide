@@ -1,11 +1,18 @@
-# The service behind Traefik, on a network with nobody else. Traefik joins it by hand, at the one address whose word on
-# who connects is taken:
-#   docker network connect --ip 172.31.250.2 twentide-edge <the container of Traefik>
+# The service behind a Cloudflare Tunnel, which connects from here to Cloudflare: no port is published. In the tunnel's
+# settings the public hostname goes to http://service:8788.
+#   docker compose --env-file <file> up -d --wait
 name: twentide
+
+# About 50 MB each, by size. The record of who came in is in the data.
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "5" }
 
 services:
   service:
-    image: ${TWENTIDE_IMAGE:-twentide}
+    # Named by its version. It is on no registry: brought by send-image.sh, and never looked for elsewhere.
+    image: ${TWENTIDE_IMAGE:?}
+    pull_policy: never
     restart: unless-stopped
     init: true
     read_only: true
@@ -21,12 +28,15 @@ services:
     # Local sockets, and what SQLite writes while it shrinks a database.
     tmpfs: ["/tmp:size=512m,mode=1777"]
     volumes:
-      - data:/data
+      # A folder of the machine, of user 1000 alone, where something deletes the volumes not in use.
+      - ${TWENTIDE_STORE:-data}:/data
       # service.keys and smtp.password, readable by user 1000 alone.
       - ${TWENTIDE_SECRETS:-./secrets}:/secrets:ro
     environment:
       TWENTIDE_ORIGIN: https://${TWENTIDE_HOST:?}
+      # The tunnel alone is believed on who connects, and in the header that Cloudflare writes.
       TWENTIDE_PROXIES: 172.31.250.2
+      TWENTIDE_CLIENT_HEADER: cf-connecting-ip
       TWENTIDE_REGISTRATION: invite
       TWENTIDE_PLAN: ${TWENTIDE_PLAN:-}
       TWENTIDE_OPEN: ${TWENTIDE_OPEN:-12}
@@ -40,18 +50,32 @@ services:
     networks:
       edge:
         ipv4_address: 172.31.250.3
-    labels:
-      traefik.enable: "true"
-      traefik.docker.network: twentide-edge
-      traefik.http.routers.twentide.rule: Host(`${TWENTIDE_HOST:?}`)
-      traefik.http.routers.twentide.entrypoints: websecure
-      traefik.http.routers.twentide.tls: "true"
-      traefik.http.routers.twentide.tls.certresolver: ${TWENTIDE_CERT_RESOLVER:-letsencrypt}
-      traefik.http.services.twentide.loadbalancer.server.port: "8788"
-    # Errors, a line each: about 50 MB of them. The record of who came in is in the data.
-    logging:
-      driver: json-file
-      options: { max-size: 10m, max-file: "5" }
+    logging: *logging
+
+  tunnel:
+    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+    command: tunnel --no-autoupdate --metrics 127.0.0.1:2000 run --token-file /tunnel.token
+    restart: unless-stopped
+    depends_on: [service]
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    memswap_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    volumes:
+      - ${TWENTIDE_SECRETS:-./secrets}/tunnel.token:/tunnel.token:ro
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+    networks:
+      edge:
+        ipv4_address: 172.31.250.2
+    logging: *logging
 
 volumes:
   data:

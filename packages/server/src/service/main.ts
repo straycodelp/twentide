@@ -132,7 +132,7 @@ async function restore(privateKeyFile: string | undefined): Promise<void> {
 
 async function run(): Promise<void> {
   errorsInLines();
-  const { dir, keyFile, origin, address, port, proxies, registration, plan, smtp, open, backupTo } = readConfig(process.env);
+  const { dir, keyFile, origin, address, port, proxies, clientHeader, registration, plan, smtp, open, backupTo } = readConfig(process.env);
   if (!existsSync(join(APP_DIR, 'index.html'))) throw new Error('the app is not built: npm run build -w @twentide/app');
   const keys = parseServiceKeys(readKeyFile(keyFile));
   mkdirSync(dir, { recursive: true });
@@ -145,6 +145,7 @@ async function run(): Promise<void> {
     appDir: APP_DIR,
     origin,
     proxies,
+    clientHeader,
     registration,
     plan,
     mailer: post.send,

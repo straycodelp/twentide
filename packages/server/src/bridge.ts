@@ -2,9 +2,12 @@
 import type { CommandKey, HistoryEntry, Lang, Reason, RemovedMonster, Skipped, View } from '@twentide/core';
 import type { JoinAlerts, WaitingRequest } from '@twentide/table';
 
-/** The largest files taken from outside, in bytes. A pack goes whole to every phone; a backup holds the packs too. */
+/**
+ * The largest files taken from outside, in bytes. A pack goes whole to every phone; a backup holds the packs too, and is
+ * under the 100 MB that Cloudflare lets through in one request.
+ */
 export const PACK_FILE_MAX = 32 * 1024 * 1024;
-export const BACKUP_FILE_MAX = 128 * 1024 * 1024;
+export const BACKUP_FILE_MAX = 95 * 1024 * 1024;
 
 /** Why a campaign on a server can only be read: its DM's plan ended, or it takes up far more than the plan gives. */
 export type ReadOnly = 'lapsed' | 'space';

@@ -172,6 +172,22 @@ describe('the service', () => {
     for (const socket of open) socket.close();
   });
 
+  it('reads who connects in the header it is told alone', async () => {
+    const elsewhere = join(root, 'behind-cloudflare');
+    mkdirSync(elsewhere);
+    const behind = Service.open({ ...options, dir: elsewhere, clientHeader: 'cf-connecting-ip', limits: { ...options.limits, signInsPerMinute: 1 } });
+    try {
+      const on = await behind.listen('127.0.0.1', 0);
+      const attempt = async (address: string, forwarded: string): Promise<number> =>
+        (await fetch(`http://127.0.0.1:${on}/api/sign-in/link`, { method: 'POST', headers: { origin: 'https://play.example', 'content-type': 'application/json', 'cf-connecting-ip': address, 'x-forwarded-for': forwarded }, body: '{"token":"x"}' })).status;
+      expect(await attempt('203.0.113.7', '198.51.100.1')).toBe(401);
+      expect(await attempt('203.0.113.7', '198.51.100.2')).toBe(429);
+      expect(await attempt('203.0.113.8', '198.51.100.1')).toBe(401);
+    } finally {
+      await behind.stop();
+    }
+  });
+
   it('lets go of a connection it refused, also when the client keeps its side open', async () => {
     const socket = connect({ port, host: '127.0.0.1', allowHalfOpen: true });
     let answer = '';

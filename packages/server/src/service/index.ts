@@ -2,7 +2,7 @@ export { ACCESS_KEPT_MS, Accounts, readEmail, type Access, type AccessEvent, typ
 export { signInLink } from './api.ts';
 export { BackupProblem, makeBackupKey, restoreService, writeServiceBackup, type Restored } from './service-backup.ts';
 export { CampaignRefused, Campaigns, type CampaignLimits, type Hold, type Refusal } from './campaigns.ts';
-export { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
+export { clientAddress, clientOf, Clients, proxyList, type ClientHeader, type ClientLimits } from './clients.ts';
 export { readConfig, type ServiceConfig } from './config.ts';
 export { ServiceDatabase, type CampaignInfo, type Maker } from './database.ts';
 export { accountsSecret, campaignKeys, parseServiceKeys, serviceSealer, type ServiceKey } from './keys.ts';

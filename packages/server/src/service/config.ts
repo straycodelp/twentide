@@ -2,7 +2,7 @@
 import { isIP } from 'node:net';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { readEmail } from './accounts.ts';
-import { proxyList } from './clients.ts';
+import { CLIENT_HEADERS, proxyList, type ClientHeader } from './clients.ts';
 import type { SmtpSettings } from './mail.ts';
 import { changePlan, NO_LIMITS, type Plan } from './plans.ts';
 import type { Registration } from './sign-in.ts';
@@ -23,6 +23,8 @@ export interface ServiceConfig {
   readonly address: string
   readonly port: number
   readonly proxies: readonly string[]
+  /** The header in which they say who connects. */
+  readonly clientHeader: ClientHeader
   readonly registration: Registration
   /** The plan of the accounts that were given none. */
   readonly plan: Plan
@@ -60,6 +62,12 @@ function readListen(text: string): { readonly address: string, readonly port: nu
 function readRegistration(text: string): Registration {
   if (text !== 'invite' && text !== 'open') throw new Error('TWENTIDE_REGISTRATION is not "invite" or "open"');
   return text;
+}
+
+function readClientHeader(text: string): ClientHeader {
+  const header = CLIENT_HEADERS.find((known) => known === text.toLowerCase());
+  if (header === undefined) throw new Error(`TWENTIDE_CLIENT_HEADER is not one of ${CLIENT_HEADERS.join(', ')}`);
+  return header;
 }
 
 /** "none" is said, and not only left out, where anybody may make an account. */
@@ -122,6 +130,7 @@ export function readConfig(env: Env): ServiceConfig {
     origin,
     ...readListen(env['TWENTIDE_LISTEN']?.trim() || DEFAULT_LISTEN),
     proxies,
+    clientHeader: readClientHeader(env['TWENTIDE_CLIENT_HEADER']?.trim() || 'x-forwarded-for'),
     registration,
     plan: readPlan(env['TWENTIDE_PLAN'], registration),
     smtp: readSmtp(env, origin),

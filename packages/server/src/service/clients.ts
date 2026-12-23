@@ -10,6 +10,13 @@ export interface ClientLimits {
   readonly clientPerMinute: number
 }
 
+/**
+ * Where the proxies write who connects: each adds an address at the end of the first; Cloudflare writes the second
+ * itself, over whatever the client sent.
+ */
+export const CLIENT_HEADERS = ['x-forwarded-for', 'cf-connecting-ip'] as const;
+export type ClientHeader = (typeof CLIENT_HEADERS)[number];
+
 const MINUTE_MS = 60_000;
 const FAMILY = { 4: 'ipv4', 6: 'ipv6' } as const;
 
@@ -36,7 +43,7 @@ const isProxy = (address: string, proxies: BlockList): boolean => {
 
 /**
  * The address a request comes from: `remote`, or, when that is a proxy of ours, the last one in `forwarded`
- * (X-Forwarded-For) that is not. What stands before it was written by the client, who may write anything.
+ * (their header) that is not. What stands before it was written by the client, who may write anything.
  */
 export function clientAddress(remote: string, forwarded: string | undefined, proxies: BlockList): string {
   let client = plain(remote);
