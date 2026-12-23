@@ -1,5 +1,5 @@
 // Monsters in a fight: numbered copies with their armor class and hit points, damage to several at once, the band.
-import { campaignWithCharacter, either, expect, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openTargets, test } from './app.ts';
 
 test('monsters: copies, damage to two at once, and the band', async ({ program }) => {
   await campaignWithCharacter(program);
@@ -21,6 +21,7 @@ test('monsters: copies, damage to two at once, and the band', async ({ program }
 
   await page.getByRole('checkbox', { name: /Goblin 1/ }).check();
   await page.getByRole('checkbox', { name: /Goblin 2/ }).check();
+  await openTargets(page);
   await page.getByLabel(/^(The same for all|Uguale per tutti)$/).fill('6');
   await page.getByRole('button', { name: either('Damage', 'Danno') }).click();
   await expect(page.locator('.fighter', { hasText: 'Goblin 1' })).toContainText(/4\/10/);
@@ -28,6 +29,7 @@ test('monsters: copies, damage to two at once, and the band', async ({ program }
   await program.shot('monsters-hurt');
 
   await page.getByRole('checkbox', { name: /Goblin 1/ }).check();
+  await openTargets(page);
   await page.getByLabel(/^(The same for all|Uguale per tutti)$/).fill('4');
   await page.getByRole('button', { name: either('Damage', 'Danno') }).click();
   await expect(page.locator('.fighter', { hasText: 'Goblin 1' })).toContainText(/0\/10/);

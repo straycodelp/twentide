@@ -1,5 +1,5 @@
 // A player joins from a phone and plays a fight beside the DM.
-import { campaignWithCharacter, either, expect, openPlayer, openSection, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openPlayer, openSection, openTargets, test } from './app.ts';
 
 test('player: joins, is given a character, and plays their turn', async ({ program }) => {
   const { page: dm } = program;
@@ -112,6 +112,7 @@ test('player: sees the band of a monster and when it is down', async ({ program 
   // Six of ten leaves it hurt; the rest takes it down. Players never read the numbers.
   for (const [amount, band] of [['4', /Hurt|Ferit/], ['6', /Down|A terra/]] as const) {
     await dm.getByRole('checkbox', { name: /Goblin 1/ }).check();
+    await openTargets(dm);
     await dm.getByLabel(/^(The same for all|Uguale per tutti)$/).fill(amount);
     await dm.getByRole('button', { name: either('Damage', 'Danno') }).click();
     await expect(goblin(1)).toContainText(band);

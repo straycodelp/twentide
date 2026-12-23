@@ -122,7 +122,7 @@ export function EndFight({ fight, send, disabled, removed }: { readonly fight: F
     <ConfirmButton
       variant="outline"
       size="md"
-      className="min-h-14 px-6 text-lg"
+      className="min-[52rem]:min-h-14 min-[52rem]:px-6 min-[52rem]:text-lg"
       label={t('fight.end')}
       question={t('fight.endConfirm')}
       disabled={disabled}

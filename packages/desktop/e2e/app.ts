@@ -1,4 +1,5 @@
 // The built program, started on a data folder of its own so that no real campaign is touched.
+import { randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -24,8 +25,25 @@ export interface Program {
 /** Starts the program on `data`: a data folder of its own is a PC of its own, since the keys at rest are sealed with it. */
 export async function launch(data: string, port = '0', program = DESKTOP): Promise<ElectronApplication> {
   const env = { ...process.env, TWENTIDE_PORT: port } as Record<string, string>;
-  return electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: program, env });
+  const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: program, env });
+  await keepAside(app);
+  return app;
 }
+
+/**
+ * Leaves the screen and the keyboard to whoever is working: windows never take the focus, and open on a second screen
+ * where there is one. The specs type and click through the debugger, which needs neither.
+ */
+const keepAside = (app: ElectronApplication): Promise<void> =>
+  app.evaluate(({ app: program, BrowserWindow, screen }) => {
+    const aside = (window: Electron.BrowserWindow): void => {
+      window.setFocusable(false);
+      const other = screen.getAllDisplays().find((display) => display.id !== screen.getPrimaryDisplay().id);
+      if (other) window.setPosition(other.workArea.x, other.workArea.y);
+    };
+    for (const window of BrowserWindow.getAllWindows()) aside(window);
+    program.on('browser-window-created', (_event, window) => aside(window));
+  });
 
 /** Where the DM's screens are: the program's window, or a browser at a service, as wide as a desktop or a phone. */
 export type DmScreens = 'program' | 'browser' | 'phone';
@@ -188,6 +206,25 @@ function askDesk(page: Page, call: 'snapshot' | 'submit', type = '', args: objec
 
 export const deskState = async (page: Page): Promise<any> => ((await askDesk(page, 'snapshot')) as Asked).view.state;
 export const deskSubmit = async (page: Page, type: string, args: object): Promise<void> => void (await askDesk(page, 'submit', type, args));
+
+const newId = (prefix: string): string => `${prefix}_${randomBytes(16).toString('base64url')}`;
+
+/** A fight in its first round, of `count` goblins named in their order. */
+export async function goblinFight(page: Page, count: number): Promise<void> {
+  const combat = newId('cmb');
+  const goblins = Array.from({ length: count }, (_, i) => ({ kind: 'monster', id: newId('cbt'), name: `Goblin ${i + 1}`, monster: null, reveal: 'name' }));
+  await deskSubmit(page, 'startCombat', { combat, combatants: goblins });
+  for (const [i, { id }] of goblins.entries()) await deskSubmit(page, 'setInitiative', { combat, combatant: id, value: 20 - i });
+  await deskSubmit(page, 'nextTurn', { combat, from: null });
+}
+
+/** The amounts for the combatants ticked: beside the order, or behind a button where there is no room. */
+export async function openTargets(page: Page): Promise<void> {
+  const amount = page.getByLabel(either('The same for all', 'Uguale per tutti'));
+  const button = page.locator('.fight-foot button');
+  await expect(amount.or(button)).toBeVisible();
+  if (await button.isVisible()) await button.click();
+}
 
 /** A narrow sheet keeps counters, slots and stored values in a tab of their own; a wide one has no such tab. */
 export async function openOverview(window: Page): Promise<void> {

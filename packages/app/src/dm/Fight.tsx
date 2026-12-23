@@ -3,11 +3,13 @@ import { useState } from 'react';
 import { bandOf, encounterOf, type Combat, type CombatantId, type DmView } from '@twentide/core';
 import { combatantId, combatId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
+import { cn } from '../ui/cn.ts';
 import { Btn, PageHeader, Panel, PanelHeader } from '../ui/kit.tsx';
 import { CombatPanel, type Fight, type Fighter } from '../shared/Combat.tsx';
 import { useContent } from '../shared/content-context.ts';
 import { lingeringOf } from '../shared/lingering.ts';
 import type { AskRemoved } from '../shared/EndFight.tsx';
+import { useWide } from '../ui/useWide.ts';
 import { characterVitals } from '../shared/vitals.ts';
 import { AddMonster } from './AddMonster.tsx';
 import type { Run } from './desk.ts';
@@ -16,6 +18,12 @@ import { MonsterEdit } from './MonsterEdit.tsx';
 import { Targets } from './Targets.tsx';
 
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
+
+/** The order on one line for each row (40rem), a gap, and the column beside it. */
+const BESIDE_REM = 61;
+
+/** In px, at the text size chosen on this device. */
+const rem = (n: number): number => n * Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 /** The DM's fight in the shape the panel shows. */
 function fightOf(view: DmView, combat: Combat, xpOf: (monster: string) => number | null): Fight {
@@ -100,14 +108,19 @@ export function FightTab({ view, run, removed }: { readonly view: DmView, readon
 
 function Running({ view, combat, run, send, removed }: { readonly view: DmView, readonly combat: Combat, readonly run: Run, readonly send: (type: string, args: Record<string, unknown>) => void, readonly removed: AskRemoved }) {
   const { monsterXp } = useContent();
+  const [root, beside] = useWide<HTMLElement>(rem(BESIDE_REM));
   const [picked, setPicked] = useState<ReadonlySet<CombatantId>>(new Set());
   const pick = (id: CombatantId, on: boolean): void => setPicked((now) => new Set(on ? [...now, id] : [...now].filter((x) => x !== id)));
+  const targets = <Targets key={combat.id} view={view} combat={combat} picked={picked} run={run} beside={beside} onDone={() => setPicked(new Set())} />;
   return (
-    <section className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <CombatPanel fight={fightOf(view, combat, monsterXp)} isDm removed={view.state.campaign.settings.advancement === 'experience' ? removed : undefined} send={send} picked={picked} onPick={pick} onPickAll={(ids) => setPicked(new Set(ids))} rowTools={(f) => (f.character === null ? <MonsterEdit combat={combat} id={f.id} run={run} /> : null)} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
+    <section ref={root} className={cn('grid items-start gap-4', beside && 'grid-cols-[minmax(0,1fr)_20rem]')}>
+      <div className="flex min-w-0 flex-col gap-4">
+        <CombatPanel fight={fightOf(view, combat, monsterXp)} isDm removed={view.state.campaign.settings.advancement === 'experience' ? removed : undefined} send={send} picked={picked} onPick={pick} onPickAll={(ids) => setPicked(new Set(ids))} rowTools={(f) => (f.character === null ? <MonsterEdit combat={combat} id={f.id} run={run} /> : null)} onMove={(combatant, before) => run('moveCombatant', { combat: combat.id, combatant, before })} />
+        {!beside && targets}
+      </div>
       {/* With many rows the order is longer than the screen: the amounts stay in sight while some are picked. */}
-      <div className={`flex flex-col gap-4 ${picked.size > 0 ? 'lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto' : ''}`}>
-        <Targets key={combat.id} view={view} combat={combat} picked={picked} run={run} onDone={() => setPicked(new Set())} />
+      <div className={cn('flex min-w-0 flex-col gap-4', beside && picked.size > 0 && 'sticky top-4 max-h-[calc(100vh-2rem)] overflow-y-auto')}>
+        {beside && targets}
         <AddFighter key={combat.id} view={view} combat={combat} run={run} />
       </div>
     </section>

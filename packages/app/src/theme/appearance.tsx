@@ -54,6 +54,7 @@ export function variablesOf(theme: Theme, palette: Palette & { readonly arms: Re
     '--primary-foreground': palette.accentInk,
     '--error': palette.bad,
     '--success': palette.ok,
+    '--signal-ink': palette.signalInk,
     '--pending': palette.pending,
     '--ring': palette.focus,
     '--hole': palette.hole,
@@ -122,5 +123,8 @@ export function AppearanceProvider({ initial, children }: { readonly initial: Ap
   );
   return createElement(AppearanceContext.Provider, { value }, children);
 }
+
+/** Motion made in code asks this first; what the styles animate is stopped by the styles. */
+export const motionOff = (): boolean => document.documentElement.dataset['motion'] === 'off' || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const useAppearance = (): Context => useContext(AppearanceContext);

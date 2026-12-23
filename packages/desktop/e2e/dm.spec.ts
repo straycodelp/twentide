@@ -46,7 +46,7 @@ test('fight: roll initiative, then pass the turn', async ({ program }) => {
   await expect(rows.first().locator('.grip')).toBeFocused();
 
   // Taking a fighter out is done at once, and offered back.
-  await rows.filter({ hasText: 'Goblin' }).getByRole('button', { name: either('Remove', 'Togli') }).click();
+  await rows.filter({ hasText: 'Goblin' }).getByRole('button', { name: either('Remove Goblin', 'Togli Goblin') }).click();
   await expect(rows).toHaveCount(1);
   await program.shot('fight-removed');
   await page.getByRole('button', { name: either('Undo', 'Annulla') }).click();

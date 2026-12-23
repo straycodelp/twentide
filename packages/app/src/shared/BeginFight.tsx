@@ -31,7 +31,7 @@ export function BeginFight({ fight, send, disabled }: { readonly fight: Fight, r
     t('fight.lingering', { name: 'name' in l.what ? l.what.name : nameOf(l.what.entry, locale), on: l.on.join(', '), n: l.rounds });
   return (
     <>
-      <Btn variant="primary" className="min-h-14 px-6 text-lg" disabled={disabled} onClick={lingering.length > 0 ? ask : begin}>
+      <Btn variant="primary" className="min-[52rem]:min-h-14 min-[52rem]:px-6 min-[52rem]:text-lg" disabled={disabled} onClick={lingering.length > 0 ? ask : begin}>
         {t('fight.begin')} <ChevronRight className="size-5" aria-hidden />
       </Btn>
       <Overlay open={asking} onClose={() => setAsking(false)} title={t('fight.begin')}>

@@ -23,6 +23,7 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-error: var(--error);
   --color-success: var(--success);
+  --color-signal-ink: var(--signal-ink);
   --color-pending: var(--pending);
   --color-ring: var(--ring);
   --color-hole: var(--hole);
@@ -130,6 +131,23 @@ button:disabled { opacity: 0.45; cursor: default; }
   .page { padding: 0.75rem 0.75rem calc(1.5rem + var(--toast-room, 0px)); }
 }
 
+
+/* A fight: the round, the turn and the next one stay in sight above a long order, under what the page keeps at its top. */
+.shell { --page-top: 0rem; --page-bottom: 0.5rem; }
+.connection ~ .shell { --page-top: 2.3rem; }
+@media (max-width: 52rem) {
+  .shell { --page-top: 3rem; --page-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
+  .connection ~ .shell { --page-top: 5.3rem; }
+}
+.fight-head { margin-block: -0.5rem; padding-block: 0.5rem; background: var(--bg); }
+/* A phone held sideways has no room to give away. */
+@media (min-height: 32rem) {
+  .fight-head { position: sticky; top: var(--page-top); z-index: 8; }
+}
+/* What acts on the rows ticked, where it does not fit beside the order: above the menu of a phone and the notices. */
+.fight-foot { position: sticky; bottom: calc(var(--page-bottom) + var(--toast-room, 0px)); z-index: 8; }
+/* Where a turn is brought to: clear of what stays at the top, with those who come next in sight under it. */
+.fighter { scroll-margin: calc(var(--page-top) + 8rem) 0 30vh; }
 
 /* The sheet: a header, tabs, a body. */
 .sheet-head { display: block; }

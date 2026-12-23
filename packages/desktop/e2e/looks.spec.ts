@@ -1,6 +1,6 @@
 // How the screens look: each main screen in light and dark at three widths, never scrolling sideways.
 import type { Page } from '@playwright/test';
-import { campaignWithCharacter, expect, openSection, test } from './app.ts';
+import { campaignWithCharacter, expect, goblinFight, openSection, test } from './app.ts';
 
 const WIDTHS = { phone: { width: 390, height: 800 }, tablet: { width: 820, height: 1000 }, desktop: { width: 1280, height: 860 } } as const;
 const SCHEMES = ['light', 'dark'] as const;
@@ -30,6 +30,8 @@ for (const theme of THEMES) {
   test(`looks: every main screen in the ${theme} theme, in light and dark`, async ({ program }) => {
     await campaignWithCharacter(program);
     const { page } = program;
+    // A fight as long as a real one; the screen before it is in dm.spec.ts.
+    await goblinFight(page, 9);
     await page.evaluate((id) => localStorage.setItem('twentide.appearance', JSON.stringify({ theme: id })), theme);
     await page.reload();
     await page.waitForSelector('.shell');
@@ -70,6 +72,8 @@ for (const theme of THEMES) {
   test(`looks: the sheet's tabs fade only where the row goes on, in the ${theme} theme`, async ({ program }) => {
     await campaignWithCharacter(program);
     const { page } = program;
+    // A fight as long as a real one; the screen before it is in dm.spec.ts.
+    await goblinFight(page, 9);
     await page.evaluate((id) => localStorage.setItem('twentide.appearance', JSON.stringify({ theme: id })), theme);
     await page.reload();
     await page.waitForSelector('.shell');

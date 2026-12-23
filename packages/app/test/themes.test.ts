@@ -11,6 +11,7 @@ const text: readonly (readonly [keyof Palette, keyof Palette])[] = [
   ['ink', 'background'], ['ink', 'card'], ['ink', 'raise'],
   ['muted', 'background'], ['muted', 'card'], ['muted', 'raise'],
   ['accentInk', 'accent'],
+  ['signalInk', 'bad'], ['signalInk', 'ok'],
   ['bad', 'card'], ['ok', 'card'], ['pending', 'card'], ['bad', 'background'], ['ok', 'background'],
 ];
 

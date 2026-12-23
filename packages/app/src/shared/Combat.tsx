@@ -1,9 +1,10 @@
 // The initiative order and its turns, as the DM and the players see it.
-import { useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { bandOf, type Arms, type Band, type CharacterId, type CombatantId, type Initiative, type Life, type Reveal } from '@twentide/core';
 import { ChevronRight, Eye, EyeOff, GripVertical, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
+import { motionOff } from '../theme/appearance.tsx';
 import { cn } from '../ui/cn.ts';
 import { Badge, Btn, IconBtn, Panel } from '../ui/kit.tsx';
 import { Mark } from '../ui/mark.tsx';
@@ -84,8 +85,8 @@ function turnColour(arms: Arms | undefined, under = 'transparent'): CSSPropertie
 }
 
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground tabular-nums';
-const CELL = 'hidden @2xl:block';
-const ACTIONS = 'col-span-full flex items-center justify-end gap-2 @2xl:contents';
+const CELL = 'hidden @min-[40rem]:block';
+const ACTIONS = 'col-span-full flex items-center justify-end gap-2 @min-[40rem]:contents';
 
 /** The grid the header and every row share: the columns that exist, at the width of the order, and the narrow one. */
 interface Grid {
@@ -103,7 +104,7 @@ function templates({ sortable, pickable, bonus, roll, tools }: Grid): CSSPropert
   return { '--wide': wide, '--narrow': [...lead, '4.5rem', 'minmax(0,1fr)'].join(' ') } as CSSProperties;
 }
 
-const ROW = 'grid-cols-(--narrow) @2xl:grid-cols-(--wide) grid items-center gap-x-3 px-3';
+const ROW = 'grid-cols-(--narrow) @min-[40rem]:grid-cols-(--wide) grid items-center gap-x-3 px-3';
 
 /** The roll arguments of a combatant: a character rolls with its sheet, a monster with the bonus typed for it. */
 function rollArgs(fighter: Fighter, bonus: string | undefined): Record<string, unknown> {
@@ -166,11 +167,11 @@ function DmTools({ fight, fighter, send, disabled, extra }: { readonly fight: Fi
     <span className="flex items-center justify-end">
       {extra}
       {fighter.reveal !== undefined && (
-        <IconBtn label={t('fight.hiddenHint')} aria-pressed={hidden} disabled={disabled} onClick={() => send('revealMonster', { ...at, reveal: hidden ? 'name' : 'hidden' })}>
+        <IconBtn label={t('fight.hiddenHint', { name: fighter.name })} aria-pressed={hidden} disabled={disabled} onClick={() => send('revealMonster', { ...at, reveal: hidden ? 'name' : 'hidden' })}>
           {hidden ? <EyeOff className="size-5 text-pending" /> : <Eye className="size-5" />}
         </IconBtn>
       )}
-      <IconBtn label={t('fight.remove')} disabled={disabled} onClick={() => send('removeCombatant', at)}>
+      <IconBtn label={t('fight.remove', { name: fighter.name })} disabled={disabled} onClick={() => send('removeCombatant', at)}>
         <Trash2 className="size-5" aria-hidden />
       </IconBtn>
     </span>
@@ -219,12 +220,12 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
         <Vitals fighter={f} />
       </span>
       {(grid.bonus || grid.roll || grid.tools) && (
-        <span className={cn(ACTIONS, 'mt-1 @2xl:mt-0')}>
+        <span className={cn(ACTIONS, 'mt-1 @min-[40rem]:mt-0')}>
           {grid.bonus && (
             <span className={canRoll && f.character === null ? '' : CELL}>
               {canRoll && f.character === null && (
                 <label className="m-0 flex flex-row items-center gap-2 text-sm text-muted-foreground">
-                  <span className="@2xl:sr-only">{t('fight.bonus')}</span>
+                  <span className="@min-[40rem]:sr-only">{t('fight.bonus')}</span>
                   <input
                     type="number"
                     className={cn(FIELD, 'w-16 px-2')}
@@ -254,10 +255,24 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
   );
 }
 
+const WRITING = 'input:not([type=checkbox]), select, textarea, dialog *';
+
+/** Brings the row of the turn in sight as the turn passes, unless the person is writing somewhere on the page. */
+function useFollowTurn(turn: Fight['turn']): void {
+  const last = useRef(turn);
+  useEffect(() => {
+    if (last.current === turn) return;
+    last.current = turn;
+    if (document.activeElement?.matches(WRITING)) return;
+    document.querySelector('.fighter.active')?.scrollIntoView({ block: 'nearest', behavior: motionOff() ? 'instant' : 'smooth' });
+  }, [turn]);
+}
+
 /** The order; the DM drags a row, or picks it up from the keyboard, to settle it. */
 function Order(props: OrderProps) {
   const { t } = useI18n();
   const { fight, onMove, grid } = props;
+  useFollowTurn(fight.turn);
   const [said, setSaid] = useState('');
   const byId = new Map(fight.fighters.map((f) => [f.id, f]));
   const { list, order, held, handleProps } = useReorder<CombatantId>({
@@ -360,12 +375,12 @@ export function CombatPanel(props: Props) {
         {rolling ? (
           <h2 className="m-0 font-serif text-3xl leading-tight font-semibold">{t('fight.rolling')}</h2>
         ) : (
-          <div className="flex items-center gap-4">
+          <div className="flex min-w-0 flex-1 basis-52 items-center gap-4">
             <h2 className="m-0 flex min-h-14 min-w-20 flex-col items-center justify-center rounded-md border border-border bg-card px-4 py-1">
               <span className="font-sans text-xs font-normal text-muted-foreground">{t('fight.roundLabel')}</span>{' '}
               <span className="font-serif text-2xl leading-tight font-semibold tabular-nums">{fight.round}</span>
             </h2>
-            <p className="m-0 text-muted-foreground">{t('fight.turnOf', { name: current?.name ?? t('fight.someone') })}</p>
+            <p className="m-0 min-w-0 font-serif text-xl leading-tight font-semibold break-words">{t('fight.turnOf', { name: current?.name ?? t('fight.someone') })}</p>
           </div>
         )}
         {isDm && (
@@ -379,7 +394,7 @@ export function CombatPanel(props: Props) {
             {rolling ? (
               <BeginFight fight={fight} send={send} disabled={disabled === true || fight.fighters.length === 0} />
             ) : (
-              <Btn variant="primary" className="min-h-14 px-6 text-lg" disabled={disabled || fight.fighters.length === 0} onClick={() => send('nextTurn', { combat: fight.id, from: fight.turn })}>
+              <Btn variant="primary" className="min-[52rem]:min-h-14 min-[52rem]:px-6 min-[52rem]:text-lg" disabled={disabled || fight.fighters.length === 0} onClick={() => send('nextTurn', { combat: fight.id, from: fight.turn })}>
                 {t('fight.next')} <ChevronRight className="size-5" aria-hidden />
               </Btn>
             )}
