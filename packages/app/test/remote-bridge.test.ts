@@ -199,8 +199,10 @@ describe('the DM in a browser', () => {
     const restore = newOperation();
     expect(await running.askOnce(kim, restore, 'restoreBackup', [picked?.id])).toMatchObject({ t: 'answer' });
     // As a browser that did not hear the answer, to a new process.
-    process.kill(running.service.running.get(kim.slug) as number, 'SIGKILL');
-    await vi.waitFor(() => expect(again.status).not.toBe('online'));
+    const ended = running.service.running.get(kim.slug) as number;
+    process.kill(ended, 'SIGKILL');
+    // Until the service knows it is gone, it still passes connections on to it.
+    await vi.waitFor(() => expect(running.service.running.get(kim.slug)).not.toBe(ended));
     expect(await running.askOnce(kim, restore, 'restoreBackup', [picked?.id])).toMatchObject({ t: 'answer' });
     await vi.waitFor(async () => expect((await again.snapshot()).phase).toBe('open'));
     await vi.waitFor(async () => {

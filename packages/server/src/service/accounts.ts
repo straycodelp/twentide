@@ -125,7 +125,7 @@ export interface SessionInfo {
 
 /** An event of the record of access. */
 export interface Access {
-  readonly action: 'signIn' | 'signOut' | 'closeSession' | 'createCampaign' | 'openCampaign' | 'leaveCampaign' | 'downloadBackup' | Recorded
+  readonly action: 'signIn' | 'signOut' | 'closeSession' | 'createCampaign' | 'importCampaign' | 'openCampaign' | 'leaveCampaign' | 'downloadBackup' | Recorded
   readonly account: string
   readonly session: string
   /** The address, as the limits count it. */

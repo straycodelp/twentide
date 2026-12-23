@@ -45,13 +45,13 @@ export class TooHeavy extends Error {
 export const checkPackApart = (file: Omit<FileToCheck & { readonly kind: 'pack' }, 'kind'>, limits: CheckLimits, signal: AbortSignal): Promise<CheckedPack> =>
   checkApart({ kind: 'pack', ...file }, limits, signal) as Promise<CheckedPack>;
 
-export const checkBackupApart = (file: Omit<FileToCheck & { readonly kind: 'backup' }, 'kind'>, limits: CheckLimits, signal: AbortSignal): Promise<BackupInfo> =>
-  checkApart({ kind: 'backup', ...file }, limits, signal) as Promise<BackupInfo>;
+export const checkBackupApart = (file: Omit<FileToCheck & { readonly kind: 'backup' }, 'kind'>, limits: CheckLimits, signal: AbortSignal, program?: string): Promise<BackupInfo> =>
+  checkApart({ kind: 'backup', ...file }, limits, signal, program) as Promise<BackupInfo>;
 
-/** Runs this same program as the process of a check. `signal` kills it. */
-function checkApart(file: FileToCheck, { checkMemoryMb, checkMs }: CheckLimits, signal: AbortSignal): Promise<unknown> {
+/** Runs `program`, by default this same one, as the process of a check. `signal` kills it. */
+function checkApart(file: FileToCheck, { checkMemoryMb, checkMs }: CheckLimits, signal: AbortSignal, program = process.argv[1] ?? ''): Promise<unknown> {
   return new Promise((done, fail) => {
-    const child = fork(process.argv[1] ?? '', [], {
+    const child = fork(program, [], {
       execArgv: [`--max-old-space-size=${checkMemoryMb}`],
       env: childEnv(),
       stdio: ['ignore', 'ignore', 'ignore', 'ipc'],

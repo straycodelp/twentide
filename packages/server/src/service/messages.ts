@@ -21,10 +21,8 @@ export interface OpenCampaign {
   readonly create: NewCampaign | null
 }
 
-export interface NewCampaign {
-  readonly name: string
-  readonly dmName: string
-}
+/** A campaign with nothing in it, or that of the backup at the path `backup`, already checked. */
+export type NewCampaign = { readonly name: string, readonly dmName: string } | { readonly name: string, readonly backup: string };
 
 /** What a DM did that the record of access keeps. */
 export type Recorded = 'restoreBackup' | 'addPack' | 'removePack';

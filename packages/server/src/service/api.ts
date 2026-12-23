@@ -5,6 +5,7 @@ import { SECURITY_HEADERS } from '../http.ts';
 import { readEmail, type SignedIn } from './accounts.ts';
 import { CampaignRefused } from './campaigns.ts';
 import { TooManyCampaigns, type Maker, type ServiceDatabase } from './database.ts';
+import { NoSuchImport } from './imports.ts';
 import type { NewCampaign } from './messages.ts';
 import { SESSION_COOKIE, type Entered, type SignIns, type SignInSecrets } from './sign-in.ts';
 
@@ -26,6 +27,8 @@ export interface ApiOptions {
   /** Counts one more attempt of this client to sign in; false when it made too many. */
   readonly mayTry: (client: string) => boolean
   readonly create: (input: NewCampaign, maker: Maker) => Promise<{ readonly slug: string }>
+  /** Makes a campaign from a backup the account sent. */
+  readonly importBackup: (backup: string, maker: Maker) => Promise<{ readonly slug: string }>
   /** The session is over: what it holds open must end. */
   readonly closed: (session: string) => void
 }
@@ -95,6 +98,7 @@ export class Api {
     'POST sign-out': (call) => this.#signOut(call),
     'POST sessions/close': (call) => this.#closeSessions(call),
     'POST campaigns': (call) => this.#create(call),
+    'POST campaigns/import': (call) => this.#import(call),
   };
 
   constructor(options: ApiOptions) {
@@ -190,17 +194,27 @@ export class Api {
     return found;
   }
 
-  async #create({ body, signedIn, client }: Call): Promise<unknown> {
+  #create(call: Call): Promise<unknown> {
+    const input = { name: readName(call.body, 'name'), dmName: readName(call.body, 'dmName') };
+    return this.#make(call, 'createCampaign', (maker) => this.#options.create(input, maker));
+  }
+
+  #import(call: Call): Promise<unknown> {
+    const backup = readText(call.body, 'backup');
+    return this.#make(call, 'importCampaign', (maker) => this.#options.importBackup(backup, maker));
+  }
+
+  async #make({ body, signedIn, client }: Call, action: 'createCampaign' | 'importCampaign', make: (maker: Maker) => Promise<{ readonly slug: string }>): Promise<unknown> {
     const { session, account } = await signedIn();
     const operation = readText(body, 'operation');
     if (!OPERATION.test(operation)) throw new Refused(400, 'operation');
-    const input = { name: readName(body, 'name'), dmName: readName(body, 'dmName') };
     try {
-      const { slug } = await this.#options.create(input, { account: account.id, operation });
-      this.#options.database.accounts.record({ action: 'createCampaign', account: account.id, session, client, campaign: slug });
+      const { slug } = await make({ account: account.id, operation });
+      this.#options.database.accounts.record({ action, account: account.id, session, client, campaign: slug });
       return { slug };
     } catch (error) {
       if (error instanceof TooManyCampaigns) throw new Refused(403, 'campaigns');
+      if (error instanceof NoSuchImport) throw new Refused(409, 'backup');
       if (!(error instanceof CampaignRefused)) throw error;
       if (error.cause) console.error('a campaign was not made:', error.cause);
       throw new Refused(503, error.refusal);

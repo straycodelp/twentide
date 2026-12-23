@@ -6,6 +6,8 @@ import type { Page } from '@playwright/test';
 import { answerDialogs, campaignWithCharacter, chooseFile, either, expect, openBrowserDm, openSection, test } from './app.ts';
 
 const RESTORE = either('Restore', 'Ripristina');
+/** For what the server starts a process to do. */
+const SERVER = { timeout: 25_000 };
 
 async function openBackups(dm: Page): Promise<void> {
   await openSection(dm, /^(Campaign settings|Impostazioni campagna|Campaign|Campagna)/);
@@ -28,16 +30,12 @@ test('move: a campaign is taken from the PC to a server, and back', async ({ pro
     await expect(pc.locator('.shell')).toHaveCount(0);
     await shot('move-pc-moved');
 
-    await web.locator('form input').nth(0).fill('New');
-    await web.locator('form input').nth(1).fill('Sam');
-    await web.locator('button[type=submit]').click();
-    await openBackups(web);
     await shot('move-web', web);
-    await chooseFile(web, join(folder, 'out.twentide-backup'), () => web.getByRole('button', { name: either('Restore from a backup…', 'Ripristina da un backup…') }).click());
-    await expect(web.getByRole('alertdialog')).toContainText('La Rocca');
+    await chooseFile(web, join(folder, 'out.twentide-backup'), () => web.getByRole('button', { name: either('Import from a backup…', 'Importa da un backup…') }).click());
+    await expect(web.getByRole('alertdialog')).toContainText('La Rocca', SERVER);
     await shot('move-web-confirm', web);
-    await web.getByRole('alertdialog').getByRole('button', { name: RESTORE }).click();
-    await expect(web).toHaveTitle('La Rocca · Twentide');
+    await web.getByRole('alertdialog').getByRole('button', { name: either('Import', 'Importa') }).click();
+    await expect(web).toHaveTitle('La Rocca · Twentide', SERVER);
     await openSection(web, either('Characters', 'Personaggi'));
     await expect(web.locator('button', { hasText: 'Vex' }).first()).toBeVisible();
 
@@ -51,6 +49,10 @@ test('move: a campaign is taken from the PC to a server, and back', async ({ pro
     }), back);
     await web.getByRole('button', { name: either('Save a backup…', 'Salva un backup…') }).click();
     expect(await name).toMatch(/^completed La-Rocca_.*\.twentide-backup$/);
+    await chooseFile(web, back, () => web.getByRole('button', { name: either('Restore from a backup…', 'Ripristina da un backup…') }).click());
+    await expect(web.getByRole('alertdialog')).toContainText('La Rocca', SERVER);
+    await web.getByRole('alertdialog').getByRole('button', { name: RESTORE }).click();
+    await expect(web.getByRole('alertdialog')).toHaveCount(0, SERVER);
     await openSection(web, /^(App settings|Impostazioni app|App)$/);
     await web.getByRole('link', { name: either('Your campaigns', 'Le tue campagne') }).click();
     await expect(web.getByRole('button', { name: either('Open La Rocca', 'Apri La Rocca') })).toBeVisible();

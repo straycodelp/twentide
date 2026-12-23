@@ -34,7 +34,7 @@ beforeEach(async () => {
   closed.mockReset();
   create.mockReset().mockResolvedValue({ slug: 'made' });
   const signIns = database.signIns({ origin: ORIGIN, secret: 'S'.repeat(43), registration: 'invite', emailsPerDay: EMAILS_PER_DAY });
-  const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => void sent.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, closed });
+  const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => void sent.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported' }), closed });
   server = createServer((request, response) => void api.answer(request, response, (request.url ?? '').slice(API_PATH.length)));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 });

@@ -1,10 +1,12 @@
 // The files a DM sends to a campaign and takes from it, passed on to its process: who may, how big, how many at once.
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
-import { BACKUP_FILE_MAX, PACK_FILE_MAX } from '../bridge.ts';
+import { BackupError } from '../backup.ts';
+import { BACKUP_FILE_MAX, PACK_FILE_MAX, type PickedCampaign } from '../bridge.ts';
 import { DM_PATH, SECURITY_HEADERS } from '../http.ts';
 import type { SignedIn } from './accounts.ts';
 import { FILE_NAME_HEADER } from './campaign-files.ts';
 import { CampaignRefused, type Hold } from './campaigns.ts';
+import { TooHeavy } from './check-file.ts';
 
 export interface TransferLimits {
   /** Files on their way at once, or being checked; one at a time for each account. */
@@ -18,10 +20,18 @@ export interface TransferOptions {
   /** Whose request it is when they are a DM of the campaign, or the status that refuses it. */
   readonly admit: (request: IncomingMessage, slug: string) => Promise<SignedIn | number>
   readonly hold: (slug: string) => Promise<Hold>
+  /** The same, for a backup to make a campaign from: 409 when the account can have no more. */
+  readonly admitNew: (request: IncomingMessage) => Promise<SignedIn | number>
+  /** Reads the backup in the request and checks it. `signal`: who sent it left. */
+  readonly take: (dm: SignedIn, request: IncomingMessage, signal: AbortSignal) => Promise<PickedCampaign>
   /** A backup went out whole. */
   readonly taken: (request: IncomingMessage, dm: SignedIn, slug: string) => void
 }
 
+/** Where a backup is sent to make a campaign from. */
+export const IMPORT_PATH = '/api/campaigns/backup';
+/** The words for who may not ask. */
+const REFUSED: Readonly<Record<number, string>> = { 401: 'signedOut', 409: 'campaigns' };
 /** The address of a file of a campaign. */
 const CAMPAIGN_FILE = new RegExp(`^/c/([^/]+)${DM_PATH}/(pack|backup)$`);
 const LARGEST: Readonly<Record<string, number>> = { pack: PACK_FILE_MAX, backup: BACKUP_FILE_MAX };
@@ -30,6 +40,16 @@ const HEADERS = ['content-type', 'content-length', 'content-disposition', 'cache
 
 const kept = (headers: IncomingMessage['headers']): Record<string, string | string[]> =>
   Object.fromEntries(HEADERS.flatMap((name) => (headers[name] === undefined ? [] : [[name, headers[name]]])));
+
+function reply(response: ServerResponse, status: number, value: unknown): void {
+  response.writeHead(status, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(value));
+}
+
+function refuse(request: IncomingMessage, response: ServerResponse, status: number, error: string, detail?: string): void {
+  // What is left of a file refused is not waited for.
+  if (!request.complete) response.setHeader('Connection', 'close');
+  reply(response, status, { error, detail });
+}
 
 export class Transfers {
   readonly #options: TransferOptions;
@@ -46,42 +66,75 @@ export class Transfers {
     return slug !== undefined && file !== undefined ? { slug, file } : null;
   }
 
+  /** Passes a file on to its campaign, or from it. */
   async answer(request: IncomingMessage, response: ServerResponse, { slug, file }: { readonly slug: string, readonly file: string }): Promise<void> {
-    const refuse = (status: number, error: string): void => {
-      // What is left of a file refused is not waited for.
-      if (!request.complete) response.setHeader('Connection', 'close');
-      response.writeHead(status, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ error }));
-    };
     const sends = request.method === 'POST';
-    if (!sends && !(request.method === 'GET' && file === 'backup')) return refuse(405, 'method');
-    const dm = await this.#options.admit(request, slug);
-    if (typeof dm === 'number') return refuse(dm, dm === 401 ? 'signedOut' : 'refused');
-    if (sends) {
+    if (!sends && !(request.method === 'GET' && file === 'backup')) return refuse(request, response, 405, 'method');
+    const { admit, hold, taken } = this.#options;
+    await this.#one(request, response, { admit: () => admit(request, slug), largest: sends ? (LARGEST[file] ?? 0) : null }, async (dm) => {
+      const { socket, release } = await hold(slug);
+      try {
+        if (response.destroyed) return;
+        const whole = await this.#pass(request, response, socket, `${DM_PATH}/${file}`);
+        if (whole && !sends) taken(request, dm, slug);
+      } finally {
+        release();
+      }
+    });
+  }
+
+  /** Takes a backup to make a campaign from, and says what it holds. */
+  async receive(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (request.method !== 'POST') return refuse(request, response, 405, 'method');
+    const { admitNew, take, limits } = this.#options;
+    await this.#one(request, response, { admit: () => admitNew(request), largest: BACKUP_FILE_MAX }, async (dm) => {
+      const gone = new AbortController();
+      const late = setTimeout(() => response.destroy(), limits.transferMs);
+      response.once('close', () => gone.abort());
+      try {
+        reply(response, 200, await take(dm, request, gone.signal));
+      } catch (error) {
+        if (response.destroyed) return;
+        if (error instanceof BackupError) return refuse(request, response, 422, 'notBackup', error.message);
+        if (!(error instanceof TooHeavy)) throw error;
+        console.error('a backup was not checked:', error);
+        refuse(request, response, 422, 'tooHeavy');
+      } finally {
+        clearTimeout(late);
+      }
+    });
+  }
+
+  /** Does `work` for who may ask it, one file at a time for each account. `largest` is null when none is sent. */
+  async #one(
+    request: IncomingMessage,
+    response: ServerResponse,
+    { admit, largest }: { readonly admit: () => Promise<SignedIn | number>, readonly largest: number | null },
+    work: (dm: SignedIn) => Promise<void>,
+  ): Promise<void> {
+    const dm = await admit();
+    if (typeof dm === 'number') return refuse(request, response, dm, REFUSED[dm] ?? 'refused');
+    if (largest !== null) {
       // Said before it comes, and held to by the parser: nothing longer is read.
       const { 'content-length': length } = request.headers;
-      if (length === undefined) return refuse(411, 'length');
-      if (Number(length) > (LARGEST[file] ?? 0)) return refuse(413, 'tooBig');
+      if (length === undefined) return refuse(request, response, 411, 'length');
+      if (Number(length) > largest) return refuse(request, response, 413, 'tooBig');
     }
     const account = dm.account.id;
-    if (this.#busy.has(account)) return refuse(429, 'busy');
-    if (this.#busy.size >= this.#options.limits.transfers) return refuse(503, 'busy');
+    if (this.#busy.has(account)) return refuse(request, response, 429, 'busy');
+    if (this.#busy.size >= this.#options.limits.transfers) return refuse(request, response, 503, 'busy');
     this.#busy.add(account);
-    let hold: Hold | null = null;
     try {
-      hold = await this.#options.hold(slug);
-      if (response.destroyed) return;
-      const whole = await this.#pass(request, response, hold.socket, `${DM_PATH}/${file}`);
-      if (whole && !sends) this.#options.taken(request, dm, slug);
+      await work(dm);
     } catch (error) {
       if (error instanceof CampaignRefused) {
-        if (error.cause) console.error(`campaign ${slug}:`, error.cause);
-        return refuse(503, error.refusal);
+        if (error.cause) console.error('a campaign did not open for a file:', error.cause);
+        return refuse(request, response, 503, error.refusal);
       }
       console.error(error);
       if (response.headersSent) response.destroy();
-      else refuse(500, 'failed');
+      else refuse(request, response, 500, 'failed');
     } finally {
-      hold?.release();
       this.#busy.delete(account);
     }
   }

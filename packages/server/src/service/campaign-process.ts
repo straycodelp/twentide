@@ -99,7 +99,8 @@ async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks
     },
   });
   await desk.start();
-  if (create) await desk.create(create);
+  if (create && 'backup' in create) await desk.restoreBackup((await desk.checkBackup(create.backup)).id);
+  else if (create) await desk.create(create);
   const { phase, failure } = desk.snapshot();
   if (phase !== 'open') console.error(`the campaign did not open: ${failure?.detail ?? phase}`);
   const dm = new DmChannel(desk, { folder: dir, done: (by, action) => void tell({ t: 'done', by, action }) });

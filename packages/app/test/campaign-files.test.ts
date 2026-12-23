@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { BACKUP_FILE_MAX, PACK_FILE_MAX } from '@twentide/server/bridge';
 import { DATABASE_FILE, ServiceDatabase } from '../../server/src/service/index.ts';
-import { newCharacter, online, ORIGIN, TestService, type Device, type Dm } from './service-dm.ts';
+import { newCharacter, newOperation, online, ORIGIN, TestService, type Device, type Dm } from './service-dm.ts';
 
 const bytes = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value));
 const pack = bytes({
@@ -160,6 +160,87 @@ describe('the files of a campaign', () => {
     }
     expect(transfersOf(sam)).toEqual([]);
     expect(running.service.running.get(sam.slug)).toBe(pid);
+  });
+});
+
+describe('a campaign made from a backup', () => {
+  const importsOf = (): string[] => {
+    const folder = join(running.dir, 'imports');
+    return existsSync(folder) ? readdirSync(folder) : [];
+  };
+  const slugs = (): string[] => readdirSync(join(running.dir, 'campaigns')).toSorted();
+  const send = (cookie: string, body: Uint8Array, headers: Record<string, string> = {}): Promise<Response> =>
+    fetch(`http://127.0.0.1:${running.port}/api/campaigns/backup`, { method: 'POST', headers: { origin: ORIGIN, cookie, ...headers }, body: new Uint8Array(body) });
+  const make = (cookie: string, backup: string, operation = newOperation()): Promise<Response> => running.post('campaigns/import', { operation, backup }, cookie);
+  let backup: Uint8Array;
+
+  beforeAll(async () => {
+    const device: Device = {};
+    const { bridge } = running.screens(sam, device);
+    await online(bridge);
+    await newCharacter(bridge);
+    await bridge.backupNow();
+    bridge.stop();
+    backup = device.backup ?? new Uint8Array();
+  });
+
+  it('has its name and characters, is made once for each request, and leaves no file', async () => {
+    const cookie = await running.signIn('lee@example.com');
+    const before = slugs();
+    const sent = await send(cookie, backup);
+    expect(sent.status).toBe(200);
+    const { id, name, lastChange } = (await sent.json()) as { id: string, name: string, lastChange: string };
+    expect([name, Date.parse(lastChange) > 0]).toEqual(['Of sam@example.com', true]);
+    // Nothing exists until the DM confirms.
+    expect([slugs(), await namesOf(cookie)]).toEqual([before, []]);
+    const operation = newOperation();
+    const [one, two] = await Promise.all([make(cookie, id, operation), make(cookie, id, operation)]);
+    const { slug } = (await one.json()) as { slug: string };
+    expect(await two.json()).toEqual({ slug });
+    expect(await (await make(cookie, id, operation)).json()).toEqual({ slug });
+    expect(await namesOf(cookie)).toEqual(['Of sam@example.com']);
+    expect(importsOf()).toEqual([]);
+    const { bridge } = running.screens({ cookie, slug });
+    await online(bridge);
+    const { view } = await bridge.snapshot();
+    expect(view?.kind === 'dm' && Object.values(view.state.characters).map((c) => c.name)).toContain('Vex');
+    bridge.stop();
+    expect(actionsOf('lee@example.com')).toContain('importCampaign');
+    // Used up: another request finds nothing.
+    expect((await make(cookie, id)).status).toBe(409);
+  });
+
+  it('is not made from what does not open, of another account, or past the limit', async () => {
+    const cookie = await running.signIn('max@example.com');
+    const before = slugs();
+    const wrong = await send(cookie, new TextEncoder().encode('not a database'));
+    expect([wrong.status, await wrong.json()]).toEqual([422, { error: 'notBackup', detail: expect.not.stringMatching(/imports|twentide-remote/) }]);
+    expect((await send('', backup)).status).toBe(401);
+    expect((await send(cookie, backup, { origin: 'https://evil.example' })).status).toBe(403);
+    const { id } = (await (await send(cookie, backup)).json()) as { id: string };
+    expect((await make(sam.cookie, id)).status).toBe(409);
+    // A second one sent takes the place of the first.
+    const { id: second } = (await (await send(cookie, backup)).json()) as { id: string };
+    expect(importsOf()).toEqual([second]);
+    expect((await make(cookie, id)).status).toBe(409);
+    expect(slugs()).toEqual(before);
+    for (const name of ['a', 'b', 'c']) expect((await running.post('campaigns', { operation: newOperation(), name, dmName: 'Max' }, cookie)).status).toBe(200);
+    expect((await make(cookie, second)).status).toBe(403);
+    expect(await (await send(cookie, backup)).json()).toEqual({ error: 'campaigns' });
+  });
+
+  it('leaves nothing when it cannot be made, and the file is there to try again', async () => {
+    const cookie = await running.signIn('noa@example.com');
+    const { id } = (await (await send(cookie, backup)).json()) as { id: string };
+    const before = slugs();
+    const path = join(running.dir, 'imports', id, 'file');
+    const whole = readFileSync(path);
+    writeFileSync(path, 'broken');
+    expect((await make(cookie, id)).status).toBe(503);
+    expect([slugs(), await namesOf(cookie)]).toEqual([before, []]);
+    writeFileSync(path, whole);
+    expect((await make(cookie, id)).status).toBe(200);
+    expect(await namesOf(cookie)).toEqual(['Of sam@example.com']);
   });
 });
 

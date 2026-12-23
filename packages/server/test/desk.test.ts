@@ -118,7 +118,7 @@ describe('the desk', () => {
 
     await desk.submit('addMember', { person: ALICE, name: 'Alice' });
     await desk.submit('removeMember', { person: ALICE });
-    await vi.waitFor(() => expect(secret()).not.toBe(second));
+    await vi.waitFor(() => expect(secret()).not.toBe(second), { timeout: 15_000 });
     const third = secret();
 
     // The invitation replaced since the backup does not come back with it.

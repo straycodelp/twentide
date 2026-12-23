@@ -16,10 +16,11 @@ import { ServiceDatabase, TooManyCampaigns, type Maker } from './database.ts';
 import { forwardUpgrade, refuseUpgrade } from './forward.ts';
 import { accountsSecret, campaignKeys, type ServiceKey } from './keys.ts';
 import { takeLock, type Lock } from './lock.ts';
+import { Imports } from './imports.ts';
 import type { NewCampaign } from './messages.ts';
 import type { Registration, SignIns } from './sign-in.ts';
 import type { CheckLimits } from './check-file.ts';
-import { Transfers, type TransferLimits } from './transfers.ts';
+import { IMPORT_PATH, Transfers, type TransferLimits } from './transfers.ts';
 import { WorkerProcess, type Told, type WorkerLimits } from './worker-process.ts';
 
 /** How long the service that had the data before may take to let it go. */
@@ -130,6 +131,7 @@ export class Service {
   /** Who is behind each of them, by the name its campaign knows it by. */
   readonly #known = new Map<string, Omit<Access, 'action'>>();
   readonly #transfers: Transfers;
+  readonly #imports: Imports;
   readonly #recheck: ReturnType<typeof setInterval>;
   readonly #files: (request: IncomingMessage, response: ServerResponse) => void;
   #warned = false;
@@ -157,11 +159,15 @@ export class Service {
         if (allowed) this.#tries.leave(client);
         return allowed;
       },
-      create: (input, maker) => this.#createOnce(input, maker),
+      create: (input, maker) => this.#makeOnce(maker, () => this.create(input, maker)),
+      importBackup: (backup, maker) => this.#makeOnce(maker, () => this.#imports.use(maker.account, backup, ({ path, name }) => this.create({ name, backup: path }, maker))),
       closed: (session) => this.#endDms((dm) => dm.session === session),
     });
+    this.#imports = new Imports({ folder: join(options.dir, 'imports'), worker: options.worker, keys: options.keys, packs: options.packs, code: options.code, limits });
     this.#transfers = new Transfers({
       limits,
+      admitNew: (request) => this.#admitImport(request),
+      take: (dm, request, signal) => this.#imports.take(dm.account.id, request, signal),
       admit: (request, slug) => this.#admitTransfer(request, slug),
       hold: (slug) => this.#campaigns.hold(slug, { asDm: true }),
       taken: (request, dm, slug) => database.accounts.record({ action: 'downloadBackup', account: dm.account.id, session: dm.session, client: this.#clientOf(request), campaign: slug }),
@@ -217,17 +223,22 @@ export class Service {
   }
 
   /** Makes the campaign of a request, or finds the one it already made. */
-  #createOnce(input: NewCampaign, maker: Maker): Promise<{ readonly slug: string }> {
+  #makeOnce(maker: Maker, make: () => Promise<{ readonly slug: string }>): Promise<{ readonly slug: string }> {
     const made = this.#database.madeBy(maker);
     if (made !== null) return Promise.resolve({ slug: made });
     const key = `${maker.account}/${maker.operation}`;
     const already = this.#making.get(key);
     if (already) return already;
-    const beingMade = [...this.#making.keys()].filter((k) => k.startsWith(`${maker.account}/`)).length;
-    if (this.#database.madeCount(maker.account) + beingMade >= this.#accountCampaigns) return Promise.reject(new TooManyCampaigns('too many campaigns'));
-    const making = this.create(input, maker).finally(() => this.#making.delete(key));
+    if (!this.#mayMake(maker.account)) return Promise.reject(new TooManyCampaigns('too many campaigns'));
+    const making = make().finally(() => this.#making.delete(key));
     this.#making.set(key, making);
     return making;
+  }
+
+  /** Whether `account` may have one more campaign. */
+  #mayMake(account: string): boolean {
+    const beingMade = [...this.#making.keys()].filter((k) => k.startsWith(`${account}/`)).length;
+    return this.#database.madeCount(account) + beingMade < this.#accountCampaigns;
   }
 
   /** The campaign exists once it is in the service's database: a folder without it is what a failure left. */
@@ -257,6 +268,7 @@ export class Service {
     for (const socket of this.#connections) socket.destroy();
     await closed;
     await Promise.all(this.#connecting);
+    this.#imports.stop();
     this.#database.close();
     rmSync(this.#sockets, { recursive: true, force: true });
     this.#lock.release();
@@ -302,6 +314,7 @@ export class Service {
   /** The app is the same everywhere: under a campaign's address its files are asked for there. */
   #page(request: IncomingMessage, response: ServerResponse): void {
     const pathname = pathOf(request) ?? '';
+    if (pathname === IMPORT_PATH) return this.#serve(this.#transfers.receive(request, response), request.socket);
     if (pathname.startsWith(API_PATH)) return void this.#api.answer(request, response, pathname.slice(API_PATH.length));
     if (pathname === '/') return void response.writeHead(302, { ...SECURITY_HEADERS, Location: ACCOUNT_PATH }).end();
     const file = Transfers.read(pathname);
@@ -378,6 +391,14 @@ export class Service {
     if (!this.#database.accounts.isDm(slug, dm.account.id)) return 404;
     this.#dms.set(request.socket, { slug, dm });
     return dm;
+  }
+
+  /** Who sends a backup to make a campaign from; told before it is sent that no more can be made. */
+  async #admitImport(request: IncomingMessage): Promise<SignedIn | number> {
+    if (request.headers.origin !== this.#options.origin) return 403;
+    const dm = await this.#signIns.signedIn(request.headers.cookie);
+    if (!dm) return 401;
+    return this.#mayMake(dm.account.id) ? dm : 409;
   }
 
   async #connect(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {

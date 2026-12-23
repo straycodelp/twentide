@@ -36,7 +36,7 @@ export class ApiError extends Error {
 }
 
 /** The refusals a page has words for; the rest is a failure. */
-const KNOWN = ['email', 'tooMany', 'wrong', 'signedOut', 'full', 'campaigns', 'name', 'dmName'] as const;
+const KNOWN = ['email', 'tooMany', 'wrong', 'signedOut', 'full', 'campaigns', 'name', 'dmName', 'backup'] as const;
 export type Problem = (typeof KNOWN)[number] | 'failed' | 'unreachable';
 
 export function problemOf(failure: unknown): Problem {
@@ -71,5 +71,8 @@ export const closeOtherSessions = (): Promise<unknown> => ask('sessions/close', 
 
 /** Asked again with the same `operation`, the same campaign is found rather than a second one made. */
 export const createCampaign = (operation: string, name: string, dmName: string): Promise<{ readonly slug: string }> => ask('campaigns', { operation, name, dmName });
+
+/** Makes a campaign from the backup sent as `backup` (see files.ts), once for each `operation`. */
+export const importCampaign = (operation: string, backup: string): Promise<{ readonly slug: string }> => ask('campaigns/import', { operation, backup });
 
 export const newOperation = (): string => toBase64Url(crypto.getRandomValues(new Uint8Array(16)));

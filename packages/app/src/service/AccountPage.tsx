@@ -8,6 +8,7 @@ import { Status } from '../ui/gate.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { Btn, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 import { createCampaign, newOperation, signOut, type Campaign } from './api.ts';
+import { ImportCampaign } from './ImportCampaign.tsx';
 import { Sessions } from './Sessions.tsx';
 import { Unreachable } from './Unreachable.tsx';
 import { useAccount } from './useAccount.ts';
@@ -62,7 +63,6 @@ function NewCampaign() {
         {t('dm.new.dmName')}
         <input value={dmName} maxLength={NAME_MAX} onChange={(e) => typed(setDmName)(e.target.value)} />
       </label>
-      <p className="m-0 text-sm text-muted-foreground">{t('web.campaigns.fromPc')}</p>
       {problem && <Warning>{t(`web.problem.${problem}`)}</Warning>}
       <Btn type="submit" variant="primary" className="self-start" disabled={busy || !name.trim() || !dmName.trim()}>
         {t('dm.new.create')}
@@ -91,6 +91,10 @@ export function AccountPage() {
       <Panel>
         <PanelHeader title={t('web.campaigns.new')} />
         <NewCampaign />
+      </Panel>
+      <Panel>
+        <PanelHeader title={t('web.import.title')} />
+        <ImportCampaign />
       </Panel>
       <Panel>
         <PanelHeader
