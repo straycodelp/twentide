@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Smartphone } from 'lucide-react';
-import type { DeskSnapshot } from '@twentide/server/bridge';
+import type { DeskBridge, DeskSnapshot } from '@twentide/server/bridge';
 import type { CampaignState } from '@twentide/core';
 import { personId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Badge, Btn, PageHeader, Panel, PanelHeader, Switch, Warning } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { Devices } from './Devices.tsx';
 import { InviteLink } from './InviteLink.tsx';
 import { likelyPlayer } from './likely-player.ts';
 import { PlayerCharacters } from './PlayerCharacters.tsx';
@@ -128,7 +129,8 @@ function KnownDevices({ server }: { readonly server: ServerDesk }) {
   );
 }
 
-export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork, server }: {
+export function Players({ bridge, snapshot, state, run, refuse, listenOn, trustNetwork, server }: {
+  readonly bridge: DeskBridge
   readonly snapshot: DeskSnapshot
   readonly state: CampaignState
   readonly run: Run
@@ -138,7 +140,6 @@ export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork, 
   readonly server?: ServerDesk | undefined
 }) {
   const { t } = useI18n();
-  const devices = Object.values(state.devices).filter((d) => !d.revoked);
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t('dm.tab.join')} />
@@ -183,8 +184,8 @@ export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork, 
                 <li key={id} className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
                   <span className="flex-1 font-medium">{m.name}</span>
                   <Badge tone={m.role === 'dm' ? 'accent' : 'neutral'}>{t(m.role === 'dm' ? 'dm.members.dm' : 'dm.members.player')}</Badge>
-                  {m.role === 'player' && <span className="text-sm text-muted-foreground">{t('dm.members.devices', { count: devices.filter((d) => d.person === id).length })}</span>}
                   {m.role === 'player' && <PlayerCharacters person={id} name={m.name} state={state} run={run} />}
+                  {m.role === 'player' && <Devices bridge={bridge} person={id} name={m.name} devices={state.devices} accounts={server !== undefined} run={run} />}
                 </li>
               ))}
             </ul>

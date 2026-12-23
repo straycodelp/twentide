@@ -128,7 +128,7 @@ export interface SessionInfo {
 
 /** An event of the record of access. */
 export interface Access {
-  readonly action: 'signIn' | 'wrongCode' | 'limit' | 'signOut' | 'closeSession' | 'createCampaign' | 'importCampaign' | 'openCampaign' | 'leaveCampaign' | 'playCampaign' | 'admitKnown' | 'askKnown' | 'downloadBackup' | Recorded
+  readonly action: 'signIn' | 'wrongCode' | 'limit' | 'signOut' | 'closeSession' | 'createCampaign' | 'importCampaign' | 'openCampaign' | 'leaveCampaign' | 'playCampaign' | 'unlinkCampaign' | 'relinkCampaign' | 'admitKnown' | 'askKnown' | 'downloadBackup' | Recorded
   /** Null when nobody is signed in, and the address typed has no account. */
   readonly account: string | null
   readonly session: string | null

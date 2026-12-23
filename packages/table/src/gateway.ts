@@ -266,6 +266,11 @@ export class Gateway {
     return [...this.#sessions].filter((s) => !s.admitted).map((s) => ({ key: s.key, name: s.name, code: s.code }));
   }
 
+  /** Whether an admitted device is at the table now; `id` as the state names it. */
+  isConnected(id: string): boolean {
+    return [...this.#sessions].some((s) => s.admitted && s.id === id);
+  }
+
   get alerts(): JoinAlerts {
     return { attempts: this.#attempts, collisions: this.#collisions, suspicious: this.#attempts >= ATTEMPTS_ALERT };
   }

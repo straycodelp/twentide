@@ -25,7 +25,9 @@ import {
   type Storage,
 } from '@twentide/core';
 import { Gateway, Table, type Processor, type Renderer } from '@twentide/table';
+import type { MemberDevice } from './bridge.ts';
 import { genesisHashOf, openKeys, readCampaign, type CampaignKeys, type CampaignRecord } from './campaign.ts';
+import { memberDevices, revokedByDm } from './devices.ts';
 import { addedPacks, AddPackError, checkPackFile, checkRemoval, dropPack, keepPack, type CheckedPack, type PackFile } from './packs.ts';
 import { lastingSecret, newSecret, openingSecret, secretEntry } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
@@ -262,6 +264,17 @@ export class Host {
   /** What happened at the table, oldest first. */
   history(): Promise<HistoryEntry[]> {
     return this.#history();
+  }
+
+  /** The players' devices that may enter. */
+  async devices(): Promise<MemberDevice[]> {
+    const facts = await this.#storage.readFacts(null);
+    return memberDevices(this.table.state, facts, (id) => this.gateway.isConnected(id));
+  }
+
+  /** Whether the DM revoked a device of `person`. */
+  async distrusts(person: PersonId): Promise<boolean> {
+    return revokedByDm(this.table.state, await this.#storage.readFacts(null), person);
   }
 
   /** The monsters taken out of the order of the fight that is on, from the whole log. */

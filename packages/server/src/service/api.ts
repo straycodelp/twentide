@@ -116,6 +116,8 @@ export class Api {
     'POST campaigns': (call) => this.#create(call),
     'POST campaigns/import': (call) => this.#import(call),
     'POST campaigns/invitation': (call) => this.#invitation(call),
+    'POST campaigns/unlink': (call) => this.#link(call, 'unlink'),
+    'POST campaigns/relink': (call) => this.#link(call, 'relink'),
     'POST campaigns/admit-known': (call) => this.#admitKnown(call),
   };
 
@@ -201,6 +203,7 @@ export class Api {
       email: account.email,
       campaigns: database.campaignsOf(account.id),
       playing: database.players.campaignsOf(account.id),
+      unlinked: database.players.unlinkedFrom(account.id),
       sessions: database.accounts.sessions(account.id).map((s) => ({ ...s, current: s.id === session })),
     };
   }
@@ -266,6 +269,15 @@ export class Api {
     }
     if (!found) throw new Refused(404, 'campaign');
     return found;
+  }
+
+  /** Takes the account off the player it is in a campaign, or lets it be tied again. The devices already in stay: they are the campaign's. */
+  async #link({ body, signedIn, client }: Call, change: 'unlink' | 'relink'): Promise<void> {
+    const { session, account } = await signedIn();
+    const { accounts, players } = this.#options.database;
+    const slug = readText(body, 'campaign');
+    if (!players[change](slug, account.id)) throw new Refused(404, 'campaign');
+    accounts.record({ action: `${change}Campaign`, account: account.id, session, client, campaign: slug });
   }
 
   /** The DM says whether a new device of a player's account enters by itself. */

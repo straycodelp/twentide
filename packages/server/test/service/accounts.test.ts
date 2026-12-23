@@ -217,6 +217,46 @@ describe('the database', () => {
     }
   });
 
+  it('opens that of the fourth version, with who plays where', () => {
+    const older = join(dir, 'older.db');
+    new ServiceDatabase(older).close();
+    const old = new DatabaseSync(older);
+    old.exec(`
+      ALTER TABLE players DROP COLUMN unlinked;
+      INSERT INTO campaigns (slug, created, name) VALUES ('a', '2026-12-23T00:00:00.000Z', 'The Keep');
+      INSERT INTO accounts (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('1', '', '${SAM}', 0, '2026-12-23T00:00:00.000Z', '2026-12-23T00:00:00.000Z');
+      INSERT INTO players (campaign, account, person, name) VALUES ('a', '1', 'p', 'Alice');
+      PRAGMA user_version = 4;
+    `);
+    old.close();
+    for (let i = 0; i < 2; i++) {
+      const opened = new ServiceDatabase(older);
+      expect(opened.players.campaignsOf('1')).toEqual([{ slug: 'a', name: 'The Keep', player: 'Alice' }]);
+      opened.close();
+    }
+  });
+
+  it('does not tie an account again to a player it was unlinked from until it asks, but to another', () => {
+    const opened = new ServiceDatabase(join(dir, 'unlinked.db'));
+    const { id } = opened.accounts.invite(SAM);
+    opened.addCampaign('a', 'The Keep', new Date(), null);
+    expect(opened.players.tie('a', id, { person: 'bob', name: 'Bob' })).toBe(true);
+    expect(opened.players.unlink('a', id)).toBe(true);
+    expect(opened.players.unlink('a', id)).toBe(false);
+    expect(opened.players.tie('a', id, { person: 'bob', name: 'Bob' })).toBe(false);
+    expect(opened.players.of('a', id)).toBeNull();
+    expect(opened.players.campaignsOf(id)).toEqual([]);
+    expect(opened.players.unlinkedFrom(id)).toEqual(['a']);
+    expect(opened.players.relink('a', id)).toBe(true);
+    expect(opened.players.relink('a', id)).toBe(false);
+    expect(opened.players.tie('a', id, { person: 'bob', name: 'Bob' })).toBe(true);
+    expect(opened.players.relink('a', id)).toBe(false);
+    expect(opened.players.unlink('a', id)).toBe(true);
+    expect(opened.players.tie('a', id, { person: 'alice', name: 'Alice' })).toBe(true);
+    expect(opened.players.of('a', id)).toEqual({ person: 'alice', name: 'Alice' });
+    opened.close();
+  });
+
   it('opens that of the second version, with its accounts and whose the campaigns are', async () => {
     const older = join(dir, 'older.db');
     const old = new DatabaseSync(older);

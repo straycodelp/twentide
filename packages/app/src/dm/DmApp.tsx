@@ -209,7 +209,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
         }}
       >
         <Fragment key={visit}>
-          {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} server={server} />}
+          {tab === 'join' && <Players bridge={bridge} snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} server={server} />}
           {tab === 'characters' && <Characters view={view} run={run} picked={character} onPick={setCharacter} />}
           {tab === 'encounters' && <Encounters view={view} run={run} onFight={() => setTab('fight')} />}
           {tab === 'fight' && <FightTab view={view} run={run} removed={() => bridge.removedMonsters()} />}

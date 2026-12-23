@@ -32,6 +32,8 @@ export interface Account {
   readonly email: string
   readonly campaigns: readonly Campaign[]
   readonly playing: readonly PlayingIn[]
+  /** The campaigns the account was unlinked from. */
+  readonly unlinked: readonly string[]
   readonly sessions: readonly Session[]
 }
 
@@ -89,6 +91,9 @@ export const createCampaign = (operation: string, name: string, dmName: string):
 export const importCampaign = (operation: string, backup: string): Promise<{ readonly slug: string }> => ask('campaigns/import', { operation, backup });
 /** The link to a campaign the account plays in, as it is now, and the name of the player. */
 export const invitationTo = (campaign: string): Promise<{ readonly invitation: string, readonly name: string }> => ask('campaigns/invitation', { campaign });
+/** The account is no longer the player it was in the campaign, until it is let in again from a device already there. */
+export const unlinkCampaign = (campaign: string): Promise<unknown> => ask('campaigns/unlink', { campaign });
+export const relinkCampaign = (campaign: string): Promise<unknown> => ask('campaigns/relink', { campaign });
 export const setAdmitKnown = (campaign: string, admit: boolean): Promise<unknown> => ask('campaigns/admit-known', { campaign, admit });
 
 export const newOperation = (): string => toBase64Url(crypto.getRandomValues(new Uint8Array(16)));

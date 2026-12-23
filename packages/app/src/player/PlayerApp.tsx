@@ -4,6 +4,7 @@ import { commandKey, type Character, type CharacterSummary, type DerivedSheet, t
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { SaveDialog } from '../shared/Concentration.tsx';
 import { ContentContext, useContent } from '../shared/content-context.ts';
+import { AccountLink } from './AccountLink.tsx';
 import { DueSavesContext } from '../shared/due-saves.ts';
 import { about } from '../shared/history-text.ts';
 import { commandLabel, NOTIFIED, reasonText, type Names } from '../shared/outcome.ts';
@@ -72,6 +73,12 @@ export function PlayerApp() {
     };
   }, [enter]);
 
+  /** The table takes this device's key no more: with another it asks the DM as a new device. */
+  const askAsNew = async (campaign: string): Promise<void> => {
+    await store?.renew(campaign);
+    location.reload();
+  };
+
   switch (start.step) {
     case 'loading':
       return <Status>{t('common.loading')}</Status>;
@@ -82,7 +89,7 @@ export function PlayerApp() {
     case 'name':
       return <NameForm invitation={start.invitation} known={start.known} onJoin={(name) => store && void enter(store, start.invitation, name)} />;
     case 'session':
-      return <Table session={start.session} />;
+      return <Table session={start.session} onRenew={() => void askAsNew(start.session.client.state.campaign)} />;
   }
 }
 
@@ -135,7 +142,7 @@ function useSingleTab(session: PlayerSession): void {
   }, [session]);
 }
 
-function Table({ session }: { readonly session: PlayerSession }) {
+function Table({ session, onRenew }: { readonly session: PlayerSession, readonly onRenew: () => void }) {
   const { t } = useI18n();
   useSyncExternalStore(session.subscribe, () => session.version);
   useSingleTab(session);
@@ -167,6 +174,11 @@ function Table({ session }: { readonly session: PlayerSession }) {
         <Btn variant="primary" onClick={retry}>
           {t('common.retry')}
         </Btn>
+        {status === 'refused' && (
+          <Btn variant="outline" onClick={onRenew}>
+            {t('join.askAgain')}
+          </Btn>
+        )}
       </Gate>
     );
   }
@@ -420,19 +432,6 @@ function OwnCharacter({ character, session, party, combat, waiting, experience }
         play={sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={send} />}
       />
     </div>
-  );
-}
-
-/** To the player's campaigns, and to signing in for who has not: this device is then known as theirs. */
-function AccountLink() {
-  const { t } = useI18n();
-  return (
-    <Panel className="flex flex-col gap-2 p-5">
-      <a href={ACCOUNT_PAGE} className="self-start underline">
-        {t('web.campaigns.title')}
-      </a>
-      <p className="m-0 text-sm text-muted-foreground">{t('web.account.playerHint')}</p>
-    </Panel>
   );
 }
 

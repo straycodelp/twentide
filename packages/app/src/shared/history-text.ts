@@ -1,5 +1,5 @@
 // What a line of the history or a request is about, in words, for the DM and for the players.
-import { noteOf, type CampaignState, type HistoryEntry, type HistoryTarget } from '@twentide/core';
+import { keyId, noteOf, type CampaignState, type HistoryEntry, type HistoryTarget } from '@twentide/core';
 import type { Content } from '../content.ts';
 import type { Translate } from '../i18n/index.ts';
 import { correctionText } from './correction-text.ts';
@@ -10,6 +10,8 @@ export interface Known {
   readonly characters: Readonly<Record<string, { readonly name: string, readonly inventory?: Readonly<Record<string, { readonly entry: string }>> }>>
   readonly stash?: { readonly inventory: Readonly<Record<string, { readonly entry: string }>> }
   /** The DM's alone. */
+  readonly members?: CampaignState['members']
+  readonly devices?: CampaignState['devices']
   readonly world?: CampaignState['world']
   readonly combat: { readonly combatants: Readonly<Record<string, { readonly kind: 'character', readonly character: string } | { readonly kind: 'monster', readonly name: string }>> } | null
 }
@@ -47,6 +49,12 @@ function madeOf(content: Content, items: unknown, locale: 'en' | 'it'): string |
   return parts.length > 0 ? parts.join(', ') : undefined;
 }
 
+/** The player a command is about, by themselves or by their device; undefined for one no longer in the campaign. */
+function memberOf({ members = {}, devices = {} }: Known, { person, device }: Readonly<Record<string, unknown>>): string | undefined {
+  const id = typeof person === 'string' ? person : typeof device === 'string' ? devices[keyId(device) ?? '']?.person : undefined;
+  return id === undefined || !Object.hasOwn(members, id) ? undefined : members[id]?.name;
+}
+
 /** The character and what else a command names, as words. */
 export function about(t: Translate, content: Content, known: Known, args: Readonly<Record<string, unknown>>, locale: 'en' | 'it'): string {
   // An import carries the whole character, under no id of this campaign.
@@ -69,7 +77,8 @@ export function about(t: Translate, content: Content, known: Known, args: Readon
   const entry = typeof args['entry'] === 'string' ? content.nameOf(args['entry'], locale) : undefined;
   const level = typeof args['level'] === 'number' ? t('sheet.slotLevel', { level: String(args['level']) }) : undefined;
   const numbers = ['amount', 'die', 'roll'].flatMap((k) => (typeof args[k] === 'number' || typeof args[k] === 'string' ? [String(args[k])] : []));
-  return [character ?? name, note, stash, hands, cls, subclass, entry, ...used, condition, level, item, quantity, madeOf(content, args['items'], locale), coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
+  const via = args['via'] === 'account' ? t('history.byAccount') : undefined;
+  return [character ?? name, name === undefined ? memberOf(known, args) : undefined, via, note, stash, hands, cls, subclass, entry, ...used, condition, level, item, quantity, madeOf(content, args['items'], locale), coins, ...numbers, ...correctionText(t, content.nameOf, args, locale)].filter(Boolean).join(' · ');
 }
 
 /** The targets of a command on several creatures, each with its amount; one gone from the fight is a question mark. */

@@ -9,6 +9,7 @@ export const CHANNELS = {
   listenOn: 'twentide:listenOn',
   retry: 'twentide:retry',
   history: 'twentide:history',
+  devices: 'twentide:devices',
   removedMonsters: 'twentide:removedMonsters',
   packs: 'twentide:packs',
   pickPack: 'twentide:pickPack',

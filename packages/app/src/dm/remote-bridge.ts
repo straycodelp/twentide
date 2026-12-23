@@ -108,6 +108,7 @@ export class RemoteBridge implements DeskBridge {
   refuse = (key: string): Promise<void> => this.#call('refuse', key);
   retry = (): Promise<void> => this.#call('retry');
   history = (): ReturnType<DeskBridge['history']> => this.#call('history');
+  devices = (): ReturnType<DeskBridge['devices']> => this.#call('devices');
   removedMonsters = (): ReturnType<DeskBridge['removedMonsters']> => this.#call('removedMonsters');
   packs = (): ReturnType<DeskBridge['packs']> => this.#call('packs');
   pickPack = (): Promise<PickedPack | null> => this.#ports.files.pickPack();

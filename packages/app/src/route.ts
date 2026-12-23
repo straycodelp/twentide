@@ -16,12 +16,15 @@ export const dmPage = (slug: string): string => `/c/${slug}/?dm`;
 /** The page of a campaign's players, which is also the folder what a device keeps of it goes by. */
 export const playerPage = (slug: string): string => `/c/${slug}/`;
 
+/** The campaign whose page `href` is, if it is one. */
+export const campaignOf = (href: string): string | undefined => CAMPAIGN.exec(new URL(href).pathname)?.[1];
+
 /** `program`: the page is the PC program's window, which has the bridge. */
 export function routeOf(href: string, program: boolean): Route {
   if (program) return { app: 'program' };
   const { pathname, searchParams } = new URL(href);
   if (pathname === SIGN_IN_PAGE) return { app: 'signIn' };
   if (pathname === ACCOUNT_PAGE) return { app: 'account' };
-  const slug = CAMPAIGN.exec(pathname)?.[1];
+  const slug = campaignOf(href);
   return slug !== undefined && searchParams.has('dm') ? { app: 'dm', slug } : { app: 'player' };
 }

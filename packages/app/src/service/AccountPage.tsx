@@ -1,13 +1,14 @@
 // "Your campaigns": the campaigns of the account, a new one, and the account with its sessions.
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { dmPage, playerPage, SIGN_IN_PAGE } from '../route.ts';
 import { useTitle } from '../shared/useTitle.ts';
 import { Status } from '../ui/gate.tsx';
 import { Logo } from '../ui/Logo.tsx';
+import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { Btn, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
-import { createCampaign, newOperation, signOut, type Account } from './api.ts';
+import { createCampaign, newOperation, unlinkCampaign, signOut, type Account } from './api.ts';
 import { enterAsPlayer } from './enter.ts';
 import { ImportCampaign } from './ImportCampaign.tsx';
 import { Sessions } from './Sessions.tsx';
@@ -17,7 +18,7 @@ import { useAttempt } from './useAttempt.ts';
 
 const NAME_MAX = 80;
 
-function CampaignRow({ name, about, disabled = false, onOpen }: { readonly name: string, readonly about: string, readonly disabled?: boolean, readonly onOpen: () => void }) {
+function CampaignRow({ name, about, disabled = false, onOpen, children }: { readonly name: string, readonly about: string, readonly disabled?: boolean, readonly onOpen: () => void, readonly children?: ReactNode }) {
   const { t } = useI18n();
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 last:border-b-0">
@@ -25,15 +26,18 @@ function CampaignRow({ name, about, disabled = false, onOpen }: { readonly name:
         <span className="block font-medium break-words">{name}</span>
         <span className="block text-sm break-words text-muted-foreground">{about}</span>
       </span>
-      <Btn variant="accent" disabled={disabled} aria-label={t('web.campaigns.openOf', { name })} onClick={onOpen}>
-        {t('web.campaigns.open')}
-      </Btn>
+      <span className="flex flex-wrap items-center gap-2">
+        {children}
+        <Btn variant="accent" disabled={disabled} aria-label={t('web.campaigns.openOf', { name })} onClick={onOpen}>
+          {t('web.campaigns.open')}
+        </Btn>
+      </span>
     </li>
   );
 }
 
 /** The campaigns the account is the DM of, then those it plays in. */
-function CampaignList({ campaigns, playing }: Pick<Account, 'campaigns' | 'playing'>) {
+function CampaignList({ campaigns, playing, onChanged }: Pick<Account, 'campaigns' | 'playing'> & { readonly onChanged: () => Promise<void> }) {
   const { t, locale } = useI18n();
   const { busy, problem, attempt } = useAttempt();
   const none = campaigns.length + playing.length === 0;
@@ -52,7 +56,14 @@ function CampaignList({ campaigns, playing }: Pick<Account, 'campaigns' | 'playi
             about={t('web.campaigns.playing', { name: c.player })}
             disabled={busy}
             onOpen={() => void attempt(async () => enterAsPlayer(c.slug).then(() => location.assign(playerPage(c.slug))))}
-          />
+          >
+            <ConfirmButton
+              label={t('web.campaigns.unlink')}
+              question={t('web.campaigns.unlinkConfirm', { player: c.player, name: c.name })}
+              disabled={busy}
+              onConfirm={() => void attempt(async () => unlinkCampaign(c.slug).then(onChanged))}
+            />
+          </CampaignRow>
         ))}
       </ul>
       {playing.length === 0 && <p className="m-0 p-4 text-sm text-muted-foreground">{t('web.campaigns.playingHint')}</p>}
@@ -110,7 +121,7 @@ export function AccountPage() {
       <PageHeader title={t('web.campaigns.title')} />
       {(problem || failed) && <Warning>{t(`web.problem.${problem ?? 'unreachable'}`)}</Warning>}
       <Panel>
-        <CampaignList campaigns={account.campaigns} playing={account.playing} />
+        <CampaignList campaigns={account.campaigns} playing={account.playing} onChanged={load} />
       </Panel>
       <Panel>
         <PanelHeader title={t('web.campaigns.new')} />

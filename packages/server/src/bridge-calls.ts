@@ -11,6 +11,7 @@ export const deskCalls = (desk: Desk): Readonly<Record<DeskCallName, Answer>> =>
   refuse: (key) => desk.refuse(key),
   retry: () => desk.retry(),
   history: () => desk.history(),
+  devices: () => desk.devices(),
   removedMonsters: () => desk.removedMonsters(),
   packs: () => desk.packs(),
   pickPack: () => desk.pickPack(),

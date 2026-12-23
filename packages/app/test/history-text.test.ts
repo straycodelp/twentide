@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HistoryEntry } from '@twentide/core';
+import { keyId, signingKeyFromSeed, toBase64Url, type HistoryEntry } from '@twentide/core';
 import type { Content } from '../src/content.ts';
 import { translate } from '../src/i18n/index.ts';
 import { about, entryText, type Known } from '../src/shared/history-text.ts';
@@ -31,6 +31,17 @@ describe('a line of the history', () => {
     expect(text({ ...known, characters: { chr_vex: { name: 'Vex', inventory: { itm_old: { entry: 'demo:item/lamp' } } } } }, given)).toBe('Vex → Party stash · [demo:item/lamp] · ×2');
     expect(text(known, { from: 'stash', to: 'chr_gone', instance: 'itm_old', id: 'itm_new', quantity: 1 })).toBe('Party stash → ?');
     expect(text(known, { stash: 1, item: 'demo:item/lamp', quantity: 1 })).toBe('Party stash · [demo:item/lamp]');
+  });
+
+  it('says whose device was admitted, and by itself or not, and whose was revoked', () => {
+    const device = toBase64Url(signingKeyFromSeed(new Uint8Array(32).fill(3)).publicKey);
+    const now: Known = { ...known, members: { per_alice: { name: 'Alice', role: 'player' } }, devices: { [keyId(device) ?? '']: { person: 'per_alice', revoked: true } } };
+    const text = (args: Record<string, unknown>): string => about(translate('en'), content, now, args, 'en');
+    expect(text({ device, person: 'per_alice' })).toBe('Alice');
+    expect(text({ device, person: 'per_alice', via: 'account' })).toBe('Alice · by itself, with the account');
+    expect(text({ device })).toBe('Alice');
+    expect(text({ device: 'x', person: 'per_gone' })).toBe('');
+    expect(text({ person: 'per_alice', name: 'Alice' })).toBe('Alice');
   });
 
   it("names an entry of the journal by the title written, or the one it has now", () => {

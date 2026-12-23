@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { commandKey, toBase64Url, type AnyPack, type CommandKey, type HistoryEntry, type LogPoint, type PersonId, type RemovedMonster, type TableClient } from '@twentide/core';
 import { BackupFolder } from './backup-folder.ts';
 import { BACKUP_SUFFIX, backupBeforeUpdate, backupName, inspectBackup, prepareRestore, writeBackup, type BackupInfo } from './backup.ts';
-import type { DeskSnapshot, LoadedPack, PickedBackup, PickedPack } from './bridge.ts';
+import type { DeskSnapshot, LoadedPack, MemberDevice, PickedBackup, PickedPack } from './bridge.ts';
 import { createCampaign, readCampaign } from './campaign.ts';
 import { cleanName, fileSize, fileStamp, openStorage, outboxOf, whenAnswered, whenView } from './desk-helpers.ts';
 import { openDm, startCampaign } from './dm.ts';
@@ -206,14 +206,16 @@ export class Desk {
 
   /**
    * Admits a device known to be of `person` without asking the DM, as one of the DM's commands. False when it is for
-   * the DM to say: they are not a player here, or have many devices already.
+   * the DM to say: they are not a player here, have many devices already, or had one revoked, whose browser may still be
+   * signed in.
    */
   async admitKnown(device: string, person: PersonId): Promise<boolean> {
     const dm = this.#dm;
     const { members = {}, devices = {} } = this.#host?.table.state ?? {};
     if (!dm || !Object.hasOwn(members, person) || members[person]?.role !== 'player') return false;
     if (Object.values(devices).filter((d) => d.person === person && !d.revoked).length >= KNOWN_DEVICES_MAX) return false;
-    return whenAnswered(dm, commandKey(await dm.submit('admitDevice', { device, person })));
+    if (await this.#host?.distrusts(person)) return false;
+    return whenAnswered(dm, commandKey(await dm.submit('admitDevice', { device, person, via: 'account' })));
   }
 
   /** Replaces the invitation: the links given until now admit nobody new. Asked again as the same `operation`, it is done once. */
@@ -232,6 +234,10 @@ export class Desk {
       await this.#tryOpen();
       this.#changed();
     });
+  }
+
+  async devices(): Promise<MemberDevice[]> {
+    return (await this.#host?.devices()) ?? [];
   }
 
   async history(): Promise<HistoryEntry[]> {

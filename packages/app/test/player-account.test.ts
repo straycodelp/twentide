@@ -75,7 +75,8 @@ it('lets a second device in by itself, also after the DM made a new link', async
   const tablet = await device(answer.invitation, { cookie: alice });
   await enters(tablet);
   expect((await bridge.snapshot()).waiting).toEqual([]);
-  expect((await bridge.history()).filter((e) => e.type === 'admitDevice')).toHaveLength(2);
+  expect((await bridge.history()).filter((e) => e.type === 'admitDevice').map((e) => e.summary['via'])).toEqual([undefined, 'account']);
+  expect((await bridge.devices()).map((d) => [d.person, d.byAccount, d.connected])).toEqual([[ALICE, false, false], [ALICE, true, true]]);
   await tablet.close();
 });
 
@@ -114,6 +115,46 @@ it('does not list the DM as a player of their own campaign', async () => {
   expect((await accountOf(sam.cookie)).playing).toEqual([]);
 });
 
+it('puts a revoked device out, and asks the DM for the next ones of that player', async () => {
+  const tablet = await device(await linkNow(), { cookie: alice });
+  await enters(tablet);
+  const own = (await bridge.devices()).find((d) => d.connected);
+  expect(await settled(bridge, 'revokeDevice', { device: own?.key })).toBe('accepted');
+  await vi.waitFor(() => expect(tablet.connected).toBe(false));
+  expect((await bridge.devices()).map((d) => d.key)).not.toContain(own?.key);
+  const again = await device(await linkNow(), { cookie: alice });
+  const [request] = await waiting(1);
+  await settled(bridge, 'admitDevice', { device: request?.key, person: ALICE });
+  await enters(again);
+  await again.close();
+});
+
+it('unlinks an account from its player, and links it again only when asked and from an admitted device', async () => {
+  const carol = await running.signIn('carol@example.com');
+  const enter = async (): Promise<void> => {
+    const shared = await device(await linkNow(), { cookie: carol });
+    const [request] = await waiting(1);
+    await settled(bridge, 'admitDevice', { device: request?.key, person: ALICE });
+    await enters(shared);
+    await shared.close();
+  };
+  await enter();
+  await vi.waitFor(async () => expect((await accountOf(carol)).playing).toHaveLength(1));
+  expect((await running.post('campaigns/unlink', { campaign: sam.slug })).status).toBe(401);
+  expect((await running.post('campaigns/unlink', { campaign: sam.slug }, carol)).status).toBe(200);
+  expect((await running.post('campaigns/unlink', { campaign: sam.slug }, carol)).status).toBe(404);
+  expect((await running.post('campaigns/invitation', { campaign: sam.slug }, carol)).status).toBe(404);
+  await enter();
+  expect((await accountOf(carol)).playing).toEqual([]);
+  expect((await running.post('campaigns/relink', { campaign: sam.slug }, carol)).status).toBe(200);
+  expect((await running.post('campaigns/relink', { campaign: sam.slug }, carol)).status).toBe(404);
+  expect((await accountOf(carol)).playing).toEqual([]);
+  await enter();
+  await vi.waitFor(async () => expect((await accountOf(carol)).playing).toHaveLength(1));
+  // Another account of the same player is not touched.
+  expect((await accountOf(alice)).playing).toHaveLength(1);
+});
+
 it('forgets a player who is removed: neither the list nor the invitation is theirs any more', async () => {
   const link = await linkNow();
   expect(await settled(bridge, 'removeMember', { person: ALICE })).toBe('accepted');
@@ -128,7 +169,8 @@ it('forgets a player who is removed: neither the list nor the invitation is thei
 it('writes in the record of access who came in by their account, and what the DM changed', () => {
   const beside = new ServiceDatabase(join(running.dir, DATABASE_FILE));
   const of = (email: string): string[] => beside.accounts.accessOf(beside.accounts.find(email)?.id ?? '').map((a) => a.action);
-  expect(of('alice@example.com').toReversed()).toEqual(['signIn', 'playCampaign', 'admitDevice']);
+  expect(of('alice@example.com').toReversed()).toEqual(['signIn', 'playCampaign', 'admitDevice', 'admitDevice']);
+  expect(of('carol@example.com').toReversed()).toEqual(['signIn', 'playCampaign', 'unlinkCampaign', 'relinkCampaign', 'playCampaign']);
   expect(of('sam@example.com')).toEqual(expect.arrayContaining(['newInvitation', 'askKnown', 'admitKnown']));
   beside.close();
 });

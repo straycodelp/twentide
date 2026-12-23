@@ -120,7 +120,8 @@ const setHouseRule = handler((state, args) => {
 });
 
 const admitDevice = handler((state, args) => {
-  const a = parseArgs(v.strictObject({ device: key, person: key }), args);
+  // `via`: the server knew whose it is by their account, and nobody was asked.
+  const a = parseArgs(v.strictObject({ device: key, person: key, via: v.optional(v.literal('account')) }), args);
   const id = keyId(a.device);
   if (id === null) return refuse('invalidArgs');
   const entry = own(state.devices, id);

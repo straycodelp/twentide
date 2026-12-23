@@ -63,6 +63,17 @@ export type PickedPack =
     }
   | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'mistakes' | 'unsupported' | 'tooHeavy', readonly detail: string }
 
+/** A device of a player that may enter. */
+export interface MemberDevice {
+  /** What revokes it. */
+  readonly key: string
+  readonly person: string
+  readonly admitted: HistoryEntry['time']
+  /** It came in by the player's account, without asking the DM. */
+  readonly byAccount: boolean
+  readonly connected: boolean
+}
+
 export interface DeskSnapshot {
   /** `damaged`: the campaign database cannot be read, and only a restore helps. `failed`: it can, but did not open.
    *  `moved`: the DM took it to a server, and it opens here only when they say so. */
@@ -118,6 +129,8 @@ export interface DeskBridge {
   /** Opens again a campaign that did not open. */
   retry(): Promise<void>
   history(): Promise<HistoryEntry[]>
+  /** The players' devices that may enter, as they are now. */
+  devices(): Promise<MemberDevice[]>
   /** The monsters taken out of the order of the fight that is on. */
   removedMonsters(): Promise<RemovedMonster[]>
   /** Stops warning about the network the table listens on. */
