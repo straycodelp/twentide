@@ -129,11 +129,11 @@ export interface SessionInfo {
 
 /** What the record of access keeps. */
 export const ACTIONS = [
-  'signIn', 'wrongCode', 'limit', 'signOut', 'closeSession',
+  'signIn', 'mailFailed', 'wrongCode', 'limit', 'signOut', 'closeSession',
   'createCampaign', 'importCampaign', 'openCampaign', 'leaveCampaign', 'playCampaign', 'unlinkCampaign', 'relinkCampaign',
   'admitKnown', 'askKnown', 'admitDevice', 'newInvitation', 'addPack', 'removePack', 'downloadBackup', 'restoreBackup',
   // By whoever runs the service.
-  'invite', 'operatorLink', 'changePlan',
+  'invite', 'operatorLink', 'changePlan', 'restoreService',
   // Of plans: what was asked and not done, a campaign that can only be read or is written again, what an account has each day.
   'refused', 'readOnly', 'writable', 'usage', 'dropReplaced',
 ] as const;
@@ -235,6 +235,11 @@ export class Accounts {
   /** Closes a session of `account`; false when it has none of that id. */
   closeSession(account: string, session: string): boolean {
     return this.#sql.run('DELETE FROM sessions WHERE id = ? AND userId = ?', session, account) > 0;
+  }
+
+  /** Closes every session, and voids every code and link sent. */
+  closeAll(): void {
+    for (const table of ['sessions', 'verifications', 'sign_ins']) this.#sql.run(`DELETE FROM ${table}`);
   }
 
   /** Makes `account` a DM of the campaign. */

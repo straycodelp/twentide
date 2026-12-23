@@ -106,6 +106,11 @@ export class ServiceDatabase {
     return new SignIns(this.#db, this.accounts, options);
   }
 
+  /** Throws when the database cannot be read. */
+  check(): void {
+    this.#db.prepare('SELECT COUNT(*) FROM campaigns').get();
+  }
+
   hasCampaign(slug: string): boolean {
     return this.#db.prepare('SELECT 1 FROM campaigns WHERE slug = ?').get(slug) !== undefined;
   }
@@ -129,6 +134,11 @@ export class ServiceDatabase {
   madeFor({ account, operation }: Maker): string | null {
     const found = this.#db.prepare('SELECT campaign FROM creations WHERE account = ? AND operation = ?').get(account, operation) as { campaign: string } | undefined;
     return found?.campaign ?? null;
+  }
+
+  /** The addresses of every campaign. */
+  slugs(): string[] {
+    return this.#db.prepare('SELECT slug FROM campaigns ORDER BY slug').all().map((c) => String(c['slug']));
   }
 
   /** How many campaigns `account` made. */

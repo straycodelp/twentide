@@ -7,16 +7,14 @@ import { CampaignRefused } from './campaigns.ts';
 import type { PlanUse } from './allowance.ts';
 import type { Maker, ServiceDatabase } from './database.ts';
 import { NoSuchImport } from './imports.ts';
+import { mailFailure, type Language, type Mailer } from './mail.ts';
 import type { NewCampaign } from './messages.ts';
 import { PlanRefused } from './plans.ts';
-import { SESSION_COOKIE, type Entered, type SignIns, type SignInSecrets } from './sign-in.ts';
+import { SESSION_COOKIE, type Entered, type SignIns } from './sign-in.ts';
 
 export const API_PATH = '/api/';
 const BODY_MAX = 16 * 1024;
 const OPERATION = /^[\w-]{22}$/;
-
-/** Sends the email that signs in. `link` is the address to open. */
-export type Mailer = (mail: SignInSecrets) => Promise<void>;
 
 /** A campaign made for a request; `again`: the request had already made it. */
 export interface Made {
@@ -92,6 +90,9 @@ function readText(body: Readonly<Record<string, unknown>>, name: string): string
   return value;
 }
 
+/** The language of the page; an older page does not say it. */
+const readLanguage = (body: Readonly<Record<string, unknown>>): Language => (body['language'] === 'it' ? 'it' : 'en');
+
 function readName(body: Readonly<Record<string, unknown>>, field: string): string {
   try {
     return cleanName(body[field], field);
@@ -163,7 +164,7 @@ export class Api {
 
   /** Answers the same whether or not the address may have an account. */
   async #signIn({ body, client }: Call): Promise<unknown> {
-    const { signIns, mailer, origin } = this.#options;
+    const { signIns, origin } = this.#options;
     const email = readEmail(body['email']);
     if (email === null) throw new Refused(400, 'email');
     this.#try(client);
@@ -171,8 +172,23 @@ export class Api {
     if (!started) this.#limit(client);
     const { request, mail } = started;
     // Not waited for: how long it takes would tell whether there is an account.
-    if (mail) mailer({ ...mail, link: signInLink(origin, mail.link) }).catch((error: unknown) => console.error('the email to sign in was not sent:', error));
+    if (mail) void this.#send({ ...mail, link: signInLink(origin, mail.link), language: readLanguage(body) }, client);
     return { request };
+  }
+
+  /** Never throws: whoever asked was answered, and an email that does not go is for who runs the service. */
+  async #send(mail: Parameters<Mailer>[0], client: string): Promise<void> {
+    const { mailer, database: { accounts } } = this.#options;
+    try {
+      await mailer(mail);
+    } catch (error) {
+      console.error('the email to sign in was not sent:', error);
+      try {
+        accounts.record({ action: 'mailFailed', account: accounts.find(mail.email)?.id ?? null, session: null, client, detail: mailFailure(error) });
+      } catch (unwritten) {
+        console.error('nor was it written down:', unwritten);
+      }
+    }
   }
 
   async #withCode({ body, device, client }: Call): Promise<Entered | null> {

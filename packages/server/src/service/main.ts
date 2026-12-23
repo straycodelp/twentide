@@ -8,19 +8,26 @@
 //                                           changes what is named, "none" for no limit; "default" alone takes the plan away
 //   node dist/service.mjs log [account=<email>] [campaign=<id>] [action=refused] [days=7]
 //                                           writes what happened: who came in, what was refused and why, plans, space day by day
-// The last four may run beside the service, which follows a change of plan within a minute.
+//   node dist/service.mjs mail <email>      sends a trial email
+//   node dist/service.mjs backup-key        writes a new pair of keys for the backups; the private one is kept away from here
+//   node dist/service.mjs backup > <file>   writes the whole service, encrypted for TWENTIDE_BACKUP_TO; ends with 3 when a campaign is damaged
+//   node dist/service.mjs restore <private key file> < <file>
+//                                           puts a backup where TWENTIDE_DATA has nothing
+// All but "key", "backup-key" and "restore" may run beside the service, which follows a change of plan within a minute.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { readEmail } from './accounts.ts';
-import { signInLink, type Mailer } from './api.ts';
+import { signInLink } from './api.ts';
 import { readConfig } from './config.ts';
 import { ServiceDatabase } from './database.ts';
 import { accountsSecret, KEY_BYTES, parseServiceKeys } from './keys.ts';
 import { errorsInLines } from './line-console.ts';
+import { smtpPost, type Post, type SmtpSettings } from './mail.ts';
 import { Operator } from './operator.ts';
 import { planText } from './plans.ts';
 import { DATABASE_FILE, Service, SERVICE_LIMITS } from './service.ts';
+import { makeBackupKey, restoreService, writeServiceBackup } from './service-backup.ts';
 
 /** Replaced when the program is bundled. */
 declare const PROGRAM_VERSION: string;
@@ -31,16 +38,29 @@ const PACK_PATHS = [resolve(here, '../../../packs/srd/srd52-5.2.1-twentide.17.tw
 
 const say = (text: string): void => void process.stdout.write(`${text}\n`);
 
-function readKeyFile(path: string): string {
+/** How the program ends when a backup was made or restored, and not all of it is whole. */
+const DAMAGED_EXIT = 3;
+
+function readSecret(what: string, path: string): string {
   try {
     return readFileSync(path, 'utf8');
   } catch (error) {
-    throw new Error(`the service keys cannot be read: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+    throw new Error(`${what} cannot be read: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
 }
+const readKeyFile = (path: string): string => readSecret('the service keys', path);
 
-/** Until the service sends emails, whoever runs it reads here the code and the link. */
-const toConsole: Mailer = async ({ email, code, link }) => say(`to sign in as ${email}: code ${code}, or ${link}`);
+/** Without an email server, whoever runs the service reads here the code and the link. */
+const toConsole: Post = {
+  send: async ({ email, code, link }) => say(`to sign in as ${email}: code ${code}, or ${link}`),
+  trial: async () => {
+    throw new Error('TWENTIDE_MAIL is not "smtp": emails are written in the console');
+  },
+  check: async () => {},
+  works: () => null,
+};
+
+const postOf = (smtp: SmtpSettings | null): Post => (smtp ? smtpPost(smtp, readSecret('the password of the email server', smtp.passwordFile).trim()) : toConsole);
 
 /** The operator's commands on accounts. */
 async function onAccounts(command: 'invite' | 'link' | 'plan' | 'log', address: string | undefined, words: readonly string[]): Promise<void> {
@@ -71,13 +91,67 @@ async function onAccounts(command: 'invite' | 'link' | 'plan' | 'log', address: 
   }
 }
 
+async function sendTrial(address: string | undefined): Promise<void> {
+  const email = readEmail(address);
+  if (email === null) throw new Error(`"${address ?? ''}" is not an email address`);
+  await postOf(readConfig(process.env).smtp).trial(email);
+  say(`sent to ${email}`);
+}
+
+async function writeKeyPair(): Promise<void> {
+  const { publicKey, privateKey } = await makeBackupKey();
+  say(`# public key, for TWENTIDE_BACKUP_TO: ${publicKey}\n${privateKey}`);
+}
+
+function sayDamaged(damaged: readonly string[]): void {
+  if (damaged.length === 0) return;
+  process.stderr.write(`these campaigns cannot be read: ${damaged.join(', ')}\n`);
+  process.exitCode = DAMAGED_EXIT;
+}
+
+async function backup(): Promise<void> {
+  errorsInLines();
+  const { dir, keyFile, backupTo } = readConfig(process.env);
+  if (backupTo === null) throw new Error('TWENTIDE_BACKUP_TO is not set: a backup holds the service keys, and is only written encrypted');
+  if (process.stdout.isTTY) throw new Error('the backup goes to a file: backup > <file>');
+  const { campaigns, damaged } = await writeServiceBackup({ dir, keys: readKeyFile(keyFile), to: backupTo, code: PROGRAM_VERSION }, process.stdout);
+  // Not on the standard output, which is the backup.
+  process.stderr.write(`campaigns: ${campaigns}\n`);
+  sayDamaged(damaged);
+}
+
+async function restore(privateKeyFile: string | undefined): Promise<void> {
+  const { dir, keyFile } = readConfig(process.env);
+  if (privateKeyFile === undefined) throw new Error('restore <private key file> < <file>');
+  // As `age` writes such files, with comments.
+  const privateKey = readSecret('the private key', privateKeyFile).split('\n').find((line) => line.startsWith('AGE-SECRET-KEY-')) ?? '';
+  const { made, campaigns, damaged } = await restoreService({ dir, keyFile, privateKey }, process.stdin);
+  say(`restored the service of ${made}, campaigns: ${campaigns}. Everybody signs in again.`);
+  sayDamaged(damaged);
+}
+
 async function run(): Promise<void> {
   errorsInLines();
-  const { dir, keyFile, origin, address, port, proxies, registration, plan } = readConfig(process.env);
+  const { dir, keyFile, origin, address, port, proxies, registration, plan, smtp, open, backupTo } = readConfig(process.env);
   if (!existsSync(join(APP_DIR, 'index.html'))) throw new Error('the app is not built: npm run build -w @twentide/app');
   const keys = parseServiceKeys(readKeyFile(keyFile));
   mkdirSync(dir, { recursive: true });
-  const service = Service.open({ dir, keys, packs: PACK_PATHS, code: PROGRAM_VERSION, appDir: APP_DIR, origin, proxies, registration, plan, mailer: toConsole, worker: join(here, 'worker.mjs') });
+  const post = postOf(smtp);
+  const service = Service.open({
+    dir,
+    keys,
+    packs: PACK_PATHS,
+    code: PROGRAM_VERSION,
+    appDir: APP_DIR,
+    origin,
+    proxies,
+    registration,
+    plan,
+    mailer: post.send,
+    mailWorks: post.works,
+    worker: join(here, 'worker.mjs'),
+    limits: open === null ? {} : { open },
+  });
   let stopping = false;
   const stop = (): void => {
     if (stopping) return;
@@ -88,6 +162,10 @@ async function run(): Promise<void> {
   try {
     say(`${origin} on ${address}, port ${await service.listen(address, port)}`);
     say(`an account without a plan: ${planText(plan)}`);
+    say(smtp ? `emails go out through ${smtp.host}` : 'emails are written here, and not sent');
+    if (backupTo === null) say('TWENTIDE_BACKUP_TO is not set: no backup of this service can be made');
+    // Who is signed in plays on without emails: a server that does not answer is no reason to stop.
+    post.check().catch((error: unknown) => console.error('the email server does not take emails:', error));
   } catch (error) {
     await service.stop();
     throw error;
@@ -102,8 +180,12 @@ function fail(error: unknown): void {
 async function main([command, address, ...words]: readonly string[]): Promise<void> {
   if (command === 'key') say(randomBytes(KEY_BYTES).toString('base64url'));
   else if (command === 'invite' || command === 'link' || command === 'plan' || command === 'log') await onAccounts(command, address, words);
+  else if (command === 'mail') await sendTrial(address);
+  else if (command === 'backup-key') await writeKeyPair();
+  else if (command === 'backup') await backup();
+  else if (command === 'restore') await restore(address);
   else if (command === undefined) await run();
-  else throw new Error(`"${command}" is not a command: key, invite, link, plan, log`);
+  else throw new Error(`"${command}" is not a command: key, invite, link, plan, log, mail, backup-key, backup, restore`);
 }
 
 main(process.argv.slice(2)).catch(fail);

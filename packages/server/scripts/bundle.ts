@@ -2,8 +2,10 @@
 // modules).
 import { build } from 'esbuild';
 
-export async function bundle(entry: string, outfile: string, define: Readonly<Record<string, string>> = {}): Promise<void> {
-  await build({
+/** Returns the files that went in, from the current folder. */
+export async function bundle(entry: string, outfile: string, define: Readonly<Record<string, string>> = {}): Promise<string[]> {
+  const { metafile } = await build({
+    metafile: true,
     entryPoints: [entry],
     outfile,
     define,
@@ -15,4 +17,5 @@ export async function bundle(entry: string, outfile: string, define: Readonly<Re
     // Bundled CommonJS dependencies (ws) call require; give them one.
     banner: { js: "import { createRequire as __createRequire } from 'node:module'; const require = __createRequire(import.meta.url);" },
   });
+  return Object.keys(metafile.inputs);
 }

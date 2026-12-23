@@ -1,0 +1,25 @@
+# Only what the image is built from: a file not named here never reaches it.
+*
+!package.json
+!package-lock.json
+!LICENSE
+!tsconfig.base.json
+!packages/*/package.json
+!packages/app/index.html
+!packages/app/vite.config.ts
+!packages/app/tsconfig.json
+!packages/app/src
+!packages/app/public
+!packages/core/src
+!packages/table/src
+!packages/server/src
+!packages/server/scripts
+!packages/desktop/scripts/licences.ts
+!packs/srd/package.json
+!packs/srd/src
+!packs/srd/srd52-*.twentide.json
+!vendor/srd-rules-engine
+vendor/srd-rules-engine/.git
+**/node_modules
+**/dist
+**/desktop.ini

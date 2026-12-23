@@ -53,28 +53,33 @@ export async function newCharacter(bridge: RemoteBridge): Promise<string> {
 export class TestService {
   readonly dir: string;
   readonly service: Service;
+  /** The text of the file of the service keys. */
+  readonly keys: string;
   readonly #root: string;
   readonly #mails: SignInSecrets[];
   readonly #open: RemoteBridge[] = [];
   port = 0;
 
-  private constructor(root: string, service: Service, mails: SignInSecrets[]) {
+  private constructor(root: string, keys: string, service: Service, mails: SignInSecrets[]) {
+    this.keys = keys;
     this.#root = root;
     this.dir = join(root, 'data');
     this.service = service;
     this.#mails = mails;
   }
 
-  static async start(limits: Partial<ServiceLimits> = {}, plan: Partial<Plan> = { campaigns: 3 }): Promise<TestService> {
+  /** `fill` puts in the folder what the service starts from, and returns its keys. */
+  static async start(limits: Partial<ServiceLimits> = {}, plan: Partial<Plan> = { campaigns: 3 }, fill: (dir: string) => Promise<string> = async () => randomBytes(32).toString('base64url')): Promise<TestService> {
     const root = mkdtempSync(join(tmpdir(), 'twentide-remote-'));
     const worker = join(root, 'worker.mjs');
     mkdirSync(join(root, 'data'));
     await bundle(at('../../server/src/service/worker.ts'), worker);
+    const keys = await fill(join(root, 'data'));
     const mails: SignInSecrets[] = [];
     const service = Service.open({
       dir: join(root, 'data'),
       worker,
-      keys: parseServiceKeys(randomBytes(32).toString('base64url')),
+      keys: parseServiceKeys(keys),
       packs: [at('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json')],
       code: 'test',
       appDir: null,
@@ -84,7 +89,7 @@ export class TestService {
       plan: { ...NO_LIMITS, ...plan },
       limits: { signInsPerMinute: 1000, clientPerMinute: 10_000, recheckMs: 100, ...limits },
     });
-    const started = new TestService(root, service, mails);
+    const started = new TestService(root, keys, service, mails);
     started.port = await service.listen('127.0.0.1', 0);
     return started;
   }

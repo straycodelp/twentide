@@ -61,7 +61,7 @@ function ByLink({ token, onAskNew }: { readonly token: string, readonly onAskNew
 }
 
 function ByEmail() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [email, setEmail] = useState('');
   const [request, setRequest] = useState<string | null>(null);
   const [code, setCode] = useState('');
@@ -69,7 +69,7 @@ function ByEmail() {
 
   if (request === null) {
     return (
-      <Gate title={t('web.signIn.title')} onSubmit={() => void attempt(async () => setRequest((await startSignIn(email)).request))}>
+      <Gate title={t('web.signIn.title')} onSubmit={() => void attempt(async () => setRequest((await startSignIn(email, locale)).request))}>
         <div className="flex justify-center">
           <LanguagePicker />
         </div>

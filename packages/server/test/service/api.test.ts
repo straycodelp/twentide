@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, API_PATH } from '../../src/service/api.ts';
-import { SERVICE_LIMITS, ServiceDatabase, SESSION_COOKIE, NO_LIMITS, PlanRefused, type PlanUse, type SignInSecrets } from '../../src/service/index.ts';
+import { SERVICE_LIMITS, ServiceDatabase, SESSION_COOKIE, NO_LIMITS, PlanRefused, type PlanUse, type SignInMail } from '../../src/service/index.ts';
 import { ASKED_PER_DAY, ASKED_PER_HOUR, ASKED_PER_HOUR_BY_ALL, WRONG_PER_DAY } from '../../src/service/sign-in.ts';
 
 const ORIGIN = 'https://play.example';
@@ -20,8 +20,9 @@ const SAM = 'sam@example.com';
 let dir = '';
 let database: ServiceDatabase;
 let server: Server;
-let sent: SignInSecrets[];
+let sent: SignInMail[];
 let tries: number;
+let lost: Error | null;
 const closed = vi.fn();
 const create = vi.fn();
 const invitation = vi.fn();
@@ -34,11 +35,15 @@ beforeEach(async () => {
   database.accounts.invite('sam@example.com');
   sent = [];
   tries = 1000;
+  lost = null;
   closed.mockReset();
   create.mockReset().mockResolvedValue({ slug: 'made', again: false });
   invitation.mockReset().mockResolvedValue(null);
   const signIns = database.signIns({ origin: ORIGIN, secret: 'S'.repeat(43), registration: 'invite', emailsPerDay: EMAILS_PER_DAY });
-  const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => void sent.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, closed });
+  const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => {
+    if (lost) throw lost;
+    sent.push(mail);
+  }, clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, closed });
   server = createServer((request, response) => void api.answer(request, response, (request.url ?? '').slice(API_PATH.length)));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 });
@@ -118,6 +123,19 @@ it('answers an address without an account in the same way', async () => {
   const unknown = await call('POST', 'sign-in', { email: 'kim@example.com' });
   expect([unknown.status, Object.keys(unknown.body)]).toEqual([known.status, Object.keys(known.body)]);
   expect(sent.map((m) => m.email)).toEqual(['sam@example.com']);
+});
+
+it('writes an email in the language of the page, English unless it says so', async () => {
+  for (const language of ['it', 'en', 'xx', undefined]) await call('POST', 'sign-in', { email: SAM, language });
+  expect(sent.map((m) => m.language)).toEqual(['it', 'en', 'en', 'en']);
+});
+
+it('writes down an email that did not go, and answers as if it had', async () => {
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+  lost = Object.assign(new Error('no'), { code: 'EAUTH', responseCode: 535 });
+  expect((await call('POST', 'sign-in', { email: SAM })).status).toBe(200);
+  await vi.waitFor(() => expect(database.accounts.events({ since: 0, action: 'mailFailed' })).toMatchObject([{ email: SAM, detail: 'EAUTH 535' }]));
+  said.mockRestore();
 });
 
 it('closes the other sessions, or one, and ends what they hold open', async () => {
@@ -235,7 +253,7 @@ describe('the limits on signing in', () => {
       expect(await wrong('stranger')).toBe(401);
     }
     const { body } = await ask('owner');
-    const { code, link } = sent.at(-1) as SignInSecrets;
+    const { code, link } = sent.at(-1) as SignInMail;
     expect((await call('POST', 'sign-in/code', { request: body['request'], code })).status).toBe(401);
     expect((await call('POST', 'sign-in/link', { token: link.split('#t=')[1] })).status).toBe(200);
     later(24 * HOUR_MS);

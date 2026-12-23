@@ -10,7 +10,7 @@ import type { Duplex } from 'node:stream';
 import { pageHandler, pathOf, refuseUpgrade, DM_PATH, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
 import type { Access, SignedIn } from './accounts.ts';
 import { Allowance } from './allowance.ts';
-import { Api, API_PATH, type Made, type Mailer } from './api.ts';
+import { Api, API_PATH, type Made } from './api.ts';
 import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
 import { NO_LIMITS, PlanRefused, type Plan, type PlanLimit } from './plans.ts';
 import type { Player } from './players.ts';
@@ -20,6 +20,7 @@ import { forwardUpgrade } from './forward.ts';
 import { accountsSecret, campaignKeys, type ServiceKey } from './keys.ts';
 import { takeLock, type Lock } from './lock.ts';
 import { Imports } from './imports.ts';
+import type { Mailer } from './mail.ts';
 import type { NewCampaign } from './messages.ts';
 import type { Registration, SignIns } from './sign-in.ts';
 import type { CheckLimits } from './check-file.ts';
@@ -51,7 +52,8 @@ export const SERVICE_LIMITS: ServiceLimits = {
   pingMs: 5000,
   hangMs: 30_000,
   stopMs: 15_000,
-  open: 40,
+  // About 200 MB each at the most.
+  open: 12,
   opening: 2,
   idleMs: 10 * 60_000,
   brokenMs: 2 * 60_000,
@@ -82,6 +84,8 @@ export interface ServiceOptions {
   /** The plan of the accounts that were given none; no limits unless told. */
   readonly plan?: Plan
   readonly mailer: Mailer
+  /** Whether emails go out, for whoever watches the service; null when it is not known. */
+  readonly mailWorks?: () => boolean | null
   /** The built `worker.ts`. */
   readonly worker: string
   readonly limits?: Partial<ServiceLimits>
@@ -96,6 +100,8 @@ export interface CreatedCampaign {
 export const DATABASE_FILE = 'service.db';
 /** The app's page of the account, which sends to sign in who is not. */
 const ACCOUNT_PATH = '/campaigns';
+/** Asked by whoever watches the service. */
+export const HEALTH_PATH = '/health';
 /** Where the campaigns are, in the service's data. */
 export const CAMPAIGNS_DIR = 'campaigns';
 /** In the folder of a campaign until it is recorded. */
@@ -421,6 +427,7 @@ export class Service {
     const pathname = pathOf(request) ?? '';
     if (pathname === IMPORT_PATH) return this.#serve(this.#transfers.receive(request, response), request.socket);
     if (pathname.startsWith(API_PATH)) return void this.#api.answer(request, response, pathname.slice(API_PATH.length));
+    if (pathname === HEALTH_PATH) return this.#health(response);
     if (pathname === '/') return void response.writeHead(302, { ...SECURITY_HEADERS, Location: ACCOUNT_PATH }).end();
     const file = Transfers.read(pathname);
     if (file) {
@@ -436,6 +443,20 @@ export class Service {
       request.url = rest;
       this.#files(request, response);
     }
+  }
+
+  /** 503 when the service's data cannot be read. Emails are only said: whoever is signed in goes on without. */
+  #health(response: ServerResponse): void {
+    let data = true;
+    try {
+      this.#database.check();
+    } catch (error) {
+      data = false;
+      console.error('the service database cannot be read:', error);
+    }
+    const works = this.#options.mailWorks?.() ?? null;
+    const mail = works === null ? 'unknown' : works ? 'ok' : 'failing';
+    response.writeHead(data ? 200 : 503, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ data: data ? 'ok' : 'failing', mail }));
   }
 
   #isCampaign(slug: string): boolean {

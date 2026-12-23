@@ -1,11 +1,16 @@
 // How the service is told where its things are: environment variables, read once at the start.
 import { isIP } from 'node:net';
 import { isAbsolute, relative, resolve } from 'node:path';
+import { readEmail } from './accounts.ts';
 import { proxyList } from './clients.ts';
+import type { SmtpSettings } from './mail.ts';
 import { changePlan, NO_LIMITS, type Plan } from './plans.ts';
 import type { Registration } from './sign-in.ts';
 
 const MAX_PORT = 65_535;
+/** More would need more memory than one machine for a few tables has. */
+const MAX_OPEN = 1000;
+const DEFAULT_SMTP_PORT = '587';
 const DEFAULT_LISTEN = '127.0.0.1:8788';
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -21,6 +26,12 @@ export interface ServiceConfig {
   readonly registration: Registration
   /** The plan of the accounts that were given none. */
   readonly plan: Plan
+  /** How the emails to sign in go out; null writes them in the console. */
+  readonly smtp: SmtpSettings | null
+  /** Campaigns open at once; null for the program's own number. */
+  readonly open: number | null
+  /** Whose key opens the backups of the service, `age1...`; null makes none. */
+  readonly backupTo: string | null
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -65,6 +76,32 @@ function readPlan(text: string | undefined, registration: Registration): Plan {
   }
 }
 
+const isPort = (text: string): boolean => /^\d{1,5}$/.test(text) && Number(text) > 0 && Number(text) <= MAX_PORT;
+
+/** In a console nobody reads, whoever signs in would wait for ever: on a server the choice is made, and whole. */
+function readSmtp(env: Env, origin: string): SmtpSettings | null {
+  const way = env['TWENTIDE_MAIL']?.trim() || (origin.startsWith('http:') ? 'console' : '');
+  if (way === 'console') return null;
+  if (way !== 'smtp') throw new Error('TWENTIDE_MAIL is not "smtp" or "console"');
+  const port = env['TWENTIDE_SMTP_PORT']?.trim() || DEFAULT_SMTP_PORT;
+  if (!isPort(port)) throw new Error('TWENTIDE_SMTP_PORT is not a port');
+  const from = readEmail(required(env, 'TWENTIDE_MAIL_FROM'));
+  if (from === null) throw new Error('TWENTIDE_MAIL_FROM is not an email address');
+  return { host: required(env, 'TWENTIDE_SMTP_HOST'), port: Number(port), user: required(env, 'TWENTIDE_SMTP_USER'), passwordFile: resolve(required(env, 'TWENTIDE_SMTP_PASSWORD_FILE')), from };
+}
+
+function readOpen(text: string | undefined): number | null {
+  if (!text) return null;
+  if (!/^\d{1,4}$/.test(text) || Number(text) < 1 || Number(text) > MAX_OPEN) throw new Error(`TWENTIDE_OPEN is not a number from 1 to ${MAX_OPEN}`);
+  return Number(text);
+}
+
+function readBackupTo(text: string | undefined): string | null {
+  if (!text) return null;
+  if (!/^age1[0-9a-z]+$/.test(text)) throw new Error('TWENTIDE_BACKUP_TO is not a public key such as age1...');
+  return text;
+}
+
 /** Throws, naming the variable, on what is missing or cannot be read. */
 export function readConfig(env: Env): ServiceConfig {
   const dir = resolve(required(env, 'TWENTIDE_DATA'));
@@ -78,5 +115,17 @@ export function readConfig(env: Env): ServiceConfig {
     throw new Error(`TWENTIDE_PROXIES: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
   const registration = readRegistration(env['TWENTIDE_REGISTRATION']?.trim() || 'invite');
-  return { dir, keyFile, origin: readOrigin(required(env, 'TWENTIDE_ORIGIN')), ...readListen(env['TWENTIDE_LISTEN']?.trim() || DEFAULT_LISTEN), proxies, registration, plan: readPlan(env['TWENTIDE_PLAN'], registration) };
+  const origin = readOrigin(required(env, 'TWENTIDE_ORIGIN'));
+  return {
+    dir,
+    keyFile,
+    origin,
+    ...readListen(env['TWENTIDE_LISTEN']?.trim() || DEFAULT_LISTEN),
+    proxies,
+    registration,
+    plan: readPlan(env['TWENTIDE_PLAN'], registration),
+    smtp: readSmtp(env, origin),
+    open: readOpen(env['TWENTIDE_OPEN']?.trim()),
+    backupTo: readBackupTo(env['TWENTIDE_BACKUP_TO']?.trim()),
+  };
 }

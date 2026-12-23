@@ -1,5 +1,6 @@
 // What the pages of the service ask it over HTTP. The session is a cookie the scripts never see.
 import { toBase64Url } from '@twentide/core';
+import type { Locale } from '../i18n/index.ts';
 
 export interface Campaign {
   readonly slug: string
@@ -90,8 +91,8 @@ export async function getAccount(): Promise<Account | null> {
   }
 }
 
-/** Asks for the email that signs in; `request` is what its code is typed with, in this browser. */
-export const startSignIn = (email: string): Promise<{ readonly request: string }> => ask('sign-in', { email });
+/** Asks for the email that signs in, in `language`; `request` is what its code is typed with, in this browser. */
+export const startSignIn = (email: string, language: Locale): Promise<{ readonly request: string }> => ask('sign-in', { email, language });
 export const signInWithCode = (request: string, code: string): Promise<unknown> => ask('sign-in/code', { request, code });
 export const signInWithLink = (token: string): Promise<unknown> => ask('sign-in/link', { token });
 /** The address of the account a link opens. Asking does not use the link. */

@@ -19,6 +19,7 @@ const worker = join(root, 'worker.mjs');
 const dir = join(root, 'data');
 const appDir = join(root, 'app');
 const mails: SignInSecrets[] = [];
+let mailWorks: boolean | null = null;
 const options: ServiceOptions = {
   dir,
   keys: parseServiceKeys(randomBytes(32).toString('base64url')),
@@ -29,6 +30,7 @@ const options: ServiceOptions = {
   proxies: ['127.0.0.1'],
   worker,
   mailer: async (mail) => void mails.push(mail),
+  mailWorks: () => mailWorks,
   limits: { pingMs: 200, hangMs: 2000, clientConnections: 3 },
 };
 const dirOf = (slug: string): string => join(dir, 'campaigns', slug);
@@ -123,6 +125,17 @@ describe('the service', () => {
     expect(await ask(two, await dial(two.slug))).toBe('waiting');
     await expect(ask(one, await dial(two.slug))).rejects.toThrow();
     expect(new Set([...service.running.values(), process.pid]).size).toBe(3);
+  });
+
+  it('says to whoever watches it that its data can be read, and whether emails go out', async () => {
+    const health = async (): Promise<unknown[]> => {
+      const response = await fetch(`http://127.0.0.1:${port}/health`);
+      return [response.status, await response.json()];
+    };
+    expect(await health()).toEqual([200, { data: 'ok', mail: 'unknown' }]);
+    mailWorks = false;
+    expect(await health()).toEqual([200, { data: 'ok', mail: 'failing' }]);
+    mailWorks = null;
   });
 
   it('opens nothing for an address that is not of a campaign, or for a page of another site', async () => {

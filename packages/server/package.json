@@ -13,16 +13,21 @@
     "build": "node scripts/build.ts",
     "start": "node dist/service.mjs",
     "memory": "node scripts/memory.ts",
+    "check-image": "node scripts/check-image.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@better-auth/kysely-adapter": "1.7.31",
     "@twentide/core": "*",
     "@twentide/table": "*",
+    "age-encryption": "0.3.1",
     "better-auth": "1.7.31",
+    "modern-tar": "0.8.7",
+    "nodemailer": "10.6.7",
     "ws": "8.23.3"
   },
   "devDependencies": {
+    "@types/nodemailer": "8.0.2",
     "@types/ws": "8.18.2",
     "esbuild": "0.28.2"
   }

@@ -25,7 +25,7 @@ describe('the words of a plan', () => {
   });
 
   it('come from the environment, where open registration must say them', () => {
-    const env = { TWENTIDE_DATA: 'data', TWENTIDE_KEY_FILE: 'keys', TWENTIDE_ORIGIN: 'https://play.example' };
+    const env = { TWENTIDE_DATA: 'data', TWENTIDE_KEY_FILE: 'keys', TWENTIDE_ORIGIN: 'https://play.example', TWENTIDE_MAIL: 'console' };
     const open = { ...env, TWENTIDE_REGISTRATION: 'open' };
     expect(readConfig(env).plan).toEqual(NO_LIMITS);
     expect(readConfig({ ...open, TWENTIDE_PLAN: ' campaigns=0  space=0MB ' }).plan).toEqual({ ...NO_LIMITS, campaigns: 0, space: 0 });
