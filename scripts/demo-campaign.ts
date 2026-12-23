@@ -102,9 +102,15 @@ async function makeHero(page: Page, send: Send, hero: Hero, players: ReadonlyMap
   return character;
 }
 
+type Names = Readonly<Record<string, string>>;
+
 export interface Extras {
   readonly packs: readonly string[]
   readonly heroes: readonly Hero[]
+  /** Who plays a character of the party that would have nobody, by the character's name. */
+  readonly played?: Readonly<Record<string, string>>
+  /** Encounters and monsters in the language of the table, by the name they have here. */
+  readonly called?: Names
   /** The characters of the file alone, with the encounters ready and no fight started. */
   readonly only?: boolean
   /** The level every character reaches; 5 when absent. */
@@ -113,8 +119,24 @@ export interface Extras {
   readonly fight?: keyof typeof ENCOUNTERS
 }
 
+/** The armor class and hit points of the SRD's monsters, which the program enters when a DM picks one. */
+const NUMBERS: Readonly<Record<string, { readonly ac: number, readonly maxHp: number }>> = {
+  'bugbear-stalker': { ac: 15, maxHp: 65 },
+  'cultist': { ac: 12, maxHp: 9 },
+  'cultist-fanatic': { ac: 13, maxHp: 44 },
+  'dire-wolf': { ac: 14, maxHp: 22 },
+  'ghoul': { ac: 12, maxHp: 22 },
+  'goblin-boss': { ac: 17, maxHp: 21 },
+  'goblin-warrior': { ac: 15, maxHp: 10 },
+  'kobold-warrior': { ac: 14, maxHp: 7 },
+  'skeleton': { ac: 14, maxHp: 13 },
+  'wight': { ac: 14, maxHp: 82 },
+  'wolf': { ac: 12, maxHp: 11 },
+  'young-green-dragon': { ac: 18, maxHp: 136 },
+};
+
 const monster = (name: string, slug: string | null, count = 1, reveal: EncounterMonster['reveal'] = 'name'): EncounterMonster => ({
-  name, monster: slug === null ? null : ref('monster', slug), count, reveal,
+  name, monster: slug === null ? null : ref('monster', slug), count, reveal, ...((slug !== null && NUMBERS[slug]) || { ac: null, maxHp: null }),
 });
 
 type Prepared = Omit<Encounter, 'id' | 'concluded'>;
@@ -142,12 +164,13 @@ interface Opened {
 }
 
 /** Launches an encounter, enters every initiative and opens round 1. */
-async function openFight(send: Send, encounter: string, { monsters }: Prepared, names: ReadonlyMap<string, string>): Promise<Opened> {
+async function openFight(send: Send, encounter: string, { monsters }: Prepared, names: ReadonlyMap<string, string>, called: Names = {}): Promise<Opened> {
   const combat = id('cmb');
   const heroes = [...names].map(([character, name]) => ({ name, entrant: { kind: 'character', id: id('cbt'), character } }));
   const foes = monsters.flatMap((m) => Array.from({ length: m.count }, (_, i) => {
     const name = m.count > 1 ? `${m.name} ${i + 1}` : m.name;
-    return { name, entrant: { kind: 'monster', id: id('cbt'), name, monster: m.monster, reveal: m.reveal } };
+    const shown = [called[m.name] ?? m.name, ...(m.count > 1 ? [i + 1] : [])].join(' ');
+    return { name, entrant: { kind: 'monster', id: id('cbt'), name: shown, monster: m.monster, ac: m.ac, maxHp: m.maxHp, reveal: m.reveal } };
   }));
   const fighters = [...heroes, ...foes];
   await send('startCombat', { combat, encounter, combatants: fighters.map((f) => f.entrant) });
@@ -164,21 +187,22 @@ async function passTurns(send: Send, { combat, order }: Opened, turns: number): 
 }
 
 /** Encounters in every state, and a fight in its second round with a spell that is running out. */
-async function makeFights(send: Send, names: ReadonlyMap<string, string>, [vex, brom, kara]: readonly string[]): Promise<void> {
+async function makeFights(send: Send, names: ReadonlyMap<string, string>, [vex, brom, kara]: readonly string[], called: Names): Promise<void> {
   const prepare = async (encounter: Prepared): Promise<string> => {
     const key = id('enc');
-    await send('prepareEncounter', { encounter: key, name: encounter.name, monsters: encounter.monsters });
+    const monsters = encounter.monsters.map((m) => ({ ...m, name: called[m.name] ?? m.name }));
+    await send('prepareEncounter', { encounter: key, name: called[encounter.name] ?? encounter.name, monsters });
     return key;
   };
   const wolvesId = await prepare(ENCOUNTERS.wolves);
   const millId = await prepare(ENCOUNTERS.mill);
   for (const waiting of [ENCOUNTERS.crypt, ENCOUNTERS.cult, ENCOUNTERS.dragon]) await prepare(waiting);
 
-  const wolves = await openFight(send, wolvesId, ENCOUNTERS.wolves, names);
+  const wolves = await openFight(send, wolvesId, ENCOUNTERS.wolves, names, called);
   await passTurns(send, wolves, wolves.order.length);
   await send('endCombat', { combat: wolves.combat });
 
-  const mill = await openFight(send, millId, ENCOUNTERS.mill, names);
+  const mill = await openFight(send, millId, ENCOUNTERS.mill, names, called);
   await send('castSpell', {
     character: brom, spell: ref('spell', 'bless'), class: ref('class', 'cleric'), pay: { slot: 1 }, concentration: id('con'), coins: null, combat: mill.combat,
     effect: { targets: Object.fromEntries([vex, brom, kara].map((c) => [c, id('eff')])), duration: { rounds: 10, at: 'end' }, lasts: 'removed' },
@@ -187,8 +211,8 @@ async function makeFights(send: Send, names: ReadonlyMap<string, string>, [vex, 
 }
 
 /** A party some way into the day, with its encounters and a fight on. */
-export async function makeCampaign(page: Page, send: Send, { heroes: extras, only, level = LEVEL, fight }: Extras): Promise<void> {
-  const party = only === true ? extras : [...HEROES, ...extras];
+export async function makeCampaign(page: Page, send: Send, { heroes: extras, only, level = LEVEL, fight, played = {}, called = {} }: Extras): Promise<void> {
+  const party = only === true ? extras : [...HEROES.map((h) => ({ ...h, player: h.player ?? played[h.name] ?? null })), ...extras];
   const players = new Map<string, string>();
   for (const name of party.flatMap((h) => h.player ?? [])) {
     const person = random();
@@ -221,5 +245,5 @@ export async function makeCampaign(page: Page, send: Send, { heroes: extras, onl
   await send('spendSlot', { character: ilse, level: 3 });
   await send('spendSlot', { character: brom, level: 2 });
 
-  await makeFights(send, new Map(heroes.map((character, i) => [character, party[i]?.name ?? ''])), heroes);
+  await makeFights(send, new Map(heroes.map((character, i) => [character, party[i]?.name ?? ''])), heroes, called);
 }
