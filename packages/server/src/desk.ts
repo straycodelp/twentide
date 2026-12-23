@@ -2,7 +2,7 @@
 // Whoever runs it brings the screens and what belongs to the machine: see DeskOptions.
 import { existsSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { commandKey, toBase64Url, type AnyPack, type CommandKey, type HistoryEntry, type LogPoint, type PersonId, type RemovedMonster, type TableClient } from '@twentide/core';
+import { commandKey, toBase64Url, type AnyPack, type CommandKey, type DropCode, type HistoryEntry, type LogPoint, type PersonId, type RemovedMonster, type TableClient } from '@twentide/core';
 import { BackupFolder } from './backup-folder.ts';
 import { BACKUP_SUFFIX, backupBeforeUpdate, backupName, inspectBackup, prepareRestore, rotateReplaced, writeBackup, type BackupInfo } from './backup.ts';
 import type { DeskSnapshot, LoadedPack, MemberDevice, PickedBackup, PickedPack } from './bridge.ts';
@@ -78,8 +78,12 @@ export interface DeskOptions {
   readonly lastingInvitation?: boolean
   /** How many of the campaigns replaced by a restore are kept; all of them unless told. At least one. */
   readonly replacedKept?: number
+  /** Told how many were taken away. */
+  readonly replacedDropped?: (count: number) => void
   /** What the campaign may do, until `setTerms`; everything unless told. */
   readonly terms?: Terms
+  /** A command the terms do not allow was not taken. */
+  readonly refused?: (command: string, code: DropCode) => void
   /** Keeps the machine from sleeping while a table is open; returns what lets it again. */
   keepAwake(): () => void
   /** The snapshot changed. */
@@ -461,7 +465,8 @@ export class Desk {
   /** The restore is done, whatever comes of this: one left goes at the next. */
   #rotateReplaced(kept: number): void {
     try {
-      rotateReplaced(this.#options.dir, kept);
+      const dropped = rotateReplaced(this.#options.dir, kept);
+      if (dropped > 0) this.#options.replacedDropped?.(dropped);
     } catch (error) {
       console.error('the campaigns replaced before were not taken away:', error);
     }
@@ -506,7 +511,7 @@ export class Desk {
     const storage = this.#requireStorage();
     const { dir, packs, sealer, code, reach, keepAwake, lastingInvitation = false } = this.#options;
     await backupBeforeUpdate(storage, dir);
-    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code, lastingInvitation, terms: () => this.#terms, invitationChanged: () => this.#changed(), players: (players) => this.#options.players?.(players) });
+    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code, lastingInvitation, terms: () => this.#terms, refused: (command, code) => this.#options.refused?.(command, code), invitationChanged: () => this.#changed(), players: (players) => this.#options.players?.(players) });
     // Held from here, so that what fails next still stops it.
     this.#host = host;
     await reach.open(host, () => this.#changed());

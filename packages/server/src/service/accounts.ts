@@ -2,7 +2,6 @@
 // sign-in.ts.
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
-import type { Recorded } from './messages.ts';
 import { Statements } from './statements.ts';
 
 const HOUR_MS = 60 * 60_000;
@@ -17,8 +16,8 @@ export const ACCESS_KEPT_MS = 90 * DAY_MS;
 /** How finely the last use of a session is written down. */
 const USED_STEP_MS = HOUR_MS;
 
-/** The clients whose last limit is remembered. */
-const LIMITED_KEPT = 10_000;
+/** The refusals whose last time is remembered. */
+const REFUSALS_KEPT = 10_000;
 
 const ID_BYTES = 16;
 const EMAIL_MAX = 254;
@@ -100,9 +99,11 @@ export const ACCOUNTS_SCHEMA = `
     account TEXT,
     session TEXT,
     client TEXT,
-    campaign TEXT
+    campaign TEXT,
+    detail TEXT
   );
   CREATE INDEX IF NOT EXISTS access_at ON access (at);
+  CREATE INDEX IF NOT EXISTS access_campaign ON access (campaign);
 `;
 
 export interface Account {
@@ -126,15 +127,47 @@ export interface SessionInfo {
   readonly used: number
 }
 
+/** What the record of access keeps. */
+export const ACTIONS = [
+  'signIn', 'wrongCode', 'limit', 'signOut', 'closeSession',
+  'createCampaign', 'importCampaign', 'openCampaign', 'leaveCampaign', 'playCampaign', 'unlinkCampaign', 'relinkCampaign',
+  'admitKnown', 'askKnown', 'admitDevice', 'newInvitation', 'addPack', 'removePack', 'downloadBackup', 'restoreBackup',
+  // By whoever runs the service.
+  'invite', 'operatorLink', 'changePlan',
+  // Of plans: what was asked and not done, a campaign that can only be read or is written again, what an account has each day.
+  'refused', 'readOnly', 'writable', 'usage', 'dropReplaced',
+] as const;
+
 /** An event of the record of access. */
 export interface Access {
-  readonly action: 'signIn' | 'wrongCode' | 'limit' | 'signOut' | 'closeSession' | 'createCampaign' | 'importCampaign' | 'openCampaign' | 'leaveCampaign' | 'playCampaign' | 'unlinkCampaign' | 'relinkCampaign' | 'admitKnown' | 'askKnown' | 'downloadBackup' | Recorded
+  readonly action: (typeof ACTIONS)[number]
   /** Null when nobody is signed in, and the address typed has no account. */
   readonly account: string | null
   readonly session: string | null
-  /** The address, as the limits count it. */
-  readonly client: string
+  /** The address, as the limits count it; null for what nobody asked for over a connection. */
+  readonly client: string | null
   readonly campaign?: string
+  /** What more there is to say, never what is in a campaign. */
+  readonly detail?: string
+}
+
+/** An event as it is read. */
+export interface AccessEvent {
+  readonly at: number
+  readonly action: Access['action']
+  /** The address of the account; null when there is none, or no more. */
+  readonly email: string | null
+  readonly client: string | null
+  readonly campaign: string | null
+  readonly detail: string | null
+}
+
+/** The events asked for: those of an account, a campaign, an action, or any. */
+export interface EventFilter {
+  readonly account?: string
+  readonly campaign?: string
+  readonly action?: Access['action']
+  readonly since: number
 }
 
 /** The address as accounts are found by, or null when it is not one. */
@@ -149,8 +182,8 @@ const iso = (at: number): string => new Date(at).toISOString();
 export class Accounts {
   readonly #sql: Statements;
   #purged = 0;
-  /** When each client last had a limit recorded. */
-  readonly #limited = new Map<string, number>();
+  /** When each refusal was last recorded. */
+  readonly #refusals = new Map<string, number>();
 
   constructor(db: DatabaseSync) {
     this.#sql = new Statements(db);
@@ -214,19 +247,57 @@ export class Accounts {
   }
 
   /** Writes an event in the record of access. */
-  record({ action, account, session, client, campaign }: Access): void {
+  record({ action, account, session, client, campaign, detail }: Access): void {
     const now = Date.now();
     this.#purge(now);
-    this.#sql.run('INSERT INTO access (at, action, account, session, client, campaign) VALUES (?, ?, ?, ?, ?, ?)', now, action, account, session, client, campaign ?? null);
+    this.#sql.run('INSERT INTO access (at, action, account, session, client, campaign, detail) VALUES (?, ?, ?, ?, ?, ?, ?)', now, action, account, session, client, campaign ?? null, detail ?? null);
   }
 
-  /** Writes that a client met a limit, once an hour at most: whoever goes on trying does not fill the record. */
+  /** Writes that a client met a limit. */
   recordLimit(client: string): void {
+    this.#recordOnce(client, { action: 'limit', account: null, session: null, client });
+  }
+
+  /** Writes that something asked for was not done, and why. */
+  recordRefused(event: Omit<Access, 'action'> & { readonly detail: string }): void {
+    this.#recordOnce([event.account, event.campaign, event.detail].join(' '), { ...event, action: 'refused' });
+  }
+
+  /**
+   * Writes a refusal once an hour at most: whoever goes on trying does not fill the record. Never throws: what is
+   * refused is refused, written or not.
+   */
+  #recordOnce(key: string, event: Access): void {
     const now = Date.now();
-    if (now - (this.#limited.get(client) ?? -Infinity) < HOUR_MS) return;
-    if (this.#limited.size >= LIMITED_KEPT) this.#limited.clear();
-    this.#limited.set(client, now);
-    this.record({ action: 'limit', account: null, session: null, client });
+    if (now - (this.#refusals.get(key) ?? -Infinity) < HOUR_MS) return;
+    try {
+      this.record(event);
+      if (this.#refusals.size >= REFUSALS_KEPT) this.#refusals.clear();
+      this.#refusals.set(key, now);
+    } catch (error) {
+      console.error('a refusal was not written:', error);
+    }
+  }
+
+  /** Why the record says a campaign can only be read; null when it says nothing of the kind. */
+  readOnlyOf(campaign: string): string | null {
+    const last = this.#sql.get("SELECT action, detail FROM access WHERE campaign = ? AND action IN ('readOnly', 'writable') ORDER BY id DESC LIMIT 1", campaign);
+    return last?.['action'] === 'readOnly' ? String(last['detail']) : null;
+  }
+
+  /** The accounts whose use was written since then. */
+  measuredSince(since: number): ReadonlySet<string> {
+    return new Set(this.#sql.all("SELECT account FROM access WHERE action = 'usage' AND at >= ?", since).map((a) => String(a['account'])));
+  }
+
+  /** The events `filter` asks for, in the order they happened. */
+  events({ account, campaign, action, since }: EventFilter): AccessEvent[] {
+    const [ofAccount, ofCampaign, ofAction] = [account ?? null, campaign ?? null, action ?? null];
+    return this.#sql.all(
+      `SELECT a.at, a.action, o.email, a.client, a.campaign, a.detail FROM access a LEFT JOIN accounts o ON o.id = a.account
+        WHERE a.at >= ? AND (? IS NULL OR a.account = ?) AND (? IS NULL OR a.campaign = ?) AND (? IS NULL OR a.action = ?) ORDER BY a.id`,
+      since, ofAccount, ofAccount, ofCampaign, ofCampaign, ofAction, ofAction,
+    ) as unknown as AccessEvent[];
   }
 
   /** The events of an account, the latest first. */

@@ -7,7 +7,7 @@ import { Plans, PLANS_SCHEMA } from './plans.ts';
 import { Players, PLAYERS_SCHEMA } from './players.ts';
 import { SignIns, type SignInOptions } from './sign-in.ts';
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 /** How long to wait for another process, such as the operator's commands, to finish writing. */
 const BUSY_MS = 5000;
@@ -86,6 +86,7 @@ export class ServiceDatabase {
         if (version === 1) this.#db.exec("ALTER TABLE campaigns ADD COLUMN name TEXT NOT NULL DEFAULT ''");
         if (version >= 1 && version <= 3) this.#db.exec('ALTER TABLE campaigns ADD COLUMN admitsKnown INTEGER NOT NULL DEFAULT 1');
         if (version === 4) this.#db.exec('ALTER TABLE players ADD COLUMN unlinked INTEGER NOT NULL DEFAULT 0');
+        if (version >= 1 && version <= 6 && this.#db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'access'").get()) this.#db.exec('ALTER TABLE access ADD COLUMN detail TEXT');
         if (version === 2) this.#db.exec(LEAVE_VERSION_2);
         this.#db.exec(SCHEMA);
         if (version === 2) this.#db.exec(ENTER_VERSION_3);

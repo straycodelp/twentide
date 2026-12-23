@@ -50,5 +50,7 @@ export type FromWorker =
   | { readonly t: 'player', readonly by: string, readonly person: string, readonly name: string }
   /** `by`: the connection it was asked on, as the service named it. */
   | { readonly t: 'done', readonly by: string, readonly action: Recorded }
+  /** What the campaign did, or did not do, by itself. */
+  | { readonly t: 'noted', readonly action: 'refused' | 'dropReplaced', readonly detail: string }
   | { readonly t: 'failed', readonly detail: string }
   | { readonly t: 'pong' };

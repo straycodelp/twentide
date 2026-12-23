@@ -1,6 +1,6 @@
 // The process of one open campaign. Its queries and its packs keep only itself waiting, and what kills it kills no
 // other table. The service starts it, sends it connections over a local socket, and stops it.
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { Connection } from '@twentide/core';
 import type { Vouched } from '@twentide/table';
 import { Desk, type Reach } from '../desk.ts';
@@ -15,6 +15,7 @@ import { takeLock } from './lock.ts';
 import { DmChannel } from './dm-channel.ts';
 import type { FromWorker, OpenCampaign, ToWorker } from './messages.ts';
 import type { Terms } from '../terms.ts';
+import { errorsInLines } from './line-console.ts';
 
 /** How long the process that had the campaign before may take to let it go. */
 const LOCK_WAIT_MS = 10_000;
@@ -92,7 +93,8 @@ async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks
     named = name;
     await tell({ t: 'name', name });
   };
-  const files = new CampaignFiles(message, () => desk);
+  const refused = (detail: string): void => void tell({ t: 'noted', action: 'refused', detail });
+  const files = new CampaignFiles(message, () => desk, refused);
   const desk: Desk = new Desk({
     dir,
     sealer: serviceSealer(keys),
@@ -103,6 +105,8 @@ async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks
     keepAwake: () => () => {},
     lastingInvitation: true,
     replacedKept: REPLACED_KEPT,
+    replacedDropped: (count) => void tell({ t: 'noted', action: 'dropReplaced', detail: `files=${count}` }),
+    refused: (command, code) => refused(`${command}: ${code}`),
     terms,
     players: (players) => void tell({ t: 'players', players }),
     changed: () => {
@@ -164,6 +168,7 @@ async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks
 
 /** Runs this process as that of a campaign, or of the check of a file for one. */
 export function runCampaign(hooks: CampaignHooks = {}): void {
+  errorsInLines();
   let opening: Promise<Running> | null = null;
   let stopping = false;
 
@@ -183,6 +188,7 @@ export function runCampaign(hooks: CampaignHooks = {}): void {
     // One that does not open says so by itself.
     else if (message.t === 'terms') void opening?.then((running) => running.setTerms(message.terms), () => {});
     else if (!opening) {
+      errorsInLines(basename(message.dir));
       opening = open(message, hooks);
       opening.catch(async (error: unknown) => {
         await tell({ t: 'failed', detail: error instanceof Error ? error.message : String(error) });

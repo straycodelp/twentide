@@ -1,4 +1,4 @@
-export { Accounts, readEmail, type Access, type Account, type SessionInfo, type SignedIn } from './accounts.ts';
+export { ACCESS_KEPT_MS, Accounts, readEmail, type Access, type AccessEvent, type Account, type SessionInfo, type SignedIn } from './accounts.ts';
 export { signInLink, type Mailer } from './api.ts';
 export { CampaignRefused, Campaigns, type CampaignLimits, type Hold, type Refusal } from './campaigns.ts';
 export { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
@@ -14,4 +14,5 @@ export { Players, type Player, type PlayingIn } from './players.ts';
 export { DATABASE_FILE, Service, SERVICE_LIMITS, type CreatedCampaign, type ServiceLimits, type ServiceOptions } from './service.ts';
 export { SESSION_COOKIE, SignIns, type Entered, type Registration, type SignInOptions, type SignInSecrets } from './sign-in.ts';
 export { FILE_NAME_HEADER } from './campaign-files.ts';
+export { errorLine } from './line-console.ts';
 export { WorkerProcess, type WorkerLimits } from './worker-process.ts';

@@ -139,9 +139,11 @@ export function rotateBackups(folder: string, campaignId: string, keep = BACKUPS
 const REPLACED = [new RegExp(`^before-restore_.+\\${BACKUP_SUFFIX}$`), /^damaged_.+\.db$/];
 
 /** Deletes from `folder` what restores replaced, but the last `kept` of each kind. */
-export function rotateReplaced(folder: string, kept: number): void {
+export function rotateReplaced(folder: string, kept: number): number {
   const names = readdirSync(folder).toSorted();
-  for (const kind of REPLACED) for (const name of names.filter((n) => kind.test(n)).slice(0, -kept)) rmSync(join(folder, name), { force: true });
+  const old = REPLACED.flatMap((kind) => names.filter((n) => kind.test(n)).slice(0, -kept));
+  for (const name of old) rmSync(join(folder, name), { force: true });
+  return old.length;
 }
 
 /** Whether two existing paths are on one volume, so one disk failing loses both. */

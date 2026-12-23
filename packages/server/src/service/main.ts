@@ -6,7 +6,9 @@
 //   node dist/service.mjs plan              writes the plan of every account, and what it has of it
 //   node dist/service.mjs plan <email> [campaigns=3] [players=6] [space=500MB] [until=2027-12-31]
 //                                           changes what is named, "none" for no limit; "default" alone takes the plan away
-// The last three may run beside the service, which follows a change of plan within a minute.
+//   node dist/service.mjs log [account=<email>] [campaign=<id>] [action=refused] [days=7]
+//                                           writes what happened: who came in, what was refused and why, plans, space day by day
+// The last four may run beside the service, which follows a change of plan within a minute.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -15,6 +17,7 @@ import { signInLink, type Mailer } from './api.ts';
 import { readConfig } from './config.ts';
 import { ServiceDatabase } from './database.ts';
 import { accountsSecret, KEY_BYTES, parseServiceKeys } from './keys.ts';
+import { errorsInLines } from './line-console.ts';
 import { Operator } from './operator.ts';
 import { planText } from './plans.ts';
 import { DATABASE_FILE, Service, SERVICE_LIMITS } from './service.ts';
@@ -40,24 +43,28 @@ function readKeyFile(path: string): string {
 const toConsole: Mailer = async ({ email, code, link }) => say(`to sign in as ${email}: code ${code}, or ${link}`);
 
 /** The operator's commands on accounts. */
-async function onAccounts(command: 'invite' | 'link' | 'plan', address: string | undefined, words: readonly string[]): Promise<void> {
+async function onAccounts(command: 'invite' | 'link' | 'plan' | 'log', address: string | undefined, words: readonly string[]): Promise<void> {
   const { dir, keyFile, origin, registration, plan } = readConfig(process.env);
-  const every = command === 'plan' && address === undefined;
-  const email = readEmail(address);
+  const every = command === 'log' || (command === 'plan' && address === undefined);
+  const email = command === 'log' ? null : readEmail(address);
   if (email === null && !every) throw new Error(`"${address ?? ''}" is not an email address`);
   mkdirSync(dir, { recursive: true });
   const database = new ServiceDatabase(join(dir, DATABASE_FILE));
   try {
+    const operator = new Operator({ database, dir, plan });
+    if (command === 'log') return say(operator.log(address === undefined ? [] : [address, ...words]).join('\n'));
     if (command === 'plan') {
-      const operator = new Operator({ database, dir, plan });
       return say(email === null ? operator.plans().join('\n') : operator.plan(email, words));
     }
     if (email === null) return;
+    const record = (action: 'invite' | 'operatorLink'): void => database.accounts.record({ action, account: database.accounts.invite(email).id, session: null, client: null });
     if (command === 'link') {
       const signIns = database.signIns({ origin, registration, secret: accountsSecret(parseServiceKeys(readKeyFile(keyFile))), emailsPerDay: SERVICE_LIMITS.emailsPerDay });
-      return say(signInLink(origin, await signIns.operatorLink(email)));
+      const link = signInLink(origin, await signIns.operatorLink(email));
+      record('operatorLink');
+      return say(link);
     }
-    database.accounts.invite(email);
+    if (!database.accounts.find(email)) record('invite');
     say(`${email} may sign in at ${origin}`);
   } finally {
     database.close();
@@ -65,6 +72,7 @@ async function onAccounts(command: 'invite' | 'link' | 'plan', address: string |
 }
 
 async function run(): Promise<void> {
+  errorsInLines();
   const { dir, keyFile, origin, address, port, proxies, registration, plan } = readConfig(process.env);
   if (!existsSync(join(APP_DIR, 'index.html'))) throw new Error('the app is not built: npm run build -w @twentide/app');
   const keys = parseServiceKeys(readKeyFile(keyFile));
@@ -93,9 +101,9 @@ function fail(error: unknown): void {
 
 async function main([command, address, ...words]: readonly string[]): Promise<void> {
   if (command === 'key') say(randomBytes(KEY_BYTES).toString('base64url'));
-  else if (command === 'invite' || command === 'link' || command === 'plan') await onAccounts(command, address, words);
+  else if (command === 'invite' || command === 'link' || command === 'plan' || command === 'log') await onAccounts(command, address, words);
   else if (command === undefined) await run();
-  else throw new Error(`"${command}" is not a command: key, invite, link, plan`);
+  else throw new Error(`"${command}" is not a command: key, invite, link, plan, log`);
 }
 
 main(process.argv.slice(2)).catch(fail);

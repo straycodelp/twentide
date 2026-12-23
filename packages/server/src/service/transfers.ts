@@ -23,7 +23,7 @@ export interface Sender {
 }
 
 /** A status, or what in the plan does not allow it. */
-export type Refusal = number | PlanLimit;
+export type Refusal = number | (Pick<Sender, 'dm'> & { readonly limit: PlanLimit });
 
 export interface TransferOptions {
   readonly limits: TransferLimits
@@ -34,6 +34,8 @@ export interface TransferOptions {
   readonly admitNew: (request: IncomingMessage) => Promise<Sender | Refusal>
   /** Reads the backup in the request and checks it. `signal`: who sent it left. */
   readonly take: (dm: SignedIn, request: IncomingMessage, signal: AbortSignal) => Promise<PickedCampaign>
+  /** A file was not taken: `why` it was not. `slug` is null for one to make a campaign from. */
+  readonly refused: (request: IncomingMessage, account: string, slug: string | null, why: string) => void
   /** A backup went out whole. */
   readonly taken: (request: IncomingMessage, dm: SignedIn, slug: string) => void
 }
@@ -71,6 +73,20 @@ function refuseByPlan(request: IncomingMessage, response: ServerResponse, limit:
   request.resume();
 }
 
+/** A file asked for or sent. */
+interface Asked {
+  readonly admit: () => Promise<Sender | Refusal>
+  /** The campaign; null for a file to make one from. */
+  readonly slug: string | null
+  /** What it is, for the record. */
+  readonly what: string
+  /** Null when none is sent. */
+  readonly largest: number | null
+}
+
+/** A backup to make a campaign from, for the record. */
+const IMPORTED = 'import';
+
 export class Transfers {
   readonly #options: TransferOptions;
   /** The accounts with a file on its way. */
@@ -91,7 +107,7 @@ export class Transfers {
     const sends = request.method === 'POST';
     if (!sends && !(request.method === 'GET' && file === 'backup')) return refuse(request, response, 405, 'method');
     const { admit, hold, taken } = this.#options;
-    await this.#one(request, response, { admit: () => admit(request, slug), largest: sends ? (LARGEST[file] ?? 0) : null }, async (dm) => {
+    await this.#one(request, response, { admit: () => admit(request, slug), slug, what: file, largest: sends ? (LARGEST[file] ?? 0) : null }, async (dm) => {
       const { socket, release } = await hold(slug);
       try {
         if (response.destroyed) return;
@@ -106,8 +122,8 @@ export class Transfers {
   /** Takes a backup to make a campaign from, and says what it holds. */
   async receive(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.method !== 'POST') return refuse(request, response, 405, 'method');
-    const { admitNew, take, limits } = this.#options;
-    await this.#one(request, response, { admit: () => admitNew(request), largest: BACKUP_FILE_MAX }, async (dm) => {
+    const { admitNew, take, refused, limits } = this.#options;
+    await this.#one(request, response, { admit: () => admitNew(request), slug: null, what: IMPORTED, largest: BACKUP_FILE_MAX }, async (dm) => {
       const gone = new AbortController();
       const late = setTimeout(() => response.destroy(), limits.transferMs);
       response.once('close', () => gone.abort());
@@ -115,8 +131,9 @@ export class Transfers {
         reply(response, 200, await take(dm, request, gone.signal));
       } catch (error) {
         if (response.destroyed) return;
+        if (!(error instanceof BackupError || error instanceof TooHeavy)) throw error;
+        refused(request, dm.account.id, null, `${IMPORTED}: ${error instanceof TooHeavy ? 'tooHeavy' : 'notBackup'}`);
         if (error instanceof BackupError) return refuse(request, response, 422, 'notBackup', error.message);
-        if (!(error instanceof TooHeavy)) throw error;
         console.error('a backup was not checked:', error);
         refuse(request, response, 422, 'tooHeavy');
       } finally {
@@ -125,23 +142,31 @@ export class Transfers {
     });
   }
 
-  /** Does `work` for who may ask it, one file at a time for each account. `largest` is null when none is sent. */
+  /** Does `work` for who may ask it, one file at a time for each account. */
   async #one(
     request: IncomingMessage,
     response: ServerResponse,
-    { admit, largest }: { readonly admit: () => Promise<Sender | Refusal>, readonly largest: number | null },
+    { admit, slug, what, largest }: Asked,
     work: (dm: SignedIn) => Promise<void>,
   ): Promise<void> {
     const admitted = await admit();
-    if (typeof admitted === 'string') return refuseByPlan(request, response, admitted, largest ?? 0);
     if (typeof admitted === 'number') return refuse(request, response, admitted, REFUSED[admitted] ?? 'refused');
-    const { dm, room } = admitted;
+    const { dm } = admitted;
+    const note = (why: string): void => this.#options.refused(request, dm.account.id, slug, `${what}: ${why}`);
+    const byPlan = (limit: PlanLimit): void => {
+      note(limit);
+      refuseByPlan(request, response, limit, largest ?? 0);
+    };
+    if ('limit' in admitted) return byPlan(admitted.limit);
     if (largest !== null) {
       // Said before it comes, and held to by the parser: nothing longer is read.
       const { 'content-length': length } = request.headers;
       if (length === undefined) return refuse(request, response, 411, 'length');
-      if (Number(length) > largest) return refuse(request, response, 413, 'tooBig');
-      if (Number(length) > room) return refuseByPlan(request, response, 'space', largest);
+      if (Number(length) > largest) {
+        note('tooBig');
+        return refuse(request, response, 413, 'tooBig');
+      }
+      if (Number(length) > admitted.room) return byPlan('space');
     }
     const account = dm.account.id;
     if (this.#busy.has(account)) return refuse(request, response, 429, 'busy');

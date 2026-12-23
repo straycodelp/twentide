@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Allowance, changePlan, LAST_SESSION_MS, NO_LIMITS, Operator, planText, PLAY_ROOM, readConfig, ServiceDatabase, type Plan } from '../../src/service/index.ts';
+import { ACCESS_KEPT_MS, Allowance, changePlan, errorLine, LAST_SESSION_MS, NO_LIMITS, Operator, planText, PLAY_ROOM, readConfig, ServiceDatabase, type Plan } from '../../src/service/index.ts';
 
 const DAY_MS = 24 * 60 * 60_000;
 const MB = 1024 * 1024;
@@ -119,5 +119,64 @@ describe('what a plan allows', () => {
     database.accounts.invite('kim@example.com');
     expect(operator.plans().map((line) => line.split(':')[0])).toEqual(['kim@example.com', 'sam@example.com']);
     expect(operator.plan('sam@example.com', ['default'])).toContain('no plan of its own');
+  });
+
+  it('is written in the record at each change, which the operator reads by account, campaign, action and days', () => {
+    campaign('a', sam);
+    const operator = new Operator({ database, dir, plan: NO_LIMITS });
+    operator.plan('sam@example.com', ['campaigns=3']);
+    operator.plan('sam@example.com', []);
+    operator.plan('sam@example.com', ['campaigns=3']);
+    vi.setSystemTime(NOW + 2 * DAY_MS);
+    operator.plan('sam@example.com', ['default']);
+    database.accounts.record({ action: 'openCampaign', account: database.accounts.invite('kim@example.com').id, session: 's', client: '203.0.113.7', campaign: 'a' });
+    const given = 'campaigns=3 players=none space=none until=none';
+    const opened = '2027-01-12T12:00:00.000Z openCampaign account=kim@example.com campaign=a from=203.0.113.7';
+    expect(operator.log([])).toEqual([
+      `2027-01-10T12:00:00.000Z changePlan account=sam@example.com default -> ${given}`,
+      `2027-01-12T12:00:00.000Z changePlan account=sam@example.com ${given} -> default`,
+      opened,
+    ]);
+    expect(operator.log(['days=1', 'account=Sam@example.com'])).toHaveLength(1);
+    expect(operator.log(['campaign=a'])).toEqual([opened]);
+    expect(operator.log(['action=openCampaign'])).toEqual([opened]);
+    expect(operator.log(['action=refused', 'days=90'])).toEqual(['nothing in the last 90 days']);
+    for (const wrong of ['days=0', 'days=91', 'days=x', 'account=sam', 'account=nobody@example.com', 'action=toString', 'day=3', 'days']) expect(() => operator.log([wrong]), wrong).toThrow();
+  });
+
+  it('refuses in the record once an hour for each reason, and forgets with the rest', () => {
+    const { accounts } = database;
+    const refuse = (detail: string): void => accounts.recordRefused({ account: sam, session: null, client: '203.0.113.7', campaign: 'a', detail });
+    for (const detail of ['pack: space', 'pack: space', 'pack: tooBig']) refuse(detail);
+    const seen = (): (string | null)[] => accounts.events({ since: 0, action: 'refused' }).map((e) => e.detail);
+    expect(seen()).toEqual(['pack: space', 'pack: tooBig']);
+    vi.setSystemTime(NOW + 60 * 60_000);
+    refuse('pack: space');
+    expect(seen()).toHaveLength(3);
+    vi.setSystemTime(NOW + ACCESS_KEPT_MS + 2 * 60 * 60_000);
+    refuse('pack: space');
+    expect(seen()).toHaveLength(1);
+  });
+
+  it('is said in the record while it keeps a campaign from being written', () => {
+    const { accounts } = database;
+    const event = { account: null, session: null, client: null, campaign: 'a' };
+    expect(accounts.readOnlyOf('a')).toBeNull();
+    accounts.record({ ...event, action: 'readOnly', detail: 'lapsed' });
+    expect([accounts.readOnlyOf('a'), accounts.readOnlyOf('b')]).toEqual(['lapsed', null]);
+    accounts.record({ ...event, action: 'writable' });
+    expect(accounts.readOnlyOf('a')).toBeNull();
+  });
+});
+
+describe('an error', () => {
+  it('is one line, with when and in which campaign, whatever it holds', () => {
+    const at = new Date(NOW);
+    const line = errorLine(at, 'a', ['it failed:', new Error('first\n2027-01-10T12:00:00.000Z error campaign=b forged')]);
+    expect(line).toMatch(/^2027-01-10T12:00:00.000Z error campaign=a it failed: \| Error: first \| |^2027-01-10T12:00:00.000Z error campaign=a it failed: Error: first \| /);
+    expect(line).not.toMatch(/[\r\n]/);
+    expect(line).toContain('plans.test.ts');
+    expect(errorLine(at, null, ['x'.repeat(10_000)]).length).toBeLessThan(4100);
+    expect(errorLine(at, null, ['plain'])).toBe('2027-01-10T12:00:00.000Z error plain');
   });
 });

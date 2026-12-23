@@ -6,6 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { BackupError } from '../backup.ts';
+import type { PickedPack } from '../bridge.ts';
 import type { Desk, DeskFiles } from '../desk.ts';
 import { DM_PATH, pathOf, SECURITY_HEADERS } from '../http.ts';
 import { checkBackupApart, checkPackApart, TooHeavy } from './check-file.ts';
@@ -24,12 +25,18 @@ function nameOf(request: IncomingMessage): string {
   }
 }
 
+/** What is said of a pack sent: what it is, or what is wrong with it. */
+type PackAnswer = PickedPack | { readonly problem: 'tooHeavy', readonly detail: string };
+
 export class CampaignFiles {
   readonly #desk: () => Desk;
   readonly #open: OpenCampaign;
   readonly #folder: string;
+  readonly #refused: (what: string) => void;
 
-  constructor(open: OpenCampaign, desk: () => Desk) {
+  /** `refused` is told each file that is not taken, and why. */
+  constructor(open: OpenCampaign, desk: () => Desk, refused: (what: string) => void) {
+    this.#refused = refused;
     this.#open = open;
     this.#desk = desk;
     this.#folder = join(open.dir, 'transfers');
@@ -59,7 +66,11 @@ export class CampaignFiles {
       mkdirSync(place, { recursive: true });
       const path = join(place, 'file');
       if (asked === `GET ${DM_PATH}/backup`) return await this.#send(path, response);
-      if (asked === `POST ${DM_PATH}/pack`) return reply(response, 200, await this.#takePack(request, path, gone.signal));
+      if (asked === `POST ${DM_PATH}/pack`) {
+        const picked = await this.#takePack(request, path, gone.signal);
+        if (picked.problem !== null) this.#refused(`pack: ${picked.problem}`);
+        return reply(response, 200, picked);
+      }
       if (asked === `POST ${DM_PATH}/backup`) return reply(response, 200, await this.#takeBackup(request, path, gone.signal));
       this.forDesk.release?.(path);
       reply(response, 404, { error: 'notFound' });
@@ -68,13 +79,14 @@ export class CampaignFiles {
       if (response.destroyed) return;
       if (response.headersSent) return void response.destroy();
       if (!(error instanceof BackupError)) console.error(`"${asked}" failed:`, error);
+      if (error instanceof TooHeavy || error instanceof BackupError) this.#refused(`backup: ${error instanceof TooHeavy ? 'tooHeavy' : 'notBackup'}`);
       if (error instanceof TooHeavy) reply(response, 422, { error: 'tooHeavy' });
       else if (error instanceof BackupError) reply(response, 422, { error: 'notBackup', detail: withoutPaths(error.message, this.#open.dir) });
       else reply(response, 500, { error: 'failed' });
     }
   }
 
-  async #takePack(request: IncomingMessage, path: string, signal: AbortSignal): Promise<unknown> {
+  async #takePack(request: IncomingMessage, path: string, signal: AbortSignal): Promise<PackAnswer> {
     await pipeline(request, createWriteStream(path));
     try {
       const picked = await this.#desk().checkPack(path, {

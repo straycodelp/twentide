@@ -30,7 +30,10 @@ const namesOf = async (cookie: string): Promise<string[]> => ((await (await runn
 const actionsOf = (email: string): string[] => {
   const beside = new ServiceDatabase(join(running.dir, DATABASE_FILE));
   try {
-    return beside.accounts.accessOf(beside.accounts.invite(email).id).map((a) => a.action);
+    return beside.accounts.accessOf(beside.accounts.invite(email).id)
+      .map((a) => a.action)
+      // Written by the service, at a moment of its own.
+      .filter((action) => action !== 'usage');
   } finally {
     beside.close();
   }

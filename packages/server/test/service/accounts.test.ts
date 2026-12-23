@@ -223,6 +223,8 @@ describe('the database', () => {
     const old = new DatabaseSync(older);
     old.exec(`
       ALTER TABLE players DROP COLUMN unlinked;
+      ALTER TABLE access DROP COLUMN detail;
+      INSERT INTO access (at, action, account) VALUES (1, 'signIn', '1');
       INSERT INTO campaigns (slug, created, name) VALUES ('a', '2026-12-23T00:00:00.000Z', 'The Keep');
       INSERT INTO accounts (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('1', '', '${SAM}', 0, '2026-12-23T00:00:00.000Z', '2026-12-23T00:00:00.000Z');
       INSERT INTO players (campaign, account, person, name) VALUES ('a', '1', 'p', 'Alice');
@@ -232,6 +234,7 @@ describe('the database', () => {
     for (let i = 0; i < 2; i++) {
       const opened = new ServiceDatabase(older);
       expect(opened.players.campaignsOf('1')).toEqual([{ slug: 'a', name: 'The Keep', player: 'Alice' }]);
+      expect(opened.accounts.events({ since: 0 })).toMatchObject([{ action: 'signIn', email: SAM, detail: null }]);
       opened.close();
     }
   });

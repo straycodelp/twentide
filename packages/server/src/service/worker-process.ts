@@ -19,7 +19,7 @@ export interface WorkerLimits {
 }
 
 /** What the process of a campaign tells that the service writes down. */
-export type Told = FromWorker & { readonly t: 'name' | 'done' | 'players' | 'player' };
+export type Told = FromWorker & { readonly t: 'name' | 'done' | 'players' | 'player' | 'noted' };
 
 export class WorkerProcess {
   readonly socket: string;

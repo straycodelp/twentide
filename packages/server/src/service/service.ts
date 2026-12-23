@@ -29,6 +29,7 @@ import { WorkerProcess, type Told, type WorkerLimits } from './worker-process.ts
 
 /** How long the service that had the data before may take to let it go. */
 const LOCK_WAIT_MS = 10_000;
+const MB = 1024 * 1024;
 
 export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & CheckLimits & TransferLimits & {
   /** Attempts to sign in a minute from one address: emails asked for, codes and links tried. */
@@ -178,6 +179,7 @@ export class Service {
       take: (dm, request, signal) => this.#imports.take(dm.account.id, request, signal),
       admit: (request, slug) => this.#admitTransfer(request, slug),
       hold: (slug) => this.#campaigns.hold(slug, { asDm: true }),
+      refused: (request, account, slug, detail) => database.accounts.recordRefused({ account, session: null, client: this.#clientOf(request), detail, ...(slug !== null && { campaign: slug }) }),
       taken: (request, dm, slug) => database.accounts.record({ action: 'downloadBackup', account: dm.account.id, session: dm.session, client: this.#clientOf(request), campaign: slug }),
     });
     this.#recheck = setInterval(() => this.#recheckOpen(), limits.recheckMs);
@@ -326,7 +328,9 @@ export class Service {
     );
     const open = { worker: running, started, terms };
     this.#open.set(slug, open);
-    void running.gone.then(() => {
+    this.#noteReadOnly(slug, terms);
+    void running.gone.then((asked) => {
+      if (!asked) console.error(`campaign ${slug}: its process ended without being asked to`);
       if (this.#open.get(slug) === open) this.#open.delete(slug);
     });
     return running;
@@ -341,9 +345,43 @@ export class Service {
       if (terms.players === open.terms.players && terms.readOnly === open.terms.readOnly) return;
       open.terms = terms;
       open.worker.setTerms(terms);
+      this.#noteReadOnly(slug, terms);
     } catch (error) {
       // It goes on as it was told last, and is checked again the next time.
       console.error(`campaign ${slug}: its plan was not checked:`, error);
+    }
+  }
+
+  /** Writes when a campaign can only be read, and when it is written again: as it opens, or while it is open. */
+  #noteReadOnly(slug: string, { readOnly }: Terms): void {
+    const { accounts } = this.#database;
+    try {
+      if (accounts.readOnlyOf(slug) === readOnly) return;
+      const event = { account: this.#database.makerOf(slug), session: null, client: null, campaign: slug };
+      accounts.record(readOnly === null ? { ...event, action: 'writable' } : { ...event, action: 'readOnly', detail: readOnly });
+    } catch (error) {
+      console.error(`campaign ${slug}: what its plan allows was not written:`, error);
+    }
+  }
+
+  /** Writes, once a day, what each account with campaigns has. */
+  #measure(): void {
+    const { accounts } = this.#database;
+    try {
+      const done = accounts.measuredSince(new Date().setUTCHours(0, 0, 0, 0));
+      for (const { id } of accounts.all()) if (!done.has(id) && this.#database.madeCount(id) > 0) this.#measureOne(id);
+    } catch (error) {
+      console.error('the use of the accounts was not written:', error);
+    }
+  }
+
+  /** One that cannot be measured does not keep the others from it, and is tried again at the next check. */
+  #measureOne(account: string): void {
+    try {
+      const { campaigns, space } = this.#allowance.use(account);
+      this.#database.accounts.record({ action: 'usage', account, session: null, client: null, detail: `campaigns=${campaigns} space=${Math.ceil(space / MB)}MB` });
+    } catch (error) {
+      console.error(`the use of the account ${account} was not written:`, error);
     }
   }
 
@@ -352,6 +390,7 @@ export class Service {
     try {
       if (told.t === 'name') return this.#database.nameCampaign(slug, told.name);
       if (told.t === 'players') return this.#database.players.keep(slug, told.players);
+      if (told.t === 'noted') return this.#noted(slug, told);
       const who = this.#known.get(told.by);
       if (who?.campaign !== slug) return;
       if (told.t === 'player') this.#playing(slug, who, told);
@@ -360,6 +399,14 @@ export class Service {
       // The name is told again at the next opening.
       console.error(`campaign ${slug}: what it said was not written:`, error);
     }
+  }
+
+  /** Of a campaign, not of who asked: it is under the plan of who made it. */
+  #noted(slug: string, { action, detail }: Told & { readonly t: 'noted' }): void {
+    const { accounts } = this.#database;
+    const event = { account: this.#database.makerOf(slug), session: null, client: null, campaign: slug, detail };
+    if (action === 'refused') accounts.recordRefused(event);
+    else accounts.record({ ...event, action });
   }
 
   /** An admitted device of a player is signed in: from now on the account is theirs here. A DM looking at it is not. */
@@ -411,6 +458,7 @@ export class Service {
   #recheckOpen(): void {
     this.#recheckDms();
     for (const slug of this.#open.keys()) this.#tellTerms(slug);
+    this.#measure();
   }
 
   /** Ends the connections of the DMs whose session is over, or whose role is gone. */
@@ -463,7 +511,7 @@ export class Service {
     if (!dm) return 401;
     if (!this.#database.accounts.isDm(slug, dm.account.id)) return 404;
     // A campaign that can only be read is still saved.
-    if (request.method !== 'GET' && this.#allowance.termsOf(slug, this.#open.get(slug)?.started ?? null).readOnly === 'lapsed') return 'lapsed';
+    if (request.method !== 'GET' && this.#allowance.termsOf(slug, this.#open.get(slug)?.started ?? null).readOnly === 'lapsed') return { dm, limit: 'lapsed' };
     this.#dms.set(request.socket, { slug, dm });
     return { dm, room: this.#allowance.roomIn(slug) };
   }
@@ -473,7 +521,8 @@ export class Service {
     if (request.headers.origin !== this.#options.origin) return 403;
     const dm = await this.#signIns.signedIn(request.headers.cookie);
     if (!dm) return 401;
-    return this.#refusesCampaign(dm.account.id) ?? { dm, room: this.#allowance.room(dm.account.id) };
+    const limit = this.#refusesCampaign(dm.account.id);
+    return limit === null ? { dm, room: this.#allowance.room(dm.account.id) } : { dm, limit };
   }
 
   async #connect(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {

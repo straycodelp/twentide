@@ -158,7 +158,8 @@ test('web: a plan says what it gives, stops at its limits, and once it has ended
   await shot('web-plan-players');
   await givePlan('sam@example.com', 'players=1');
   await expect(async () => {
-    await admit.click({ timeout: 1000 });
+    // Once it is in there is nothing to admit, however long the phone takes to show it.
+    if (await admit.isVisible()) await admit.click({ timeout: 1000 });
     await expect(phone.locator('.shell')).toBeVisible({ timeout: 1000 });
   }).toPass();
 

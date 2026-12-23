@@ -23,6 +23,7 @@ import {
   type RemovedMonster,
   type Random,
   type Storage,
+  type DropCode,
 } from '@twentide/core';
 import { Gateway, Table, type Processor, type Renderer } from '@twentide/table';
 import type { MemberDevice } from './bridge.ts';
@@ -54,6 +55,8 @@ export interface HostOptions {
   readonly players?: (players: readonly PersonId[]) => void
   /** What the campaign may do, asked at each command. */
   readonly terms?: () => Terms
+  /** Told each command they do not allow. */
+  readonly refused?: (command: string, code: DropCode) => void
 }
 
 /** Stores the entries, by key. */
@@ -155,7 +158,9 @@ export class Host {
     const processor: Processor = ({ state, command, dice, history }) => {
       const outcome = processCommand({ state, command, trust, presented: record.presented, handlers, permission: matrixPermission, rules, dice, history });
       const code = refusedBy(terms(), state, command, outcome);
-      return code === null ? outcome : { kind: 'drop', code };
+      if (code === null) return outcome;
+      options.refused?.(command.type, code);
+      return { kind: 'drop', code };
     };
     const table = await Table.open({
       ports: { storage, clock, random },

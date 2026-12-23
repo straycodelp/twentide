@@ -1,5 +1,6 @@
 // The commands of whoever runs the service on the accounts, beside a running service or not. What they say is for them.
 import { join } from 'node:path';
+import { eventLine, readLogWords } from './access-log.ts';
 import type { Account } from './accounts.ts';
 import { Allowance, type PlanUse } from './allowance.ts';
 import type { ServiceDatabase } from './database.ts';
@@ -7,6 +8,7 @@ import { changePlan, planText, type Plan } from './plans.ts';
 import { CAMPAIGNS_DIR } from './service.ts';
 
 const MB = 1024 * 1024;
+const DAY_MS = 24 * 60 * 60_000;
 
 export interface OperatorOptions {
   readonly database: ServiceDatabase
@@ -39,9 +41,28 @@ export class Operator {
     // Not made here: a mistyped address would have a plan nobody uses.
     const account = accounts.find(email);
     if (!account) throw new Error(`${email} has no account: invite it first`);
+    const before = this.#given(account.id);
     if (words.join() === 'default') plans.takeAway(account.id);
     else if (words.length > 0) plans.give(account.id, changePlan(this.#allowance.planOf(account.id), words));
+    const after = this.#given(account.id);
+    if (after !== before) accounts.record({ action: 'changePlan', account: account.id, session: null, client: null, detail: `${before} -> ${after}` });
     return this.#line(account);
+  }
+
+  /** What happened, as `words` ask for it, a line each. */
+  log(words: readonly string[]): string[] {
+    const { accounts } = this.#options.database;
+    const { email, days, ...asked } = readLogWords(words);
+    const account = email === undefined ? undefined : accounts.find(email);
+    if (account === null) throw new Error(`${email} has no account`);
+    const found = accounts.events({ ...asked, ...(account && { account: account.id }), since: Date.now() - days * DAY_MS });
+    return found.length === 0 ? [`nothing in the last ${days} days`] : found.map(eventLine);
+  }
+
+  /** The plan `account` was given, in words. */
+  #given(account: string): string {
+    const plan = this.#options.database.plans.of(account);
+    return plan === null ? 'default' : planText(plan);
   }
 
   #line({ id, email }: Account): string {

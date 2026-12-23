@@ -33,6 +33,16 @@ function give(email: string, plan: Partial<Plan>): void {
   }
 }
 
+/** What the record says of an account, `action: detail`. */
+function recorded(email: string, ...actions: readonly string[]): string[] {
+  const beside = new ServiceDatabase(join(running.dir, DATABASE_FILE));
+  try {
+    return beside.accounts.events({ since: 0, account: beside.accounts.invite(email).id }).filter((e) => actions.includes(e.action)).map((e) => `${e.action} ${e.detail ?? ''}`.trim());
+  } finally {
+    beside.close();
+  }
+}
+
 const folderOf = ({ slug }: Dm): string => join(running.dir, 'campaigns', slug);
 const readOnly = async (bridge: RemoteBridge): Promise<unknown> => (await bridge.snapshot()).readOnly;
 
@@ -65,6 +75,7 @@ describe('a plan over the service', () => {
     expect(await outcome(bridge, 'addMember', { person: a, name: 'A' })).toBe('accepted');
     expect(await outcome(bridge, 'addMember', { person: b, name: 'B' })).toBe('accepted');
     expect(await outcome(bridge, 'addMember', { person: c, name: 'C' })).toBe('playersLimit');
+    await vi.waitFor(() => expect(recorded('players@example.com', 'refused')).toEqual(['refused addMember: playersLimit']));
     // Fewer than there are: they stay.
     give('players@example.com', { players: 1 });
     await followed();
@@ -101,6 +112,11 @@ describe('a plan over the service', () => {
     const { plan } = (await (await running.account(dm.cookie)).json()) as { plan: { lapsed: boolean } };
     expect([plan.lapsed, await readOnly(bridge)]).toEqual([true, null]);
     await newCharacter(bridge);
+    expect(recorded(email, 'refused', 'readOnly', 'writable')).toEqual([
+      'readOnly lapsed', 'refused setSetting: readOnly', 'refused addMember: readOnly', 'refused backup: lapsed', 'refused createCampaign: lapsed', 'writable',
+    ]);
+    // Once a day, however often it is looked at.
+    expect(recorded(email, 'usage')).toEqual([expect.stringMatching(/^usage campaigns=1 space=\d+MB$/)]);
   });
 
   it('has room for what fits, and gets back that of a pack replaced or taken out', async () => {
@@ -121,6 +137,8 @@ describe('a plan over the service', () => {
     give(email, { space: 12 * MB });
     const big = await running.file(dm, 'pack', packOf('1.2.0', 8 * MB));
     expect([big.status, await big.json()]).toEqual([403, { error: 'space' }]);
+    expect((await running.file(dm, 'pack', new TextEncoder().encode('no pack'))).status).toBe(200);
+    await vi.waitFor(() => expect(recorded(email, 'refused')).toEqual(['refused pack: space', expect.stringMatching(/^refused pack: \w+$/)]));
     expect(await outcome(bridge, 'setSetting', { key: 'conflictWinner', value: 'dm' })).toBe('accepted');
     expect(await bridge.removePack('table')).toBeNull();
     expect(statSync(db).size).toBeLessThan(before + MB);
@@ -155,5 +173,6 @@ describe('a plan over the service', () => {
     const kept = readdirSync(folderOf(dm)).filter((n) => n.startsWith('before-')).toSorted();
     expect(kept).toEqual(['before-restore_2026-01-03T000000.twentide-backup', 'before-restore_2026-01-04T000000.twentide-backup', expect.stringMatching(/^before-restore_202[6-9]-/), 'before-update_x_format-1.twentide-backup']);
     expect(existsSync(join(folderOf(dm), 'campaign.db'))).toBe(true);
+    await vi.waitFor(() => expect(recorded('restores@example.com', 'dropReplaced')).toEqual(['dropReplaced files=2']));
   });
 });

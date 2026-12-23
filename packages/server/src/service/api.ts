@@ -262,7 +262,10 @@ export class Api {
       if (!again) this.#options.database.accounts.record({ action, account: account.id, session, client, campaign: slug });
       return { slug };
     } catch (error) {
-      if (error instanceof PlanRefused) throw new Refused(403, error.limit);
+      if (error instanceof PlanRefused) {
+        this.#options.database.accounts.recordRefused({ account: account.id, session, client, detail: `${action}: ${error.limit}` });
+        throw new Refused(403, error.limit);
+      }
       if (error instanceof NoSuchImport) throw new Refused(409, 'backup');
       throw unavailable(error);
     }
