@@ -1111,6 +1111,10 @@ export const it: Readonly<Record<MessageKey, string>> = {
 
   'program.open': 'Apri Twentide',
   'program.quit': 'Esci (chiude il tavolo)',
+  'program.cut': 'Taglia',
+  'program.copy': 'Copia',
+  'program.paste': 'Incolla',
+  'program.selectAll': 'Seleziona tutto',
   'program.notify.requests': 'Una richiesta aspetta la tua decisione.',
   'program.notify.join': 'Qualcuno chiede di entrare al tavolo.',
   'program.notify.running': 'Il tavolo è ancora aperto. Per uscire usa l’icona vicino all’orologio.',

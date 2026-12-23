@@ -160,6 +160,7 @@ class Program {
       icon: ICON,
       webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
+    this.#shell.dress(window);
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     if (DEV_ORIGIN) void window.loadURL(DEV_ORIGIN);

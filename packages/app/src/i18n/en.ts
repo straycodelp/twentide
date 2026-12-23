@@ -1122,6 +1122,10 @@ export const en = {
 
   'program.open': 'Open Twentide',
   'program.quit': 'Quit (closes the table)',
+  'program.cut': 'Cut',
+  'program.copy': 'Copy',
+  'program.paste': 'Paste',
+  'program.selectAll': 'Select all',
   'program.notify.requests': 'A request is waiting for your decision.',
   'program.notify.join': 'Someone is asking to join the table.',
   'program.notify.running': 'The table is still open. Quit from the icon near the clock.',
