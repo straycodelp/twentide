@@ -1,7 +1,7 @@
 // The player's account, from inside a campaign of a server.
 import { useEffect, useState } from 'react';
 import { useI18n } from '../i18n/index.ts';
-import { ACCOUNT_PAGE, campaignOf } from '../route.ts';
+import { CAMPAIGNS_PAGE, campaignOf } from '../route.ts';
 import { getAccount, relinkCampaign } from '../service/api.ts';
 import { useAttempt } from '../service/useAttempt.ts';
 import { Btn, Panel, Warning } from '../ui/kit.tsx';
@@ -29,7 +29,7 @@ export function AccountLink() {
   const relink = (campaign: string): Promise<void> => attempt(async () => relinkCampaign(campaign).then(() => location.reload()));
   return (
     <Panel className="flex flex-col gap-2 p-5">
-      <a href={ACCOUNT_PAGE} className="self-start underline">
+      <a href={CAMPAIGNS_PAGE} className="self-start underline">
         {t('web.campaigns.title')}
       </a>
       <p className="m-0 text-sm text-muted-foreground">{t(unlinked ? 'web.account.unlinked' : 'web.account.playerHint')}</p>

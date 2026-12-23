@@ -4,7 +4,7 @@ import { DmApp } from '../dm/DmApp.tsx';
 import { RemoteBridge, type RemoteStatus, type Standing } from '../dm/remote-bridge.ts';
 import { useI18n } from '../i18n/index.ts';
 import { tableUrl } from '../player/page.ts';
-import { ACCOUNT_PAGE, SIGN_IN_PAGE } from '../route.ts';
+import { CAMPAIGNS_PAGE, SIGN_IN_PAGE } from '../route.ts';
 import { Gate, Status } from '../ui/gate.tsx';
 import { Btn } from '../ui/kit.tsx';
 import { getAccount, setAdmitKnown } from './api.ts';
@@ -55,7 +55,7 @@ export function RemoteDm({ slug }: { readonly slug: string }) {
     return (
       <Gate>
         <p>{t(mine ? 'web.problem.signedOut' : 'web.dm.notYours')}</p>
-        <Btn variant="primary" onClick={() => location.assign(mine ? SIGN_IN_PAGE : ACCOUNT_PAGE)}>
+        <Btn variant="primary" onClick={() => location.assign(mine ? SIGN_IN_PAGE : CAMPAIGNS_PAGE)}>
           {t(mine ? 'web.signIn.title' : 'web.campaigns.title')}
         </Btn>
       </Gate>

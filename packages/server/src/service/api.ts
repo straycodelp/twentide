@@ -60,6 +60,8 @@ interface Call {
   readonly setCookie: (cookie: string) => void
   /** Who asks; refuses who is not signed in. */
   readonly signedIn: () => Promise<SignedIn>
+  /** Whose session the browser already has, if any. */
+  readonly current: () => Promise<SignedIn | null>
 }
 
 const NO_COOKIE = `${SESSION_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`;
@@ -154,6 +156,7 @@ export class Api {
       client: this.#options.clientOf(request),
       device: request.headers['user-agent'] ?? '',
       setCookie: (cookie) => void response.setHeader('Set-Cookie', cookie),
+      current: () => this.#options.signIns.signedIn(request.headers.cookie),
       signedIn: async () => {
         const found = await this.#options.signIns.signedIn(request.headers.cookie);
         if (!found) throw new Refused(401, 'signedOut');
@@ -209,11 +212,18 @@ export class Api {
 
   async #enter(call: Call, enter: (call: Call) => Promise<Entered | null>): Promise<unknown> {
     this.#try(call.client);
+    const before = await call.current();
     const found = await enter(call);
     if (!found) throw new Refused(401, 'wrong');
     this.#options.database.accounts.record({ action: 'signIn', account: found.account.id, session: found.session, client: call.client });
     call.setCookie(found.cookie);
+    if (before) this.#replace(before, call.client);
     return { email: found.account.email };
+  }
+
+  /** A browser has one session: the new cookie takes the place of the old one, whose session nobody could use again. */
+  #replace({ session, account }: SignedIn, client: string): void {
+    if (this.#close(account.id, session)) this.#options.database.accounts.record({ action: 'closeSession', account: account.id, session, client, detail: 'replaced' });
   }
 
   async #account({ signedIn }: Call): Promise<unknown> {

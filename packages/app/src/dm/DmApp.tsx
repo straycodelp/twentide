@@ -11,7 +11,7 @@ import { characterResults, journalResults } from '../shared/own-search.ts';
 import { NOTHING_LOOKED, SearchWindow } from '../shared/SearchWindow.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import { Shell } from '../shared/Shell.tsx';
-import { ACCOUNT_PAGE } from '../route.ts';
+import { CAMPAIGNS_PAGE } from '../route.ts';
 import { Gate, Status } from '../ui/gate.tsx';
 import { Btn, Warning } from '../ui/kit.tsx';
 import { Toasts } from '../ui/toasts.tsx';
@@ -221,7 +221,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
           {tab === 'settings' && (
             <Settings>
               {server && (
-                <a href={ACCOUNT_PAGE} className="self-start underline">
+                <a href={CAMPAIGNS_PAGE} className="self-start underline">
                   {t('web.campaigns.title')}
                 </a>
               )}

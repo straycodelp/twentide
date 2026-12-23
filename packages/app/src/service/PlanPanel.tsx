@@ -2,16 +2,15 @@
 import { useI18n } from '../i18n/index.ts';
 import { Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 import type { AccountPlan } from './api.ts';
+import { planDay } from './plan-day.ts';
 
 const MB = 1024 * 1024;
-const DAY_MS = 24 * 60 * 60_000;
 
 export function PlanPanel({ plan: { campaigns, players, space, until, lapsed } }: { readonly plan: AccountPlan }) {
   const { t, locale } = useI18n();
   if (campaigns.max === null && players === null && space.max === null && until === null) return null;
   const inMb = (bytes: number): string => Math.ceil(bytes / MB).toLocaleString(locale);
-  // The day is the service's, wherever the page is read.
-  const day = until === null ? '' : new Date(until - DAY_MS).toLocaleDateString(locale, { timeZone: 'UTC' });
+  const day = planDay(until, locale);
   const lines = [
     campaigns.max !== null && t('web.plan.campaigns', { used: campaigns.used, max: campaigns.max }),
     players !== null && t('web.plan.players', { max: players }),

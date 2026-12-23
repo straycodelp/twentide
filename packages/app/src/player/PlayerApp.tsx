@@ -28,7 +28,7 @@ import { openDeviceStore, type DeviceStore } from './device-store.ts';
 import { History, useDueSaves, useSaves } from './History.tsx';
 import { Journal } from './Journal.tsx';
 import { parseHash, type Invitation } from './join.ts';
-import { ACCOUNT_PAGE } from '../route.ts';
+import { CAMPAIGNS_PAGE } from '../route.ts';
 import { folderOf } from './page.ts';
 import { PlayerSession } from './session.ts';
 
@@ -99,7 +99,7 @@ function NoLinkOnServer() {
   return (
     <Gate>
       <p>{t('web.join.noLink')}</p>
-      <Btn variant="primary" onClick={() => location.assign(ACCOUNT_PAGE)}>
+      <Btn variant="primary" onClick={() => location.assign(CAMPAIGNS_PAGE)}>
         {t('web.campaigns.title')}
       </Btn>
     </Gate>

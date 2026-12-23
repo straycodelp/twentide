@@ -2,14 +2,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
-import { ACCOUNT_PAGE, SIGN_IN_PAGE } from '../route.ts';
+import { CAMPAIGNS_PAGE, SIGN_IN_PAGE } from '../route.ts';
 import { useTitle } from '../shared/useTitle.ts';
 import { Gate } from '../ui/gate.tsx';
 import { Btn, Warning } from '../ui/kit.tsx';
 import { signInWithCode, signInWithLink, startSignIn, whoseLink } from './api.ts';
 import { useAttempt } from './useAttempt.ts';
 
-const enter = (): void => location.replace(ACCOUNT_PAGE);
+const enter = (): void => location.replace(CAMPAIGNS_PAGE);
 
 /** The token of the email's link, taken out of the address bar and the history. */
 function takeToken(): string | null {

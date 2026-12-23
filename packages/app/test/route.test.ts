@@ -19,6 +19,7 @@ describe('which app a page is', () => {
 
   it('is signing in and the account at the addresses of the service', () => {
     expect(routeOf('https://play.example/sign-in#t=abc', false)).toEqual({ app: 'signIn' });
-    expect(routeOf('https://play.example/campaigns', false)).toEqual({ app: 'account' });
+    expect(routeOf('https://play.example/campaigns', false)).toEqual({ app: 'campaigns' });
+    expect(routeOf('https://play.example/account', false)).toEqual({ app: 'account' });
   });
 });

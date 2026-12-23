@@ -77,9 +77,10 @@ function call(method: string, path: string, body?: unknown, headers: Record<stri
   });
 }
 
-async function signIn(): Promise<{ readonly cookie: string }> {
-  const { body } = await call('POST', 'sign-in', { email: 'Sam@example.com' });
-  const { cookie = '' } = await call('POST', 'sign-in/code', { request: body['request'], code: sent.at(-1)?.code });
+/** Signs in a browser that has the cookie of `headers`, or none. */
+async function signIn(headers: Record<string, string> = {}, email = 'Sam@example.com'): Promise<{ readonly cookie: string }> {
+  const { body } = await call('POST', 'sign-in', { email });
+  const { cookie = '' } = await call('POST', 'sign-in/code', { request: body['request'], code: sent.at(-1)?.code }, headers);
   return { cookie: cookie.split(';')[0] ?? '' };
 }
 
@@ -136,6 +137,27 @@ it('writes down an email that did not go, and answers as if it had', async () =>
   expect((await call('POST', 'sign-in', { email: SAM })).status).toBe(200);
   await vi.waitFor(() => expect(database.accounts.events({ since: 0, action: 'mailFailed' })).toMatchObject([{ email: SAM, detail: 'EAUTH 535' }]));
   said.mockRestore();
+});
+
+it('gives a browser one session: signing in again takes the place of the one it had', async () => {
+  database.accounts.invite('kim@example.com');
+  const status = async (session: { readonly cookie: string }): Promise<number> => (await call('GET', 'account', undefined, session)).status;
+  const phone = await signIn();
+  const first = await signIn();
+  const second = await signIn(first);
+  expect(await Promise.all([phone, first, second].map(status))).toEqual([200, 401, 200]);
+  expect((await call('GET', 'account', undefined, second)).body['sessions']).toHaveLength(2);
+  expect(closed).toHaveBeenCalledTimes(1);
+  expect(database.accounts.events({ since: 0, action: 'closeSession' })).toMatchObject([{ email: SAM, detail: 'replaced' }]);
+
+  const other = await signIn(second, 'kim@example.com');
+  expect(await Promise.all([second, other].map(status))).toEqual([401, 200]);
+});
+
+it('keeps the session of a browser whose sign-in is refused', async () => {
+  const session = await signIn();
+  expect((await call('POST', 'sign-in/link', { token: 'nothing' }, session)).status).toBe(401);
+  expect((await call('GET', 'account', undefined, session)).status).toBe(200);
 });
 
 it('closes the other sessions, or one, and ends what they hold open', async () => {

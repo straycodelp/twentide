@@ -5,7 +5,6 @@ import { campaignWithCharacter, either, expect, openPlayer, openSection, test } 
 test('web: a DM makes a campaign, admits a player by its link, and signs out', async ({ program }) => {
   const { page, shot } = program;
   await expect(page.getByText(either('You have no campaign yet.', 'Non hai ancora nessuna campagna.'))).toBeVisible();
-  await expect(page.getByText(either('This device', 'Questo dispositivo'))).toBeVisible();
   await page.locator('form input').nth(0).fill('La Rocca');
   await page.locator('form input').nth(1).fill('Sam');
   await expect(page).toHaveTitle(/^(Your campaigns|Le tue campagne) · Twentide$/);
@@ -33,6 +32,10 @@ test('web: a DM makes a campaign, admits a player by its link, and signs out', a
   await openSection(page, /^(App settings|Impostazioni app|App)$/);
   await page.getByRole('link', { name: either('Your campaigns', 'Le tue campagne') }).click();
   await expect(page.getByRole('button', { name: either('Open La Rocca', 'Apri La Rocca') })).toBeVisible();
+  await page.getByRole('link', { name: 'sam@example.com' }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  await expect(page.getByText(either('This device', 'Questo dispositivo'))).toBeVisible();
+  await shot('web-account');
   await page.getByRole('button', { name: either('Sign out', 'Esci') }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page).toHaveTitle(/^(Sign in|Accedi) · Twentide$/);
@@ -164,12 +167,15 @@ test('web: a plan says what it gives, stops at its limits, and once it has ended
   }).toPass();
 
   await page.goto(new URL('/campaigns', table).href);
-  await expect(page.getByText(either('Campaigns: 1 of 1', 'Campagne: 1 su 1'))).toBeVisible();
+  await expect(page.getByText(either('This account has as many campaigns as it may.', 'Questo account ha già il numero massimo di campagne.'))).toBeVisible();
   await expect(page.getByText(either('New campaign', 'Nuova campagna'))).toHaveCount(0);
   await shot('web-plan');
+  await page.goto(new URL('/account', table).href);
+  await expect(page.getByText(either('Campaigns: 1 of 1', 'Campagne: 1 su 1'))).toBeVisible();
+  await shot('web-plan-account');
 
   await givePlan('sam@example.com', 'until=2026-01-31');
-  await page.reload();
+  await page.goto(new URL('/campaigns', table).href);
   await expect(page.getByText(/The plan ended on|Il piano è scaduto il/)).toBeVisible();
   await shot('web-plan-ended');
   await page.goto(table);
