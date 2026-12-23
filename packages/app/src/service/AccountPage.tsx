@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { dmPage, SIGN_IN_PAGE } from '../route.ts';
+import { useTitle } from '../shared/useTitle.ts';
 import { Status } from '../ui/gate.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { Btn, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
@@ -73,6 +74,7 @@ export function AccountPage() {
   const { t } = useI18n();
   const { account, failed, load } = useAccount();
   const { busy, problem, attempt } = useAttempt();
+  useTitle(t('web.campaigns.title'));
   if (!account) return failed ? <Unreachable onRetry={() => void load()} /> : <Status>{t('common.loading')}</Status>;
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4">

@@ -7,6 +7,7 @@ test('web: a DM makes a campaign, admits a player by its link, and signs out', a
   await expect(page.getByText(either('This device', 'Questo dispositivo'))).toBeVisible();
   await page.locator('form input').nth(0).fill('La Rocca');
   await page.locator('form input').nth(1).fill('Sam');
+  await expect(page).toHaveTitle(/^(Your campaigns|Le tue campagne) · Twentide$/);
   await shot('web-campaigns');
   await page.locator('button[type=submit]').click();
 
@@ -18,6 +19,8 @@ test('web: a DM makes a campaign, admits a player by its link, and signs out', a
   await phone.getByRole('button', { name: /Chiedi di entrare|Ask to join/ }).click();
   await page.getByRole('button', { name: either('Admit', 'Ammetti') }).click();
   await expect(phone.locator('.shell')).toBeVisible();
+  await expect(phone).toHaveTitle('La Rocca · Twentide');
+  await expect(page).toHaveTitle('La Rocca · Twentide');
 
   // A new link replaces the one sent; who joined stays.
   const before = await link.inputValue();
@@ -31,6 +34,7 @@ test('web: a DM makes a campaign, admits a player by its link, and signs out', a
   await expect(page.getByRole('button', { name: either('Open La Rocca', 'Apri La Rocca') })).toBeVisible();
   await page.getByRole('button', { name: either('Sign out', 'Esci') }).click();
   await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page).toHaveTitle(/^(Sign in|Accedi) · Twentide$/);
   await shot('web-sign-in');
 
   await page.locator('input[type=email]').fill('sam@example.com');

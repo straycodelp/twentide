@@ -15,6 +15,7 @@ import { ACCOUNT_PAGE } from '../route.ts';
 import { Gate, Status } from '../ui/gate.tsx';
 import { Btn, Warning } from '../ui/kit.tsx';
 import { Toasts } from '../ui/toasts.tsx';
+import { useTitle } from '../shared/useTitle.ts';
 import { HistoryList, Requests } from './Activity.tsx';
 import { Restore } from './Backups.tsx';
 import { CampaignSettings } from './CampaignSettings.tsx';
@@ -119,6 +120,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
     [bridge],
   );
   useEffect(() => bridge.onOpen(setTab), [bridge]);
+  useTitle(snapshot?.campaign?.name);
   // A campaign restored under new keys has a new id, and its players are waiting for the QR.
   const campaign = snapshot?.campaign?.id;
   const shown = useRef(campaign);

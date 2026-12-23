@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { ACCOUNT_PAGE, SIGN_IN_PAGE } from '../route.ts';
+import { useTitle } from '../shared/useTitle.ts';
 import { Gate } from '../ui/gate.tsx';
 import { Btn, Warning } from '../ui/kit.tsx';
 import { signInWithCode, signInWithLink, startSignIn } from './api.ts';
@@ -21,7 +22,9 @@ function takeToken(): string | null {
 const linkToken = location.pathname === SIGN_IN_PAGE ? takeToken() : null;
 
 export function SignIn() {
+  const { t } = useI18n();
   const [token, setToken] = useState(linkToken);
+  useTitle(t('web.signIn.title'));
   return token === null ? <ByEmail /> : <ByLink token={token} onAskNew={() => setToken(null)} />;
 }
 

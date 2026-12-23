@@ -16,6 +16,7 @@ import { classLine, Sheet } from '../shared/Sheet.tsx';
 import { Stash } from '../shared/Stash.tsx';
 import { characterVitals, summaryVitals } from '../shared/vitals.ts';
 import { characterResults, journalResults } from '../shared/own-search.ts';
+import { useTitle } from '../shared/useTitle.ts';
 import { NOTHING_LOOKED, SearchWindow } from '../shared/SearchWindow.tsx';
 import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
@@ -242,6 +243,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const content = useContent();
   const { nameOf } = content;
   const { toasts, push, dismiss } = useToasts();
+  useTitle(view.campaign.name);
   useOutcomes(session, view, push);
   const askDue = useDueSaves(view);
   const [saving, setSaving] = useState<{ readonly character: string, readonly dc: number | undefined } | null>(null);
