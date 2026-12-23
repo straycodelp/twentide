@@ -2,14 +2,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { cleanName } from '../desk-helpers.ts';
 import { SECURITY_HEADERS } from '../http.ts';
-import { readEmail, SESSION_MAX_MS, type SignedIn, type SignInSecrets } from './accounts.ts';
+import { readEmail, type SignedIn } from './accounts.ts';
 import { CampaignRefused } from './campaigns.ts';
-import type { Maker, ServiceDatabase } from './database.ts';
+import { TooManyCampaigns, type Maker, type ServiceDatabase } from './database.ts';
 import type { NewCampaign } from './messages.ts';
+import { SESSION_COOKIE, type Entered, type SignIns, type SignInSecrets } from './sign-in.ts';
 
 export const API_PATH = '/api/';
-/** `__Host-`: the browser takes it only over HTTPS, for this host alone and every path of it. */
-export const SESSION_COOKIE = '__Host-twentide';
 const BODY_MAX = 16 * 1024;
 const OPERATION = /^[\w-]{22}$/;
 
@@ -18,6 +17,7 @@ export type Mailer = (mail: SignInSecrets) => Promise<void>;
 
 export interface ApiOptions {
   readonly database: ServiceDatabase
+  readonly signIns: SignIns
   /** The service's own address: what changes something must come from a page of it. */
   readonly origin: string
   readonly mailer: Mailer
@@ -44,19 +44,12 @@ interface Call {
   readonly body: Readonly<Record<string, unknown>>
   readonly client: string
   readonly device: string
-  readonly cookie: (value: string, maxAge: number) => void
+  readonly setCookie: (cookie: string) => void
   /** Who asks; refuses who is not signed in. */
-  readonly signedIn: () => SignedIn
+  readonly signedIn: () => Promise<SignedIn>
 }
 
-/** The session's token a request carries, or null. */
-export function sessionToken(request: IncomingMessage): string | null {
-  for (const part of (request.headers.cookie ?? '').split(';')) {
-    const [name, value] = part.trim().split('=');
-    if (name === SESSION_COOKIE && value) return value;
-  }
-  return null;
-}
+const NO_COOKIE = `${SESSION_COOKIE}=; Max-Age=0; Path=/; HttpOnly; Secure; SameSite=Strict`;
 
 async function readBody(request: IncomingMessage): Promise<Readonly<Record<string, unknown>>> {
   if (request.headers['content-type']?.split(';')[0]?.trim() !== 'application/json') throw new Refused(415, 'json');
@@ -97,8 +90,8 @@ export class Api {
   readonly #calls: Readonly<Record<string, (call: Call) => unknown>> = {
     'GET account': (call) => this.#account(call),
     'POST sign-in': (call) => this.#signIn(call),
-    'POST sign-in/code': (call) => this.#enter(call, (accounts, { body, device }) => accounts.signInWithCode(readText(body, 'request'), readText(body, 'code'), device)),
-    'POST sign-in/link': (call) => this.#enter(call, (accounts, { body, device }) => accounts.signInWithLink(readText(body, 'token'), device)),
+    'POST sign-in/code': (call) => this.#enter(call, ({ body, device }) => this.#options.signIns.withCode(readText(body, 'request'), readText(body, 'code'), device)),
+    'POST sign-in/link': (call) => this.#enter(call, ({ body, device }) => this.#options.signIns.withLink(readText(body, 'token'), device)),
     'POST sign-out': (call) => this.#signOut(call),
     'POST sessions/close': (call) => this.#closeSessions(call),
     'POST campaigns': (call) => this.#create(call),
@@ -131,10 +124,9 @@ export class Api {
       body: request.method === 'GET' ? {} : await readBody(request),
       client: this.#options.clientOf(request),
       device: request.headers['user-agent'] ?? '',
-      cookie: (value, maxAge) => void response.setHeader('Set-Cookie', `${SESSION_COOKIE}=${value}; Path=/; Max-Age=${maxAge}; Secure; HttpOnly; SameSite=Strict`),
-      signedIn: () => {
-        const token = sessionToken(request);
-        const found = token === null ? null : this.#options.database.accounts.signedIn(token);
+      setCookie: (cookie) => void response.setHeader('Set-Cookie', cookie),
+      signedIn: async () => {
+        const found = await this.#options.signIns.signedIn(request.headers.cookie);
         if (!found) throw new Refused(401, 'signedOut');
         return found;
       },
@@ -142,12 +134,12 @@ export class Api {
   }
 
   /** Answers the same whether or not the address may have an account. */
-  #signIn({ body, client }: Call): unknown {
-    const { database, mailer, origin } = this.#options;
+  async #signIn({ body, client }: Call): Promise<unknown> {
+    const { signIns, mailer, origin } = this.#options;
     const email = readEmail(body['email']);
     if (email === null) throw new Refused(400, 'email');
     this.#try(client);
-    const started = database.accounts.startSignIn(email);
+    const started = await signIns.start(email, client);
     if (!started) throw new Refused(429, 'tooMany');
     const { request, mail } = started;
     // Not waited for: how long it takes would tell whether there is an account.
@@ -155,18 +147,17 @@ export class Api {
     return { request };
   }
 
-  #enter(call: Call, enter: (accounts: ServiceDatabase['accounts'], call: Call) => (SignedIn & { readonly token: string }) | null): unknown {
+  async #enter(call: Call, enter: (call: Call) => Promise<Entered | null>): Promise<unknown> {
     this.#try(call.client);
-    const { accounts } = this.#options.database;
-    const found = enter(accounts, call);
+    const found = await enter(call);
     if (!found) throw new Refused(401, 'wrong');
-    accounts.record({ action: 'signIn', account: found.account.id, session: found.session, client: call.client });
-    call.cookie(found.token, SESSION_MAX_MS / 1000);
+    this.#options.database.accounts.record({ action: 'signIn', account: found.account.id, session: found.session, client: call.client });
+    call.setCookie(found.cookie);
     return { email: found.account.email };
   }
 
-  #account({ signedIn }: Call): unknown {
-    const { session, account } = signedIn();
+  async #account({ signedIn }: Call): Promise<unknown> {
+    const { session, account } = await signedIn();
     const { database } = this.#options;
     return {
       email: account.email,
@@ -175,16 +166,16 @@ export class Api {
     };
   }
 
-  #signOut({ signedIn, client, cookie }: Call): void {
-    const { session, account } = signedIn();
+  async #signOut({ signedIn, client, setCookie }: Call): Promise<void> {
+    const { session, account } = await signedIn();
     this.#close(account.id, session);
     this.#options.database.accounts.record({ action: 'signOut', account: account.id, session, client });
-    cookie('', 0);
+    setCookie(NO_COOKIE);
   }
 
   /** One session of the account, or all but the one that asks. */
-  #closeSessions({ body, signedIn, client }: Call): void {
-    const { session, account } = signedIn();
+  async #closeSessions({ body, signedIn, client }: Call): Promise<void> {
+    const { session, account } = await signedIn();
     const { accounts } = this.#options.database;
     const ids = body['others'] === true ? accounts.sessions(account.id).map((s) => s.id).filter((id) => id !== session) : [readText(body, 'session')];
     for (const id of ids) {
@@ -200,7 +191,7 @@ export class Api {
   }
 
   async #create({ body, signedIn, client }: Call): Promise<unknown> {
-    const { session, account } = signedIn();
+    const { session, account } = await signedIn();
     const operation = readText(body, 'operation');
     if (!OPERATION.test(operation)) throw new Refused(400, 'operation');
     const input = { name: readName(body, 'name'), dmName: readName(body, 'dmName') };
@@ -209,6 +200,7 @@ export class Api {
       this.#options.database.accounts.record({ action: 'createCampaign', account: account.id, session, client, campaign: slug });
       return { slug };
     } catch (error) {
+      if (error instanceof TooManyCampaigns) throw new Refused(403, 'campaigns');
       if (!(error instanceof CampaignRefused)) throw error;
       if (error.cause) console.error('a campaign was not made:', error.cause);
       throw new Refused(503, error.refusal);

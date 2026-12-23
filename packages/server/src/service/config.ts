@@ -1,8 +1,8 @@
 // How the service is told where its things are: environment variables, read once at the start.
 import { isIP } from 'node:net';
 import { isAbsolute, relative, resolve } from 'node:path';
-import type { Registration } from './accounts.ts';
 import { proxyList } from './clients.ts';
+import type { Registration } from './sign-in.ts';
 
 const MAX_PORT = 65_535;
 const DEFAULT_LISTEN = '127.0.0.1:8788';

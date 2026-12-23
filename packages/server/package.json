@@ -16,8 +16,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@better-auth/kysely-adapter": "1.7.31",
     "@twentide/core": "*",
     "@twentide/table": "*",
+    "better-auth": "1.7.31",
     "ws": "8.23.3"
   },
   "devDependencies": {

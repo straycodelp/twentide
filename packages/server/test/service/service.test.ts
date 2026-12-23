@@ -157,6 +157,17 @@ describe('the service', () => {
     for (const socket of open) socket.close();
   });
 
+  it('limits the attempts to sign in of each address, whatever they are', async () => {
+    const attempt = async (path: string, body: unknown, address: string): Promise<number> =>
+      (await fetch(`http://127.0.0.1:${port}/api/${path}`, { method: 'POST', headers: { origin: 'https://play.example', 'content-type': 'application/json', 'x-forwarded-for': address }, body: JSON.stringify(body) })).status;
+    const kinds: [string, unknown][] = [['sign-in', { email: 'nobody@example.com' }], ['sign-in/code', { request: 'x', code: '000000' }], ['sign-in/link', { token: 'x' }]];
+    const statuses: number[] = [];
+    for (let i = 0; i < 20; i++) statuses.push(await attempt(...(kinds[i % 3] as [string, unknown]), '203.0.113.20'));
+    expect(statuses.filter((s) => s === 401)).toHaveLength(13);
+    for (const kind of kinds) expect(await attempt(...kind, '203.0.113.20'), kind[0]).toBe(429);
+    expect(await attempt('sign-in/link', { token: 'x' }, '203.0.113.21')).toBe(401);
+  });
+
   it('keeps one table quick while another hangs, then opens the hung one again', async () => {
     const [stuck, calm] = [await dial(one.slug), await dial(two.slug)];
     const pid = service.running.get(one.slug);

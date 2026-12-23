@@ -4,12 +4,18 @@ import { createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, API_PATH } from '../../src/service/api.ts';
-import { ServiceDatabase, SESSION_COOKIE, type SignInSecrets } from '../../src/service/index.ts';
+import { SERVICE_LIMITS, ServiceDatabase, SESSION_COOKIE, TooManyCampaigns, type SignInSecrets } from '../../src/service/index.ts';
+import { ASKED_PER_DAY, ASKED_PER_HOUR, ASKED_PER_HOUR_BY_ALL, WRONG_PER_DAY } from '../../src/service/sign-in.ts';
 
 const ORIGIN = 'https://play.example';
 const OPERATION = 'A'.repeat(22);
+const EMAILS_PER_DAY = SERVICE_LIMITS.emailsPerDay;
+const HOUR_MS = 3_600_000;
+/** A client of the test's, in place of an address. */
+const CLIENT = 'x-test-client';
+const SAM = 'sam@example.com';
 let dir = '';
 let database: ServiceDatabase;
 let server: Server;
@@ -19,6 +25,7 @@ const closed = vi.fn();
 const create = vi.fn();
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 1) });
   dir = mkdtempSync(join(tmpdir(), 'twentide-api-'));
   database = new ServiceDatabase(join(dir, 'service.db'));
   database.accounts.invite('sam@example.com');
@@ -26,12 +33,14 @@ beforeEach(async () => {
   tries = 1000;
   closed.mockReset();
   create.mockReset().mockResolvedValue({ slug: 'made' });
-  const api = new Api({ database, origin: ORIGIN, mailer: async (mail) => void sent.push(mail), clientOf: () => '203.0.113.7', mayTry: () => tries-- > 0, create, closed });
+  const signIns = database.signIns({ origin: ORIGIN, secret: 'S'.repeat(43), registration: 'invite', emailsPerDay: EMAILS_PER_DAY });
+  const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => void sent.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, closed });
   server = createServer((request, response) => void api.answer(request, response, (request.url ?? '').slice(API_PATH.length)));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   server.closeAllConnections();
   await new Promise((done) => server.close(done));
   database.close();
@@ -67,10 +76,10 @@ async function signIn(): Promise<{ readonly cookie: string }> {
 
 it('signs in with a code, says whose account it is, and signs out', async () => {
   const { body } = await call('POST', 'sign-in', { email: 'sam@example.com' });
-  expect(sent[0]?.link).toMatch(/^https:\/\/play\.example\/sign-in#t=[\w-]{43}$/);
+  expect(sent[0]?.link).toMatch(/^https:\/\/play\.example\/sign-in#t=[A-Za-z]{32}$/);
   expect(JSON.stringify(body)).not.toContain(sent[0]?.code);
   const entered = await call('POST', 'sign-in/code', { request: body['request'], code: sent[0]?.code });
-  expect(entered.cookie).toMatch(new RegExp(`^${SESSION_COOKIE}=[\\w-]{43}; Path=/; Max-Age=\\d+; Secure; HttpOnly; SameSite=Strict$`));
+  expect(entered.cookie).toMatch(new RegExp(`^${SESSION_COOKIE}=[A-Za-z0-9]{32}\\.[\\w%]+; Max-Age=31536000; Path=/; HttpOnly; Secure; SameSite=Strict$`));
   const cookie = entered.cookie?.split(';')[0] ?? '';
   expect(await call('GET', 'account', undefined, { cookie: `other=1; ${cookie}` })).toMatchObject({ status: 200, body: { email: 'sam@example.com', campaigns: [], sessions: [{ current: true }] } });
   expect((await call('POST', 'sign-out', {}, { cookie })).cookie).toContain('Max-Age=0');
@@ -131,4 +140,96 @@ it('makes a campaign only for who is signed in, naming who asks', async () => {
   expect(create).not.toHaveBeenCalled();
   expect(await call('POST', 'campaigns', input, session)).toMatchObject({ status: 200, body: { slug: 'made' } });
   expect(create.mock.calls).toEqual([[{ name: 'Keep', dmName: 'Sam' }, { account: database.accounts.invite('sam@example.com').id, operation: OPERATION }]]);
+});
+
+it('says that an account made all the campaigns it may', async () => {
+  create.mockRejectedValue(new TooManyCampaigns());
+  expect(await call('POST', 'campaigns', { operation: OPERATION, name: 'Keep', dmName: 'Sam' }, await signIn())).toMatchObject({ status: 403, body: { error: 'campaigns' } });
+});
+
+describe('the limits on signing in', () => {
+  const ask = (client: string, email = SAM): Promise<Answer> => call('POST', 'sign-in', { email }, { [CLIENT]: client });
+  const later = (ms: number): void => void vi.setSystemTime(Date.now() + ms);
+  /** Asks and types a wrong code, as a stranger does. */
+  async function wrong(client: string): Promise<number> {
+    const { body } = await ask(client);
+    return (await call('POST', 'sign-in/code', { request: body['request'], code: sent.at(-1)?.code === '000000' ? '1' : '000000' }, { [CLIENT]: client })).status;
+  }
+
+  it('let one client ask for one address some times an hour, and the others go on', async () => {
+    for (let i = 0; i < ASKED_PER_HOUR; i++) expect((await ask('stranger')).status).toBe(200);
+    expect(await ask('stranger')).toMatchObject({ status: 429, body: { error: 'tooMany' } });
+    expect((await ask('owner')).status).toBe(200);
+    expect(sent).toHaveLength(ASKED_PER_HOUR + 1);
+    later(HOUR_MS);
+    expect((await ask('stranger')).status).toBe(200);
+  });
+
+  it('count together the requests made at once', async () => {
+    const answers = await Promise.all(Array.from({ length: ASKED_PER_HOUR + 3 }, () => ask('stranger')));
+    expect(answers.filter((a) => a.status === 200)).toHaveLength(ASKED_PER_HOUR);
+  });
+
+  it('let all the clients together ask for one address more, not without end', async () => {
+    for (let i = 0; i < ASKED_PER_HOUR_BY_ALL; i++) expect((await ask(`client ${i}`)).status).toBe(200);
+    expect((await ask('another')).status).toBe(429);
+    database.accounts.invite('kim@example.com');
+    expect((await ask('another', 'kim@example.com')).status).toBe(200);
+  });
+
+  it('let one client ask for some emails a day, whatever the addresses', async () => {
+    for (let i = 0; i < ASKED_PER_DAY; i++) expect((await ask('stranger', `nobody${i}@example.com`)).status).toBe(200);
+    expect((await ask('stranger')).status).toBe(429);
+    expect((await ask('owner')).status).toBe(200);
+    later(24 * HOUR_MS);
+    expect((await ask('stranger')).status).toBe(200);
+  });
+
+  it('let the service send some emails a day, counting only those that go out', async () => {
+    for (let i = 0; i < EMAILS_PER_DAY; i++) {
+      database.accounts.invite(`dm${i}@example.com`);
+      expect((await ask(`nobody ${i}`, `nobody${i}@example.com`)).status).toBe(200);
+      expect((await ask(`client ${i}`, `dm${i}@example.com`)).status).toBe(200);
+    }
+    expect(sent).toHaveLength(EMAILS_PER_DAY);
+    // The same whether or not the address has an account.
+    expect([(await ask('owner')).status, (await ask('owner', 'nobody@example.com')).status]).toEqual([429, 429]);
+    later(24 * HOUR_MS);
+    expect((await ask('owner')).status).toBe(200);
+  });
+
+  it('answer an address without an account in the same way', async () => {
+    const statuses = async (email: string): Promise<number[]> => {
+      const got: number[] = [];
+      for (let i = 0; i <= ASKED_PER_HOUR; i++) got.push((await ask(`for ${email}`, email)).status);
+      return got;
+    };
+    expect(await statuses('nobody@example.com')).toEqual(await statuses(SAM));
+  });
+
+  it('take ten wrong codes a day for an address, then only the link', async () => {
+    for (let i = 0; i < WRONG_PER_DAY; i++) {
+      if (i % 4 === 0) later(HOUR_MS);
+      expect(await wrong('stranger')).toBe(401);
+    }
+    const { body } = await ask('owner');
+    const { code, link } = sent.at(-1) as SignInSecrets;
+    expect((await call('POST', 'sign-in/code', { request: body['request'], code })).status).toBe(401);
+    expect((await call('POST', 'sign-in/link', { token: link.split('#t=')[1] })).status).toBe(200);
+    later(24 * HOUR_MS);
+    expect((await signIn()).cookie).not.toBe('');
+  });
+
+  it('do not let a stranger at one address keep the owner out', async () => {
+    // For half a day the stranger asks and guesses all it may, and the owner still signs in every hour.
+    for (let hour = 0; hour < 12; hour++) {
+      for (let i = 0; i < ASKED_PER_HOUR + 1; i++) await wrong('stranger');
+      expect((await ask('owner')).status, `hour ${hour}`).toBe(200);
+      const link = sent.at(-1)?.link.split('#t=')[1];
+      // This one comes after, and replaces the code just sent, not the link.
+      await wrong('stranger');
+      expect((await call('POST', 'sign-in/link', { token: link }, { [CLIENT]: 'owner' })).status, `hour ${hour}`).toBe(200);
+      later(HOUR_MS);
+    }
+  });
 });

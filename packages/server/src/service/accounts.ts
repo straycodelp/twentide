@@ -1,20 +1,12 @@
-// Who may use the service: accounts, signing in, sessions, roles and the record of access. Every secret given out is
-// kept as its hash, so a copy of the database opens nothing.
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
-import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
+// Who may use the service: accounts, their sessions, roles and the record of access. How a session begins is in
+// sign-in.ts.
+import { randomBytes } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import { Statements } from './statements.ts';
 
-const MINUTE_MS = 60_000;
-const HOUR_MS = 60 * MINUTE_MS;
+const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 
-/** How long the code and the link of an email are good for. */
-export const SIGN_IN_MS = 10 * MINUTE_MS;
-/** Emails asked for one address in an hour. */
-export const SIGN_INS_PER_HOUR = 5;
-/** Wrong codes one request takes. */
-export const WRONG_PER_REQUEST = 5;
-/** Wrong codes an address takes in a day, whoever types them: past them only the link signs in. */
-export const WRONG_PER_DAY = 10;
 /** A session ends when it is not used for this long, */
 export const SESSION_IDLE_MS = 90 * DAY_MS;
 /** and in any case this long after signing in. */
@@ -24,38 +16,72 @@ export const ACCESS_KEPT_MS = 90 * DAY_MS;
 /** How finely the last use of a session is written down. */
 const USED_STEP_MS = HOUR_MS;
 
-const SECRET_BYTES = 32;
 const ID_BYTES = 16;
-const CODE_DIGITS = 6;
 const EMAIL_MAX = 254;
-const DEVICE_MAX = 200;
 const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/;
 
+/**
+ * The first four tables are those of Better Auth, which writes its dates as ISO 8601. `credentials`, for passwords and
+ * other services' accounts, stays empty.
+ */
 export const ACCOUNTS_SCHEMA = `
   CREATE TABLE IF NOT EXISTS accounts (
-    id TEXT PRIMARY KEY,
+    id TEXT NOT NULL PRIMARY KEY,
+    name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
-    created INTEGER NOT NULL
-  ) WITHOUT ROWID;
-  CREATE TABLE IF NOT EXISTS sign_ins (
-    request TEXT PRIMARY KEY,
-    email TEXT NOT NULL,
-    code TEXT NOT NULL,
-    link TEXT NOT NULL UNIQUE,
-    created INTEGER NOT NULL,
-    wrong INTEGER NOT NULL DEFAULT 0,
-    used INTEGER NOT NULL DEFAULT 0
-  ) WITHOUT ROWID;
-  CREATE INDEX IF NOT EXISTS sign_ins_email ON sign_ins (email, created);
+    emailVerified INTEGER NOT NULL,
+    image TEXT,
+    createdAt DATE NOT NULL,
+    updatedAt DATE NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS sessions (
-    id TEXT PRIMARY KEY,
+    id TEXT NOT NULL PRIMARY KEY,
+    expiresAt DATE NOT NULL,
     token TEXT NOT NULL UNIQUE,
-    account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
-    device TEXT NOT NULL,
+    createdAt DATE NOT NULL,
+    updatedAt DATE NOT NULL,
+    ipAddress TEXT,
+    userAgent TEXT,
+    userId TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE
+  );
+  CREATE INDEX IF NOT EXISTS sessions_userId_idx ON sessions (userId);
+  CREATE TABLE IF NOT EXISTS credentials (
+    id TEXT NOT NULL PRIMARY KEY,
+    accountId TEXT NOT NULL,
+    providerId TEXT NOT NULL,
+    userId TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+    accessToken TEXT,
+    refreshToken TEXT,
+    idToken TEXT,
+    accessTokenExpiresAt DATE,
+    refreshTokenExpiresAt DATE,
+    scope TEXT,
+    password TEXT,
+    createdAt DATE NOT NULL,
+    updatedAt DATE NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS credentials_userId_idx ON credentials (userId);
+  CREATE TABLE IF NOT EXISTS verifications (
+    id TEXT NOT NULL PRIMARY KEY,
+    identifier TEXT NOT NULL,
+    value TEXT NOT NULL,
+    expiresAt DATE NOT NULL,
+    createdAt DATE NOT NULL,
+    updatedAt DATE NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS verifications_identifier_idx ON verifications (identifier);
+  CREATE TABLE IF NOT EXISTS sign_ins (
+    id INTEGER PRIMARY KEY,
+    request TEXT NOT NULL UNIQUE,
+    email TEXT NOT NULL,
+    client TEXT NOT NULL,
     created INTEGER NOT NULL,
-    used INTEGER NOT NULL
-  ) WITHOUT ROWID;
-  CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account);
+    mailed INTEGER NOT NULL,
+    wrong INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS sign_ins_email ON sign_ins (email, created);
+  CREATE INDEX IF NOT EXISTS sign_ins_client ON sign_ins (client, created);
+  CREATE INDEX IF NOT EXISTS sign_ins_created ON sign_ins (created);
   CREATE TABLE IF NOT EXISTS roles (
     campaign TEXT NOT NULL REFERENCES campaigns (slug) ON DELETE CASCADE,
     account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
@@ -74,9 +100,6 @@ export const ACCOUNTS_SCHEMA = `
   );
   CREATE INDEX IF NOT EXISTS access_at ON access (at);
 `;
-
-/** Who gets an account by signing in: only those the operator invited, or anybody. */
-export type Registration = 'invite' | 'open';
 
 export interface Account {
   readonly id: string
@@ -97,13 +120,6 @@ export interface SessionInfo {
   readonly used: number
 }
 
-/** What an email to sign in carries. */
-export interface SignInSecrets {
-  readonly email: string
-  readonly code: string
-  readonly link: string
-}
-
 /** An event of the record of access. */
 export interface Access {
   readonly action: 'signIn' | 'signOut' | 'closeSession' | 'createCampaign' | 'openCampaign' | 'leaveCampaign'
@@ -114,12 +130,6 @@ export interface Access {
   readonly campaign?: string
 }
 
-const hash = (text: string): string => createHash('sha256').update(text).digest('base64url');
-const secret = (bytes = SECRET_BYTES): string => randomBytes(bytes).toString('base64url');
-/** Six digits are soon tried: hashed with the request's own secret, which is not stored. */
-const codeHash = (request: string, code: string): string => hash(`${request}/${code}`);
-const same = (a: string, b: string): boolean => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
-
 /** The address as accounts are found by, or null when it is not one. */
 export function readEmail(value: unknown): string | null {
   if (typeof value !== 'string') return null;
@@ -127,173 +137,84 @@ export function readEmail(value: unknown): string | null {
   return email.length <= EMAIL_MAX && EMAIL.test(email) ? email : null;
 }
 
-type Row = Record<string, SQLOutputValue>;
+const iso = (at: number): string => new Date(at).toISOString();
 
 export class Accounts {
-  readonly #db: DatabaseSync;
-  readonly #registration: Registration;
-  readonly #now: () => number;
-  readonly #statements = new Map<string, StatementSync>();
+  readonly #sql: Statements;
   #purged = 0;
 
-  constructor(db: DatabaseSync, registration: Registration, now: () => number = Date.now) {
-    this.#db = db;
-    this.#registration = registration;
-    this.#now = now;
+  constructor(db: DatabaseSync) {
+    this.#sql = new Statements(db);
   }
 
   /** The account of `email`, made if there is none. */
   invite(email: string): Account {
-    this.#run('INSERT INTO accounts (id, email, created) VALUES (?, ?, ?) ON CONFLICT (email) DO NOTHING', secret(ID_BYTES), email, this.#now());
-    const account = this.#accountOf(email);
+    const now = iso(Date.now());
+    this.#sql.run("INSERT INTO accounts (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, '', ?, 0, ?, ?) ON CONFLICT (email) DO NOTHING", randomBytes(ID_BYTES).toString('base64url'), email, now, now);
+    const account = this.find(email);
     if (!account) throw new Error('the account was not made');
     return account;
   }
 
-  /**
-   * A request to sign in: `request` goes back to the browser that asked, whose code it is; `mail` to the address, or
-   * to nobody when it may not have an account. The browser must not be told which. Null: too many for this address.
-   */
-  startSignIn(email: string): { readonly request: string, readonly mail: SignInSecrets | null } | null {
-    const now = this.#now();
-    this.#purge(now);
-    const { asked } = this.#get('SELECT COUNT(*) AS asked FROM sign_ins WHERE email = ? AND created > ?', email, now - HOUR_MS) as { asked: number };
-    if (asked >= SIGN_INS_PER_HOUR) return null;
-    return this.#newSignIn(email, now);
-  }
-
-  /** A link to sign in given by the operator, who is not held to the limits. */
-  operatorLink(email: string): string {
-    this.invite(email);
-    const { mail } = this.#newSignIn(email, this.#now());
-    if (!mail) throw new Error('the link was not made');
-    return mail.link;
-  }
-
-  #newSignIn(email: string, now: number): { readonly request: string, readonly mail: SignInSecrets | null } {
-    const request = secret();
-    const link = secret();
-    const code = String(randomInt(10 ** CODE_DIGITS)).padStart(CODE_DIGITS, '0');
-    this.#run('INSERT INTO sign_ins (request, email, code, link, created) VALUES (?, ?, ?, ?, ?)', hash(request), email, codeHash(request, code), hash(link), now);
-    return { request, mail: this.#mayEnter(email) ? { email, code, link } : null };
-  }
-
-  /** Signs in the browser that asked, with the code of the email. */
-  signInWithCode(request: string, code: string, device: string): (SignedIn & { readonly token: string }) | null {
-    const now = this.#now();
-    const id = hash(request);
-    const found = this.#get('SELECT email, code, wrong FROM sign_ins WHERE request = ? AND used = 0 AND created > ?', id, now - SIGN_IN_MS) as { email: string, code: string, wrong: number } | undefined;
-    if (!found || found.wrong >= WRONG_PER_REQUEST) return null;
-    const { wrong } = this.#get('SELECT SUM(wrong) AS wrong FROM sign_ins WHERE email = ? AND created > ?', found.email, now - DAY_MS) as { wrong: number };
-    if (wrong >= WRONG_PER_DAY) return null;
-    if (!same(found.code, codeHash(request, code))) {
-      this.#run('UPDATE sign_ins SET wrong = wrong + 1 WHERE request = ?', id);
-      return null;
-    }
-    return this.#enter(id, found.email, device, now);
-  }
-
-  /** Signs in the browser that opened the link of the email. */
-  signInWithLink(link: string, device: string): (SignedIn & { readonly token: string }) | null {
-    const now = this.#now();
-    const found = this.#get('SELECT request, email FROM sign_ins WHERE link = ? AND used = 0 AND created > ?', hash(link), now - SIGN_IN_MS) as { request: string, email: string } | undefined;
-    return found ? this.#enter(found.request, found.email, device, now) : null;
-  }
-
-  /** The code and the link are one use between them. */
-  #enter(request: string, email: string, device: string, now: number): (SignedIn & { readonly token: string }) | null {
-    this.#run('UPDATE sign_ins SET used = 1 WHERE request = ?', request);
-    if (!this.#mayEnter(email)) return null;
-    const account = this.invite(email);
-    const session = secret(ID_BYTES);
-    const token = secret();
-    this.#run('INSERT INTO sessions (id, token, account, device, created, used) VALUES (?, ?, ?, ?, ?, ?)', session, hash(token), account.id, device.slice(0, DEVICE_MAX), now, now);
-    return { session, token, account };
-  }
-
-  /** Whose session `token` is, or null when it is over. */
-  signedIn(token: string): SignedIn | null {
-    const found = this.#get(
-      'SELECT s.id, s.account, a.email FROM sessions s JOIN accounts a ON a.id = s.account WHERE s.token = ?',
-      hash(token),
-    ) as { id: string, account: string, email: string } | undefined;
-    if (!found || !this.stillOpen(found.id)) return null;
-    return { session: found.id, account: { id: found.account, email: found.email } };
+  find(email: string): Account | null {
+    return (this.#sql.get('SELECT id, email FROM accounts WHERE email = ?', email) as unknown as Account | undefined) ?? null;
   }
 
   /** Whether a session found before still holds; being asked is a use of it. */
   stillOpen(session: string): boolean {
-    const now = this.#now();
-    const found = this.#get('SELECT used FROM sessions WHERE id = ? AND used > ? AND created > ?', session, now - SESSION_IDLE_MS, now - SESSION_MAX_MS) as { used: number } | undefined;
-    if (found && now - found.used >= USED_STEP_MS) this.#run('UPDATE sessions SET used = ? WHERE id = ?', now, session);
+    const now = Date.now();
+    const found = this.#sql.get('SELECT updatedAt FROM sessions WHERE id = ? AND updatedAt > ? AND expiresAt > ?', session, iso(now - SESSION_IDLE_MS), iso(now)) as { updatedAt: string } | undefined;
+    if (found && now - Date.parse(found.updatedAt) >= USED_STEP_MS) this.#used(session, now);
     return found !== undefined;
+  }
+
+  /** Not written, the session only ends sooner: it is written at the next use. */
+  #used(session: string, now: number): void {
+    try {
+      this.#sql.run('UPDATE sessions SET updatedAt = ? WHERE id = ?', iso(now), session);
+    } catch (error) {
+      console.error('the last use of a session was not written:', error);
+    }
   }
 
   /** The open sessions of an account, the one used last first. */
   sessions(account: string): SessionInfo[] {
-    const now = this.#now();
-    return this.#all('SELECT id, device, created, used FROM sessions WHERE account = ? AND used > ? AND created > ? ORDER BY used DESC, created DESC', account, now - SESSION_IDLE_MS, now - SESSION_MAX_MS) as unknown as SessionInfo[];
+    const now = Date.now();
+    const found = this.#sql.all('SELECT id, userAgent, createdAt, updatedAt FROM sessions WHERE userId = ? AND updatedAt > ? AND expiresAt > ? ORDER BY updatedAt DESC, createdAt DESC', account, iso(now - SESSION_IDLE_MS), iso(now));
+    return found.map((s) => ({ id: String(s['id']), device: String(s['userAgent'] ?? ''), created: Date.parse(String(s['createdAt'])), used: Date.parse(String(s['updatedAt'])) }));
   }
 
   /** Closes a session of `account`; false when it has none of that id. */
   closeSession(account: string, session: string): boolean {
-    return this.#run('DELETE FROM sessions WHERE id = ? AND account = ?', session, account) > 0;
+    return this.#sql.run('DELETE FROM sessions WHERE id = ? AND userId = ?', session, account) > 0;
   }
 
   /** Makes `account` a DM of the campaign. */
   addDm(campaign: string, account: string): void {
-    this.#run("INSERT INTO roles (campaign, account, role) VALUES (?, ?, 'dm') ON CONFLICT DO NOTHING", campaign, account);
+    this.#sql.run("INSERT INTO roles (campaign, account, role) VALUES (?, ?, 'dm') ON CONFLICT DO NOTHING", campaign, account);
   }
 
   isDm(campaign: string, account: string): boolean {
-    return this.#get("SELECT 1 FROM roles WHERE campaign = ? AND account = ? AND role = 'dm'", campaign, account) !== undefined;
+    return this.#sql.get("SELECT 1 FROM roles WHERE campaign = ? AND account = ? AND role = 'dm'", campaign, account) !== undefined;
   }
 
   /** Writes an event in the record of access. */
   record({ action, account, session, client, campaign }: Access): void {
-    const now = this.#now();
+    const now = Date.now();
     this.#purge(now);
-    this.#run('INSERT INTO access (at, action, account, session, client, campaign) VALUES (?, ?, ?, ?, ?, ?)', now, action, account, session, client, campaign ?? null);
+    this.#sql.run('INSERT INTO access (at, action, account, session, client, campaign) VALUES (?, ?, ?, ?, ?, ?)', now, action, account, session, client, campaign ?? null);
   }
 
   /** The events of an account, the latest first. */
   accessOf(account: string): (Access & { readonly at: number })[] {
-    return this.#all('SELECT at, action, account, session, client, campaign FROM access WHERE account = ? ORDER BY id DESC', account) as unknown as (Access & { readonly at: number })[];
-  }
-
-  #accountOf(email: string): Account | undefined {
-    return this.#get('SELECT id, email FROM accounts WHERE email = ?', email) as unknown as Account | undefined;
-  }
-
-  #mayEnter(email: string): boolean {
-    return this.#registration === 'open' || this.#accountOf(email) !== undefined;
+    return this.#sql.all('SELECT at, action, account, session, client, campaign FROM access WHERE account = ? ORDER BY id DESC', account) as unknown as (Access & { readonly at: number })[];
   }
 
   /** Forgets, at most once an hour, what is over. */
   #purge(now: number): void {
     if (now - this.#purged < HOUR_MS) return;
     this.#purged = now;
-    this.#run('DELETE FROM sign_ins WHERE created <= ?', now - DAY_MS);
-    this.#run('DELETE FROM sessions WHERE used <= ? OR created <= ?', now - SESSION_IDLE_MS, now - SESSION_MAX_MS);
-    this.#run('DELETE FROM access WHERE at <= ?', now - ACCESS_KEPT_MS);
-  }
-
-  #prepare(sql: string): StatementSync {
-    const known = this.#statements.get(sql) ?? this.#db.prepare(sql);
-    this.#statements.set(sql, known);
-    return known;
-  }
-
-  #get(sql: string, ...values: (string | number)[]): Row | undefined {
-    return this.#prepare(sql).get(...values);
-  }
-
-  #all(sql: string, ...values: (string | number)[]): Row[] {
-    return this.#prepare(sql).all(...values);
-  }
-
-  /** The rows changed. */
-  #run(sql: string, ...values: (string | number | null)[]): number {
-    return Number(this.#prepare(sql).run(...values).changes);
+    this.#sql.run('DELETE FROM sessions WHERE updatedAt <= ? OR expiresAt <= ?', iso(now - SESSION_IDLE_MS), iso(now));
+    this.#sql.run('DELETE FROM access WHERE at <= ?', now - ACCESS_KEPT_MS);
   }
 }

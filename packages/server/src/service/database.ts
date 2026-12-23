@@ -2,9 +2,10 @@
 // stays in the database of that campaign.
 import { DatabaseSync } from 'node:sqlite';
 import { NewerDatabaseError } from '../storage.ts';
-import { Accounts, ACCOUNTS_SCHEMA, type Registration } from './accounts.ts';
+import { Accounts, ACCOUNTS_SCHEMA } from './accounts.ts';
+import { SignIns, type SignInOptions } from './sign-in.ts';
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 /** How long to wait for another process, such as the operator's commands, to finish writing. */
 const BUSY_MS = 5000;
@@ -28,10 +29,36 @@ const SCHEMA = `
   ) WITHOUT ROWID;
 `;
 
+/** The accounts as version 2 kept them go to the new tables; its sessions, which the new cookie does not carry, end. */
+const LEAVE_VERSION_2 = `
+  DROP INDEX roles_account;
+  DROP INDEX sessions_account;
+  DROP INDEX sign_ins_email;
+  DROP TABLE sessions;
+  DROP TABLE sign_ins;
+  ALTER TABLE accounts RENAME TO accounts_2;
+  ALTER TABLE roles RENAME TO roles_2;
+  ALTER TABLE creations RENAME TO creations_2;
+`;
+const ENTER_VERSION_3 = `
+  INSERT INTO accounts (id, name, email, emailVerified, createdAt, updatedAt)
+    SELECT id, '', email, 0, strftime('%Y-%m-%dT%H:%M:%fZ', created / 1000.0, 'unixepoch'), strftime('%Y-%m-%dT%H:%M:%fZ', created / 1000.0, 'unixepoch') FROM accounts_2;
+  INSERT INTO roles SELECT campaign, account, role FROM roles_2;
+  INSERT INTO creations SELECT account, operation, campaign FROM creations_2;
+  DROP TABLE roles_2;
+  DROP TABLE creations_2;
+  DROP TABLE accounts_2;
+`;
+
 /** Who makes a campaign, and the id their browser gave to the request, so that asking again makes no second one. */
 export interface Maker {
   readonly account: string
   readonly operation: string
+}
+
+/** The account made as many campaigns as it may. */
+export class TooManyCampaigns extends Error {
+  override readonly name = 'TooManyCampaigns';
 }
 
 export interface CampaignInfo {
@@ -44,7 +71,7 @@ export class ServiceDatabase {
   readonly accounts: Accounts;
   readonly #db: DatabaseSync;
 
-  constructor(path: string, registration: Registration = 'invite') {
+  constructor(path: string) {
     this.#db = new DatabaseSync(path, { timeout: BUSY_MS });
     try {
       this.#db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;');
@@ -52,14 +79,21 @@ export class ServiceDatabase {
         const version = Number((this.#db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
         if (version > SCHEMA_VERSION) throw new NewerDatabaseError(`the service database was written by a newer version (schema ${version})`);
         if (version === 1) this.#db.exec("ALTER TABLE campaigns ADD COLUMN name TEXT NOT NULL DEFAULT ''");
+        if (version === 2) this.#db.exec(LEAVE_VERSION_2);
         this.#db.exec(SCHEMA);
+        if (version === 2) this.#db.exec(ENTER_VERSION_3);
         this.#db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       });
-      this.accounts = new Accounts(this.#db, registration);
+      this.accounts = new Accounts(this.#db);
     } catch (error) {
       this.#db.close();
       throw error;
     }
+  }
+
+  /** Signing in to the accounts kept here. */
+  signIns(options: SignInOptions): SignIns {
+    return new SignIns(this.#db, this.accounts, options);
   }
 
   hasCampaign(slug: string): boolean {
@@ -80,6 +114,11 @@ export class ServiceDatabase {
   madeBy({ account, operation }: Maker): string | null {
     const found = this.#db.prepare('SELECT campaign FROM creations WHERE account = ? AND operation = ?').get(account, operation) as { campaign: string } | undefined;
     return found?.campaign ?? null;
+  }
+
+  /** How many campaigns `account` made. */
+  madeCount(account: string): number {
+    return Number(this.#db.prepare('SELECT COUNT(*) AS made FROM creations WHERE account = ?').get(account)?.['made']);
   }
 
   /** The campaigns `account` is a DM of, the newest first. */

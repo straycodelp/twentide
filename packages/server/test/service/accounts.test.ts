@@ -1,97 +1,128 @@
-// Accounts, signing in and sessions, on a database in memory and a clock of the test's.
+// Accounts, signing in and sessions, on a database on disk and a clock of the test's. The limits are in api.test.ts.
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { ACCESS_KEPT_MS, Accounts, ACCOUNTS_SCHEMA, SESSION_IDLE_MS, SESSION_MAX_MS, SIGN_IN_MS, SIGN_INS_PER_HOUR, WRONG_PER_DAY, WRONG_PER_REQUEST, type Registration } from '../../src/service/accounts.ts';
-import { readEmail, ServiceDatabase } from '../../src/service/index.ts';
+import { getMigrations } from 'better-auth/db/migration';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ACCESS_KEPT_MS, SESSION_IDLE_MS, SESSION_MAX_MS, type Accounts } from '../../src/service/accounts.ts';
+import { readEmail, ServiceDatabase, SESSION_COOKIE, type Registration, type SignInOptions, type SignIns } from '../../src/service/index.ts';
+import { authOptions, OPERATOR_LINK_MS, SIGN_IN_MS } from '../../src/service/sign-in.ts';
 
 const HOUR_MS = 3_600_000;
 const SAM = 'sam@example.com';
-let now = 0;
-let db: DatabaseSync;
+const KIM = 'kim@example.com';
+const CLIENT = '203.0.113.7';
+let dir = '';
+let path = '';
+let database: ServiceDatabase;
 let accounts: Accounts;
+let signIns: SignIns;
 
-function open(registration: Registration): Accounts {
-  db = new DatabaseSync(':memory:');
-  db.exec(`CREATE TABLE campaigns (slug TEXT PRIMARY KEY); ${ACCOUNTS_SCHEMA}`);
-  return new Accounts(db, registration, () => now);
-}
+const optionsOf = (registration: Registration, secret = 'S'.repeat(43)): SignInOptions => ({ origin: 'https://play.example', secret, registration, emailsPerDay: 1000 });
+const later = (ms: number): void => void vi.setSystemTime(Date.now() + ms);
 
 beforeEach(() => {
-  now = Date.UTC(2027, 0, 1);
-  accounts = open('invite');
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 1) });
+  dir = mkdtempSync(join(tmpdir(), 'twentide-accounts-'));
+  path = join(dir, 'service.db');
+  database = new ServiceDatabase(path);
+  ({ accounts } = database);
+  signIns = database.signIns(optionsOf('invite'));
   accounts.invite(SAM);
 });
 
-function ask(email = SAM) {
-  const started = accounts.startSignIn(email);
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  database.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function ask(email = SAM, from = signIns) {
+  const started = await from.start(email, CLIENT);
   if (!started?.mail) throw new Error('no email');
   return { request: started.request, ...started.mail };
 }
 
-function enter(email = SAM) {
-  const { request, code } = ask(email);
-  const entered = accounts.signInWithCode(request, code, 'Firefox');
+/** Signs in, and gives the `Cookie` the browser then sends. */
+async function enter(email = SAM, from = signIns) {
+  const { request, code } = await ask(email, from);
+  const entered = await from.withCode(request, code, 'Firefox');
   if (!entered) throw new Error('not signed in');
-  return entered;
+  return { ...entered, sent: entered.cookie.split(';')[0] ?? '' };
 }
 
 const otherThan = (code: string): string => (code === '000000' ? '000001' : '000000');
 
 describe('signing in', () => {
-  it('takes the code from the browser that asked, or the link from any, once between them', () => {
-    const { request, code, link } = ask();
-    expect(accounts.signInWithCode(ask().request, code, '')).toBeNull();
-    expect(accounts.signInWithCode(request, code, '')?.account.email).toBe(SAM);
-    expect(accounts.signInWithCode(request, code, '')).toBeNull();
-    expect(accounts.signInWithLink(link, '')).toBeNull();
-    const second = ask();
-    expect(accounts.signInWithLink(second.link, '')?.account.email).toBe(SAM);
-    expect(accounts.signInWithCode(second.request, second.code, '')).toBeNull();
+  it('takes the code from the browser that asked', async () => {
+    const { request, code } = await ask();
+    expect(await signIns.withCode('A'.repeat(43), code, '')).toBeNull();
+    expect((await signIns.withCode(request, code, ''))?.account.email).toBe(SAM);
+    expect(await signIns.withCode(request, code, '')).toBeNull();
   });
 
-  it('lets neither work after ten minutes', () => {
-    const { request, code, link } = ask();
-    now += SIGN_IN_MS;
-    expect(accounts.signInWithCode(request, code, '')).toBeNull();
-    expect(accounts.signInWithLink(link, '')).toBeNull();
+  it('takes the code or the link, once between them', async () => {
+    const byCode = await ask();
+    expect(await signIns.withCode(byCode.request, byCode.code, '')).not.toBeNull();
+    expect(await signIns.withLink(byCode.link, '')).toBeNull();
+    const byLink = await ask();
+    expect((await signIns.withLink(byLink.link, ''))?.account.email).toBe(SAM);
+    expect(await signIns.withLink(byLink.link, '')).toBeNull();
+    expect(await signIns.withCode(byLink.request, byLink.code, '')).toBeNull();
   });
 
-  it('stops taking codes after some wrong ones, and still takes the link', () => {
-    const { request, code, link } = ask();
-    for (let i = 0; i < WRONG_PER_REQUEST; i++) expect(accounts.signInWithCode(request, otherThan(code), '')).toBeNull();
-    expect(accounts.signInWithCode(request, code, '')).toBeNull();
-    expect(accounts.signInWithLink(link, '')).not.toBeNull();
+  it('leaves the secrets of the other addresses alone', async () => {
+    accounts.invite(KIM);
+    const kim = await ask(KIM);
+    const other = await ask(KIM);
+    await enter(SAM);
+    expect((await signIns.withLink(kim.link, ''))?.account.email).toBe(KIM);
+    expect(await signIns.withLink(other.link, '')).toBeNull();
   });
 
-  it('counts the wrong codes of an address over a day, whoever typed them', () => {
-    for (let i = 0; i < WRONG_PER_DAY; i++) {
-      if (i % 2 === 0) now += HOUR_MS;
-      const { request, code } = ask();
-      accounts.signInWithCode(request, otherThan(code), '');
-    }
-    const { request, code, link } = ask();
-    expect(accounts.signInWithCode(request, code, '')).toBeNull();
-    expect(accounts.signInWithLink(link, '')).not.toBeNull();
-    now += 24 * HOUR_MS;
-    expect(enter().account.email).toBe(SAM);
+  it('opens one session for the same secret used twice at once', async () => {
+    const byCode = await ask();
+    expect((await Promise.all([1, 2].map(() => signIns.withCode(byCode.request, byCode.code, '')))).filter(Boolean)).toHaveLength(1);
+    const byLink = await ask();
+    expect((await Promise.all([1, 2].map(() => signIns.withLink(byLink.link, '')))).filter(Boolean)).toHaveLength(1);
   });
 
-  it('sends an address only some emails an hour; the operator is not held to it', () => {
-    for (let i = 0; i < SIGN_INS_PER_HOUR; i++) ask();
-    expect(accounts.startSignIn(SAM)).toBeNull();
-    expect(accounts.signInWithLink(accounts.operatorLink(SAM), '')).not.toBeNull();
-    now += HOUR_MS;
-    ask();
+  it('gives each of the requests made at once its own code, of which the last holds', async () => {
+    const [first, second] = await Promise.all([ask(), ask()]);
+    expect(await signIns.withCode(first.request, first.code, '')).toBeNull();
+    expect(await signIns.withCode(second.request, second.code, '')).not.toBeNull();
   });
 
-  it('answers an address without an invitation in the same way, and writes to nobody', () => {
-    for (let i = 0; i < SIGN_INS_PER_HOUR; i++) expect(accounts.startSignIn('kim@example.com')).toEqual({ request: expect.any(String) as string, mail: null });
-    expect(accounts.startSignIn('kim@example.com')).toBeNull();
-    accounts = open('open');
-    expect(enter('kim@example.com').account.email).toBe('kim@example.com');
+  it('lets neither work after ten minutes', async () => {
+    const { request, code, link } = await ask();
+    later(SIGN_IN_MS + 1);
+    expect(await signIns.withCode(request, code, '')).toBeNull();
+    expect(await signIns.withLink(link, '')).toBeNull();
+  });
+
+  it('stops taking a code after three wrong ones, and still takes the link', async () => {
+    const { request, code, link } = await ask();
+    for (let i = 0; i < 3; i++) expect(await signIns.withCode(request, otherThan(code), '')).toBeNull();
+    expect(await signIns.withCode(request, code, '')).toBeNull();
+    expect(await signIns.withLink(link, '')).not.toBeNull();
+  });
+
+  it('takes the operator’s link for a day', async () => {
+    const link = await signIns.operatorLink(KIM);
+    later(OPERATOR_LINK_MS - 1000);
+    expect((await signIns.withLink(link, ''))?.account.email).toBe(KIM);
+    const late = await signIns.operatorLink(KIM);
+    later(OPERATOR_LINK_MS + 1);
+    expect(await signIns.withLink(late, '')).toBeNull();
+  });
+
+  it('makes an account only when anybody may have one', async () => {
+    expect(await signIns.start(KIM, CLIENT)).toEqual({ request: expect.any(String) as string, mail: null });
+    expect(accounts.find(KIM)).toBeNull();
+    const open = database.signIns(optionsOf('open'));
+    expect((await enter(KIM, open)).account).toEqual(accounts.find(KIM));
   });
 
   it('reads addresses as people write them, and nothing that could add a line to an email', () => {
@@ -101,58 +132,129 @@ describe('signing in', () => {
 });
 
 describe('a session', () => {
-  it('lasts while it is used, and a year at most', () => {
-    const { token } = enter();
-    const start = now;
-    while (now + SESSION_IDLE_MS / 2 < start + SESSION_MAX_MS) {
-      expect(accounts.signedIn(token)?.account.email).toBe(SAM);
-      now += SESSION_IDLE_MS / 2;
+  it('lasts while it is used, and a year at most', async () => {
+    const { sent } = await enter();
+    const start = Date.now();
+    while (Date.now() + SESSION_IDLE_MS / 2 < start + SESSION_MAX_MS) {
+      expect((await signIns.signedIn(sent))?.account.email).toBe(SAM);
+      later(SESSION_IDLE_MS / 2);
     }
-    now = start + SESSION_MAX_MS;
-    expect(accounts.signedIn(token)).toBeNull();
-    const unused = enter();
-    now += SESSION_IDLE_MS;
-    expect(accounts.signedIn(unused.token)).toBeNull();
+    vi.setSystemTime(start + SESSION_MAX_MS + 1);
+    expect(await signIns.signedIn(sent)).toBeNull();
+    const unused = await enter();
+    later(SESSION_IDLE_MS);
+    expect(await signIns.signedIn(unused.sent)).toBeNull();
     expect(accounts.sessions(unused.account.id)).toEqual([]);
   });
 
-  it('is closed only by its own account', () => {
-    accounts.invite('kim@example.com');
-    const [sam, kim] = [enter(), enter('kim@example.com')];
+  it('is closed only by its own account', async () => {
+    accounts.invite(KIM);
+    const [sam, kim] = [await enter(), await enter(KIM)];
     expect(accounts.closeSession(kim.account.id, sam.session)).toBe(false);
     expect(accounts.stillOpen(sam.session)).toBe(true);
     expect(accounts.closeSession(sam.account.id, sam.session)).toBe(true);
-    expect(accounts.signedIn(sam.token)).toBeNull();
+    expect(await signIns.signedIn(sam.sent)).toBeNull();
     expect(accounts.stillOpen(sam.session)).toBe(false);
-    expect(accounts.signedIn(kim.token)?.account.email).toBe('kim@example.com');
+    expect((await signIns.signedIn(`other=1; ${kim.sent}`))?.account.email).toBe(KIM);
   });
 
-  it('leaves in the database nothing that opens it', () => {
-    const { request, code, link } = ask();
-    const { token } = enter();
-    const kept = JSON.stringify([db.prepare('SELECT * FROM sign_ins').all(), db.prepare('SELECT * FROM sessions').all()]);
-    for (const secret of [request, code, link, token]) expect(kept).not.toContain(`"${secret}"`);
+  it('is opened by its signed cookie alone', async () => {
+    const { sent } = await enter();
+    const token = sent.slice(SESSION_COOKIE.length + 1).split('.')[0] ?? '';
+    for (const cookie of [undefined, '', '%', `${SESSION_COOKIE}=`, `${SESSION_COOKIE}=%E0%A4%A`, `${SESSION_COOKIE}=${token}`, `${SESSION_COOKIE}=${token}.${'A'.repeat(43)}%3D`]) expect(await signIns.signedIn(cookie), cookie).toBeNull();
+    // As with a copy of the database and no key.
+    expect(await database.signIns(optionsOf('invite', 'T'.repeat(43))).signedIn(sent)).toBeNull();
+    expect(await signIns.signedIn(sent)).not.toBeNull();
+  });
+
+  it('holds when its last use cannot be written', async () => {
+    const { session } = await enter();
+    later(2 * HOUR_MS);
+    const told = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const beside = new DatabaseSync(path);
+    beside.exec("CREATE TRIGGER full BEFORE UPDATE ON sessions BEGIN SELECT RAISE(FAIL, 'the disk is full'); END");
+    expect(accounts.stillOpen(session)).toBe(true);
+    expect(told).toHaveBeenCalledTimes(1);
+    beside.close();
+  });
+
+  it('leaves in the database nothing that opens it', async () => {
+    const { sent } = await enter();
+    const { request, code, link } = await ask();
+    const beside = new DatabaseSync(path, { readOnly: true });
+    const kept = JSON.stringify(['sign_ins', 'verifications', 'sessions'].map((table) => beside.prepare(`SELECT * FROM ${table}`).all()));
+    beside.close();
+    for (const secret of [request, link, sent.slice(SESSION_COOKIE.length + 1), decodeURIComponent(sent).split('.')[1] ?? '']) expect(kept).not.toContain(secret);
+    expect(kept).not.toMatch(new RegExp(`"value":"${code}`));
   });
 });
 
-it('keeps the record of access for ninety days', () => {
-  const { account, session } = enter();
-  accounts.record({ action: 'signIn', account: account.id, session, client: '203.0.113.7' });
-  now += ACCESS_KEPT_MS;
+it('keeps the record of access for ninety days', async () => {
+  const { account, session } = await enter();
+  accounts.record({ action: 'signIn', account: account.id, session, client: CLIENT });
+  later(ACCESS_KEPT_MS);
   accounts.record({ action: 'signOut', account: account.id, session, client: '203.0.113.8' });
   expect(accounts.accessOf(account.id).map((a) => a.action)).toEqual(['signOut']);
 });
 
-it('opens the database of the version before, with its campaigns', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'twentide-accounts-'));
-  const path = join(dir, 'service.db');
-  const old = new DatabaseSync(path);
-  old.exec("CREATE TABLE campaigns (slug TEXT PRIMARY KEY, created TEXT NOT NULL) WITHOUT ROWID; INSERT INTO campaigns VALUES ('a', '2026-12-22T00:00:00.000Z'); PRAGMA user_version = 1");
-  old.close();
-  for (let i = 0; i < 2; i++) {
-    const database = new ServiceDatabase(path);
-    expect(database.hasCampaign('a')).toBe(true);
-    database.close();
-  }
-  rmSync(dir, { recursive: true });
+describe('the database', () => {
+  it('has the tables Better Auth asks for', async () => {
+    const beside = new DatabaseSync(path);
+    const { toBeCreated, toBeAdded } = await getMigrations(authOptions(beside, optionsOf('invite')));
+    expect([toBeCreated, toBeAdded]).toEqual([[], []]);
+    beside.close();
+  });
+
+  it('opens that of the first version, with its campaigns', () => {
+    const older = join(dir, 'older.db');
+    const old = new DatabaseSync(older);
+    old.exec("CREATE TABLE campaigns (slug TEXT PRIMARY KEY, created TEXT NOT NULL) WITHOUT ROWID; INSERT INTO campaigns VALUES ('a', '2026-12-22T00:00:00.000Z'); PRAGMA user_version = 1");
+    old.close();
+    for (let i = 0; i < 2; i++) {
+      const opened = new ServiceDatabase(older);
+      expect(opened.hasCampaign('a')).toBe(true);
+      opened.close();
+    }
+  });
+
+  it('opens that of the second version, with its accounts and whose the campaigns are', async () => {
+    const older = join(dir, 'older.db');
+    const old = new DatabaseSync(older);
+    old.exec(`
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE campaigns (slug TEXT PRIMARY KEY, created TEXT NOT NULL, name TEXT NOT NULL DEFAULT '') WITHOUT ROWID;
+      CREATE TABLE service_key (one INTEGER PRIMARY KEY CHECK (one = 1), id TEXT NOT NULL);
+      CREATE TABLE accounts (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, created INTEGER NOT NULL) WITHOUT ROWID;
+      CREATE TABLE sign_ins (request TEXT PRIMARY KEY, email TEXT NOT NULL, code TEXT NOT NULL, link TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, wrong INTEGER NOT NULL DEFAULT 0, used INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID;
+      CREATE INDEX sign_ins_email ON sign_ins (email, created);
+      CREATE TABLE sessions (id TEXT PRIMARY KEY, token TEXT NOT NULL UNIQUE, account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, device TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL) WITHOUT ROWID;
+      CREATE INDEX sessions_account ON sessions (account);
+      CREATE TABLE roles (campaign TEXT NOT NULL REFERENCES campaigns (slug) ON DELETE CASCADE, account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, role TEXT NOT NULL, PRIMARY KEY (campaign, account)) WITHOUT ROWID;
+      CREATE INDEX roles_account ON roles (account);
+      CREATE TABLE access (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, action TEXT NOT NULL, account TEXT, session TEXT, client TEXT, campaign TEXT);
+      CREATE INDEX access_at ON access (at);
+      CREATE TABLE creations (account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE, operation TEXT NOT NULL, campaign TEXT NOT NULL REFERENCES campaigns (slug) ON DELETE CASCADE, PRIMARY KEY (account, operation)) WITHOUT ROWID;
+      INSERT INTO campaigns VALUES ('a', '2026-12-23T00:00:00.000Z', 'The Keep');
+      INSERT INTO accounts VALUES ('1', '${SAM}', 1797000000123);
+      INSERT INTO sessions VALUES ('s', 't', '1', '', 1, 1);
+      INSERT INTO roles VALUES ('a', '1', 'dm');
+      INSERT INTO creations VALUES ('1', 'op', 'a');
+      PRAGMA user_version = 2;
+    `);
+    old.close();
+    for (let i = 0; i < 2; i++) {
+      const opened = new ServiceDatabase(older);
+      expect(opened.accounts.invite(SAM)).toEqual({ id: '1', email: SAM });
+      expect(opened.campaignsOf('1').map((c) => c.name)).toEqual(['The Keep']);
+      expect(opened.madeBy({ account: '1', operation: 'op' })).toBe('a');
+      const entered = await enter(SAM, opened.signIns(optionsOf('invite')));
+      expect(entered.account.id).toBe('1');
+      opened.close();
+    }
+    const after = new DatabaseSync(older);
+    expect(after.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    expect(after.prepare("SELECT sql FROM sqlite_schema WHERE type = 'table' AND (name LIKE '%2' OR sql LIKE '%accounts_2%')").all()).toEqual([]);
+    expect(after.prepare('SELECT createdAt FROM accounts').get()).toEqual({ createdAt: new Date(1797000000123).toISOString() });
+    after.close();
+  });
 });

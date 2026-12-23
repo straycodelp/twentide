@@ -1,11 +1,12 @@
-export { Accounts, readEmail, type Access, type Account, type Registration, type SessionInfo, type SignedIn, type SignInSecrets } from './accounts.ts';
-export { SESSION_COOKIE, signInLink, type Mailer } from './api.ts';
+export { Accounts, readEmail, type Access, type Account, type SessionInfo, type SignedIn } from './accounts.ts';
+export { signInLink, type Mailer } from './api.ts';
 export { CampaignRefused, Campaigns, type CampaignLimits, type Hold, type Refusal } from './campaigns.ts';
 export { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
 export { readConfig, type ServiceConfig } from './config.ts';
-export { ServiceDatabase, type CampaignInfo, type Maker } from './database.ts';
-export { campaignKeys, parseServiceKeys, serviceSealer, type ServiceKey } from './keys.ts';
+export { ServiceDatabase, TooManyCampaigns, type CampaignInfo, type Maker } from './database.ts';
+export { accountsSecret, campaignKeys, parseServiceKeys, serviceSealer, type ServiceKey } from './keys.ts';
 export { takeLock, type Lock } from './lock.ts';
 export type { NewCampaign } from './messages.ts';
 export { DATABASE_FILE, Service, SERVICE_LIMITS, type CreatedCampaign, type ServiceLimits, type ServiceOptions } from './service.ts';
+export { SESSION_COOKIE, SignIns, type Entered, type Registration, type SignInOptions, type SignInSecrets } from './sign-in.ts';
 export { WorkerProcess, type WorkerLimits } from './worker-process.ts';

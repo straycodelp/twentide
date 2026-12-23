@@ -2,7 +2,7 @@
 //   node dist/service.mjs        runs it, as the environment says (config.ts)
 //   node dist/service.mjs key    writes a new service key
 //   node dist/service.mjs invite <email>    lets that address have an account
-//   node dist/service.mjs link <email>      the same, and writes a link that signs it in
+//   node dist/service.mjs link <email>      the same, and writes a link that signs it in, good for a day
 // The last two may run beside the service.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -11,8 +11,8 @@ import { readEmail } from './accounts.ts';
 import { signInLink, type Mailer } from './api.ts';
 import { readConfig } from './config.ts';
 import { ServiceDatabase } from './database.ts';
-import { KEY_BYTES, parseServiceKeys } from './keys.ts';
-import { DATABASE_FILE, Service } from './service.ts';
+import { accountsSecret, KEY_BYTES, parseServiceKeys } from './keys.ts';
+import { DATABASE_FILE, Service, SERVICE_LIMITS } from './service.ts';
 
 /** Replaced when the program is bundled. */
 declare const PROGRAM_VERSION: string;
@@ -35,14 +35,17 @@ function readKeyFile(path: string): string {
 const toConsole: Mailer = async ({ email, code, link }) => say(`to sign in as ${email}: code ${code}, or ${link}`);
 
 /** The operator's commands on accounts. */
-function onAccount(command: 'invite' | 'link', address: string | undefined): void {
-  const { dir, origin } = readConfig(process.env);
+async function onAccount(command: 'invite' | 'link', address: string | undefined): Promise<void> {
+  const { dir, keyFile, origin, registration } = readConfig(process.env);
   const email = readEmail(address);
   if (email === null) throw new Error(`"${address ?? ''}" is not an email address`);
   mkdirSync(dir, { recursive: true });
   const database = new ServiceDatabase(join(dir, DATABASE_FILE));
   try {
-    if (command === 'link') return say(signInLink(origin, database.accounts.operatorLink(email)));
+    if (command === 'link') {
+      const signIns = database.signIns({ origin, registration, secret: accountsSecret(parseServiceKeys(readKeyFile(keyFile))), emailsPerDay: SERVICE_LIMITS.emailsPerDay });
+      return say(signInLink(origin, await signIns.operatorLink(email)));
+    }
     database.accounts.invite(email);
     say(`${email} may sign in at ${origin}`);
   } finally {
@@ -78,7 +81,7 @@ function fail(error: unknown): void {
 
 async function main([command, address]: readonly string[]): Promise<void> {
   if (command === 'key') say(randomBytes(KEY_BYTES).toString('base64url'));
-  else if (command === 'invite' || command === 'link') onAccount(command, address);
+  else if (command === 'invite' || command === 'link') await onAccount(command, address);
   else if (command === undefined) await run();
   else throw new Error(`"${command}" is not a command: key, invite, link`);
 }

@@ -36,6 +36,12 @@ export function parseServiceKeys(text: string): ServiceKey[] {
 export const campaignKeys = (keys: readonly ServiceKey[], slug: string): ServiceKey[] =>
   keys.map(({ id, secret }) => ({ id, secret: new Uint8Array(hkdfSync('sha256', secret, '', `twentide/campaign/${slug}`, KEY_BYTES)) }));
 
+/** What signs the cookies of the sessions: with a new first key, everybody signs in again. */
+export function accountsSecret([current]: readonly ServiceKey[]): string {
+  if (!current) throw new Error('there is no service key');
+  return Buffer.from(hkdfSync('sha256', current.secret, '', 'twentide/accounts', KEY_BYTES)).toString('base64url');
+}
+
 /** Seals with the first key, and opens with the one that sealed. */
 export function serviceSealer(keys: readonly ServiceKey[]): KeySealer {
   const [current] = keys;

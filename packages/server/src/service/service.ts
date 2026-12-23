@@ -8,15 +8,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { pageHandler, pathOf, DM_PATH, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
-import type { Registration, SignedIn } from './accounts.ts';
-import { Api, API_PATH, sessionToken, type Mailer } from './api.ts';
+import type { SignedIn } from './accounts.ts';
+import { Api, API_PATH, type Mailer } from './api.ts';
 import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
 import { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
-import { ServiceDatabase, type Maker } from './database.ts';
+import { ServiceDatabase, TooManyCampaigns, type Maker } from './database.ts';
 import { forwardUpgrade, refuseUpgrade } from './forward.ts';
-import { campaignKeys, type ServiceKey } from './keys.ts';
+import { accountsSecret, campaignKeys, type ServiceKey } from './keys.ts';
 import { takeLock, type Lock } from './lock.ts';
 import type { NewCampaign } from './messages.ts';
+import type { Registration, SignIns } from './sign-in.ts';
 import { WorkerProcess, type WorkerLimits } from './worker-process.ts';
 
 /** How long the service that had the data before may take to let it go. */
@@ -25,6 +26,10 @@ const LOCK_WAIT_MS = 10_000;
 export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & {
   /** Attempts to sign in a minute from one address: emails asked for, codes and links tried. */
   readonly signInsPerMinute: number
+  /** Emails the service may send in a day. Those of the provider are counted by the month: 3,000. */
+  readonly emailsPerDay: number
+  /** Campaigns one account may make: each can be open at once, and all the accounts share `open`. */
+  readonly accountCampaigns: number
   /** How often an open connection of a DM is checked again: its session may be over, or the role gone. */
   readonly recheckMs: number
 };
@@ -42,6 +47,8 @@ export const SERVICE_LIMITS: ServiceLimits = {
   clientConnections: 100,
   clientPerMinute: 200,
   signInsPerMinute: 20,
+  emailsPerDay: 90,
+  accountCampaigns: 10,
   recheckMs: 60_000,
 };
 
@@ -100,7 +107,9 @@ export class Service {
   readonly #connecting = new Set<Promise<void>>();
   readonly #clients: Clients;
   readonly #proxies: BlockList;
-  readonly #signIns: Clients;
+  readonly #tries: Clients;
+  readonly #signIns: SignIns;
+  readonly #accountCampaigns: number;
   readonly #api: Api;
   /** The campaigns being made, by who asked. */
   readonly #making = new Map<string, Promise<{ readonly slug: string }>>();
@@ -119,21 +128,24 @@ export class Service {
     this.#campaigns = new Campaigns((slug, create) => this.#startWorker(slug, create, limits), limits);
     this.#clients = new Clients(limits);
     this.#proxies = proxyList(options.proxies ?? []);
-    this.#signIns = new Clients({ connections: Infinity, clientConnections: Infinity, clientPerMinute: limits.signInsPerMinute });
+    this.#accountCampaigns = limits.accountCampaigns;
+    this.#signIns = database.signIns({ origin: options.origin, secret: accountsSecret(options.keys), registration: options.registration ?? 'invite', emailsPerDay: limits.emailsPerDay });
+    this.#tries = new Clients({ connections: Infinity, clientConnections: Infinity, clientPerMinute: limits.signInsPerMinute });
     this.#api = new Api({
       database,
+      signIns: this.#signIns,
       origin: options.origin,
       mailer: options.mailer,
       clientOf: (request) => this.#clientOf(request),
       mayTry: (client) => {
-        const allowed = this.#signIns.enter(client, Date.now()) === null;
-        if (allowed) this.#signIns.leave(client);
+        const allowed = this.#tries.enter(client, Date.now()) === null;
+        if (allowed) this.#tries.leave(client);
         return allowed;
       },
       create: (input, maker) => this.#createOnce(input, maker),
       closed: (session) => this.#endDms((dm) => dm.session === session),
     });
-    this.#recheck = setInterval(() => this.#endDms((dm, slug) => !database.accounts.stillOpen(dm.session) || !database.accounts.isDm(slug, dm.account.id)), limits.recheckMs);
+    this.#recheck = setInterval(() => this.#recheckDms(), limits.recheckMs);
     this.#files = pageHandler(options.appDir);
     this.#server = createServer((request, response) => this.#page(request, response));
     this.#server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -151,7 +163,7 @@ export class Service {
     const lock = takeLock(join(options.dir, 'lock.db'), LOCK_WAIT_MS);
     let database: ServiceDatabase | null = null;
     try {
-      database = new ServiceDatabase(join(options.dir, DATABASE_FILE), options.registration);
+      database = new ServiceDatabase(join(options.dir, DATABASE_FILE));
       database.useKeys(options.keys.map((k) => k.id));
       return new Service(options, lock, database);
     } catch (error) {
@@ -183,7 +195,11 @@ export class Service {
     const made = this.#database.madeBy(maker);
     if (made !== null) return Promise.resolve({ slug: made });
     const key = `${maker.account}/${maker.operation}`;
-    const making = this.#making.get(key) ?? this.create(input, maker).finally(() => this.#making.delete(key));
+    const already = this.#making.get(key);
+    if (already) return already;
+    const beingMade = [...this.#making.keys()].filter((k) => k.startsWith(`${maker.account}/`)).length;
+    if (this.#database.madeCount(maker.account) + beingMade >= this.#accountCampaigns) return Promise.reject(new TooManyCampaigns('too many campaigns'));
+    const making = this.create(input, maker).finally(() => this.#making.delete(key));
     this.#making.set(key, making);
     return making;
   }
@@ -274,13 +290,24 @@ export class Service {
     return clientOf(address);
   }
 
+  /** Ends the connections of the DMs whose session is over, or whose role is gone. */
+  #recheckDms(): void {
+    const { accounts } = this.#database;
+    try {
+      this.#endDms((dm, slug) => !accounts.stillOpen(dm.session) || !accounts.isDm(slug, dm.account.id));
+    } catch (error) {
+      // Such as the database held by another process: they are checked again the next time.
+      console.error('the connections of the DMs were not checked:', error);
+    }
+  }
+
   /** Ends the connections of the DMs that `over` names. */
   #endDms(over: (dm: SignedIn, slug: string) => boolean): void {
     for (const [socket, { dm, slug }] of this.#dms) if (over(dm, slug)) socket.destroy();
   }
 
   /** What a request connects to, or the status that refuses it. */
-  #admit(request: IncomingMessage): Admitted | number {
+  async #admit(request: IncomingMessage): Promise<Admitted | number> {
     const pathname = pathOf(request);
     if (pathname === null) return 400;
     const [, slug, path] = CAMPAIGN_SOCKET.exec(pathname) ?? [];
@@ -289,11 +316,9 @@ export class Service {
     const { origin } = request.headers;
     if (origin !== this.#options.origin && !(origin === undefined && path === TABLE_PATH)) return 403;
     if (path === TABLE_PATH) return { slug, dm: null };
-    const token = sessionToken(request);
-    const { accounts } = this.#database;
-    const dm = token === null ? null : accounts.signedIn(token);
+    const dm = await this.#signIns.signedIn(request.headers.cookie);
     if (!dm) return 401;
-    return accounts.isDm(slug, dm.account.id) ? { slug, dm } : 404;
+    return this.#database.accounts.isDm(slug, dm.account.id) ? { slug, dm } : 404;
   }
 
   async #connect(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
@@ -304,11 +329,13 @@ export class Service {
     const refused = this.#clients.enter(client, Date.now());
     if (refused !== null) return refuseUpgrade(socket, refused);
     socket.once('close', () => this.#clients.leave(client));
-    const admitted = this.#admit(request);
+    const admitted = await this.#admit(request);
+    if (socket.destroyed) return;
     if (typeof admitted === 'number') return refuseUpgrade(socket, admitted);
     const { slug, dm } = admitted;
     if (dm) {
-      // Before anything is waited for: a session closed meanwhile ends this too.
+      // It may have been closed while it was read; from here on, closing it ends this too.
+      if (!this.#database.accounts.stillOpen(dm.session)) return refuseUpgrade(socket, 401);
       this.#dms.set(socket, { slug, dm });
       socket.once('close', () => this.#dms.delete(socket));
     }
