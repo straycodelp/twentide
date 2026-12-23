@@ -243,6 +243,38 @@ describe('the desk', () => {
     await third.desk.stop();
   });
 
+  it('shows no half state while the table opens again, whenever it is asked', async () => {
+    const file = join(root, 'shown.json');
+    const saved = join(root, 'shown.twentide');
+    writeFileSync(file, JSON.stringify({ kind: 'pack', format: 1, id: 'shown', version: '1.0.0', title: { en: 'Shown' }, licence: 'private', visibility: 'dm', languages: ['en'], entries: {} }));
+    const picks = { open: file, save: saved };
+    const { desk, lan } = await start('shown', picks);
+    await desk.create({ name: 'The Keep', dmName: 'Sam' });
+    const seen: string[] = [];
+    const look = (): void => {
+      const { phase, view, campaign } = desk.snapshot();
+      seen.push(`${phase} ${view !== null} ${campaign?.name}`);
+    };
+    const [open, close] = [lan.open.bind(lan), lan.close.bind(lan)];
+    lan.open = (host, changed) => {
+      look();
+      return open(host, changed);
+    };
+    lan.close = () => {
+      look();
+      return close();
+    };
+    const pack = await desk.pickPack();
+    await desk.addPack(pack?.problem === null ? pack.id : '');
+    await desk.removePack('shown');
+    await desk.backupNow();
+    picks.open = saved;
+    await desk.restoreBackup((await desk.pickBackup())?.id);
+    // Closed and opened by each of the three.
+    expect(seen).toEqual(Array<string>(6).fill('open true The Keep'));
+    await desk.stop();
+  });
+
   it('on the local network keeps the QR when a member is removed', async () => {
     const { desk, secret } = await start('qr');
     await desk.create({ name: 'The Keep', dmName: 'Sam' });
@@ -281,6 +313,44 @@ describe('the desk', () => {
     await again.retry();
     expect(again.snapshot()).toMatchObject({ phase: 'open', joinUrls: ['http://192.168.1.2:8787/'] });
     await again.stop();
+  });
+
+  it('taken to a server, opens here again only when the DM says so or restores it', async () => {
+    const save = join(root, 'to-server.twentide-backup');
+    const picks: { save?: string, open?: string } = {};
+    const first = await start('moved', picks);
+    await first.desk.create({ name: 'Keep', dmName: 'Sam' });
+    // Cancelled in the dialog, nothing happens.
+    expect(await first.desk.moveOut()).toBe(false);
+    expect(first.desk.snapshot().phase).toBe('open');
+    picks.save = join(root, 'no such folder', 'x');
+    await expect(first.desk.moveOut()).rejects.toThrow();
+    expect(first.desk.snapshot()).toMatchObject({ phase: 'open', moved: null });
+    picks.save = save;
+    expect(await first.desk.moveOut()).toBe(true);
+    expect(first.desk.snapshot()).toMatchObject({ phase: 'moved', moved: { name: 'Keep' }, campaign: null });
+    expect([first.desk.isOpen, first.awake()]).toEqual([false, 0]);
+    await first.desk.stop();
+
+    const second = await start('moved', { open: save }, first.dir);
+    expect(second.desk.snapshot().phase).toBe('moved');
+    await second.desk.openHere();
+    expect(second.desk.snapshot()).toMatchObject({ phase: 'open', moved: null, campaign: { name: 'Keep' } });
+    await expect(second.desk.openHere()).rejects.toThrow('not taken elsewhere');
+    picks.save = save;
+    await second.desk.stop();
+
+    // The backup carries no mark, and restoring one takes it away.
+    const third = await start('moved', { save, open: save }, first.dir);
+    expect(third.desk.snapshot().phase).toBe('open');
+    await third.desk.moveOut();
+    const picked = await third.desk.pickBackup();
+    await third.desk.restoreBackup(picked?.id);
+    expect(third.desk.snapshot()).toMatchObject({ phase: 'open', moved: null });
+    await third.desk.stop();
+    const fourth = await start('moved', {}, first.dir);
+    expect(fourth.desk.snapshot().phase).toBe('open');
+    await fourth.desk.stop();
   });
 
   it('says a database it cannot read is damaged', async () => {

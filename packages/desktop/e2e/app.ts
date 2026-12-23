@@ -32,7 +32,7 @@ export type DmScreens = 'program' | 'browser' | 'phone';
  * A browser signed in to a service of its own, at "Your campaigns": a window with no bridge to the program, on a
  * partition of its own.
  */
-async function openBrowserDm(app: ElectronApplication): Promise<{ readonly page: Page, readonly stop: () => Promise<void> }> {
+export async function openBrowserDm(app: ElectronApplication): Promise<{ readonly page: Page, readonly stop: () => Promise<void> }> {
   const { line, stop } = await startService('dm-run.ts', WORKER);
   const page = await openPlayer({ app }, line, 'persist:dm');
   await page.getByRole('button', { name: either('Confirm sign-in', 'Conferma l’accesso') }).click();
@@ -127,9 +127,25 @@ export async function campaignWithCharacter({ page }: Program, character = 'Vex'
   await page.waitForSelector('.sheet');
 }
 
-/** A pack is picked in a dialog of the PC: a server takes none yet. */
-export function skipWithoutFiles(): void {
-  test.skip(test.info().project.name !== 'program', 'a server takes no file yet');
+/** The system's dialogs of the program cannot be driven: they answer with `path`. */
+export const answerDialogs = (app: ElectronApplication, path: string): Promise<void> =>
+  app.evaluate(({ dialog }, file) => {
+    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
+    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
+  }, path);
+
+/** Gives `file` to the screens of a browser, which ask for one at `ask`. */
+export async function chooseFile(page: Page, file: string, ask: () => Promise<void>): Promise<void> {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), ask()]);
+  await chooser.setFiles(file);
+}
+
+/** Picks the pack at `file` in the campaign's contents, which are open. */
+export async function pickPack({ app, page }: Pick<Program, 'app' | 'page'>, file: string): Promise<void> {
+  const ask = (): Promise<void> => page.getByRole('button', { name: either('Add a pack…', 'Aggiungi un pacchetto…') }).click();
+  if (test.info().project.name !== 'program') return chooseFile(page, file, ask);
+  await answerDialogs(app, file);
+  await ask();
 }
 
 interface Asked {

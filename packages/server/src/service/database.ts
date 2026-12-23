@@ -110,6 +110,11 @@ export class ServiceDatabase {
     });
   }
 
+  /** Follows the name the campaign gives itself, which a restore may change. */
+  nameCampaign(slug: string, name: string): void {
+    this.#db.prepare('UPDATE campaigns SET name = ? WHERE slug = ? AND name <> ?').run(name, slug, name);
+  }
+
   /** The campaign that request made, if it did. */
   madeBy({ account, operation }: Maker): string | null {
     const found = this.#db.prepare('SELECT campaign FROM creations WHERE account = ? AND operation = ?').get(account, operation) as { campaign: string } | undefined;

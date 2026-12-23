@@ -9,4 +9,5 @@ export { takeLock, type Lock } from './lock.ts';
 export type { NewCampaign } from './messages.ts';
 export { DATABASE_FILE, Service, SERVICE_LIMITS, type CreatedCampaign, type ServiceLimits, type ServiceOptions } from './service.ts';
 export { SESSION_COOKIE, SignIns, type Entered, type Registration, type SignInOptions, type SignInSecrets } from './sign-in.ts';
+export { FILE_NAME_HEADER } from './campaign-files.ts';
 export { WorkerProcess, type WorkerLimits } from './worker-process.ts';

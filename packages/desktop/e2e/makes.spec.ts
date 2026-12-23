@@ -2,8 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
-import { campaignWithCharacter, either, expect, openSection, test, skipWithoutFiles } from './app.ts';
+import { campaignWithCharacter, either, expect, openSection, test, pickPack, type Program } from './app.ts';
 
 const item = (name: string, desc: string) => ({ kind: 'item', text: { en: { name, desc } }, data: {} });
 const pack = {
@@ -19,24 +18,21 @@ const pack = {
   },
 };
 
-async function addPack(page: Page, choose: (file: string) => Promise<void>): Promise<void> {
+async function addPack(program: Program): Promise<void> {
+  const { page } = program;
   const file = join(tmpdir(), `twentide-e2e-makes-${process.pid}.twentide.json`);
   writeFileSync(file, JSON.stringify(pack));
-  await choose(file);
   await openSection(page, /^(Campaign settings|Impostazioni campagna|Campaign|Campagna)/);
   await page.getByRole('tab', { name: either('Content', 'Contenuti') }).click();
-  await page.getByRole('button', { name: either('Add a pack…', 'Aggiungi un pacchetto…') }).click();
+  await pickPack(program, file);
   await page.getByRole('button', { name: either('Add', 'Aggiungi') }).click();
   await expect(page.locator('li', { hasText: 'Table pack' })).toBeVisible();
 }
 
 test('makes: vials brewed, given, and gone at the rest of who made them', async ({ program }) => {
-  skipWithoutFiles();
-  const { app, page } = program;
+  const { page } = program;
   await campaignWithCharacter(program);
-  await addPack(page, (file) => app.evaluate(({ dialog }, path) => {
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog;
-  }, file));
+  await addPack(program);
   await openSection(page, either('Characters', 'Personaggi'));
   await page.getByRole('button', { name: /Nuovo|New/ }).first().click();
   const create = page.getByRole('dialog');

@@ -22,7 +22,7 @@ interface Props {
   readonly packs: readonly LoadedPack[]
   readonly unreadable: readonly string[]
   readonly skipped: readonly Skipped[]
-  /** On a server no file of a PC can be picked: no backups, and no pack is added. */
+  /** The campaign is on a server, which makes no backups on this PC by itself. */
   readonly server: boolean
 }
 
@@ -33,7 +33,7 @@ export function CampaignSettings({ name, state, run, bridge, backup, packs, unre
   return (
     <section className="mx-auto flex w-full max-w-4xl flex-col gap-6">
       <PageHeader title={t('dm.tab.campaign')} sub={name} />
-      <Tabs<Part> value={part} onChange={setPart} tabs={[{ id: 'permissions', label: t('dm.tab.permissions') }, { id: 'content', label: t('dm.tab.content') }, ...(server ? [] : [{ id: 'backup' as const, label: t('dm.tab.backup') }])]} />
+      <Tabs<Part> value={part} onChange={setPart} tabs={[{ id: 'permissions', label: t('dm.tab.permissions') }, { id: 'content', label: t('dm.tab.content') }, { id: 'backup', label: t('dm.tab.backup') }]} />
       {part === 'permissions' && (
         <>
           <Permissions state={state} run={run} />
@@ -42,8 +42,8 @@ export function CampaignSettings({ name, state, run, bridge, backup, packs, unre
           <AdvancementSetting state={state} run={run} />
         </>
       )}
-      {part === 'content' && <Packs bridge={bridge} state={state} packs={packs} unreadable={unreadable} skipped={skipped} addable={!server} />}
-      {part === 'backup' && <Backups bridge={bridge} status={backup} />}
+      {part === 'content' && <Packs bridge={bridge} state={state} packs={packs} unreadable={unreadable} skipped={skipped} />}
+      {part === 'backup' && <Backups bridge={bridge} status={backup} server={server} />}
     </section>
   );
 }

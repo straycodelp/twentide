@@ -3,8 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { ElectronApplication, Page } from '@playwright/test';
-import { campaignWithCharacter, expect, launch, openPlayer, openSection, test } from './app.ts';
+import type { Page } from '@playwright/test';
+import { answerDialogs, campaignWithCharacter, expect, launch, openPlayer, openSection, test } from './app.ts';
 
 const PLAYERS = /Giocatori|Players/;
 
@@ -15,13 +15,6 @@ async function freePort(): Promise<string> {
   await new Promise((done) => void server.close(done));
   return String(port);
 }
-
-/** The system's file dialogs answer with `path`. */
-const answerDialogs = (app: ElectronApplication, path: string): Promise<void> =>
-  app.evaluate(({ dialog }, file) => {
-    dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [file] });
-    dialog.showSaveDialog = async () => ({ canceled: false, filePath: file });
-  }, path);
 
 const qrOf = async (dm: Page): Promise<string> => (await dm.locator('img.qr').getAttribute('data-url')) ?? '';
 

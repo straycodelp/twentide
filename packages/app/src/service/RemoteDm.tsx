@@ -8,6 +8,7 @@ import { ACCOUNT_PAGE, SIGN_IN_PAGE } from '../route.ts';
 import { Gate, Status } from '../ui/gate.tsx';
 import { Btn } from '../ui/kit.tsx';
 import { getAccount } from './api.ts';
+import { campaignFiles } from './files.ts';
 import { Unreachable } from './Unreachable.tsx';
 import { useAccount } from './useAccount.ts';
 
@@ -19,7 +20,7 @@ function useBridge(open: boolean): { readonly bridge: RemoteBridge | null, reado
   const [status, setStatus] = useState<RemoteStatus>('connecting');
   useEffect(() => {
     if (!open) return undefined;
-    const made = new RemoteBridge({ connect, signedIn });
+    const made = new RemoteBridge({ connect, signedIn, files: campaignFiles(location.href) });
     const stop = made.onStatus(setStatus);
     setBridge(made);
     setStatus(made.status);

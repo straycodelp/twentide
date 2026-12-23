@@ -7,7 +7,7 @@ import { STATE_SCHEMA_VERSION, type Fact, type Json, type Storage } from '@twent
 import { openKeys, readCampaign, renewCampaign, type CampaignRecord, type KeyMaking } from './campaign.ts';
 import { forgetSecret } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
-import { SCHEMA_VERSION, SqliteStorage } from './storage.ts';
+import { ownSchema, SCHEMA_VERSION, schemaOf, SqliteStorage } from './storage.ts';
 
 export const BACKUP_SUFFIX = '.twentide-backup';
 /** Automatic backups kept per campaign in their folder; older ones are deleted. */
@@ -72,9 +72,9 @@ export async function inspectBackup(path: string, sealer: KeySealer): Promise<Ba
     const version = Number((database.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
     if (check.integrity_check !== 'ok') throw new BackupError('the file is damaged');
     if (version < 1 || version > SCHEMA_VERSION) throw new BackupError('not a campaign backup, or written by a newer program');
-    // Ours has only tables: anything that runs by itself was put there by someone else.
-    const active = database.prepare("SELECT 1 FROM sqlite_schema WHERE type IN ('trigger', 'view') LIMIT 1").get();
-    if (active) throw new BackupError('not a campaign backup');
+    // Anything but our own tables was put there by someone else, and might run by itself.
+    const own = ownSchema();
+    if (schemaOf(database).some((sql) => !own.has(sql))) throw new BackupError('not a campaign backup');
     const kept = database.prepare("SELECT value FROM kv WHERE key = 'campaign'").get() as { value: string } | undefined;
     if (!kept) throw new BackupError('there is no campaign in this file');
     const record = JSON.parse(kept.value) as CampaignRecord;

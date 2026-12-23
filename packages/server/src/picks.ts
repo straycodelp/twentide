@@ -3,22 +3,25 @@
 import { randomBytes } from 'node:crypto';
 
 const ID_BYTES = 16;
-const KEPT = 16;
+/** Each may hold a whole file in memory. */
+const KEPT = 4;
 
 export class Picks<T> {
   readonly #what: string;
+  readonly #dropped: (picked: T) => void;
   readonly #kept = new Map<string, T>();
 
-  /** `what` names it in the errors. */
-  constructor(what: string) {
+  /** `what` names it in the errors; `dropped` is told of each one no longer kept. */
+  constructor(what: string, dropped: (picked: T) => void = () => {}) {
     this.#what = what;
+    this.#dropped = dropped;
   }
 
   add(picked: T): string {
     const id = randomBytes(ID_BYTES).toString('base64url');
     this.#kept.set(id, picked);
     const [oldest] = this.#kept.keys();
-    if (this.#kept.size > KEPT && oldest !== undefined) this.#kept.delete(oldest);
+    if (this.#kept.size > KEPT && oldest !== undefined) this.delete(oldest);
     return id;
   }
 
@@ -30,6 +33,9 @@ export class Picks<T> {
   }
 
   delete(id: unknown): void {
-    if (typeof id === 'string') this.#kept.delete(id);
+    const found = typeof id === 'string' ? this.#kept.get(id) : undefined;
+    if (found === undefined) return;
+    this.#kept.delete(id as string);
+    this.#dropped(found);
   }
 }

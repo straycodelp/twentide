@@ -10,12 +10,15 @@ export function refuseUpgrade(socket: Duplex, status: number): void {
   socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status] ?? ''}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
 }
 
+/** Tells the campaign which connection of its DM this is, as the service names it. */
+export const CONNECTION_HEADER = 'x-twentide-connection';
+
 /** Passes the upgrade `request` on to `path` at the local socket `to`. Resolves when the connection is over. */
-export function forwardUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer, to: string, path: string): Promise<void> {
+export function forwardUpgrade(request: IncomingMessage, socket: Duplex, head: Buffer, to: string, path: string, connection: string): Promise<void> {
   // Where the page comes from was checked by the service, which knows its own address; the session is its own affair.
   const { origin: _origin, cookie: _cookie, ...headers } = request.headers;
   return new Promise((done) => {
-    const upstream = httpRequest({ socketPath: to, path, method: 'GET', headers, agent: false });
+    const upstream = httpRequest({ socketPath: to, path, method: 'GET', headers: { ...headers, [CONNECTION_HEADER]: connection }, agent: false });
     socket.once('close', () => {
       upstream.destroy();
       done();

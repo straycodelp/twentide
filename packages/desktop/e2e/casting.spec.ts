@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { campaignWithCharacter, either, expect, openPlayer, openSection, test, type Program, deskState, deskSubmit, skipWithoutFiles, openOverview } from './app.ts';
+import { campaignWithCharacter, either, expect, openPlayer, openSection, test, type Program, deskState, deskSubmit, pickPack, openOverview } from './app.ts';
 
 const trait = (name: string, effects: readonly unknown[], data: Record<string, unknown>) => ({ kind: 'trait', text: { en: { name } }, data, rules: { effects } });
 
@@ -22,17 +22,13 @@ const packWith = (spells: readonly string[]) => ({
 
 /** A campaign with the pack added and Ivo the Comet on the screen. */
 async function openComet(program: Program, className?: RegExp, spells: readonly string[] = ['bless']): Promise<void> {
-  skipWithoutFiles();
-  const { app, page } = program;
+  const { page } = program;
   await campaignWithCharacter(program);
   const file = join(tmpdir(), `twentide-e2e-casting-${process.pid}.twentide.json`);
   writeFileSync(file, JSON.stringify(packWith(spells)));
-  await app.evaluate(({ dialog }, path) => {
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog;
-  }, file);
   await openSection(page, /^(Campaign settings|Impostazioni campagna|Campaign|Campagna)/);
   await page.getByRole('tab', { name: either('Content', 'Contenuti') }).click();
-  await page.getByRole('button', { name: either('Add a pack…', 'Aggiungi un pacchetto…') }).click();
+  await pickPack(program, file);
   await page.getByRole('button', { name: either('Add', 'Aggiungi') }).click();
   await expect(page.locator('li', { hasText: 'Table pack' })).toBeVisible();
 
@@ -125,6 +121,7 @@ test('casting: a feature whose use casts several spells asks which', async ({ pr
   await which.getByRole('button', { name: /Guiding Bolt|Dardo tracciante/i }).click();
   await page.locator('.cast-panel').getByRole('button', { name: either('Cast', 'Lancia') }).click();
   await expect(page.locator('.cast-panel')).toHaveCount(0);
+  await openOverview(page);
   await expect(page.getByRole('group', { name: 'Orbit' }).first()).toContainText('1/ 3');
 });
 
@@ -212,6 +209,7 @@ test('casting: a shared counter, a feature beside the spell, and the concentrati
   await expect(panel).toHaveCount(0);
 
   // One use paid for the spell and one for the feature.
+  await openOverview(page);
   await expect(page.getByRole('group', { name: 'Orbit' }).first()).toContainText('2/ 3');
 
   const dialog = page.getByRole('dialog');
@@ -257,6 +255,7 @@ test('casting: a shared counter, a feature beside the spell, and the concentrati
   await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
   await page.getByRole('button', { name: /^(Cast|Lancia) / }).click();
   await panel.getByRole('button', { name: either('Cast', 'Lancia') }).click();
+  await openOverview(page);
   await expect(save).toBeVisible();
   await page.getByRole('button', { name: either('Damage', 'Danno') }).first().click();
   await dialog.getByLabel(either('Amount', 'Quantità')).fill('1');

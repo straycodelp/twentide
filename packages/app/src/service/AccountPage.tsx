@@ -62,6 +62,7 @@ function NewCampaign() {
         {t('dm.new.dmName')}
         <input value={dmName} maxLength={NAME_MAX} onChange={(e) => typed(setDmName)(e.target.value)} />
       </label>
+      <p className="m-0 text-sm text-muted-foreground">{t('web.campaigns.fromPc')}</p>
       {problem && <Warning>{t(`web.problem.${problem}`)}</Warning>}
       <Btn type="submit" variant="primary" className="self-start" disabled={busy || !name.trim() || !dmName.trim()}>
         {t('dm.new.create')}

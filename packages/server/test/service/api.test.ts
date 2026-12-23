@@ -95,6 +95,20 @@ it('signs in with the link, only when the page confirms it', async () => {
   expect(await call('POST', 'sign-in/link', { token })).toMatchObject({ status: 401, cookie: undefined });
 });
 
+it('says when and from where each session signed in, for as long as the record of access knows', async () => {
+  const session = await signIn();
+  const from = async (): Promise<unknown> => ((await call('GET', 'account', undefined, session)).body as { sessions: unknown[] }).sessions[0];
+  expect(await from()).toMatchObject({ from: '203.0.113.7', created: Date.UTC(2027, 0, 1) });
+  for (const days of [60, 31]) {
+    vi.setSystemTime(Date.now() + days * 24 * HOUR_MS);
+    await from();
+  }
+  await signIn();
+  expect(await from()).toMatchObject({ from: '203.0.113.7' });
+  const { sessions } = (await call('GET', 'account', undefined, session)).body as { sessions: { current: boolean, from: string | null }[] };
+  expect(sessions.find((s) => s.current)?.from).toBeNull();
+});
+
 it('answers an address without an account in the same way', async () => {
   const known = await call('POST', 'sign-in', { email: 'sam@example.com' });
   const unknown = await call('POST', 'sign-in', { email: 'kim@example.com' });

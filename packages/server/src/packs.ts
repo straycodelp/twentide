@@ -3,9 +3,9 @@
 import { readFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { srdEngine, type Json, type Storage } from '@twentide/core';
+import { PACK_FILE_MAX, type PickedPack } from './bridge.ts';
 import { addingProblems, PackError, packBytes, packHashOfBytes, parseAnyPack, type AnyPack } from '@twentide/core/packs';
 
-export const PACK_FILE_MAX = 32 * 1024 * 1024;
 const ADDED_KEY = 'added-packs';
 
 /** A pack as the program loads it. */
@@ -23,7 +23,7 @@ export function readPackFiles(paths: readonly string[]): PackFile[] {
   });
 }
 
-export type PackProblem = 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'mistakes' | 'unsupported';
+export type PackProblem = Exclude<PickedPack['problem'], null>;
 
 export class AddPackError extends Error {
   override readonly name = 'AddPackError';

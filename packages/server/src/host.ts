@@ -215,8 +215,8 @@ export class Host {
   }
 
   /** Validates a pack file the DM picked; changes nothing. */
-  checkPack(path: string): Promise<CheckedPack> {
-    return checkPackFile(path, this.files, this.#builtIn);
+  checkPack(path: string, check = checkPackFile): Promise<CheckedPack> {
+    return check(path, this.files, this.#builtIn);
   }
 
   /**

@@ -18,6 +18,7 @@ import { Toasts } from '../ui/toasts.tsx';
 import { useTitle } from '../shared/useTitle.ts';
 import { HistoryList, Requests } from './Activity.tsx';
 import { Restore } from './Backups.tsx';
+import { MovedCampaign } from './MovedCampaign.tsx';
 import { CampaignSettings } from './CampaignSettings.tsx';
 import { Characters } from './Characters.tsx';
 import { Encounters } from './Encounters.tsx';
@@ -152,6 +153,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
   if (!snapshot) return <Status>{t('common.loading')}</Status>;
   // A server makes a campaign with its table: one that has none lost its data.
   if (snapshot.phase === 'new' && !server) return <NewCampaign bridge={bridge} onRestored={() => setRestored(true)} />;
+  if (snapshot.moved) return <MovedCampaign bridge={bridge} moved={snapshot.moved} onRestored={() => setRestored(true)} />;
   if (snapshot.phase === 'newer') {
     return (
       <Gate title={t('dm.newer.title')}>
@@ -170,7 +172,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
         <Btn variant="primary" onClick={() => void bridge.retry().catch((failure: unknown) => console.warn(failure))}>
           {t('dm.failed.retry')}
         </Btn>
-        {!server && <Restore bridge={bridge} onRestored={() => setRestored(true)} />}
+        <Restore bridge={bridge} server={server !== undefined} onRestored={() => setRestored(true)} />
       </Gate>
     );
   }
@@ -179,7 +181,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
       <Gate title={t('dm.damaged.title')}>
         <LanguagePicker />
         <p>{t(server ? 'web.dm.damagedBody' : 'dm.damaged.body')}</p>
-        {!server && <Restore bridge={bridge} onRestored={() => setRestored(true)} />}
+        <Restore bridge={bridge} server={server !== undefined} onRestored={() => setRestored(true)} />
       </Gate>
     );
   }

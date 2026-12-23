@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { pageHandler, pathOf, DM_PATH, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
-import type { SignedIn } from './accounts.ts';
+import type { Access, SignedIn } from './accounts.ts';
 import { Api, API_PATH, type Mailer } from './api.ts';
 import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
 import { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
@@ -18,12 +18,14 @@ import { accountsSecret, campaignKeys, type ServiceKey } from './keys.ts';
 import { takeLock, type Lock } from './lock.ts';
 import type { NewCampaign } from './messages.ts';
 import type { Registration, SignIns } from './sign-in.ts';
-import { WorkerProcess, type WorkerLimits } from './worker-process.ts';
+import type { CheckLimits } from './check-file.ts';
+import { Transfers, type TransferLimits } from './transfers.ts';
+import { WorkerProcess, type Told, type WorkerLimits } from './worker-process.ts';
 
 /** How long the service that had the data before may take to let it go. */
 const LOCK_WAIT_MS = 10_000;
 
-export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & {
+export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & CheckLimits & TransferLimits & {
   /** Attempts to sign in a minute from one address: emails asked for, codes and links tried. */
   readonly signInsPerMinute: number
   /** Emails the service may send in a day. Those of the provider are counted by the month: 3,000. */
@@ -36,6 +38,11 @@ export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & {
 
 export const SERVICE_LIMITS: ServiceLimits = {
   memoryMb: 512,
+  // Less than a campaign has to open, and than it may go without answering: what passes the check opens.
+  checkMemoryMb: 384,
+  checkMs: 20_000,
+  transfers: 4,
+  transferMs: 5 * 60_000,
   openMs: 60_000,
   pingMs: 5000,
   hangMs: 30_000,
@@ -85,6 +92,8 @@ export const DATABASE_FILE = 'service.db';
 /** The app's page of the account, which sends to sign in who is not. */
 const ACCOUNT_PATH = '/campaigns';
 const SLUG_BYTES = 16;
+/** How long a connection that is over is still known: what was asked on it may be done after. */
+const REMEMBERED_MS = 60_000;
 const SLUG = /^[0-9a-f]{32}$/;
 /** The address of a campaign's table, or of its DM's screens, with the campaign's slug. */
 const CAMPAIGN_SOCKET = new RegExp(`^/c/([^/]+)(${TABLE_PATH}|${DM_PATH})$`);
@@ -118,6 +127,9 @@ export class Service {
   readonly #making = new Map<string, Promise<{ readonly slug: string }>>();
   /** The open connections of the DMs. */
   readonly #dms = new Map<Duplex, { readonly slug: string, readonly dm: SignedIn }>();
+  /** Who is behind each of them, by the name its campaign knows it by. */
+  readonly #known = new Map<string, Omit<Access, 'action'>>();
+  readonly #transfers: Transfers;
   readonly #recheck: ReturnType<typeof setInterval>;
   readonly #files: (request: IncomingMessage, response: ServerResponse) => void;
   #warned = false;
@@ -148,17 +160,28 @@ export class Service {
       create: (input, maker) => this.#createOnce(input, maker),
       closed: (session) => this.#endDms((dm) => dm.session === session),
     });
+    this.#transfers = new Transfers({
+      limits,
+      admit: (request, slug) => this.#admitTransfer(request, slug),
+      hold: (slug) => this.#campaigns.hold(slug, { asDm: true }),
+      taken: (request, dm, slug) => database.accounts.record({ action: 'downloadBackup', account: dm.account.id, session: dm.session, client: this.#clientOf(request), campaign: slug }),
+    });
     this.#recheck = setInterval(() => this.#recheckDms(), limits.recheckMs);
     this.#files = pageHandler(options.appDir);
     this.#server = createServer((request, response) => this.#page(request, response));
     this.#server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
-      const connecting = this.#connect(request, socket, head).catch((error: unknown) => {
-        console.error(error);
-        socket.destroy();
-      });
-      this.#connecting.add(connecting);
-      void connecting.then(() => this.#connecting.delete(connecting));
+      this.#serve(this.#connect(request, socket, head), socket);
     });
+  }
+
+  /** Follows what is served on a connection until it is over. */
+  #serve(work: Promise<void>, socket: Duplex): void {
+    const connecting = work.catch((error: unknown) => {
+      console.error(error);
+      socket.destroy();
+    });
+    this.#connecting.add(connecting);
+    void connecting.then(() => this.#connecting.delete(connecting));
   }
 
   /** Takes the data in `dir`, which one service at a time may have. */
@@ -243,7 +266,7 @@ export class Service {
     return join(this.#options.dir, 'campaigns', slug);
   }
 
-  #startWorker(slug: string, create: NewCampaign | null, limits: WorkerLimits): WorkerProcess {
+  #startWorker(slug: string, create: NewCampaign | null, limits: WorkerLimits & CheckLimits): WorkerProcess {
     const { keys, packs, code, origin, worker } = this.#options;
     const name = randomBytes(SLUG_BYTES).toString('hex');
     return new WorkerProcess(
@@ -256,10 +279,24 @@ export class Service {
         code,
         page: `${origin}/c/${slug}/`,
         socket: process.platform === 'win32' ? `\\\\.\\pipe\\twentide-${name}` : join(this.#sockets, name),
+        check: { checkMemoryMb: limits.checkMemoryMb, checkMs: limits.checkMs },
         create,
       },
       limits,
+      (told) => this.#told(slug, told),
     );
+  }
+
+  /** Writes down what a campaign says of itself. */
+  #told(slug: string, told: Told): void {
+    try {
+      if (told.t === 'name') return this.#database.nameCampaign(slug, told.name);
+      const who = this.#known.get(told.by);
+      if (who?.campaign === slug) this.#database.accounts.record({ ...who, action: told.action });
+    } catch (error) {
+      // The name is told again at the next opening.
+      console.error(`campaign ${slug}: what it said was not written:`, error);
+    }
   }
 
   /** The app is the same everywhere: under a campaign's address its files are asked for there. */
@@ -267,6 +304,12 @@ export class Service {
     const pathname = pathOf(request) ?? '';
     if (pathname.startsWith(API_PATH)) return void this.#api.answer(request, response, pathname.slice(API_PATH.length));
     if (pathname === '/') return void response.writeHead(302, { ...SECURITY_HEADERS, Location: ACCOUNT_PATH }).end();
+    const file = Transfers.read(pathname);
+    if (file) {
+      const { socket } = request;
+      // The connection may then carry the requests of others, when a proxy keeps it.
+      return this.#serve(this.#transfers.answer(request, response, file).finally(() => this.#dms.delete(socket)), socket);
+    }
     const [found, slug = '', rest] = CAMPAIGN_PAGE.exec(pathname) ?? [];
     if (found === undefined) return this.#files(request, response);
     if (!this.#isCampaign(slug)) response.writeHead(404, SECURITY_HEADERS).end();
@@ -325,6 +368,18 @@ export class Service {
     return this.#database.accounts.isDm(slug, dm.account.id) ? { slug, dm } : 404;
   }
 
+  /** The DM who sends or takes a file. Until it is over, its connection ends with the session. */
+  async #admitTransfer(request: IncomingMessage, slug: string): Promise<SignedIn | number> {
+    if (!this.#isCampaign(slug)) return 404;
+    // A browser names no origin when it only reads; the cookie is not sent for a page of another site.
+    if (request.method !== 'GET' && request.headers.origin !== this.#options.origin) return 403;
+    const dm = await this.#signIns.signedIn(request.headers.cookie);
+    if (!dm) return 401;
+    if (!this.#database.accounts.isDm(slug, dm.account.id)) return 404;
+    this.#dms.set(request.socket, { slug, dm });
+    return dm;
+  }
+
   async #connect(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
     socket.on('error', () => socket.destroy());
     this.#connections.add(socket);
@@ -351,16 +406,20 @@ export class Service {
       else if (error.cause) console.error(`campaign ${slug}:`, error.cause);
       return refuseUpgrade(socket, error instanceof CampaignRefused ? 503 : 500);
     }
+    const who = dm && { account: dm.account.id, session: dm.session, client, campaign: slug };
     const record = (action: 'openCampaign' | 'leaveCampaign'): void => {
-      if (dm) this.#database.accounts.record({ action, account: dm.account.id, session: dm.session, client, campaign: slug });
+      if (who) this.#database.accounts.record({ ...who, action });
     };
+    const connection = randomBytes(SLUG_BYTES).toString('hex');
+    if (who) this.#known.set(connection, who);
     try {
       if (socket.destroyed) return;
       record('openCampaign');
-      await forwardUpgrade(request, socket, head, hold.socket, dm ? DM_PATH : TABLE_PATH);
+      await forwardUpgrade(request, socket, head, hold.socket, dm ? DM_PATH : TABLE_PATH, connection);
       record('leaveCampaign');
     } finally {
       hold.release();
+      setTimeout(() => this.#known.delete(connection), REMEMBERED_MS).unref();
     }
   }
 }

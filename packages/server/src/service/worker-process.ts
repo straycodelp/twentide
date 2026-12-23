@@ -1,6 +1,7 @@
 // The process of a campaign, seen from the service: started, watched, stopped.
 import { fork, type ChildProcess } from 'node:child_process';
 import { rmSync } from 'node:fs';
+import { childEnv } from './child-env.ts';
 import type { FromWorker, OpenCampaign, ToWorker } from './messages.ts';
 
 export interface WorkerLimits {
@@ -16,9 +17,8 @@ export interface WorkerLimits {
   readonly stopMs: number
 }
 
-/** The system's variables a process needs to run; none of the service's, which may hold secrets. */
-const KEPT_ENV = ['PATH', 'SystemRoot', 'TEMP', 'TMP', 'TMPDIR', 'TZ', 'LANG'];
-const childEnv = (): NodeJS.ProcessEnv => Object.fromEntries(KEPT_ENV.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])));
+/** What the process of a campaign tells that the service writes down. */
+export type Told = FromWorker & { readonly t: 'name' | 'done' };
 
 export class WorkerProcess {
   readonly socket: string;
@@ -34,7 +34,7 @@ export class WorkerProcess {
   /** Pings sent since the process was last heard. */
   #unanswered = 0;
 
-  constructor(script: string, open: OpenCampaign, limits: WorkerLimits) {
+  constructor(script: string, open: OpenCampaign, limits: WorkerLimits, told: (what: Told) => void = () => {}) {
     this.#limits = limits;
     this.socket = open.socket;
     const child = fork(script, [], {
@@ -69,6 +69,7 @@ export class WorkerProcess {
           this.#invitation = message.invitation;
           return;
         }
+        if (message.t === 'name' || message.t === 'done') return told(message);
         clearTimeout(late);
         if (message.t === 'failed') return fail(new Error(message.detail));
         this.#watch();

@@ -1,7 +1,7 @@
 // The bridge of the DM's screens when the campaign is on a server: the calls go over a WebSocket. When the
 // connection is lost with a call unanswered, the same call is made again on the next one, under the same id.
 import { MAX_CLIENT_MESSAGE, toBase64Url } from '@twentide/core';
-import type { DeskBridge, DeskCall, DeskMessage, DeskSnapshot } from '@twentide/server/bridge';
+import type { DeskBridge, DeskCall, DeskMessage, DeskSnapshot, PickedBackup, PickedPack } from '@twentide/server/bridge';
 
 const RETRY_MIN_MS = 500;
 const RETRY_MAX_MS = 10_000;
@@ -19,7 +19,17 @@ export type RemoteStatus = 'connecting' | 'online' | 'offline' | 'signedOut';
 /** What this needs of a browser's WebSocket. */
 export type RemoteSocket = Pick<WebSocket, 'send' | 'close' | 'addEventListener'>;
 
+/** The files of a campaign on a server, which do not go over the WebSocket. */
+export interface RemoteFiles {
+  /** Asks for a file of this device and has the server check it; null when the DM cancels. */
+  pickPack(): Promise<PickedPack | null>
+  pickBackup(): Promise<PickedBackup | null>
+  /** Has the server make a backup, and saves it on this device. */
+  saveBackup(): Promise<void>
+}
+
 export interface RemotePorts {
+  readonly files: RemoteFiles
   /** Opens a connection to the campaign. */
   readonly connect: () => RemoteSocket
   /** Whether this browser is still signed in; asked when a connection is refused, since the browser does not say why. */
@@ -95,11 +105,11 @@ export class RemoteBridge implements DeskBridge {
   history = (): ReturnType<DeskBridge['history']> => this.#call('history');
   removedMonsters = (): ReturnType<DeskBridge['removedMonsters']> => this.#call('removedMonsters');
   packs = (): ReturnType<DeskBridge['packs']> => this.#call('packs');
-  pickPack = (): ReturnType<DeskBridge['pickPack']> => this.#call('pickPack');
+  pickPack = (): Promise<PickedPack | null> => this.#ports.files.pickPack();
   addPack = (id: string): Promise<void> => this.#call('addPack', id);
   removePack = (id: string): Promise<string | null> => this.#call('removePack', id);
-  backupNow = (): Promise<boolean> => this.#call('backupNow');
-  pickBackup = (): ReturnType<DeskBridge['pickBackup']> => this.#call('pickBackup');
+  backupNow = (): Promise<boolean> => this.#ports.files.saveBackup().then(() => true);
+  pickBackup = (): Promise<PickedBackup | null> => this.#ports.files.pickBackup();
   restoreBackup = (id: string): Promise<void> => this.#call('restoreBackup', id);
   /** Replaces the link that asks to join. */
   newInvitation = (): Promise<void> => this.#call('newInvitation');
@@ -108,6 +118,8 @@ export class RemoteBridge implements DeskBridge {
   listenOn = notHere;
   trustNetwork = notHere;
   chooseBackupFolder = notHere;
+  moveOut = notHere;
+  openHere = notHere;
   setLocale = (): Promise<void> => Promise.resolve();
   onOpen = (): (() => void) => () => {};
 

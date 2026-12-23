@@ -4,15 +4,16 @@ import { existsSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { commandKey, toBase64Url, type AnyPack, type CommandKey, type HistoryEntry, type LogPoint, type RemovedMonster, type TableClient } from '@twentide/core';
 import { BackupFolder } from './backup-folder.ts';
-import { BACKUP_SUFFIX, backupBeforeUpdate, backupName, inspectBackup, prepareRestore, writeBackup } from './backup.ts';
+import { BACKUP_SUFFIX, backupBeforeUpdate, backupName, inspectBackup, prepareRestore, writeBackup, type BackupInfo } from './backup.ts';
 import type { DeskSnapshot, LoadedPack, PickedBackup, PickedPack } from './bridge.ts';
 import { createCampaign, readCampaign } from './campaign.ts';
 import { cleanName, fileSize, fileStamp, openStorage, outboxOf, whenAnswered, whenView } from './desk-helpers.ts';
 import { openDm, startCampaign } from './dm.ts';
 import { Host } from './host.ts';
 import { systemClock, systemRandom } from './node-ports.ts';
+import { forgetMoved, movedMark, keepMoved, type Moved } from './moved.ts';
 import { doneEntry, isDone, onlyDone } from './operations.ts';
-import { AddPackError, type CheckedPack, type PackFile } from './packs.ts';
+import { AddPackError, checkPackFile, type CheckedPack, type PackFile } from './packs.ts';
 import { Picks } from './picks.ts';
 import type { KeySealer } from './sealer.ts';
 import type { SqliteStorage } from './storage.ts';
@@ -24,6 +25,14 @@ export interface DeskFiles {
   /** Where to write a backup, proposing a file name. */
   saveBackup(suggestedName: string): Promise<string | null>
   pickBackupFolder(): Promise<string | null>
+  /** A backup picked is not needed any more. */
+  release?(path: string): void
+}
+
+/** A pack file to check: the name to call it by, and what checks it when not this process. */
+export interface PackToCheck {
+  readonly name?: string
+  readonly check?: typeof checkPackFile
 }
 
 /** How the devices of the players reach the open table. */
@@ -79,15 +88,17 @@ export class Desk {
   readonly #backups: BackupFolder;
   /** Why the campaign did not open; the DM may try again or restore. */
   #failure: string | null = null;
-  readonly #backupPicks = new Picks<{ readonly path: string, readonly newKeys: boolean }>('backup');
+  /** The campaign was taken to a server, and is not opened here. */
+  #moved: Moved | null = null;
+  readonly #backupPicks = new Picks<{ readonly path: string, readonly newKeys: boolean }>('backup', ({ path }) => this.#options.files.release?.(path));
   /** With the table each was checked against. */
   readonly #packPicks = new Picks<{ readonly checked: CheckedPack, readonly host: Host }>('pack');
   #restored: string | null = null;
   /** The last of the changes to the campaign, which are made one at a time. */
   #changing: Promise<unknown> = Promise.resolve();
   #stopping = false;
-  /** The table is closing to open again: nothing is told meanwhile. */
-  #reopening = false;
+  /** What is shown while the table closes, to open again or to stay closed: the state before. */
+  #before: DeskSnapshot | null = null;
   #host: Host | null = null;
   #dm: TableClient | null = null;
   #letSleep: (() => void) | null = null;
@@ -102,10 +113,17 @@ export class Desk {
     return this.#host !== null;
   }
 
-  /** Opens the database, and the table when it holds a campaign. */
+  /** The open campaign's name, or null. */
+  get campaignName(): string | null {
+    return this.#host?.record.name ?? null;
+  }
+
+  /** Opens the database, and the table when it holds a campaign that was not taken elsewhere. */
   async start(): Promise<void> {
     await this.#openDatabase();
-    if (this.#storage && (await readCampaign(this.#storage))) await this.#tryOpen();
+    const record = this.#storage && (await readCampaign(this.#storage));
+    if (record) this.#moved = movedMark(this.#options.dir, record);
+    if (record && !this.#moved) await this.#tryOpen();
     this.#backups.start();
   }
 
@@ -121,17 +139,22 @@ export class Desk {
   }
 
   snapshot(): DeskSnapshot {
+    return this.#before ?? this.#now();
+  }
+
+  #now(): DeskSnapshot {
     const host = this.#host;
     const dm = this.#dm;
     const backup = this.#backups.status;
     if (!host || !dm) {
-      const phase = this.#failure ? 'failed' : this.#storage ? 'new' : this.#unusable;
+      const phase = this.#failure ? 'failed' : this.#moved ? 'moved' : this.#storage ? 'new' : this.#unusable;
       const failure = this.#failure ? { detail: this.#failure, folder: this.#options.dir } : null;
-      return { phase, failure, campaign: null, restored: this.#restored, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup, packs: [], unreadablePacks: [], skippedContent: [] };
+      return { phase, failure, moved: this.#moved && { name: this.#moved.name, at: this.#moved.at }, campaign: null, restored: this.#restored, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup, packs: [], unreadablePacks: [], skippedContent: [] };
     }
     return {
       phase: 'open',
       failure: null,
+      moved: null,
       campaign: { id: host.record.id, name: host.record.name },
       restored: this.#restored,
       joinUrls: this.#options.reach.joinUrls,
@@ -209,15 +232,19 @@ export class Desk {
 
   async pickPack(): Promise<PickedPack | null> {
     const path = await this.#options.files.pickPack();
-    if (!path) return null;
+    return path ? this.checkPack(path) : null;
+  }
+
+  /** Checks the pack file at `path`, which is not needed after. */
+  async checkPack(path: string, { name = basename(path), check = checkPackFile }: PackToCheck = {}): Promise<PickedPack> {
     const host = this.#host;
     if (!host) throw new Error('no campaign is open');
     try {
-      const checked = await host.checkPack(path);
+      const checked = await host.checkPack(path, check);
       const { title, version, entries, visibility } = checked.pack;
       return { problem: null, id: this.#packPicks.add({ checked, host }), title, version, entries: Object.keys(entries).length, visibility, replaces: checked.replaces };
     } catch (error) {
-      if (error instanceof AddPackError) return { problem: error.problem, detail: error.problem === 'notPack' ? `${basename(path)}, ${fileSize(path)} bytes. ${error.detail}` : error.detail };
+      if (error instanceof AddPackError) return { problem: error.problem, detail: error.problem === 'notPack' ? `${name}, ${fileSize(path)} bytes. ${error.detail}` : error.detail };
       throw error;
     }
   }
@@ -273,19 +300,70 @@ export class Desk {
   }
 
   async backupNow(): Promise<boolean> {
-    const storage = this.#requireStorage();
-    const record = await readCampaign(storage);
-    if (!record) throw new Error('no campaign is open');
-    const path = await this.#options.files.saveBackup(backupName(record, new Date()));
+    const path = await this.#options.files.saveBackup(await this.backupName());
     if (!path) return false;
-    await this.#change(async () => writeBackup(this.#requireStorage(), path));
+    await this.saveBackup(path);
     return true;
+  }
+
+  /** The name to give a backup made now. */
+  async backupName(): Promise<string> {
+    const record = await readCampaign(this.#requireStorage());
+    if (!record) throw new Error('no campaign is open');
+    return backupName(record, new Date());
+  }
+
+  saveBackup(path: string): Promise<void> {
+    return this.#change(async () => writeBackup(this.#requireStorage(), path));
+  }
+
+  /** Saves a backup to take to a server. From then on the campaign opens here only with `openHere`. */
+  async moveOut(): Promise<boolean> {
+    if (!this.#host) throw new Error('no campaign is open');
+    const path = await this.#options.files.saveBackup(await this.backupName());
+    if (!path) return false;
+    await this.#change(() => this.#moveOut(path));
+    return true;
+  }
+
+  async #moveOut(path: string): Promise<void> {
+    const record = this.#host?.record;
+    if (!record) throw new Error('no campaign is open');
+    await this.#quietly(async () => {
+      // Closed first: nothing is played after what the backup holds.
+      await this.#closeTable('closed');
+      try {
+        writeBackup(this.#requireStorage(), path);
+        this.#moved = keepMoved(this.#options.dir, record, new Date());
+      } catch (error) {
+        await this.#tryOpen();
+        throw error;
+      }
+    });
+  }
+
+  openHere(): Promise<void> {
+    return this.#change(async () => {
+      if (!this.#moved) throw new Error('the campaign was not taken elsewhere');
+      this.#forgetMoved();
+      await this.#tryOpen();
+      this.#changed();
+    });
+  }
+
+  #forgetMoved(): void {
+    forgetMoved(this.#options.dir);
+    this.#moved = null;
   }
 
   async pickBackup(): Promise<PickedBackup | null> {
     const path = await this.#options.files.pickBackup();
-    if (!path) return null;
-    const { name, lastChange, keysOpen } = await inspectBackup(path, this.#options.sealer);
+    return path ? this.checkBackup(path) : null;
+  }
+
+  /** Checks the backup at `path`, which is kept until it is released; `check` when it is not for this process to do. */
+  async checkBackup(path: string, check: (path: string) => Promise<BackupInfo> = (at) => inspectBackup(at, this.#options.sealer)): Promise<PickedBackup> {
+    const { name, lastChange, keysOpen } = await check(path);
     return { id: this.#backupPicks.add({ path, newKeys: !keysOpen }), name, lastChange, newKeys: !keysOpen };
   }
 
@@ -309,14 +387,17 @@ export class Desk {
     const putInPlace = await prepareRestore(path, this.#dbPath, newKeys ? { random: systemRandom, now: new Date(), sealer } : null, entries);
     const damaged = !storage;
     if (storage && (await readCampaign(storage))) writeBackup(storage, join(dir, `before-restore_${fileStamp()}${BACKUP_SUFFIX}`));
-    // With new keys the phones do not find this table again by themselves.
-    await this.#close(newKeys ? 'closed' : undefined);
-    if (damaged && existsSync(this.#dbPath)) renameSync(this.#dbPath, join(dir, `damaged_${fileStamp()}.db`));
-    putInPlace();
-    this.#backupPicks.delete(id);
-    await this.#openDatabase();
-    await this.#tryOpen();
-    this.#changed();
+    await this.#quietly(async () => {
+      // With new keys the phones do not find this table again by themselves.
+      await this.#close(newKeys ? 'closed' : undefined);
+      if (damaged && existsSync(this.#dbPath)) renameSync(this.#dbPath, join(dir, `damaged_${fileStamp()}.db`));
+      putInPlace();
+      this.#backupPicks.delete(id);
+      this.#forgetMoved();
+      await this.#openDatabase();
+      const dm = await this.#tryOpen();
+      if (dm) await whenView(dm);
+    });
   }
 
   async #openDatabase(): Promise<void> {
@@ -422,15 +503,22 @@ export class Desk {
 
   /** Reopens the table: the next epoch validates with the packs now recorded. */
   async #reopen(): Promise<void> {
-    this.#reopening = true;
-    try {
+    await this.#quietly(async () => {
       await this.#closeTable();
       const dm = await this.#tryOpen();
       if (dm) await whenView(dm);
+    });
+  }
+
+  /** Shows and tells what changed only once `work` is over. */
+  async #quietly(work: () => Promise<void>): Promise<void> {
+    this.#before = this.#now();
+    try {
+      await work();
     } finally {
-      this.#reopening = false;
+      this.#before = null;
+      this.#changed();
     }
-    this.#changed();
   }
 
   #loadedPacks(host: Host): LoadedPack[] {
@@ -442,6 +530,6 @@ export class Desk {
   }
 
   #changed(): void {
-    if (!this.#reopening) this.#options.changed();
+    if (!this.#before) this.#options.changed();
   }
 }

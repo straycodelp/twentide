@@ -2,6 +2,7 @@
 // sign-in.ts.
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
+import type { Recorded } from './messages.ts';
 import { Statements } from './statements.ts';
 
 const HOUR_MS = 60 * 60_000;
@@ -116,13 +117,15 @@ export interface SessionInfo {
   readonly id: string
   /** What the browser says it is. */
   readonly device: string
+  /** Where it signed in from, as the limits count the address; null once the record of access forgot it. */
+  readonly from: string | null
   readonly created: number
   readonly used: number
 }
 
 /** An event of the record of access. */
 export interface Access {
-  readonly action: 'signIn' | 'signOut' | 'closeSession' | 'createCampaign' | 'openCampaign' | 'leaveCampaign'
+  readonly action: 'signIn' | 'signOut' | 'closeSession' | 'createCampaign' | 'openCampaign' | 'leaveCampaign' | 'downloadBackup' | Recorded
   readonly account: string
   readonly session: string
   /** The address, as the limits count it. */
@@ -181,7 +184,8 @@ export class Accounts {
   sessions(account: string): SessionInfo[] {
     const now = Date.now();
     const found = this.#sql.all('SELECT id, userAgent, createdAt, updatedAt FROM sessions WHERE userId = ? AND updatedAt > ? AND expiresAt > ? ORDER BY updatedAt DESC, createdAt DESC', account, iso(now - SESSION_IDLE_MS), iso(now));
-    return found.map((s) => ({ id: String(s['id']), device: String(s['userAgent'] ?? ''), created: Date.parse(String(s['createdAt'])), used: Date.parse(String(s['updatedAt'])) }));
+    const from = new Map(this.#sql.all("SELECT session, client FROM access WHERE account = ? AND action = 'signIn'", account).map((a) => [a['session'], String(a['client'])]));
+    return found.map((s) => ({ id: String(s['id']), device: String(s['userAgent'] ?? ''), from: from.get(s['id'] ?? null) ?? null, created: Date.parse(String(s['createdAt'])), used: Date.parse(String(s['updatedAt'])) }));
   }
 
   /** Closes a session of `account`; false when it has none of that id. */

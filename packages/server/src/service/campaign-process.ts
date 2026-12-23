@@ -2,8 +2,11 @@
 // other table. The service starts it, sends it connections over a local socket, and stops it.
 import { join } from 'node:path';
 import type { Connection } from '@twentide/core';
-import { Desk, type DeskFiles, type Reach } from '../desk.ts';
+import { Desk, type Reach } from '../desk.ts';
 import { joinUrl, type Host } from '../host.ts';
+import { CampaignFiles } from './campaign-files.ts';
+import { runCheck } from './check-file.ts';
+import { CONNECTION_HEADER } from './forward.ts';
 import { createHttpServer } from '../http.ts';
 import { readPackFiles } from '../packs.ts';
 import { serviceSealer } from './keys.ts';
@@ -49,17 +52,7 @@ class SocketReach implements Reach {
 export interface CampaignHooks {
   /** Called when what the DM would see of the campaign changes. */
   readonly changed?: (desk: Desk) => void
-  /** The files the DM picks, for the campaign in the folder `dir`. */
-  readonly files?: (dir: string) => DeskFiles
 }
-
-/** A server has no dialogs: nothing is picked. */
-const noFiles: DeskFiles = {
-  pickPack: async () => null,
-  pickBackup: async () => null,
-  saveBackup: async () => null,
-  pickBackupFolder: async () => null,
-};
 
 const tell = (message: FromWorker): Promise<void> =>
   new Promise((done) => {
@@ -68,7 +61,7 @@ const tell = (message: FromWorker): Promise<void> =>
   });
 
 /** Takes connections, also when the campaign does not open: its DM may restore it. Returns what stops it. */
-async function open(message: OpenCampaign, { changed = () => {}, files = () => noFiles }: CampaignHooks): Promise<() => Promise<void>> {
+async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks): Promise<() => Promise<void>> {
   const { dir, keys, packs, code, page, socket, create } = message;
   const lock = takeLock(join(dir, 'lock.db'), LOCK_WAIT_MS);
   const reach = new SocketReach(page);
@@ -80,17 +73,27 @@ async function open(message: OpenCampaign, { changed = () => {}, files = () => n
     told = invitation;
     await tell({ t: 'invitation', invitation });
   };
-  const desk = new Desk({
+  let named: string | null = null;
+  /** Nothing when the campaign is not open: the name it had stands. */
+  const tellName = async (): Promise<void> => {
+    const name = desk.campaignName;
+    if (name === null || name === named) return;
+    named = name;
+    await tell({ t: 'name', name });
+  };
+  const files = new CampaignFiles(message, () => desk);
+  const desk: Desk = new Desk({
     dir,
     sealer: serviceSealer(keys),
     packs: readPackFiles(packs),
     code,
     reach,
-    files: files(dir),
+    files: files.forDesk,
     keepAwake: () => () => {},
     lastingInvitation: true,
     changed: () => {
       void tellInvitation();
+      void tellName();
       channel?.changed();
       changed(desk);
     },
@@ -99,19 +102,21 @@ async function open(message: OpenCampaign, { changed = () => {}, files = () => n
   if (create) await desk.create(create);
   const { phase, failure } = desk.snapshot();
   if (phase !== 'open') console.error(`the campaign did not open: ${failure?.detail ?? phase}`);
-  const dm = new DmChannel(desk);
+  const dm = new DmChannel(desk, { folder: dir, done: (by, action) => void tell({ t: 'done', by, action }) });
   channel = dm;
   const server = createHttpServer({
     appDir: null,
     isOpen: () => reach.isOpen,
     onConnection: (connection) => reach.accept(connection),
-    onDm: (screens) => dm.accept(screens),
+    onDm: (screens, { headers }) => dm.accept(screens, String(headers[CONNECTION_HEADER] ?? '')),
+    onRequest: (request, response) => void files.answer(request, response),
   });
   await new Promise<void>((done, fail) => {
     server.once('error', fail);
     server.listen(socket, done);
   });
   await tellInvitation();
+  await tellName();
   await tell({ t: 'ready' });
   return async () => {
     dm.stop();
@@ -119,11 +124,12 @@ async function open(message: OpenCampaign, { changed = () => {}, files = () => n
     const closed = new Promise<void>((done) => server.close(() => done()));
     server.closeAllConnections();
     await closed;
+    files.clear();
     lock.release();
   };
 }
 
-/** Runs this process as that of a campaign. */
+/** Runs this process as that of a campaign, or of the check of a file for one. */
 export function runCampaign(hooks: CampaignHooks = {}): void {
   let opening: Promise<() => Promise<void>> | null = null;
   let stopping = false;
@@ -140,6 +146,7 @@ export function runCampaign(hooks: CampaignHooks = {}): void {
   process.on('message', (message: ToWorker) => {
     if (message.t === 'ping') void tell({ t: 'pong' });
     else if (message.t === 'stop') void stop();
+    else if (message.t === 'check') void runCheck(message);
     else if (!opening) {
       opening = open(message, hooks);
       opening.catch(async (error: unknown) => {

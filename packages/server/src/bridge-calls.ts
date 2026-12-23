@@ -4,7 +4,7 @@ import type { Desk } from './desk.ts';
 
 export type Answer = (...args: readonly unknown[]) => unknown;
 
-export type DeskCallName = Exclude<keyof DeskBridge, 'create' | 'submit' | 'listenOn' | 'trustNetwork' | 'chooseBackupFolder' | 'onUpdate' | 'onOpen' | 'setLocale'>;
+export type DeskCallName = Exclude<keyof DeskBridge, 'create' | 'submit' | 'listenOn' | 'trustNetwork' | 'chooseBackupFolder' | 'moveOut' | 'openHere' | 'onUpdate' | 'onOpen' | 'setLocale'>;
 
 export const deskCalls = (desk: Desk): Readonly<Record<DeskCallName, Answer>> => ({
   snapshot: () => desk.snapshot(),

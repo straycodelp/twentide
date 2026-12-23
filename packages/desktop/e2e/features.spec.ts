@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { campaignWithCharacter, either, expect, openSection, test, skipWithoutFiles, openOverview } from './app.ts';
+import { campaignWithCharacter, either, expect, openSection, test, pickPack, openOverview } from './app.ts';
 
 const option = (name: string, ac: number) => ({
   kind: 'option', parent: 'table:trait/forms', text: { en: { name } }, data: {}, rules: { effects: [{ type: 'modifier', target: 'ac', value: ac }] },
@@ -21,17 +21,13 @@ const pack = {
 };
 
 test('features: a form is chosen, replaced for free and taken back', async ({ program }) => {
-  skipWithoutFiles();
-  const { app, page } = program;
+  const { page } = program;
   await campaignWithCharacter(program);
   const file = join(tmpdir(), `twentide-e2e-forms-${process.pid}.twentide.json`);
   writeFileSync(file, JSON.stringify(pack));
-  await app.evaluate(({ dialog }, path) => {
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [path] })) as typeof dialog.showOpenDialog;
-  }, file);
   await openSection(page, /^(Campaign settings|Impostazioni campagna|Campaign|Campagna)/);
   await page.getByRole('tab', { name: either('Content', 'Contenuti') }).click();
-  await page.getByRole('button', { name: either('Add a pack…', 'Aggiungi un pacchetto…') }).click();
+  await pickPack(program, file);
   await page.getByRole('button', { name: either('Add', 'Aggiungi') }).click();
   await expect(page.locator('li', { hasText: 'Table pack' })).toBeVisible();
 

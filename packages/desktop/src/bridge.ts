@@ -15,6 +15,8 @@ export const CHANNELS = {
   addPack: 'twentide:addPack',
   removePack: 'twentide:removePack',
   chooseBackupFolder: 'twentide:chooseBackupFolder',
+  moveOut: 'twentide:moveOut',
+  openHere: 'twentide:openHere',
   backupNow: 'twentide:backupNow',
   pickBackup: 'twentide:pickBackup',
   restoreBackup: 'twentide:restoreBackup',

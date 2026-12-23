@@ -143,6 +143,8 @@ class Program {
     this.#handle(CHANNELS.listenOn, (address) => this.#lan.listenOn(address));
     this.#handle(CHANNELS.trustNetwork, () => this.#lan.trustNetwork());
     this.#handle(CHANNELS.chooseBackupFolder, () => desk.chooseBackupFolder());
+    this.#handle(CHANNELS.moveOut, () => desk.moveOut());
+    this.#handle(CHANNELS.openHere, () => desk.openHere());
     this.#handle(CHANNELS.setLocale, (locale) => {
       if (locale === 'en' || locale === 'it') this.#shell.setLocale(locale);
     });

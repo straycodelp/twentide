@@ -31,6 +31,20 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS packs (hash TEXT PRIMARY KEY, bytes BLOB NOT NULL) WITHOUT ROWID;
 `;
 
+/** What stands in a database of ours: its tables, each as it was written. */
+export function ownSchema(): ReadonlySet<string> {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec(SCHEMA);
+    return new Set(schemaOf(db));
+  } finally {
+    db.close();
+  }
+}
+
+/** The definitions in a database. The indexes SQLite makes by itself have none. */
+export const schemaOf = (db: DatabaseSync): string[] => db.prepare('SELECT sql FROM sqlite_schema WHERE sql IS NOT NULL').all().map((row) => String(row['sql']));
+
 interface Statements {
   readonly insertFact: StatementSync
   readonly insertCommand: StatementSync

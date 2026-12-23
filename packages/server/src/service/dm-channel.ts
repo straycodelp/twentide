@@ -4,13 +4,15 @@ import type { LogPoint } from '@twentide/core';
 import { deskCalls, type Answer } from '../bridge-calls.ts';
 import type { DeskCall, DeskMessage, DeskSnapshot } from '../bridge.ts';
 import type { Desk } from '../desk.ts';
+import type { Recorded } from './messages.ts';
+import { withoutPaths } from './without-paths.ts';
 
 /** What the browser is told: the end of the outbox, and no path of the server. */
 export function forBrowser({ failure, outbox, ...snapshot }: DeskSnapshot): DeskSnapshot {
   const { detail = '', folder = null } = failure ?? {};
   return {
     ...snapshot,
-    failure: failure && { detail: folder ? detail.replaceAll(folder, '…') : detail, folder: null },
+    failure: failure && { detail: withoutPaths(detail, folder ?? ''), folder: null },
     outbox: outbox.slice(-OUTBOX_TOLD),
   };
 }
@@ -24,10 +26,14 @@ const REMEMBERED = 200;
 const ID = /^[\w-]{22}$/;
 
 /** What cannot be done twice without harm. A command is not here: the desk knows it by its id. */
-const ONCE: ReadonlySet<string> = new Set(['newInvitation', 'refuse', 'retry', 'addPack', 'removePack', 'pickPack', 'pickBackup', 'restoreBackup', 'backupNow']);
+const ONCE: ReadonlySet<string> = new Set(['newInvitation', 'refuse', 'retry', 'addPack', 'removePack', 'restoreBackup']);
+/** Their files come and go over HTTP. */
+const NOT_HERE: ReadonlySet<string> = new Set(['pickPack', 'pickBackup', 'backupNow']);
 
 interface Peer {
   readonly socket: WebSocket
+  /** The connection, as the service names it. */
+  readonly by: string
   /** It answered since it was last asked. */
   heard: boolean
   /** A snapshot is on its way out. */
@@ -51,30 +57,47 @@ const isPoint = (value: unknown): value is LogPoint => {
   return typeof epoch === 'string' && Number.isSafeInteger(seq);
 };
 
+export interface ChannelOptions {
+  /** The folder of the campaign, which errors must not name. */
+  readonly folder: string
+  /** A change that is recorded was made, asked for on the connection `by`. */
+  readonly done: (by: string, action: Recorded) => void
+  readonly aliveMs?: number
+}
+
 export class DmChannel {
   readonly #desk: Desk;
+  readonly #options: ChannelOptions;
   readonly #calls: Readonly<Record<string, Answer>>;
   readonly #peers = new Set<Peer>();
   /** The changes the desk itself makes once for each id, also after this process ended. */
-  readonly #changes: Readonly<Record<string, (id: string, args: readonly unknown[]) => Promise<unknown>>>;
+  readonly #changes: Readonly<Record<string, (id: string, args: readonly unknown[], by: string) => Promise<unknown>>>;
   readonly #answered = new Map<string, Promise<unknown>>();
   readonly #timer: ReturnType<typeof setInterval>;
   #queued = false;
 
-  constructor(desk: Desk, aliveMs = ALIVE_MS) {
+  constructor(desk: Desk, options: ChannelOptions) {
     this.#desk = desk;
+    this.#options = options;
+    const recorded = (action: Recorded, change: (id: string, arg: unknown) => Promise<unknown>) => async (id: string, [arg]: readonly unknown[], by: string): Promise<unknown> => {
+      const refusal = await change(id, arg);
+      // Only removing a pack gives a value: what still needs it, and it stays.
+      if (refusal === undefined || refusal === null) options.done(by, action);
+      return refusal;
+    };
     this.#calls = deskCalls(desk);
     this.#changes = {
       newInvitation: (id) => desk.newInvitation(id),
-      addPack: (id, [picked]) => desk.addPack(picked, id),
-      removePack: (id, [pack]) => desk.removePack(pack, id),
-      restoreBackup: (id, [picked]) => desk.restoreBackup(picked, id),
+      addPack: recorded('addPack', (id, picked) => desk.addPack(picked, id)),
+      removePack: recorded('removePack', (id, pack) => desk.removePack(pack, id)),
+      restoreBackup: recorded('restoreBackup', (id, picked) => desk.restoreBackup(picked, id)),
     };
-    this.#timer = setInterval(() => this.#checkAlive(), aliveMs);
+    this.#timer = setInterval(() => this.#checkAlive(), options.aliveMs ?? ALIVE_MS);
   }
 
-  accept(socket: WebSocket): void {
-    const peer: Peer = { socket, heard: true, sending: false, stale: false };
+  /** `by`: the connection, as the service names it. */
+  accept(socket: WebSocket, by: string): void {
+    const peer: Peer = { socket, by, heard: true, sending: false, stale: false };
     this.#peers.add(peer);
     socket.on('error', () => socket.terminate());
     socket.on('close', () => this.#peers.delete(peer));
@@ -104,19 +127,19 @@ export class DmChannel {
   async #answer(peer: Peer, { id, call, args }: DeskCall): Promise<void> {
     let message: DeskMessage;
     try {
-      message = { t: 'answer', id, value: (await this.#run(id, call, args)) ?? null };
+      message = { t: 'answer', id, value: (await this.#run(id, call, args, peer.by)) ?? null };
     } catch (error) {
       console.error(`the DM's "${call}" failed:`, error);
-      message = { t: 'failed', id, error: error instanceof Error ? error.message : String(error) };
+      message = { t: 'failed', id, error: withoutPaths(error instanceof Error ? error.message : String(error), this.#options.folder) };
     }
     this.#send(peer, message);
   }
 
-  #run(id: string, call: string, args: readonly unknown[]): Promise<unknown> {
+  #run(id: string, call: string, args: readonly unknown[], by: string): Promise<unknown> {
     if (call === 'submit') return this.#submit(id, args);
     const change = Object.hasOwn(this.#changes, call) ? this.#changes[call] : undefined;
-    const plain = Object.hasOwn(this.#calls, call) ? this.#calls[call] : undefined;
-    const answer = change ? () => change(id, args) : plain && (() => plain(...args));
+    const plain = Object.hasOwn(this.#calls, call) && !NOT_HERE.has(call) ? this.#calls[call] : undefined;
+    const answer = change ? () => change(id, args, by) : plain && (() => plain(...args));
     if (!answer) return Promise.reject(new Error('no such call'));
     const known = this.#answered.get(id);
     if (known) return known;

@@ -42,7 +42,9 @@ export interface HttpOptions {
   /** False refuses the players' devices; absent, they are taken. */
   readonly isOpen?: () => boolean
   /** Takes the DM's screens; absent, nobody can be the DM from here. Who may was checked before. */
-  readonly onDm?: (socket: WebSocket) => void
+  readonly onDm?: (socket: WebSocket, request: IncomingMessage) => void
+  /** Answers every request that is not a WebSocket's, in place of the app. */
+  readonly onRequest?: (request: IncomingMessage, response: ServerResponse) => void
 }
 
 /** The path a request asks for, or null when its address cannot be read: anyone on the network can send one. */
@@ -118,7 +120,7 @@ export function createHttpServer(options: HttpOptions): Server {
   const { onDm, isOpen = () => true } = options;
   // Text that repeats itself, unlike what Noise encrypts.
   const dmSockets = new WebSocketServer({ noServer: true, maxPayload: MAX_CLIENT_MESSAGE, perMessageDeflate: { threshold: 1024 } });
-  const server = createServer(pageHandler(options.appDir));
+  const server = createServer(options.onRequest ?? pageHandler(options.appDir));
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const pathname = pathOf(request);
     if (pathname === null) {

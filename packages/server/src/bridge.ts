@@ -2,6 +2,10 @@
 import type { CommandKey, HistoryEntry, Lang, Reason, RemovedMonster, Skipped, View } from '@twentide/core';
 import type { JoinAlerts, WaitingRequest } from '@twentide/table';
 
+/** The largest files taken from outside, in bytes. A pack goes whole to every phone; a backup holds the packs too. */
+export const PACK_FILE_MAX = 32 * 1024 * 1024;
+export const BACKUP_FILE_MAX = 128 * 1024 * 1024;
+
 export interface OutboxItem {
   readonly command: CommandKey
   readonly type: string
@@ -54,13 +58,16 @@ export type PickedPack =
       /** The version of the pack it replaces, or null for a new one. */
       readonly replaces: string | null
     }
-  | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'mistakes' | 'unsupported', readonly detail: string }
+  | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'mistakes' | 'unsupported' | 'tooHeavy', readonly detail: string }
 
 export interface DeskSnapshot {
-  /** `damaged`: the campaign database cannot be read, and only a restore helps. `failed`: it can, but did not open. */
-  readonly phase: 'new' | 'open' | 'damaged' | 'newer' | 'failed'
+  /** `damaged`: the campaign database cannot be read, and only a restore helps. `failed`: it can, but did not open.
+   *  `moved`: the DM took it to a server, and it opens here only when they say so. */
+  readonly phase: 'new' | 'open' | 'damaged' | 'newer' | 'failed' | 'moved'
   /** Why it did not open, and the folder of its data, which a server does not tell; only when `failed`. */
   readonly failure: { readonly detail: string, readonly folder: string | null } | null
+  /** The campaign taken to a server, and when, as ISO 8601; only when `moved`. */
+  readonly moved: { readonly name: string, readonly at: string } | null
   readonly campaign: { readonly id: string, readonly name: string } | null
   /** Which restore the campaign comes from, another for each; null when there was none. */
   readonly restored: string | null
@@ -115,6 +122,10 @@ export interface DeskBridge {
   chooseBackupFolder(): Promise<void>
   /** Saves a backup where the DM says; false when they cancel. */
   backupNow(): Promise<boolean>
+  /** Saves a backup to take to a server, and closes the campaign here; false when the DM cancels. */
+  moveOut(): Promise<boolean>
+  /** Opens here again a campaign that was taken to a server. */
+  openHere(): Promise<void>
   /** Asks for a backup file and checks it; null when the DM cancels. */
   pickBackup(): Promise<PickedBackup | null>
   /** Replaces the campaign with the backup picked as `id`; the one replaced is kept beside it. */

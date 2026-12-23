@@ -1,4 +1,5 @@
 export { deskCalls, type DeskCallName } from './bridge-calls.ts';
+export { BACKUP_FILE_MAX, PACK_FILE_MAX } from './bridge.ts';
 export { isPrivateIpv4, lanAddresses } from './addresses.ts';
 export { AutoBackup, BACKUP_SUFFIX, BACKUPS_KEPT, backupBeforeUpdate, BackupError, backupName, inspectBackup, prepareRestore, rotateBackups, sameVolume, savedFormat, writeBackup, type BackupInfo } from './backup.ts';
 export { createCampaign, openKeys, readCampaign, type CampaignKeys, type CampaignRecord, type KeyMaking } from './campaign.ts';
@@ -8,7 +9,7 @@ export { openDm, startCampaign } from './dm.ts';
 export { Host, joinUrl, type HostOptions, type JoinPayload } from './host.ts';
 export { DEFAULT_PORT, Lan, LOOPBACK, type LanOptions, type NetworkWarning } from './lan.ts';
 export { Listener } from './listener.ts';
-export { AddPackError, PACK_FILE_MAX, readPackFiles, type CheckedPack, type PackFile, type PackProblem } from './packs.ts';
+export { AddPackError, readPackFiles, type CheckedPack, type PackFile, type PackProblem } from './packs.ts';
 export { createHttpServer, fileUnder, sameOrigin, TABLE_PATH, type HttpOptions } from './http.ts';
 export { systemClock, systemRandom } from './node-ports.ts';
 export { NewerDatabaseError, SqliteStorage } from './storage.ts';

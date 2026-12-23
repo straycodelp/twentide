@@ -11,6 +11,8 @@ export interface Session {
   readonly id: string
   /** What the browser said it is. */
   readonly device: string
+  /** The address it signed in from; null when it is no longer known. */
+  readonly from: string | null
   readonly created: number
   readonly used: number
   readonly current: boolean
