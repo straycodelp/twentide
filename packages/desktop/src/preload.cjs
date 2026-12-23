@@ -35,12 +35,12 @@ contextBridge.exposeInMainWorld('twentide', {
   removedMonsters: () => ipcRenderer.invoke(CHANNELS.removedMonsters),
   packs: () => ipcRenderer.invoke(CHANNELS.packs),
   pickPack: () => ipcRenderer.invoke(CHANNELS.pickPack),
-  addPack: () => ipcRenderer.invoke(CHANNELS.addPack),
+  addPack: (id) => ipcRenderer.invoke(CHANNELS.addPack, id),
   removePack: (id) => ipcRenderer.invoke(CHANNELS.removePack, id),
   chooseBackupFolder: () => ipcRenderer.invoke(CHANNELS.chooseBackupFolder),
   backupNow: () => ipcRenderer.invoke(CHANNELS.backupNow),
   pickBackup: () => ipcRenderer.invoke(CHANNELS.pickBackup),
-  restoreBackup: () => ipcRenderer.invoke(CHANNELS.restoreBackup),
+  restoreBackup: (id) => ipcRenderer.invoke(CHANNELS.restoreBackup, id),
   onUpdate: (listener) => {
     const handler = (_event, snapshot) => listener(snapshot);
     ipcRenderer.on(CHANNELS.update, handler);

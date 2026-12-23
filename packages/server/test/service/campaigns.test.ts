@@ -37,7 +37,7 @@ function campaigns(limits: Partial<CampaignLimits> = {}, opens = true): Campaign
       if (opens) fake.open();
       return fake as unknown as WorkerProcess;
     },
-    { open: 10, opening: 10, idleMs: 1000, ...limits },
+    { open: 10, opening: 10, idleMs: 1000, brokenMs: 5000, ...limits },
   );
 }
 const slugs = (): string[] => started.map((f) => f.socket);
@@ -49,7 +49,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-it('gives a campaign that does not open to its DM alone, and lets go of it when the DM leaves', async () => {
+it('gives a campaign that does not open to its DM alone, and keeps it a while for when the DM comes back', async () => {
   const all = new Campaigns(
     (slug) => {
       const fake = new Fake(slug, false);
@@ -57,7 +57,7 @@ it('gives a campaign that does not open to its DM alone, and lets go of it when 
       fake.open();
       return fake as unknown as WorkerProcess;
     },
-    { open: 10, opening: 10, idleMs: 1000 },
+    { open: 10, opening: 10, idleMs: 1000, brokenMs: 5000 },
   );
   await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
   await settle();
@@ -70,7 +70,16 @@ it('gives a campaign that does not open to its DM alone, and lets go of it when 
   await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
   expect(all.running.size).toBe(1);
   dm.release();
-  await settle();
+  await vi.advanceTimersByTimeAsync(4000);
+  // The same process, with what it was doing.
+  const back = await all.hold('x', { asDm: true });
+  expect(slugs()).toEqual(['x', 'x']);
+  back.release();
+  await vi.advanceTimersByTimeAsync(4000);
+  // A player who tries does not put off its end.
+  await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
+  expect(all.running.size).toBe(1);
+  await vi.advanceTimersByTimeAsync(1000);
   expect(all.running.size).toBe(0);
 });
 
@@ -152,7 +161,7 @@ describe('the open campaigns', () => {
         fake.open();
         return fake as unknown as WorkerProcess;
       },
-      { open: 1, opening: 1, idleMs: 1000 },
+      { open: 1, opening: 1, idleMs: 1000, brokenMs: 5000 },
     );
     await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
     expect(all.running.size).toBe(0);

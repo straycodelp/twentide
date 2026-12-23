@@ -161,7 +161,7 @@ export function Packs({ bridge, state, packs, unreadable, skipped }: Props) {
                 {t(picked.visibility === 'players' ? 'dm.packs.toPlayers' : 'dm.packs.dmOnly')} {t('dm.packs.reopens')}
               </p>
               <div className="flex flex-wrap gap-2">
-                <Btn variant="primary" disabled={busy} onClick={() => void attempt(async () => bridge.addPack().then(() => setPicked(null)))}>
+                <Btn variant="primary" disabled={busy} onClick={() => void attempt(async () => bridge.addPack(picked.id).then(() => setPicked(null)))}>
                   {t('dm.packs.confirmAdd')}
                 </Btn>
                 <Btn variant="outline" disabled={busy} onClick={() => setPicked(null)}>

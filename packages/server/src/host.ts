@@ -17,6 +17,7 @@ import {
   type Clock,
   type Connection,
   type HistoryEntry,
+  type Json,
   type RemovedMonster,
   type Random,
   type Storage,
@@ -24,7 +25,7 @@ import {
 import { Gateway, Table, type Processor, type Renderer } from '@twentide/table';
 import { genesisHashOf, openKeys, readCampaign, type CampaignKeys, type CampaignRecord } from './campaign.ts';
 import { addedPacks, AddPackError, checkPackFile, checkRemoval, dropPack, keepPack, type CheckedPack, type PackFile } from './packs.ts';
-import { keepSecret, lastingSecret, newSecret, openingSecret } from './join-secret.ts';
+import { lastingSecret, newSecret, openingSecret, secretEntry } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
 
 export const HISTORY_LIMIT = 200;
@@ -46,12 +47,16 @@ export interface HostOptions {
   readonly invitationChanged?: () => void
 }
 
+/** Stores the entries, by key. */
+export type Store = (entries: Readonly<Record<string, Json>>) => Promise<void>;
+
 /** The invitation as the table keeps it. */
 interface Invitations {
   readonly secret: string
   readonly lasting: boolean
   readonly make: () => Promise<string>
-  readonly keep: (secret: string) => Promise<void>
+  readonly entry: (secret: string) => Promise<Readonly<Record<string, Json>>>
+  readonly store: Store
   readonly changed: () => void
 }
 
@@ -178,7 +183,10 @@ export class Host {
       secret,
       lasting,
       make: () => newSecret(random),
-      keep: (made) => keepSecret(made, { storage, clock, sealer }),
+      entry: (made) => secretEntry(made, { clock, sealer }),
+      store: async (entries) => {
+        for (const [key, value] of Object.entries(entries)) await storage.put(key, value);
+      },
       changed: invitationChanged,
     };
     const host = new Host(record, keys, table, gateway, invitations, packHashes, readHistory, {
@@ -249,12 +257,15 @@ export class Host {
     return this.#local.connect();
   }
 
-  /** Replaces the invitation: the links given until now admit nobody new. */
-  newInvitation(): Promise<void> {
-    const { lasting, make, keep, changed } = this.#invitations;
+  /**
+   * Replaces the invitation: the links given until now admit nobody new. `store` may write more in the same
+   * transaction.
+   */
+  newInvitation(store: Store = this.#invitations.store): Promise<void> {
+    const { lasting, make, entry, changed } = this.#invitations;
     const renewed = this.#renewing.then(async () => {
       const secret = await make();
-      if (lasting) await keep(secret);
+      if (lasting) await store(await entry(secret));
       this.#secret = secret;
       this.gateway.renewSecret(secret);
       changed();
@@ -273,8 +284,8 @@ export class Host {
     await this.table.read(() => null);
     await this.#renewing;
     // Without it the next opening makes a new secret, and the phones scan the QR again.
-    const { lasting, keep } = this.#invitations;
-    if (!lasting && !this.table.closed) await keep(this.#secret).catch(() => {});
+    const { lasting, entry, store } = this.#invitations;
+    if (!lasting && !this.table.closed) await entry(this.#secret).then(store).catch(() => {});
     await this.#local.close();
   }
 }

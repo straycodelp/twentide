@@ -11,7 +11,7 @@ import type { Clock, Connection, Random } from '../ports/types.ts';
 import { Channel, comparisonCode } from '../protocol/channel.ts';
 import { MAX_TABLE_MESSAGE } from '../protocol/frames.ts';
 import { keepalive, type Keepalive } from '../protocol/keepalive.ts';
-import { PROTOCOL_VERSION, type Refusal, type TableMessage, type Welcome } from '../protocol/messages.ts';
+import { commandBytes, commandProblem, MAX_SUBMIT_BYTES, PROTOCOL_VERSION, type Refusal, type TableMessage, type Welcome } from '../protocol/messages.ts';
 import { addRotation, checkTable, openTrust, type Trust } from '../trust/trust.ts';
 import type { Genesis, Rotation } from '../trust/types.ts';
 import { convertView } from '../views/convert.ts';
@@ -81,7 +81,7 @@ export interface ClientOptions {
   readonly predict?: Predictor
 }
 
-export type ClientErrorCode = 'refused' | 'protocol' | 'table' | 'closed' | 'idReused';
+export type ClientErrorCode = 'refused' | 'protocol' | 'table' | 'closed' | 'idReused' | 'unreadable' | 'tooBig';
 
 export class ClientError extends Error {
   override readonly name = 'ClientError';
@@ -217,6 +217,7 @@ export class TableClient {
    */
   async connect(connection: Connection): Promise<'member' | 'waiting'> {
     const { key, random, secret, name } = this.#options;
+    await this.#dropUnsendable();
     const { campaign, table } = this.#state;
     const noise = new IKHandshake({
       initiator: true,
@@ -260,6 +261,16 @@ export class TableClient {
     return answer.admission;
   }
 
+  /** Drops what an older build kept and the table would close the connection over, at every connection again. */
+  async #dropUnsendable(): Promise<void> {
+    const dropped = new Map(this.#unanswered().flatMap((c) => {
+      const problem = commandProblem(c);
+      return problem === null ? [] : [[c, problem] as const];
+    }));
+    if (dropped.size === 0) return;
+    await this.#set({ ...this.#state, outbox: this.#state.outbox.map((e) => (dropped.has(e.command) ? { ...e, dropped: dropped.get(e.command) ?? '' } : e)) });
+  }
+
   async #welcome(connection: Connection, noise: IKHandshake, hello: Readonly<Record<string, unknown>>): Promise<Welcome> {
     await connection.send(noise.writeMessage1(utf8Encode(JSON.stringify(hello))));
     const second = await connection.receive();
@@ -295,6 +306,7 @@ export class TableClient {
   /**
    * Signs a command, keeps it in the outbox and sends it when connected. With the `nonce` of one in the outbox it
    * returns that one, and throws `idReused` when it is not the same command: signed again it would be another.
+   * Throws `unreadable` or `tooBig`, and keeps nothing, when no table would take it.
    */
   async submit(type: string, args: Readonly<Record<string, unknown>>, options: SubmitOptions = {}): Promise<Command> {
     const now = await this.#options.clock.now();
@@ -306,6 +318,8 @@ export class TableClient {
       return known;
     }
     const entry = this.#sign(type, args, options, now, nonce);
+    const problem = commandProblem(entry.command);
+    if (problem) throw new ClientError(problem, problem === 'tooBig' ? 'the command is too big' : 'the table could not read this command');
     await this.#set({ ...this.#state, outbox: [...this.#state.outbox, entry] });
     this.#enqueue([entry.command]);
     return entry.command;
@@ -352,7 +366,7 @@ export class TableClient {
           await clock.wait((this.#answeredAt[0] ?? now) + RATE_WINDOW_MS - now);
           continue;
         }
-        const batch = this.#queue.splice(0, room);
+        const batch = this.#queue.splice(0, this.#fitting(room));
         for (const command of batch) this.#inflight.add(commandKey(command));
         await channel.send({ p: PROTOCOL_VERSION, t: 'submit', commands: batch });
         await this.#answers(batch.map(commandKey), channel);
@@ -364,6 +378,13 @@ export class TableClient {
     } finally {
       if (this.#pumping === channel) this.#pumping = null;
     }
+  }
+
+  /** How many commands of the queue, `room` at most, go in one message; never none. */
+  #fitting(room: number): number {
+    let bytes = 0;
+    const over = this.#queue.slice(0, room).findIndex((command) => (bytes += commandBytes(command) + 1) > MAX_SUBMIT_BYTES);
+    return over < 0 ? room : Math.max(1, over);
   }
 
   /** Resolves when the table has answered every command of `keys`, the connection ends, or the wait times out. */

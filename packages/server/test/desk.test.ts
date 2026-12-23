@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { toBase64Url } from '@twentide/core';
+import { toBase64Url, type LogPoint } from '@twentide/core';
 import { Desk, Lan, readPackFiles, unsealed, type DeskOptions, type Host, type Reach } from '../src/index.ts';
 
 const packs = readPackFiles([fileURLToPath(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url))]);
@@ -95,10 +95,11 @@ describe('the desk', () => {
     picks.save = file;
     await expect(desk.backupNow()).resolves.toBe(true);
 
-    await expect(desk.restoreBackup()).rejects.toThrow('no backup was picked');
+    await expect(desk.restoreBackup('x')).rejects.toThrow('no backup was picked');
     picks.open = file;
-    await expect(desk.pickBackup()).resolves.toMatchObject({ name: 'The Keep', newKeys: false });
-    await desk.restoreBackup();
+    const picked = await desk.pickBackup();
+    expect(picked).toMatchObject({ name: 'The Keep', newKeys: false });
+    await desk.restoreBackup(picked?.id);
     expect(desk.snapshot()).toMatchObject({ phase: 'open', campaign: { name: 'The Keep' } });
     await desk.stop();
   });
@@ -121,8 +122,7 @@ describe('the desk', () => {
     const third = secret();
 
     // The invitation replaced since the backup does not come back with it.
-    await desk.pickBackup();
-    await desk.restoreBackup();
+    await desk.restoreBackup((await desk.pickBackup())?.id);
     const fourth = secret();
     expect([first, second, third]).not.toContain(fourth);
     await desk.stop();
@@ -130,6 +130,117 @@ describe('the desk', () => {
     const again = await start('link', {}, undefined, true);
     expect(again.secret()).toBe(fourth);
     await again.desk.stop();
+  });
+
+  it('confirms what each window picked, not what was picked last', async () => {
+    const picks: { save?: string, open?: string } = {};
+    const { desk } = await start('two windows', picks);
+    await desk.create({ name: 'First', dmName: 'Sam' });
+    const save = async (name: string): Promise<void> => {
+      picks.save = join(root, `${name}.backup`);
+      await desk.backupNow();
+    };
+    const pick = async (name: string): Promise<string | undefined> => {
+      picks.open = join(root, `${name}.backup`);
+      return (await desk.pickBackup())?.id;
+    };
+    await save('empty');
+    await desk.submit('addMember', { person: ALICE, name: 'Alice' });
+    await vi.waitFor(() => expect(desk.snapshot().outbox.every((e) => e.status === 'accepted')).toBe(true));
+    await save('with Alice');
+    const [mine] = [await pick('with Alice'), await pick('empty')];
+    await desk.restoreBackup(mine);
+    await vi.waitFor(() => {
+      const { view } = desk.snapshot();
+      expect(view?.kind === 'dm' && view.state.members[ALICE]?.name).toBe('Alice');
+    });
+    await expect(desk.restoreBackup(mine)).rejects.toThrow('no backup was picked');
+    await desk.stop();
+  });
+
+  it('makes one change at a time, once for each operation, also after a new start', async () => {
+    const file = join(root, 'once.backup');
+    const first = await start('once', { save: file, open: file }, undefined, true);
+    await first.desk.create({ name: 'The Keep', dmName: 'Sam' });
+    await first.desk.backupNow();
+    const picked = (await first.desk.pickBackup())?.id;
+    const [linkOp, restoreOp] = [`${'L'.repeat(21)}A`, `${'R'.repeat(21)}A`];
+    await first.desk.newInvitation(linkOp);
+    const link = first.secret();
+    await first.desk.newInvitation(linkOp);
+    expect(first.secret()).toBe(link);
+    await first.desk.stop();
+
+    // The browser did not hear the answers of a process that ended.
+    const second = await start('once', { save: file, open: file }, undefined, true);
+    await second.desk.newInvitation(linkOp);
+    expect(second.secret()).toBe(link);
+    await expect(second.desk.restoreBackup(picked, restoreOp)).rejects.toThrow('no backup was picked');
+    const again = (await second.desk.pickBackup())?.id;
+    // Asked together, each waits for the one before.
+    await Promise.all([second.desk.restoreBackup(again, restoreOp), second.desk.newInvitation(`${'N'.repeat(21)}A`)]);
+    const { restored } = second.desk.snapshot();
+    expect(restored).toMatch(/^[\w-]{22}$/);
+    const after = second.secret();
+    await second.desk.stop();
+
+    const third = await start('once', {}, undefined, true);
+    await third.desk.restoreBackup(again, restoreOp);
+    await third.desk.newInvitation(linkOp);
+    expect([third.desk.snapshot().restored, third.secret()]).toEqual([restored, after]);
+    await third.desk.stop();
+    await expect(third.desk.newInvitation()).rejects.toThrow('closing');
+  });
+
+  it('refuses after a restore what was given before it', async () => {
+    const file = join(root, 'before.backup');
+    const { desk } = await start('before', { save: file, open: file });
+    await desk.create({ name: 'The Keep', dmName: 'Sam' });
+    const shown = (): { campaign: string, base: LogPoint, restored: string | null } => {
+      const { campaign, view, restored } = desk.snapshot();
+      if (!campaign || !view?.at) throw new Error('not open');
+      return { campaign: campaign.id, base: view.at, restored };
+    };
+    const before = shown();
+    await desk.backupNow();
+    await desk.restoreBackup((await desk.pickBackup())?.id);
+    await vi.waitFor(() => expect(desk.snapshot().view).not.toBeNull());
+    expect(shown().campaign).toBe(before.campaign);
+    await expect(desk.submit('renameCampaign', { name: 'Old' }, { ...before, nonce: 'A'.repeat(22) })).rejects.toThrow('the campaign was replaced');
+    await desk.submit('renameCampaign', { name: 'New' }, { ...shown(), nonce: `${'B'.repeat(21)}A` });
+    await desk.stop();
+  });
+
+  it('adds and removes a pack once, also when the process ended before the answer', async () => {
+    const file = join(root, 'extra.json');
+    const added = { kind: 'pack', format: 1, id: 'extra', version: '1.0.0', title: { en: 'Extra' }, licence: 'private', visibility: 'dm', languages: ['en'], entries: {} };
+    writeFileSync(file, JSON.stringify(added));
+    const first = await start('pack once', { open: file });
+    await first.desk.create({ name: 'The Keep', dmName: 'Sam' });
+    const pick = async (desk: Desk): Promise<string> => {
+      const picked = await desk.pickPack();
+      if (picked?.problem !== null) throw new Error(JSON.stringify(picked));
+      return picked.id;
+    };
+    const [mine, other] = [await pick(first.desk), await pick(first.desk)];
+    const [adding, removing] = [`${'P'.repeat(21)}A`, `${'Q'.repeat(21)}A`];
+    await first.desk.addPack(mine, adding);
+    // Checked against the packs of before.
+    await expect(first.desk.addPack(other)).rejects.toThrow('pick it again');
+    await first.desk.stop();
+
+    const second = await start('pack once');
+    await second.desk.addPack(mine, adding);
+    const extra = (desk: Desk): boolean => desk.snapshot().packs.some((p) => p.id === 'extra');
+    expect(extra(second.desk)).toBe(true);
+    await expect(second.desk.removePack('extra', removing)).resolves.toBeNull();
+    expect(extra(second.desk)).toBe(false);
+    await second.desk.stop();
+
+    const third = await start('pack once');
+    await expect(third.desk.removePack('extra', removing)).resolves.toBeNull();
+    await expect(third.desk.removePack('extra')).rejects.toThrow('no such pack');
+    await third.desk.stop();
   });
 
   it('on the local network keeps the QR when a member is removed', async () => {

@@ -160,6 +160,44 @@ describe('the outbox', () => {
   });
 });
 
+describe('a command no table could take', () => {
+  it('is refused before it is kept, and the ones after it go on', async () => {
+    const { room: r, phone } = await withHero();
+    const before = phone.state.outbox.length;
+    await expect(phone.submit('x'.repeat(65), {})).rejects.toMatchObject({ code: 'unreadable' });
+    await expect(phone.submit('setText', { character: HERO }, { base: { epoch: 'E1', seq: 0 } })).rejects.toMatchObject({ code: 'unreadable' });
+    await expect(notes(phone, 'x'.repeat(1024 * 1024))).rejects.toMatchObject({ code: 'tooBig' });
+    expect(phone.state.outbox).toHaveLength(before);
+    expect((await r.send(phone, 'setText', { character: HERO, field: 'notes', value: 'fine' })).result?.status).toBe('accepted');
+  });
+
+  it('is dropped when an older build kept it, and the connection holds', async () => {
+    const { room: r, phone } = await withHero();
+    await phone.close();
+    const away = restart(r, alice, phone.state);
+    const good = await notes(away, 'kept');
+    const [entry] = away.state.outbox.slice(-1);
+    if (!entry) throw new Error('no command');
+    const bad = { ...entry, command: { ...entry.command, id: { ...entry.command.id, nonce: 'B'.repeat(22) }, base: { epoch: 'E1', seq: 0 } } };
+    const back = restart(r, alice, { ...away.state, outbox: [...away.state.outbox.slice(0, -1), bad, entry] });
+    expect(await r.join(back)).toBe('member');
+    await drain(r, () => entryOf(back, commandKey(good))?.result !== undefined, 'the good one');
+    expect(entryOf(back, commandKey(bad.command))?.dropped).toBe('unreadable');
+    expect(back.connected).toBe(true);
+  });
+
+  it('is not made of several that fit alone: they go in more messages', async () => {
+    const { room: r, phone } = await withHero();
+    await phone.close();
+    const away = restart(r, alice, phone.state);
+    for (let i = 0; i < 4; i++) await notes(away, `${i}${'x'.repeat(400 * 1024)}`);
+    await r.join(away);
+    // Each has an answer of its own, whatever it is.
+    await drain(r, () => away.state.outbox.every((e) => e.result ?? e.dropped), 'the answers');
+    expect(away.connected).toBe(true);
+  });
+});
+
 describe('prediction', () => {
   it("shows the player's own commands at once, and waiting for the DM when they need approval", async () => {
     const { room: r, phone } = await withHero();

@@ -23,6 +23,8 @@ export interface BackupStatus {
 
 /** A backup the DM picked, to confirm before it replaces the campaign. */
 export interface PickedBackup {
+  /** What confirms it. */
+  readonly id: string
   readonly name: string
   readonly lastChange: string | null
   /** Its keys do not open here: the campaign gets new ones, and every phone scans the QR again. */
@@ -43,6 +45,8 @@ export interface LoadedPack {
 export type PickedPack =
   | {
       readonly problem: null
+      /** What confirms it. */
+      readonly id: string
       readonly title: Partial<Record<Lang, string>>
       readonly version: string
       readonly entries: number
@@ -58,6 +62,8 @@ export interface DeskSnapshot {
   /** Why it did not open, and the folder of its data; only when `failed`. */
   readonly failure: { readonly detail: string, readonly folder: string } | null
   readonly campaign: { readonly id: string, readonly name: string } | null
+  /** Which restore the campaign comes from, another for each; null when there was none. */
+  readonly restored: string | null
   /** Join URLs to show as QR: the one the table listens on first, then the other addresses it could use. */
   readonly joinUrls: readonly string[]
   readonly view: View | null
@@ -80,7 +86,7 @@ export interface DeskCall {
   readonly id: string
   /** A call of DeskBridge, or `newInvitation`. */
   readonly call: string
-  /** Of `submit`: the type, the arguments, the campaign and the point of its log that the screens showed. */
+  /** Of `submit`: the type, the arguments, and what the screens showed: the campaign, the point of its log and `restored`. */
   readonly args: readonly unknown[]
 }
 
@@ -111,14 +117,14 @@ export interface DeskBridge {
   backupNow(): Promise<boolean>
   /** Asks for a backup file and checks it; null when the DM cancels. */
   pickBackup(): Promise<PickedBackup | null>
-  /** Replaces the campaign with the backup picked last; the one replaced is kept beside it. */
-  restoreBackup(): Promise<void>
+  /** Replaces the campaign with the backup picked as `id`; the one replaced is kept beside it. */
+  restoreBackup(id: string): Promise<void>
   /** The parsed pack files in effect. */
   packs(): Promise<unknown[]>
   /** Asks for a pack file and checks it; null when the DM cancels. */
   pickPack(): Promise<PickedPack | null>
-  /** Adds the pack picked last; the table reopens with it. */
-  addPack(): Promise<void>
+  /** Adds the pack picked as `id`; the table reopens with it. */
+  addPack(id: string): Promise<void>
   /** Takes an added pack out and reopens the table; the ids of the packs that need it when it cannot go. */
   removePack(id: string): Promise<string | null>
   onUpdate(listener: (snapshot: DeskSnapshot) => void): () => void

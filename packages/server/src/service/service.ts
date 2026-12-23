@@ -43,6 +43,7 @@ export const SERVICE_LIMITS: ServiceLimits = {
   open: 40,
   opening: 2,
   idleMs: 10 * 60_000,
+  brokenMs: 2 * 60_000,
   connections: 2000,
   clientConnections: 100,
   clientPerMinute: 200,

@@ -1,6 +1,6 @@
 // The bridge of the DM's screens when the campaign is on a server: the calls go over a WebSocket. When the
 // connection is lost with a call unanswered, the same call is made again on the next one, under the same id.
-import { toBase64Url } from '@twentide/core';
+import { MAX_CLIENT_MESSAGE, toBase64Url } from '@twentide/core';
 import type { DeskBridge, DeskCall, DeskMessage, DeskSnapshot } from '@twentide/server/bridge';
 
 const RETRY_MIN_MS = 500;
@@ -8,6 +8,10 @@ const RETRY_MAX_MS = 10_000;
 /** The server is heard every 15 seconds: past this the connection is dead, whatever the browser says. */
 const SILENCE_MS = 40_000;
 const ID_BYTES = 16;
+/** How many connections may be lost with the same call unanswered before it is given up: it may be what ends them. */
+const MAX_SENDS = 5;
+/** The codes of a connection closed over what it was sent: not a call, and too big. */
+const NOT_TAKEN: ReadonlySet<number> = new Set([1008, 1009]);
 
 /** `signedOut`: the session is over, and only signing in again helps. */
 export type RemoteStatus = 'connecting' | 'online' | 'offline' | 'signedOut';
@@ -24,7 +28,8 @@ export interface RemotePorts {
 }
 
 interface Unanswered {
-  readonly call: DeskCall
+  readonly text: string
+  sends: number
   readonly done: (value: unknown) => void
   readonly fail: (error: Error) => void
 }
@@ -80,9 +85,9 @@ export class RemoteBridge implements DeskBridge {
   }
 
   submit(type: string, args: Readonly<Record<string, unknown>>): ReturnType<DeskBridge['submit']> {
-    const { campaign = null, view = null } = this.#latest ?? {};
+    const { campaign = null, view = null, restored = null } = this.#latest ?? {};
     if (!campaign || !view) return Promise.reject(new Error('no campaign is open'));
-    return this.#call('submit', type, args, campaign.id, view.at);
+    return this.#call('submit', type, args, campaign.id, view.at, restored);
   }
 
   refuse = (key: string): Promise<void> => this.#call('refuse', key);
@@ -91,11 +96,11 @@ export class RemoteBridge implements DeskBridge {
   removedMonsters = (): ReturnType<DeskBridge['removedMonsters']> => this.#call('removedMonsters');
   packs = (): ReturnType<DeskBridge['packs']> => this.#call('packs');
   pickPack = (): ReturnType<DeskBridge['pickPack']> => this.#call('pickPack');
-  addPack = (): Promise<void> => this.#call('addPack');
+  addPack = (id: string): Promise<void> => this.#call('addPack', id);
   removePack = (id: string): Promise<string | null> => this.#call('removePack', id);
   backupNow = (): Promise<boolean> => this.#call('backupNow');
   pickBackup = (): ReturnType<DeskBridge['pickBackup']> => this.#call('pickBackup');
-  restoreBackup = (): Promise<void> => this.#call('restoreBackup');
+  restoreBackup = (id: string): Promise<void> => this.#call('restoreBackup', id);
   /** Replaces the link that asks to join. */
   newInvitation = (): Promise<void> => this.#call('newInvitation');
 
@@ -110,10 +115,11 @@ export class RemoteBridge implements DeskBridge {
   #call<T>(call: string, ...args: readonly unknown[]): Promise<T> {
     if (this.#status !== 'online') return Promise.reject(new Error('the server cannot be reached'));
     const id = toBase64Url(crypto.getRandomValues(new Uint8Array(ID_BYTES)));
+    const text = JSON.stringify({ id, call, args } satisfies DeskCall);
+    if (new TextEncoder().encode(text).length > MAX_CLIENT_MESSAGE) return Promise.reject(new Error('this is too big for the server'));
     return new Promise((done, fail) => {
-      const asked: DeskCall = { id, call, args };
-      this.#unanswered.set(id, { call: asked, done: (value) => done(value as T), fail });
-      this.#socket?.send(JSON.stringify(asked));
+      this.#unanswered.set(id, { text, sends: 1, done: (value) => done(value as T), fail });
+      this.#socket?.send(text);
     });
   }
 
@@ -127,14 +133,34 @@ export class RemoteBridge implements DeskBridge {
       if (this.#socket !== socket) return;
       opened = true;
       this.#heard(socket);
-      for (const { call } of this.#unanswered.values()) socket.send(JSON.stringify(call));
+      this.#sendAgain(socket);
     });
     socket.addEventListener('message', ({ data }) => {
       if (this.#socket !== socket) return;
       this.#heard(socket);
       this.#receive(JSON.parse(String(data)) as DeskMessage);
     });
-    socket.addEventListener('close', () => void this.#lost(socket, opened));
+    socket.addEventListener('close', ({ code }) => {
+      if (this.#socket === socket && NOT_TAKEN.has(code)) this.#failAll('the server did not take this');
+      void this.#lost(socket, opened);
+    });
+  }
+
+  #sendAgain(socket: RemoteSocket): void {
+    for (const [id, asked] of this.#unanswered) {
+      if (asked.sends >= MAX_SENDS) {
+        this.#unanswered.delete(id);
+        asked.fail(new Error('the server did not answer'));
+        continue;
+      }
+      asked.sends++;
+      socket.send(asked.text);
+    }
+  }
+
+  #failAll(reason: string): void {
+    for (const { fail } of this.#unanswered.values()) fail(new Error(reason));
+    this.#unanswered.clear();
   }
 
   #receive(message: DeskMessage): void {
@@ -180,8 +206,7 @@ export class RemoteBridge implements DeskBridge {
     const socket = this.#socket;
     this.#socket = null;
     socket?.close();
-    for (const { fail } of this.#unanswered.values()) fail(new Error('the connection to the server is over'));
-    this.#unanswered.clear();
+    this.#failAll('the connection to the server is over');
     this.#tell(status);
   }
 

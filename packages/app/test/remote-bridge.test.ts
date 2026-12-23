@@ -1,6 +1,7 @@
 // The DM's screens over the real service: two accounts, connections cut and processes killed under them.
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,6 +61,19 @@ const statusOf = (slug: string, headers: Record<string, string>): Promise<number
     });
   });
 
+/** One call on a connection of its own, and the message that answers it. */
+const askOnce = ({ slug, cookie }: Dm, id: string, call: string, args: unknown): Promise<unknown> =>
+  new Promise((done) => {
+    const socket = dial(slug, { origin: ORIGIN, cookie });
+    socket.once('open', () => socket.send(JSON.stringify({ id, call, args })));
+    socket.on('message', (data) => {
+      const message = JSON.parse(String(data)) as { t: string, id?: string };
+      if (message.id !== id) return;
+      socket.close();
+      done(message);
+    });
+  });
+
 const open: RemoteBridge[] = [];
 /** The screens of a DM, and the connections they made. */
 function screens({ slug, cookie }: Dm) {
@@ -114,7 +128,7 @@ beforeAll(async () => {
     origin: ORIGIN,
     registration: 'open',
     mailer: async (mail) => void mails.push(mail),
-    limits: { signInsPerMinute: 1000, clientPerMinute: 10_000, recheckMs: 100 },
+    limits: { accountCampaigns: 3, signInsPerMinute: 1000, clientPerMinute: 10_000, recheckMs: 100 },
   });
   port = await service.listen('127.0.0.1', 0);
   [sam, kim] = await Promise.all([newDm('sam@example.com'), newDm('kim@example.com')]);
@@ -191,26 +205,54 @@ describe('the DM in a browser', () => {
   it('answers a command asked again with what it did, and refuses its id for another', async () => {
     const { bridge } = screens(sam);
     await online(bridge);
-    const { campaign, view } = await bridge.snapshot();
+    const { campaign, view, restored } = await bridge.snapshot();
     bridge.stop();
     const id = newOperation();
-    const ask = (args: unknown): Promise<unknown> =>
-      new Promise((done) => {
-        const socket = dial(sam.slug, { origin: ORIGIN, cookie: sam.cookie });
-        socket.once('open', () => socket.send(JSON.stringify({ id, call: 'submit', args })));
-        socket.on('message', (data) => {
-          const message = JSON.parse(String(data)) as { t: string, id?: string };
-          if (message.id !== id) return;
-          socket.close();
-          done(message);
-        });
-      });
-    const command = ['renameCampaign', { name: 'New name' }, campaign?.id, view?.at];
+    const ask = (args: unknown): Promise<unknown> => askOnce(sam, id, 'submit', args);
+    const command = ['renameCampaign', { name: 'New name' }, campaign?.id, view?.at, restored];
     const first = await ask(command);
     expect(first).toMatchObject({ t: 'answer' });
     expect(await ask(command)).toEqual(first);
-    expect(await ask(['renameCampaign', { name: 'Another' }, campaign?.id, view?.at])).toMatchObject({ t: 'failed' });
-    expect(await ask(['renameCampaign', { name: 'New name' }, 'another', view?.at])).toMatchObject({ t: 'failed', error: 'the campaign was replaced' });
+    expect(await ask(['renameCampaign', { name: 'Another' }, campaign?.id, view?.at, restored])).toMatchObject({ t: 'failed' });
+    expect(await ask(['renameCampaign', { name: 'New name' }, 'another', view?.at, restored])).toMatchObject({ t: 'failed', error: 'the campaign was replaced' });
+  });
+
+  it('goes on after a command the table cannot read, or one too big for it', async () => {
+    const { bridge, sockets } = screens(sam);
+    await online(bridge);
+    const { campaign, restored } = await bridge.snapshot();
+    expect(await askOnce(sam, newOperation(), 'submit', ['renameCampaign', { name: 'x' }, campaign?.id, { epoch: 'E1', seq: 0 }, restored])).toMatchObject({ t: 'failed' });
+    await expect(bridge.submit('x'.repeat(65), {})).rejects.toThrow('could not read');
+    await expect(bridge.submit('renameCampaign', { name: 'x'.repeat(1024 * 1024 - 600) })).rejects.toThrow('too big');
+    await expect(bridge.submit('renameCampaign', { name: 'x'.repeat(1024 * 1024) })).rejects.toThrow('too big for the server');
+    expect(await settled(bridge, 'renameCampaign', { name: 'Still here' })).toBe('accepted');
+    expect(sockets).toHaveLength(1);
+    bridge.stop();
+  });
+
+  it('lets an account make some campaigns, also when it asks for many at once', async () => {
+    const cookie = await signIn('lee@example.com');
+    const make = (): Promise<Response> => post('campaigns', { operation: newOperation(), name: 'One more', dmName: 'Lee' }, cookie);
+    const statuses = (await Promise.all(Array.from({ length: 5 }, make))).map((r) => r.status);
+    expect(statuses.toSorted()).toEqual([200, 200, 200, 403, 403]);
+    expect((await make()).status).toBe(403);
+  });
+
+  it('stays connected when the service cannot check who it is, and is cut off once it can', async () => {
+    const told = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { bridge, sockets } = screens(sam);
+    await online(bridge);
+    const beside = new DatabaseSync(join(dir, DATABASE_FILE));
+    beside.exec('ALTER TABLE roles RENAME TO roles_away');
+    await vi.waitFor(() => expect(told).toHaveBeenCalledWith('the connections of the DMs were not checked:', expect.anything()));
+    expect([bridge.status, sockets.length]).toEqual(['online', 1]);
+    beside.exec('ALTER TABLE roles_away RENAME TO roles');
+    beside.exec(`DELETE FROM roles WHERE campaign = '${sam.slug}'`);
+    await vi.waitFor(() => expect(bridge.status).not.toBe('online'));
+    beside.prepare("INSERT INTO roles SELECT ?, id, 'dm' FROM accounts WHERE email = 'sam@example.com'").run(sam.slug);
+    beside.close();
+    bridge.stop();
+    told.mockRestore();
   });
 
   it('is cut off at once when the session is closed, and told why', async () => {
@@ -260,13 +302,73 @@ describe('the DM in a browser', () => {
     await online(again);
     expect(await again.snapshot()).toMatchObject({ phase: 'damaged', view: null });
     expect(await player()).toBe(503);
-    expect(await again.pickBackup()).toMatchObject({ name: 'Of kim@example.com', newKeys: false });
-    await again.restoreBackup();
+    const picked = await again.pickBackup();
+    expect(picked).toMatchObject({ name: 'Of kim@example.com', newKeys: false });
+    const restore = newOperation();
+    expect(await askOnce(kim, restore, 'restoreBackup', [picked?.id])).toMatchObject({ t: 'answer' });
+    // As a browser that did not hear the answer, to a new process.
+    process.kill(service.running.get(kim.slug) as number, 'SIGKILL');
+    await vi.waitFor(() => expect(again.status).not.toBe('online'));
+    expect(await askOnce(kim, restore, 'restoreBackup', [picked?.id])).toMatchObject({ t: 'answer' });
     await vi.waitFor(async () => expect((await again.snapshot()).phase).toBe('open'));
     await vi.waitFor(async () => {
       const { view } = await again.snapshot();
       expect(view?.kind === 'dm' && Object.keys(view.state.characters)).toHaveLength(1);
     });
     expect(await player()).toBe(101);
+  });
+});
+
+describe('a call the server does not take', () => {
+  /** A server of the test's: `close` ends the connection with a code. */
+  function fake() {
+    const sent: string[][] = [];
+    let last: Record<string, (event: unknown) => void> = {};
+    const bridge = new RemoteBridge({
+      connect: () => {
+        const listeners: typeof last = {};
+        const calls: string[] = [];
+        last = listeners;
+        sent.push(calls);
+        setTimeout(() => {
+          listeners['open']?.({});
+          listeners['message']?.({ data: JSON.stringify({ t: 'snapshot', snapshot: { outbox: [] } }) });
+        });
+        return { send: (text: string) => void calls.push(text), close: () => {}, addEventListener: (type: string, listener: (event: unknown) => void) => void (listeners[type] = listener) } as unknown as RemoteSocket;
+      },
+      signedIn: async () => true,
+      retryMs: 1,
+    });
+    open.push(bridge);
+    return { bridge, sent, close: (code: number) => last['close']?.({ code }) };
+  }
+
+  it('fails when the connection is closed over it, and is not sent again', async () => {
+    for (const code of [1008, 1009]) {
+      const { bridge, sent, close } = fake();
+      await online(bridge);
+      const asked = bridge.history();
+      close(code);
+      await expect(asked).rejects.toThrow('did not take');
+      await vi.waitFor(() => expect(sent).toHaveLength(2));
+      await online(bridge);
+      expect(sent[1]).toEqual([]);
+      bridge.stop();
+    }
+  });
+
+  it('is given up after some connections lost with it', async () => {
+    const { bridge, sent, close } = fake();
+    await online(bridge);
+    const asked = bridge.history();
+    const failed = expect(asked).rejects.toThrow('did not answer');
+    for (let i = 1; i <= 5; i++) {
+      close(1006);
+      await vi.waitFor(() => expect(sent).toHaveLength(i + 1));
+      await online(bridge);
+    }
+    await failed;
+    expect(sent.map((calls) => calls.length)).toEqual([1, 1, 1, 1, 1, 0]);
+    bridge.stop();
   });
 });

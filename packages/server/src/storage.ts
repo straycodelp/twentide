@@ -139,6 +139,18 @@ export class SqliteStorage implements Storage {
     this.#sql.put.run(key, canonicalJson(value));
   }
 
+  /** Writes all of them or none. */
+  putAll(entries: Readonly<Record<string, Json>>): void {
+    this.#db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const [key, value] of Object.entries(entries)) this.#sql.put.run(key, canonicalJson(value));
+      this.#db.exec('COMMIT');
+    } catch (error) {
+      this.#db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
   async getPack(hash: string): Promise<Uint8Array | null> {
     const row = this.#sql.getPack.get(hash) as { bytes: Uint8Array } | undefined;
     return row ? new Uint8Array(row.bytes) : null;

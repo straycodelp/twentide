@@ -3,7 +3,7 @@
 import { copyFileSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { STATE_SCHEMA_VERSION, type Fact, type Storage } from '@twentide/core';
+import { STATE_SCHEMA_VERSION, type Fact, type Json, type Storage } from '@twentide/core';
 import { openKeys, readCampaign, renewCampaign, type CampaignRecord, type KeyMaking } from './campaign.ts';
 import { forgetSecret } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
@@ -101,8 +101,9 @@ const discard = (path: string, suffixes: readonly string[]): void => {
 /**
  * Copies the backup beside `databasePath` and, given `making`, makes the copy a new table with new keys. Nothing is
  * replaced until the function it returns is called: the database there must be closed by then; its journal is discarded.
+ * `entries` are written in the copy, by key.
  */
-export async function prepareRestore(backupPath: string, databasePath: string, making: KeyMaking | null): Promise<() => void> {
+export async function prepareRestore(backupPath: string, databasePath: string, making: KeyMaking | null, entries: Readonly<Record<string, Json>> = {}): Promise<() => void> {
   const partial = `${databasePath}.restoring`;
   discard(partial, ['', ...JOURNALS]);
   copyFileSync(backupPath, partial);
@@ -111,6 +112,7 @@ export async function prepareRestore(backupPath: string, databasePath: string, m
     if (making) await renewCampaign(storage, making);
     // An invitation replaced since the backup does not come back with it.
     await forgetSecret(storage);
+    storage.putAll(entries);
   } catch (error) {
     storage.close();
     discard(partial, ['', ...JOURNALS]);

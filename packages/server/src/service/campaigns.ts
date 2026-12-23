@@ -9,6 +9,8 @@ export interface CampaignLimits {
   readonly opening: number
   /** How long a campaign stays open with nobody connected. */
   readonly idleMs: number
+  /** How long one that does not open is kept once its DM left: they may come back to what they were repairing. */
+  readonly brokenMs: number
 }
 
 /** The longest a campaign that keeps failing is left alone before it is tried again. */
@@ -41,6 +43,8 @@ interface Entry {
   worker: WorkerProcess | null
   ready: Promise<void>
   uses: number
+  /** Its DM has been here. */
+  dm: boolean
   idle: { readonly since: number, readonly timer: ReturnType<typeof setTimeout> } | null
   closing: Promise<void> | null
 }
@@ -81,7 +85,10 @@ export class Campaigns {
    * also given one that does not open, to repair it, and does not wait for it to be tried again.
    */
   async hold(slug: string, { create = null, asDm = false }: { readonly create?: NewCampaign | null, readonly asDm?: boolean } = {}): Promise<Hold> {
+    // Players do not keep one that does not open: each try would put off its end.
+    if (!asDm && this.#entries.get(slug)?.idle && this.#entries.get(slug)?.worker?.invitation === null) throw new CampaignRefused('failing');
     const entry = await this.#take(slug, create, asDm);
+    if (asDm) entry.dm = true;
     let held = true;
     const release = (): void => {
       if (!held) return;
@@ -137,7 +144,7 @@ export class Campaigns {
   }
 
   #add(slug: string, create: NewCampaign | null): Entry {
-    const entry: Entry = { worker: null, ready: Promise.resolve(), uses: 0, idle: null, closing: null };
+    const entry: Entry = { worker: null, ready: Promise.resolve(), uses: 0, dm: false, idle: null, closing: null };
     entry.ready = this.#open(slug, entry, create);
     entry.ready.catch(() => {});
     this.#entries.set(slug, entry);
@@ -192,9 +199,10 @@ export class Campaigns {
 
   #rest(slug: string, entry: Entry): void {
     if (entry.closing || this.#entries.get(slug) !== entry) return;
-    // One that did not open is no use to anybody: whoever comes next has it tried again.
-    if (entry.worker?.invitation === null) return void this.#close(entry);
-    entry.idle = { since: Date.now(), timer: setTimeout(() => void this.#close(entry), this.#limits.idleMs) };
+    const broken = entry.worker?.invitation === null;
+    // One that did not open is of use to its DM alone: whoever comes next has it tried again.
+    if (broken && !entry.dm) return void this.#close(entry);
+    entry.idle = { since: Date.now(), timer: setTimeout(() => void this.#close(entry), broken ? this.#limits.brokenMs : this.#limits.idleMs) };
   }
 
   #close(entry: Entry): Promise<void> {

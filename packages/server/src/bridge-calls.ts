@@ -14,9 +14,9 @@ export const deskCalls = (desk: Desk): Readonly<Record<DeskCallName, Answer>> =>
   removedMonsters: () => desk.removedMonsters(),
   packs: () => desk.packs(),
   pickPack: () => desk.pickPack(),
-  addPack: () => desk.addPack(),
+  addPack: (id) => desk.addPack(id),
   removePack: (id) => desk.removePack(id),
   backupNow: () => desk.backupNow(),
   pickBackup: () => desk.pickBackup(),
-  restoreBackup: () => desk.restoreBackup(),
+  restoreBackup: (id) => desk.restoreBackup(id),
 });

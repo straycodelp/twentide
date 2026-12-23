@@ -45,13 +45,21 @@ export class DmChannel {
   readonly #desk: Desk;
   readonly #calls: Readonly<Record<string, Answer>>;
   readonly #peers = new Set<Peer>();
+  /** The changes the desk itself makes once for each id, also after this process ended. */
+  readonly #changes: Readonly<Record<string, (id: string, args: readonly unknown[]) => Promise<unknown>>>;
   readonly #answered = new Map<string, Promise<unknown>>();
   readonly #timer: ReturnType<typeof setInterval>;
   #queued = false;
 
   constructor(desk: Desk, aliveMs = ALIVE_MS) {
     this.#desk = desk;
-    this.#calls = { ...deskCalls(desk), newInvitation: () => desk.newInvitation() };
+    this.#calls = deskCalls(desk);
+    this.#changes = {
+      newInvitation: (id) => desk.newInvitation(id),
+      addPack: (id, [picked]) => desk.addPack(picked, id),
+      removePack: (id, [pack]) => desk.removePack(pack, id),
+      restoreBackup: (id, [picked]) => desk.restoreBackup(picked, id),
+    };
     this.#timer = setInterval(() => this.#checkAlive(), aliveMs);
   }
 
@@ -96,11 +104,13 @@ export class DmChannel {
 
   #run(id: string, call: string, args: readonly unknown[]): Promise<unknown> {
     if (call === 'submit') return this.#submit(id, args);
-    const answer = Object.hasOwn(this.#calls, call) ? this.#calls[call] : undefined;
+    const change = Object.hasOwn(this.#changes, call) ? this.#changes[call] : undefined;
+    const plain = Object.hasOwn(this.#calls, call) ? this.#calls[call] : undefined;
+    const answer = change ? () => change(id, args) : plain && (() => plain(...args));
     if (!answer) return Promise.reject(new Error('no such call'));
     const known = this.#answered.get(id);
     if (known) return known;
-    const running = (async () => answer(...args))();
+    const running = (async () => answer())();
     if (ONCE.has(call)) {
       this.#answered.set(id, running);
       const [oldest] = this.#answered.keys();
@@ -110,9 +120,9 @@ export class DmChannel {
   }
 
   /** The id of the call is the command's own, so asking again gives no second command. */
-  #submit(nonce: string, [type, args, campaign, base]: readonly unknown[]): Promise<unknown> {
-    if (typeof campaign !== 'string' || !isPoint(base)) return Promise.reject(new Error('a command says what the screens showed'));
-    return this.#desk.submit(type, args, { nonce, campaign, base: { epoch: base.epoch, seq: base.seq } });
+  #submit(nonce: string, [type, args, campaign, base, restored]: readonly unknown[]): Promise<unknown> {
+    if (typeof campaign !== 'string' || !isPoint(base) || !(restored === null || typeof restored === 'string')) return Promise.reject(new Error('a command says what the screens showed'));
+    return this.#desk.submit(type, args, { nonce, campaign, base: { epoch: base.epoch, seq: base.seq }, restored });
   }
 
   /** Tells the snapshot of now, or, while one is going out, the one there will be then: a slow line gets fewer. */

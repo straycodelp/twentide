@@ -36,7 +36,7 @@ export function Restore({ bridge, onRestored }: { readonly bridge: DeskBridge, r
           </p>
           <p className="m-0 text-sm text-muted-foreground">{t(picked.newKeys ? 'dm.backup.newKeys' : 'dm.backup.undoes')}</p>
           <div className="flex flex-wrap gap-2">
-            <Btn variant="danger" disabled={busy} onClick={() => void attempt(async () => bridge.restoreBackup().then(() => {
+            <Btn variant="danger" disabled={busy} onClick={() => void attempt(async () => bridge.restoreBackup(picked.id).then(() => {
               onRestored?.();
               setPicked(null);
             }))}>

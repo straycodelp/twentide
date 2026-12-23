@@ -1,12 +1,16 @@
 // Messages. What a table receives from a client is validated strictly.
 import * as v from 'valibot';
+import { canonicalBytes } from '../encoding/json.ts';
 import type { Command, CommandKey, LogPoint } from '../log/types.ts';
 import type { Genesis, Lease, Rotation, SignedGrant, SignedRevocation } from '../trust/types.ts';
 import type { CommandResult, HistoryEntry, View } from '../views/types.ts';
 import type { JsonPatchOp } from '../views/patch.ts';
+import { MAX_CLIENT_MESSAGE } from './frames.ts';
 
 export const PROTOCOL_VERSION = 1;
 export const MAX_COMMANDS_PER_SUBMIT = 64;
+/** Bytes of the commands of one `submit`, with room for the message around them. */
+export const MAX_SUBMIT_BYTES = MAX_CLIENT_MESSAGE - 1024;
 /** Bytes of a pack in one `pack` message, before base64url. */
 export const PACK_PART = 256 * 1024;
 /** Parts the table sends for one `pack` request; the client asks for the next ones after the last. */
@@ -42,6 +46,15 @@ const commandSchema = v.looseObject({
   at: v.string(),
   sig: v.string(),
 });
+
+/** The bytes a command takes in a message. */
+export const commandBytes = (command: Command): number => canonicalBytes(command).length;
+
+/** Why a table would close the connection over this command instead of answering it; null when it would not. */
+export function commandProblem(command: Command): 'unreadable' | 'tooBig' | null {
+  if (!v.safeParse(commandSchema, command).success) return 'unreadable';
+  return commandBytes(command) > MAX_SUBMIT_BYTES ? 'tooBig' : null;
+}
 
 const clientSchema = v.variant('t', [
   v.strictObject({ p: v.literal(PROTOCOL_VERSION), t: v.literal('submit'), commands: v.pipe(v.array(commandSchema), v.minLength(1), v.maxLength(MAX_COMMANDS_PER_SUBMIT)) }),
