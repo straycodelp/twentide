@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron as electron, expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
 import electronPath from 'electron';
+import { startService, WORKER } from './service/start.ts';
 
 const DESKTOP = join(import.meta.dirname, '..');
 const SHOTS = join(import.meta.dirname, 'shots');
@@ -24,26 +25,46 @@ export async function launch(data: string, port = '0', program = DESKTOP): Promi
   return electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: program, env });
 }
 
-export const test = base.extend<{ program: Program, emulated: boolean }>({
+/** Where the DM's screens are: the program's window, or a browser at a service, as wide as a desktop or a phone. */
+export type DmScreens = 'program' | 'browser' | 'phone';
+
+/**
+ * A browser signed in to a service of its own, at "Your campaigns": a window with no bridge to the program, on a
+ * partition of its own.
+ */
+async function openBrowserDm(app: ElectronApplication): Promise<{ readonly page: Page, readonly stop: () => Promise<void> }> {
+  const { line, stop } = await startService('dm-run.ts', WORKER);
+  const page = await openPlayer({ app }, line, 'persist:dm');
+  await page.getByRole('button', { name: either('Confirm sign-in', 'Conferma l’accesso') }).click();
+  await page.waitForURL(/\/campaigns$/);
+  return { page, stop };
+}
+
+export const test = base.extend<{ program: Program, emulated: boolean, screens: DmScreens }>({
+  screens: ['program', { option: true }],
   // An emulated viewport stays put when the window is resized: a spec about resizing turns it off.
   emulated: [true, { option: true }],
   // oxlint-disable-next-line no-empty-pattern -- Playwright reads the fixtures a function needs from this parameter
-  program: async ({ emulated }, use) => {
+  program: async ({ emulated, screens }, use) => {
     const data = await mkdtemp(join(tmpdir(), 'twentide-e2e-'));
     await mkdir(SHOTS, { recursive: true });
     // A free port, so that a program already open does not stop the run.
     const app = await launch(data);
-    const page = await app.firstWindow();
-    if (emulated) await page.setViewportSize(VIEWPORT);
+    const first = await app.firstWindow();
+    const remote = screens === 'program' ? null : await openBrowserDm(app);
+    const page = remote?.page ?? first;
+    if (emulated) await page.setViewportSize(screens === 'phone' ? PHONE : VIEWPORT);
     const errors: string[] = [];
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(String(e)));
     try {
-      await use({ app, page, shot: async (name, window = page) => void (await window.screenshot({ path: join(SHOTS, `${name}.png`), animations: 'disabled', style: STILL_TOASTS })) });
+      const prefix = screens === 'program' ? '' : `${screens}-`;
+      await use({ app, page, shot: async (name, window = page) => void (await window.screenshot({ path: join(SHOTS, `${prefix}${name}.png`), animations: 'disabled', style: STILL_TOASTS })) });
       // A screen that logs an error is broken even when it looks right. Closing the window logs some, so look first.
       expect(errors).toEqual([]);
     } finally {
       await app.close();
+      await remote?.stop();
       await rm(data, { recursive: true, force: true });
     }
   },
@@ -80,7 +101,7 @@ export async function openSection(window: Page, label: RegExp): Promise<void> {
   const item = window.locator('.menu-item', { hasText: label });
   // Tried again: right after a resize the menu may still be moving its entries behind "More".
   await expect(async () => {
-    if ((await item.count()) === 0 && (await window.locator('.menu-more').count()) === 0) await window.locator('.menu-item', { hasText: either('More', 'Altro') }).click({ timeout: 1000 });
+    if ((await item.count()) === 0 && (await window.locator('.menu-more').count()) === 0) await window.locator('.menu-item', { has: window.locator('.menu-label', { hasText: either('More', 'Altro') }) }).click({ timeout: 1000 });
     await item.click({ timeout: 1000 });
   }).toPass();
 }
@@ -104,4 +125,54 @@ export async function campaignWithCharacter({ page }: Program, character = 'Vex'
   }
   await page.getByRole('dialog').locator('button[type=submit]').click();
   await page.waitForSelector('.sheet');
+}
+
+/** A pack is picked in a dialog of the PC: a server takes none yet. */
+export function skipWithoutFiles(): void {
+  test.skip(test.info().project.name !== 'program', 'a server takes no file yet');
+}
+
+interface Asked {
+  readonly view: { readonly state: any, readonly at: unknown }
+}
+
+/**
+ * Asks the campaign what a spec does not click through: of the program's bridge, or in a browser over a connection
+ * of its own to the DM's channel.
+ */
+function askDesk(page: Page, call: 'snapshot' | 'submit', type = '', args: object = {}): Promise<any> {
+  return page.evaluate(async ([what, command, input]) => {
+    const { twentide } = window as unknown as { twentide?: Record<string, (...given: unknown[]) => Promise<unknown>> };
+    if (twentide) return what === 'submit' ? twentide['submit']?.(command, input) : twentide['snapshot']?.();
+    const socket = new WebSocket(new URL('dm', location.href.replace(/^http/, 'ws')));
+    const id = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+    try {
+      return await new Promise((done, fail) => {
+        let asked = false;
+        socket.addEventListener('error', () => fail(new Error('no connection to the DM\u2019s channel')));
+        socket.addEventListener('message', ({ data }) => {
+          const message = JSON.parse(String(data));
+          if (message.t === 'failed') fail(new Error(message.error));
+          else if (message.t === 'answer') done(message.value);
+          else if (message.t === 'snapshot' && !asked) {
+            asked = true;
+            const { campaign, view, restored } = message.snapshot;
+            if (what === 'snapshot') done(message.snapshot);
+            else socket.send(JSON.stringify({ id, call: what, args: [command, input, campaign.id, view.at, restored] }));
+          }
+        });
+      });
+    } finally {
+      socket.close();
+    }
+  }, [call, type, args] as const);
+}
+
+export const deskState = async (page: Page): Promise<any> => ((await askDesk(page, 'snapshot')) as Asked).view.state;
+export const deskSubmit = async (page: Page, type: string, args: object): Promise<void> => void (await askDesk(page, 'submit', type, args));
+
+/** A narrow sheet keeps counters, slots and stored values in a tab of their own; a wide one has no such tab. */
+export async function openOverview(window: Page): Promise<void> {
+  const tab = window.getByRole('tab', { name: either('Overview', 'Panoramica') });
+  if ((await tab.count()) > 0) await tab.click();
 }

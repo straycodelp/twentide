@@ -1,5 +1,5 @@
 // Repair by hand: the DM corrects a value where it is shown; a player asks, and the DM decides.
-import { campaignWithCharacter, either, expect, openPlayer, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openPlayer, test, openOverview, openSection } from './app.ts';
 
 test('repair: the DM corrects a computed number and a stored one, and the history says so', async ({ program }) => {
   await campaignWithCharacter(program);
@@ -34,12 +34,13 @@ test('repair: the DM corrects a computed number and a stored one, and the histor
 
   // Stored values are corrected while the sheet is edited.
   await head.getByRole('button', { name: either('Edit', 'Modifica') }).click();
+  await openOverview(page);
   await page.getByRole('button', { name: /^(Correct|Correggi) (Temp HP|Temporanei|PF temp)/ }).first().click();
   await page.getByRole('dialog').getByLabel(either('Corrected value', 'Valore corretto')).fill('5');
   await page.getByRole('dialog').getByRole('button', { name: /^(Correct|Correggi) / }).click();
   await program.shot('repair-stored');
 
-  await page.locator('.menu-item', { hasText: /Cronologia|History|Attività|Activity/ }).click();
+  await openSection(page, /Cronologia|History|Attività|Activity/);
   await expect(page.getByText(/shield spell/)).toBeVisible();
   await expect(page.getByText(/(from|da) 0 (to|a) 5/)).toBeVisible();
   await program.shot('repair-history');
@@ -69,7 +70,7 @@ test('repair: a player asks to correct, and it waits for the DM', async ({ progr
   await expect(player.locator('.sheet-head .asked-mark')).toHaveCount(1);
   await program.shot('repair-waiting', player);
 
-  await dm.locator('.menu-item', { hasText: /Richieste|Requests/ }).click();
+  await openSection(dm, /Richieste|Requests/);
   await expect(dm.getByText(/40/).first()).toBeVisible();
   await program.shot('repair-request');
 });

@@ -26,6 +26,7 @@ test('panels: a dialog from the bottom of a phone', async ({ program }) => {
 });
 
 test('panels: beside the number on a wide screen, closed by the X, keeping what was typed', async ({ program }) => {
+  test.skip(test.info().project.name === 'phone', 'a phone opens these as dialogs');
   await campaignWithCharacter(program);
   const { page } = program;
   const tile = page.locator('button.explain-button', { hasText: INITIATIVE });

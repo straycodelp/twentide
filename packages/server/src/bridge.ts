@@ -59,8 +59,8 @@ export type PickedPack =
 export interface DeskSnapshot {
   /** `damaged`: the campaign database cannot be read, and only a restore helps. `failed`: it can, but did not open. */
   readonly phase: 'new' | 'open' | 'damaged' | 'newer' | 'failed'
-  /** Why it did not open, and the folder of its data; only when `failed`. */
-  readonly failure: { readonly detail: string, readonly folder: string } | null
+  /** Why it did not open, and the folder of its data, which a server does not tell; only when `failed`. */
+  readonly failure: { readonly detail: string, readonly folder: string | null } | null
   readonly campaign: { readonly id: string, readonly name: string } | null
   /** Which restore the campaign comes from, another for each; null when there was none. */
   readonly restored: string | null

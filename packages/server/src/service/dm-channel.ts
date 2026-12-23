@@ -2,8 +2,18 @@
 import { WebSocket, type RawData } from 'ws';
 import type { LogPoint } from '@twentide/core';
 import { deskCalls, type Answer } from '../bridge-calls.ts';
-import type { DeskCall, DeskMessage } from '../bridge.ts';
+import type { DeskCall, DeskMessage, DeskSnapshot } from '../bridge.ts';
 import type { Desk } from '../desk.ts';
+
+/** What the browser is told: the end of the outbox, and no path of the server. */
+export function forBrowser({ failure, outbox, ...snapshot }: DeskSnapshot): DeskSnapshot {
+  const { detail = '', folder = null } = failure ?? {};
+  return {
+    ...snapshot,
+    failure: failure && { detail: folder ? detail.replaceAll(folder, '…') : detail, folder: null },
+    outbox: outbox.slice(-OUTBOX_TOLD),
+  };
+}
 
 /** How often each side hears of the other when nothing happens. */
 const ALIVE_MS = 15_000;
@@ -133,8 +143,7 @@ export class DmChannel {
     }
     peer.sending = true;
     peer.stale = false;
-    const snapshot = this.#desk.snapshot();
-    this.#send(peer, { t: 'snapshot', snapshot: { ...snapshot, outbox: snapshot.outbox.slice(-OUTBOX_TOLD) } }, () => {
+    this.#send(peer, { t: 'snapshot', snapshot: forBrowser(this.#desk.snapshot()) }, () => {
       peer.sending = false;
       if (peer.stale) this.#push(peer);
     });

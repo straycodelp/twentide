@@ -11,6 +11,7 @@ import { characterResults, journalResults } from '../shared/own-search.ts';
 import { NOTHING_LOOKED, SearchWindow } from '../shared/SearchWindow.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import { Shell } from '../shared/Shell.tsx';
+import { ACCOUNT_PAGE } from '../route.ts';
 import { Gate, Status } from '../ui/gate.tsx';
 import { Btn, Warning } from '../ui/kit.tsx';
 import { Toasts } from '../ui/toasts.tsx';
@@ -21,6 +22,7 @@ import { Characters } from './Characters.tsx';
 import { Encounters } from './Encounters.tsx';
 import { Journal } from './Journal.tsx';
 import { useDesk } from './desk.ts';
+import type { ServerDesk } from './ServerDesk.ts';
 import { FightTab } from './Fight.tsx';
 import { Players } from './JoinPanel.tsx';
 
@@ -74,10 +76,11 @@ function NewCampaign({ bridge, onRestored }: { readonly bridge: DeskBridge, read
   );
 }
 
-/** The packs in effect, loaded again when they change; `failed` when they cannot be. */
-function useProgramContent(bridge: DeskBridge, packs: string): { readonly content: Content | null, readonly failed: boolean } {
+/** The packs in effect once a table is open, loaded again when they change; `failed` when they cannot be. */
+function useProgramContent(bridge: DeskBridge, packs: string | null): { readonly content: Content | null, readonly failed: boolean } {
   const [state, setState] = useState<{ content: Content | null, failed: boolean }>({ content: null, failed: false });
   useEffect(() => {
+    if (packs === null) return undefined;
     let active = true;
     void bridge
       .packs()
@@ -90,7 +93,8 @@ function useProgramContent(bridge: DeskBridge, packs: string): { readonly conten
   return state;
 }
 
-export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
+/** `server`: the campaign is on a server, where nothing of a PC can be asked. */
+export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonly server?: ServerDesk }) {
   const { t, locale } = useI18n();
   const { snapshot, run, toasts, push, dismiss } = useDesk(bridge);
   const [restored, setRestored] = useState(false);
@@ -101,7 +105,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   const openSearch = useCallback(() => setSearching(true), []);
   const [character, setCharacter] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const { content, failed } = useProgramContent(bridge, snapshot?.packs.map((p) => p.hash).join(' ') ?? '');
+  const { content, failed } = useProgramContent(bridge, snapshot?.phase === 'open' ? snapshot.packs.map((p) => p.hash).join(' ') : null);
   const askDue = useCallback<AskDue>(
     async (character) => {
       try {
@@ -127,7 +131,7 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   }, [campaign]);
   useEffect(() => void bridge.setLocale(locale), [bridge, locale]);
   // The folder of automatic backups belongs to the PC, not to the campaign: a restore here leaves it unset.
-  const backupsOff = snapshot?.campaign != null && snapshot.backup.folder === null;
+  const backupsOff = !server && snapshot?.campaign != null && snapshot.backup.folder === null;
   useEffect(() => {
     if (!restored || !backupsOff) return;
     setRestored(false);
@@ -144,7 +148,8 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
   );
 
   if (!snapshot) return <Status>{t('common.loading')}</Status>;
-  if (snapshot.phase === 'new') return <NewCampaign bridge={bridge} onRestored={() => setRestored(true)} />;
+  // A server makes a campaign with its table: one that has none lost its data.
+  if (snapshot.phase === 'new' && !server) return <NewCampaign bridge={bridge} onRestored={() => setRestored(true)} />;
   if (snapshot.phase === 'newer') {
     return (
       <Gate title={t('dm.newer.title')}>
@@ -157,22 +162,22 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
     return (
       <Gate title={t('dm.failed.title')}>
         <LanguagePicker />
-        <p>{t('dm.failed.body')}</p>
+        <p>{t(server ? 'web.dm.failedBody' : 'dm.failed.body')}</p>
         <p className="m-0 text-sm break-all text-muted-foreground">{snapshot.failure?.detail}</p>
-        <p className="m-0 text-sm break-all text-muted-foreground">{t('dm.failed.folder', { folder: snapshot.failure?.folder ?? '' })}</p>
+        {snapshot.failure?.folder != null && <p className="m-0 text-sm break-all text-muted-foreground">{t('dm.failed.folder', { folder: snapshot.failure.folder })}</p>}
         <Btn variant="primary" onClick={() => void bridge.retry().catch((failure: unknown) => console.warn(failure))}>
           {t('dm.failed.retry')}
         </Btn>
-        <Restore bridge={bridge} onRestored={() => setRestored(true)} />
+        {!server && <Restore bridge={bridge} onRestored={() => setRestored(true)} />}
       </Gate>
     );
   }
-  if (snapshot.phase === 'damaged') {
+  if (snapshot.phase === 'damaged' || snapshot.phase === 'new') {
     return (
       <Gate title={t('dm.damaged.title')}>
         <LanguagePicker />
-        <p>{t('dm.damaged.body')}</p>
-        <Restore bridge={bridge} onRestored={() => setRestored(true)} />
+        <p>{t(server ? 'web.dm.damagedBody' : 'dm.damaged.body')}</p>
+        {!server && <Restore bridge={bridge} onRestored={() => setRestored(true)} />}
       </Gate>
     );
   }
@@ -200,15 +205,23 @@ export function DmApp({ bridge }: { readonly bridge: DeskBridge }) {
         }}
       >
         <Fragment key={visit}>
-          {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} />}
+          {tab === 'join' && <Players snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} server={server} />}
           {tab === 'characters' && <Characters view={view} run={run} picked={character} onPick={setCharacter} />}
           {tab === 'encounters' && <Encounters view={view} run={run} onFight={() => setTab('fight')} />}
           {tab === 'fight' && <FightTab view={view} run={run} removed={() => bridge.removedMonsters()} />}
           {tab === 'journal' && <Journal view={view} run={run} draft={draft} onDraft={setDraft} />}
           {tab === 'requests' && <Requests state={view.state} run={run} />}
           {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
-          {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} skipped={snapshot.skippedContent} />}
-          {tab === 'settings' && <Settings />}
+          {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} skipped={snapshot.skippedContent} server={server !== undefined} />}
+          {tab === 'settings' && (
+            <Settings>
+              {server && (
+                <a href={ACCOUNT_PAGE} className="self-start underline">
+                  {t('web.campaigns.title')}
+                </a>
+              )}
+            </Settings>
+          )}
         </Fragment>
       </Shell>
       <SearchWindow

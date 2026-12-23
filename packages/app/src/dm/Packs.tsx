@@ -13,6 +13,8 @@ interface Props {
   readonly packs: readonly LoadedPack[]
   readonly unreadable: readonly string[]
   readonly skipped: readonly Skipped[]
+  /** A pack can be added from a file. */
+  readonly addable: boolean
 }
 
 /** Asks before a pack goes, or says what still uses it. */
@@ -75,7 +77,7 @@ function SkippedContent({ skipped, titleOf }: { readonly skipped: readonly Skipp
   );
 }
 
-export function Packs({ bridge, state, packs, unreadable, skipped }: Props) {
+export function Packs({ bridge, state, packs, unreadable, skipped, addable }: Props) {
   const [removing, setRemoving] = useState<LoadedPack | null>(null);
   const { t, locale } = useI18n();
   const [picked, setPicked] = useState<PickedPack | null>(null);
@@ -130,7 +132,7 @@ export function Packs({ bridge, state, packs, unreadable, skipped }: Props) {
             </li>
           ))}
         </ul>
-        <div className="flex flex-col items-start gap-3 border-t border-border p-4">
+        <div className="flex flex-col items-start gap-3 border-t border-border p-4 empty:hidden">
           {removing && (
             <Removal
               pack={titleOf(removing.title)}
@@ -140,39 +142,43 @@ export function Packs({ bridge, state, packs, unreadable, skipped }: Props) {
               onCancel={() => setRemoving(null)}
             />
           )}
-          <p className="m-0 text-sm text-muted-foreground">{t('dm.packs.hint')}</p>
-          {picked && picked.problem !== null && (
-            <Warning>
-              {t(`dm.packs.problem.${picked.problem}`)}
-              {picked.detail && <span className="block text-sm break-words opacity-80">{picked.detail}</span>}
-            </Warning>
-          )}
-          {picked && picked.problem === null ? (
-            <div role="alertdialog" aria-label={t('dm.packs.add')} className="flex animate-in flex-col gap-3 rounded-md border border-pending/50 bg-pending/10 p-4 fade-in">
-              <p className="m-0 font-medium">
-                {t(picked.replaces === null ? 'dm.packs.confirm' : 'dm.packs.update', {
-                  name: titleOf(picked.title),
-                  version: picked.version,
-                  before: picked.replaces ?? '',
-                  entries: String(picked.entries),
-                })}
-              </p>
-              <p className="m-0 text-sm text-muted-foreground">
-                {t(picked.visibility === 'players' ? 'dm.packs.toPlayers' : 'dm.packs.dmOnly')} {t('dm.packs.reopens')}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Btn variant="primary" disabled={busy} onClick={() => void attempt(async () => bridge.addPack(picked.id).then(() => setPicked(null)))}>
-                  {t('dm.packs.confirmAdd')}
+          {addable && (
+            <>
+              <p className="m-0 text-sm text-muted-foreground">{t('dm.packs.hint')}</p>
+              {picked && picked.problem !== null && (
+                <Warning>
+                  {t(`dm.packs.problem.${picked.problem}`)}
+                  {picked.detail && <span className="block text-sm break-words opacity-80">{picked.detail}</span>}
+                </Warning>
+              )}
+              {picked && picked.problem === null ? (
+                <div role="alertdialog" aria-label={t('dm.packs.add')} className="flex animate-in flex-col gap-3 rounded-md border border-pending/50 bg-pending/10 p-4 fade-in">
+                  <p className="m-0 font-medium">
+                    {t(picked.replaces === null ? 'dm.packs.confirm' : 'dm.packs.update', {
+                      name: titleOf(picked.title),
+                      version: picked.version,
+                      before: picked.replaces ?? '',
+                      entries: String(picked.entries),
+                    })}
+                  </p>
+                  <p className="m-0 text-sm text-muted-foreground">
+                    {t(picked.visibility === 'players' ? 'dm.packs.toPlayers' : 'dm.packs.dmOnly')} {t('dm.packs.reopens')}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <Btn variant="primary" disabled={busy} onClick={() => void attempt(async () => bridge.addPack(picked.id).then(() => setPicked(null)))}>
+                      {t('dm.packs.confirmAdd')}
+                    </Btn>
+                    <Btn variant="outline" disabled={busy} onClick={() => setPicked(null)}>
+                      {t('common.cancel')}
+                    </Btn>
+                  </div>
+                </div>
+              ) : (
+                <Btn variant="outline" disabled={busy} onClick={() => void attempt(async () => setPicked(await bridge.pickPack()))}>
+                  {t('dm.packs.add')}
                 </Btn>
-                <Btn variant="outline" disabled={busy} onClick={() => setPicked(null)}>
-                  {t('common.cancel')}
-                </Btn>
-              </div>
-            </div>
-          ) : (
-            <Btn variant="outline" disabled={busy} onClick={() => void attempt(async () => setPicked(await bridge.pickPack()))}>
-              {t('dm.packs.add')}
-            </Btn>
+              )}
+            </>
           )}
         </div>
       </Panel>

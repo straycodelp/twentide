@@ -137,6 +137,7 @@ describe('the service', () => {
       const response = await fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual' });
       return [response.status, response.headers.get('location') ?? (await response.text())];
     };
+    expect(await get('/')).toEqual([302, '/campaigns']);
     expect(await get(`/c/${one.slug}/`)).toEqual([200, 'page']);
     expect(await get(`/c/${two.slug}/assets/app-1a2b.js`)).toEqual([200, 'script']);
     expect(await get(`/c/${one.slug}`)).toEqual([308, `/c/${one.slug}/`]);

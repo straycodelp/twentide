@@ -82,6 +82,8 @@ export interface CreatedCampaign {
 }
 
 export const DATABASE_FILE = 'service.db';
+/** The app's page of the account, which sends to sign in who is not. */
+const ACCOUNT_PATH = '/campaigns';
 const SLUG_BYTES = 16;
 const SLUG = /^[0-9a-f]{32}$/;
 /** The address of a campaign's table, or of its DM's screens, with the campaign's slug. */
@@ -264,6 +266,7 @@ export class Service {
   #page(request: IncomingMessage, response: ServerResponse): void {
     const pathname = pathOf(request) ?? '';
     if (pathname.startsWith(API_PATH)) return void this.#api.answer(request, response, pathname.slice(API_PATH.length));
+    if (pathname === '/') return void response.writeHead(302, { ...SECURITY_HEADERS, Location: ACCOUNT_PATH }).end();
     const [found, slug = '', rest] = CAMPAIGN_PAGE.exec(pathname) ?? [];
     if (found === undefined) return this.#files(request, response);
     if (!this.#isCampaign(slug)) response.writeHead(404, SECURITY_HEADERS).end();

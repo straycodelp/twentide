@@ -1,10 +1,10 @@
 // Giving characters to players from the Players screen.
-import { campaignWithCharacter, either, expect, test } from './app.ts';
+import { campaignWithCharacter, either, expect, test, deskSubmit } from './app.ts';
 
 test('players: a character is given and taken back on the player’s row', async ({ program }) => {
   const { page } = program;
   await campaignWithCharacter(program);
-  await page.evaluate(() => (window as unknown as { twentide: { submit: (type: string, args: unknown) => Promise<unknown> } }).twentide.submit('addMember', { person: 'QWxpY2VBbGljZUFsaWNlQQ', name: 'Alice' }));
+  await deskSubmit(page, 'addMember', { person: 'QWxpY2VBbGljZUFsaWNlQQ', name: 'Alice' });
   await page.locator('.menu-item', { hasText: /Giocatori|Players/ }).click();
 
   const row = page.locator('li', { hasText: 'Alice' });

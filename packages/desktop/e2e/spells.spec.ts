@@ -1,5 +1,5 @@
 // The spells of a wizard: learning, preparing, and casting from the sheet.
-import { campaignWithCharacter, either, expect, openPlayer, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openPlayer, test, deskState, deskSubmit, openOverview } from './app.ts';
 
 test('spells: a wizard learns, prepares and casts', async ({ program }) => {
   const { page } = program;
@@ -40,7 +40,8 @@ test('spells: a wizard learns, prepares and casts', async ({ program }) => {
   await page.locator('.cast-panel').getByRole('button', { name: either('Cast', 'Lancia') }).click();
   await expect(page.locator('.cast-panel')).toHaveCount(0);
 
-  // The slot is spent: the slots, beside the header, show one of two left.
+  // The slot is spent: the slots show one of two left.
+  await openOverview(page);
   await expect(page.getByRole('group', { name: /(Level|Livello) 1: 1 (of|su) 2/ })).toBeVisible();
   await program.shot('spells-cast');
 });
@@ -87,14 +88,11 @@ test('slots: the clicked one and those after it are spent, and given back the sa
 test('spells: what the character has from a feat is not offered again, and a search says why', async ({ program }) => {
   const { page } = program;
   await campaignWithCharacter(program, 'Sef', /^(Cleric|Chierico)$/);
-  await page.evaluate(async () => {
-    const { twentide } = window as unknown as { twentide: { submit: (type: string, args: unknown) => Promise<unknown>, snapshot: () => Promise<{ view: { state: { characters: Record<string, unknown> } } }> } };
-    const [character] = Object.keys((await twentide.snapshot()).view.state.characters);
-    const feat = 'srd52:feat/magic-initiate-cleric';
-    await twentide.submit('setBackground', { character, background: 'srd52:background/acolyte' });
-    await twentide.submit('chooseFeature', { character, key: `${feat}/cantrips`, value: ['srd52:spell/sacred-flame'] });
-    await twentide.submit('chooseFeature', { character, key: `${feat}/level-1-spell`, value: ['srd52:spell/bless'] });
-  });
+  const [character] = Object.keys((await deskState(page)).characters);
+  const feat = 'srd52:feat/magic-initiate-cleric';
+  await deskSubmit(page, 'setBackground', { character, background: 'srd52:background/acolyte' });
+  await deskSubmit(page, 'chooseFeature', { character, key: `${feat}/cantrips`, value: ['srd52:spell/sacred-flame'] });
+  await deskSubmit(page, 'chooseFeature', { character, key: `${feat}/level-1-spell`, value: ['srd52:spell/bless'] });
   await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
   await page.getByRole('radio', { name: either('Manage', 'Gestisci') }).click();
 

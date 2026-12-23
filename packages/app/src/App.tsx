@@ -1,6 +1,22 @@
 import { DmApp } from './dm/DmApp.tsx';
 import { PlayerApp } from './player/PlayerApp.tsx';
+import { routeOf } from './route.ts';
+import { AccountPage } from './service/AccountPage.tsx';
+import { RemoteDm } from './service/RemoteDm.tsx';
+import { SignIn } from './service/SignIn.tsx';
 
 export function App() {
-  return window.twentide ? <DmApp bridge={window.twentide} /> : <PlayerApp />;
+  const route = routeOf(location.href, window.twentide !== undefined);
+  switch (route.app) {
+    case 'program':
+      return window.twentide && <DmApp bridge={window.twentide} />;
+    case 'player':
+      return <PlayerApp />;
+    case 'signIn':
+      return <SignIn />;
+    case 'account':
+      return <AccountPage />;
+    case 'dm':
+      return <RemoteDm slug={route.slug} />;
+  }
 }

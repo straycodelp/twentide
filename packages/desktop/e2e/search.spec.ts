@@ -22,8 +22,9 @@ test('search: opened over a section, it finds, reads in place, and comes back to
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.locator('form textarea')).toHaveValue('The mill');
 
-  // The button of the menu; what was looked for is there, and gives way to what is typed.
-  await page.locator('.side-search').click();
+  // The button of the menu, or the lens of a narrow window; what was looked for is there, and gives way to what is typed.
+  const lens = page.locator('.side-search');
+  await ((await lens.isVisible()) ? lens : page.getByRole('button', { name: either('Search', 'Cerca') })).click();
   await expect(box(page)).toHaveValue('fireball');
   await page.keyboard.type('longsword');
   await expect(box(page)).toHaveValue('longsword');

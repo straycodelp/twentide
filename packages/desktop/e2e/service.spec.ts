@@ -1,51 +1,19 @@
 // One browser at two campaigns of one server, each at its own address.
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
-import { createServer, type AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { bundle } from '../../server/scripts/bundle.ts';
 import { either, expect, openPlayer, test } from './app.ts';
-
-const here = import.meta.dirname;
-const PACK = join(here, '../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json');
-const APP = join(here, '../../app/dist');
-
-async function freePort(): Promise<number> {
-  const server = createServer().listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const { port } = server.address() as AddressInfo;
-  server.close();
-  await once(server, 'close');
-  return port;
-}
+import { startService } from './service/start.ts';
 
 /** The links to two campaigns of a service, and what stops it. */
-async function startService(): Promise<{ readonly links: readonly [string, string], readonly stop: () => Promise<void> }> {
-  const root = await mkdtemp(join(tmpdir(), 'twentide-service-e2e-'));
-  const [data, worker, run] = ['data', 'worker.mjs', 'run.mjs'].map((name) => join(root, name)) as [string, string, string];
-  await mkdir(data);
-  await Promise.all([bundle(join(here, 'service/worker.ts'), worker), bundle(join(here, 'service/run.ts'), run)]);
-  const port = String(await freePort());
-  const child = spawn(process.execPath, [run, data, worker, PACK, APP, port, `http://127.0.0.1:${port}`], { stdio: ['pipe', 'pipe', 'inherit'] });
-  const gone = once(child, 'exit');
-  const [line] = (await Promise.race([once(child.stdout, 'data'), gone.then(() => Promise.reject(new Error('the service ended')))])) as [Buffer];
-  return {
-    links: JSON.parse(line.toString()) as [string, string],
-    stop: async () => {
-      child.stdin.end();
-      await gone;
-      await rm(root, { recursive: true, force: true });
-    },
-  };
+async function startTwoCampaigns(): Promise<{ readonly links: readonly [string, string], readonly stop: () => Promise<void> }> {
+  const { line, stop } = await startService('run.ts', join(import.meta.dirname, 'service/worker.ts'));
+  return { links: JSON.parse(line) as [string, string], stop };
 }
 
 const sheet = (page: Page) => page.locator('.sheet-head');
 
 test('service: one browser plays in two campaigns of one address', async ({ program }) => {
-  const { links, stop } = await startService();
+  const { links, stop } = await startTwoCampaigns();
   try {
     const keep = await openPlayer(program, links[0]);
     await keep.getByLabel(/Il tuo nome|Your name/).fill('Alice');

@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
-import { campaignWithCharacter, either, expect, openSection, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openSection, test, skipWithoutFiles } from './app.ts';
 
 const item = (name: string, desc: string) => ({ kind: 'item', text: { en: { name, desc } }, data: {} });
 const pack = {
@@ -31,6 +31,7 @@ async function addPack(page: Page, choose: (file: string) => Promise<void>): Pro
 }
 
 test('makes: vials brewed, given, and gone at the rest of who made them', async ({ program }) => {
+  skipWithoutFiles();
   const { app, page } = program;
   await campaignWithCharacter(program);
   await addPack(page, (file) => app.evaluate(({ dialog }, path) => {

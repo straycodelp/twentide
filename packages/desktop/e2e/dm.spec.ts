@@ -27,6 +27,8 @@ test('fight: roll initiative, then pass the turn', async ({ program }) => {
   const rows = page.locator('.fighter');
   const grip = rows.first().locator('.grip');
   const first = (await rows.first().innerText()).includes('Goblin') ? 'Goblin' : 'Vex';
+  // Dragging does not scroll the page: both rows are brought in sight.
+  await rows.first().evaluate((row) => row.scrollIntoView({ block: 'center' }));
   const from = (await grip.boundingBox())!;
   const last = (await rows.last().boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);

@@ -1,6 +1,6 @@
 // Items in motion: loot in the stash, one item not identified, giving, coins, and charges rolled at a long rest.
 import type { Locator, Page } from '@playwright/test';
-import { campaignWithCharacter, either, expect, openPlayer, openSection, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openPlayer, openSection, test, openOverview } from './app.ts';
 
 const GIVE = either('Give', 'Dai');
 
@@ -65,6 +65,7 @@ test('items: the stash, identifying, giving and the charges of a long rest', asy
 
   // Charges spent, then a long rest with the die rolled at the table.
   const charges = dm.getByRole('group', { name: /Wand of Magic Missiles|Bacchetta/i }).first();
+  await openOverview(dm);
   await charges.getByRole('spinbutton').fill('5');
   await charges.getByRole('button', { name: either('Spend', 'Spendi') }).click();
   await expect(charges).toContainText('5/ 7');
@@ -80,6 +81,7 @@ test('items: the stash, identifying, giving and the charges of a long rest', asy
   await expect(charges).toContainText('2/ 7');
 
   // Back to the stash, from the character.
+  await dm.getByRole('tab', { name: /Inventario|Inventory/ }).click();
   await item.getByRole('button', { name: GIVE }).click();
   await program.shot('items-give-dm');
   await dm.getByRole('dialog').getByRole('button', { name: GIVE }).click();

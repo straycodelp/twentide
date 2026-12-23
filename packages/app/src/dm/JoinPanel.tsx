@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Smartphone } from 'lucide-react';
-import QRCode from 'qrcode';
 import type { DeskSnapshot } from '@twentide/server/bridge';
 import type { CampaignState } from '@twentide/core';
 import { personId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { Badge, Btn, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { InviteLink } from './InviteLink.tsx';
 import { likelyPlayer } from './likely-player.ts';
 import { PlayerCharacters } from './PlayerCharacters.tsx';
+import { QrImage } from './QrImage.tsx';
+import type { ServerDesk } from './ServerDesk.ts';
 
 const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
@@ -16,17 +18,13 @@ const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
 /** The QR of the address the table listens on; choosing another moves the table there. */
 export function JoinPanel({ joinUrls, listenOn }: { readonly joinUrls: readonly string[], readonly listenOn: (address: string) => void }) {
   const { t } = useI18n();
-  const [image, setImage] = useState('');
   const url = joinUrls[0];
-  useEffect(() => {
-    if (url) void QRCode.toDataURL(url, { margin: 1, width: 320 }).then(setImage);
-  }, [url]);
   if (!url) return <Warning>{t('dm.join.noNetwork')}</Warning>;
   return (
     <Panel className="flex flex-col items-center gap-3 p-5">
       <h3 className="m-0 font-serif text-lg font-semibold">{t('dm.join.title')}</h3>
       <p className="m-0 max-w-xs text-center text-sm text-muted-foreground">{t('dm.join.hint')}</p>
-      {image && <img className="qr block max-w-full rounded-md" src={image} alt={url} data-url={url} />}
+      <QrImage url={url} />
       {joinUrls.length > 1 && (
         <label className={`${LABEL} w-full`}>
           {t('dm.join.address')}
@@ -109,13 +107,14 @@ function Request({ request, state, run, refuse }: {
   );
 }
 
-export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork }: {
+export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork, server }: {
   readonly snapshot: DeskSnapshot
   readonly state: CampaignState
   readonly run: Run
   readonly refuse: (key: string) => void
   readonly listenOn: (address: string) => void
   readonly trustNetwork: () => void
+  readonly server?: ServerDesk | undefined
 }) {
   const { t } = useI18n();
   const devices = Object.values(state.devices).filter((d) => !d.revoked);
@@ -134,7 +133,7 @@ export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork }
       )}
       {snapshot.alerts.suspicious && <Warning>{t('dm.suspicious')}</Warning>}
       <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        <JoinPanel joinUrls={snapshot.joinUrls} listenOn={listenOn} />
+        {server ? <InviteLink url={snapshot.joinUrls[0]} onRenew={() => server.newInvitation()} /> : <JoinPanel joinUrls={snapshot.joinUrls} listenOn={listenOn} />}
         <div className="flex flex-col gap-4">
           <Panel>
             <PanelHeader title={t('dm.waiting.title')} action={snapshot.waiting.length > 0 ? <Badge tone="pending">{snapshot.waiting.length}</Badge> : undefined} />

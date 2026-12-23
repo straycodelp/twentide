@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { campaignWithCharacter, either, expect, openSection, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openSection, test, skipWithoutFiles, openOverview } from './app.ts';
 
 const option = (name: string, ac: number) => ({
   kind: 'option', parent: 'table:trait/forms', text: { en: { name } }, data: {}, rules: { effects: [{ type: 'modifier', target: 'ac', value: ac }] },
@@ -21,6 +21,7 @@ const pack = {
 };
 
 test('features: a form is chosen, replaced for free and taken back', async ({ program }) => {
+  skipWithoutFiles();
   const { app, page } = program;
   await campaignWithCharacter(program);
   const file = join(tmpdir(), `twentide-e2e-forms-${process.pid}.twentide.json`);
@@ -76,6 +77,7 @@ test('features: rage is used from the sheet and changes it', async ({ program })
   await campaignWithCharacter(program, 'Brom', /Barbarian|Barbaro/);
   const { page } = program;
   const uses = page.getByRole('group', { name: either('Rage', 'Ira') }).first();
+  await openOverview(page);
   await expect(uses).toContainText('0/ 2');
 
   await page.getByRole('tab', { name: either('Features', 'Privilegi') }).click();
@@ -85,6 +87,7 @@ test('features: rage is used from the sheet and changes it', async ({ program })
   await program.shot('use-feature');
   await dialog.getByRole('button', { name: either('Use', 'Usa') }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+  await openOverview(page);
   await expect(uses).toContainText('1/ 2');
 
   await page.getByRole('tab', { name: either('Abilities and skills', 'Caratteristiche e abilità') }).click();

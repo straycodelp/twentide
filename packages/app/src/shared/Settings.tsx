@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { LOCALES, UNITS, useI18n, type Locale } from '../i18n/index.ts';
 import { MODES, MOTIONS, SIZES, useAppearance } from '../theme/appearance.tsx';
 import { THEME_IDS } from '../theme/themes.ts';
@@ -8,13 +9,14 @@ import { useContent } from './content-context.ts';
 const LICENCES_SERVED = typeof location !== 'undefined' && location.protocol.startsWith('http');
 
 /** What a device chooses for itself: the language, the units of distance and how the screens look. */
-export function Settings() {
+export function Settings({ children }: { readonly children?: ReactNode }) {
   const { locale, setLocale, unit, setUnit, t } = useI18n();
   const { appearance, set } = useAppearance();
   const { attribution } = useContent();
   return (
     <section className="mx-auto flex w-full max-w-3xl flex-col gap-6">
       <PageHeader title={t('dm.tab.settings')} />
+      {children}
       <Panel className="flex flex-col gap-5 p-5">
         <Choice label={t('common.language')} value={locale} options={Object.keys(LOCALES) as Locale[]} name={(l) => l.toUpperCase()} onChange={setLocale} />
         <Choice label={t('common.units')} value={unit} options={UNITS} name={(u) => t(u === 'ft' ? 'common.unitFeet' : 'common.unitMetres')} onChange={setUnit} hint={t('common.unitsHint')} />

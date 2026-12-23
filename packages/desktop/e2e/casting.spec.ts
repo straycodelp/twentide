@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { campaignWithCharacter, either, expect, openPlayer, openSection, test, type Program } from './app.ts';
+import { campaignWithCharacter, either, expect, openPlayer, openSection, test, type Program, deskState, deskSubmit, skipWithoutFiles, openOverview } from './app.ts';
 
 const trait = (name: string, effects: readonly unknown[], data: Record<string, unknown>) => ({ kind: 'trait', text: { en: { name } }, data, rules: { effects } });
 
@@ -22,6 +22,7 @@ const packWith = (spells: readonly string[]) => ({
 
 /** A campaign with the pack added and Ivo the Comet on the screen. */
 async function openComet(program: Program, className?: RegExp, spells: readonly string[] = ['bless']): Promise<void> {
+  skipWithoutFiles();
   const { app, page } = program;
   await campaignWithCharacter(program);
   const file = join(tmpdir(), `twentide-e2e-casting-${process.pid}.twentide.json`);
@@ -79,11 +80,8 @@ test('casting: a spell two things give has one row, which says where it comes fr
 test('casting: a paladin casts the smite a feature gives, with its free use and then with a slot', async ({ program }) => {
   const { page } = program;
   await campaignWithCharacter(program, 'Aldo', /^(Paladin|Paladino)$/);
-  await page.evaluate(async () => {
-    const { twentide } = window as unknown as { twentide: { snapshot(): Promise<{ view: { state: { characters: Record<string, unknown> } } }>, submit(type: string, args: object): Promise<unknown> } };
-    const [character] = Object.keys((await twentide.snapshot()).view.state.characters);
-    await twentide.submit('gainLevel', { character, class: 'srd52:class/paladin', hp: 'average' });
-  });
+  const [character] = Object.keys((await deskState(page)).characters);
+  await deskSubmit(page, 'gainLevel', { character, class: 'srd52:class/paladin', hp: 'average' });
   await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
   await page.getByRole('radio', { name: either('Ready', 'Pronti') }).click();
   const smite = page.getByRole('button', { name: /^(Cast|Lancia) (Divine Smite|Punizione divina)$/i });
@@ -94,10 +92,15 @@ test('casting: a paladin casts the smite a feature gives, with its free use and 
   await program.shot('casting-given');
   await panel.getByRole('radio', { name: /^(A use of|Un utilizzo di)/ }).check();
   await panel.getByRole('button', { name: either('Cast', 'Lancia') }).click();
+  // A narrow sheet keeps the counters in a tab of its own.
+  await openOverview(page);
   await expect(uses).toContainText('1/ 1');
+  await page.getByRole('tab', { name: either('Spells', 'Incantesimi') }).click();
+  await page.getByRole('radio', { name: either('Ready', 'Pronti') }).click();
   await smite.click();
   await panel.getByRole('radio', { name: /slot/i }).first().check();
   await panel.getByRole('button', { name: either('Cast', 'Lancia') }).click();
+  await openOverview(page);
   await expect(page.getByRole('group', { name: /(Level|Livello) 1: 1 (of|su) 2/ })).toBeVisible();
 
   // From the feature: its use is picked, and with none left nothing else is spent in its place.
@@ -289,7 +292,7 @@ test('grant: a player asks for a feat and the DM approves', async ({ program }) 
   await program.shot('grant-ask', player);
   await dialog.getByRole('button', { name: either('Ask the DM', 'Chiedi al DM') }).click();
 
-  await dm.locator('.menu-item', { hasText: /Richieste|Requests/ }).click();
+  await openSection(dm, /Richieste|Requests/);
   await expect(dm.getByText(/taught by the druid/)).toBeVisible();
   await program.shot('grant-request');
   await dm.getByRole('button', { name: /^(Approva|Approve)/ }).click();

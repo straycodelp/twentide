@@ -1,0 +1,24 @@
+// One build is served to everybody: the address of the page says which app it is.
+
+export type Route =
+  | { readonly app: 'program' }
+  | { readonly app: 'player' }
+  | { readonly app: 'signIn' }
+  | { readonly app: 'account' }
+  | { readonly app: 'dm', readonly slug: string };
+
+export const SIGN_IN_PAGE = '/sign-in';
+export const ACCOUNT_PAGE = '/campaigns';
+const CAMPAIGN = /^\/c\/([0-9a-f]{32})\/$/;
+
+export const dmPage = (slug: string): string => `/c/${slug}/?dm`;
+
+/** `program`: the page is the PC program's window, which has the bridge. */
+export function routeOf(href: string, program: boolean): Route {
+  if (program) return { app: 'program' };
+  const { pathname, searchParams } = new URL(href);
+  if (pathname === SIGN_IN_PAGE) return { app: 'signIn' };
+  if (pathname === ACCOUNT_PAGE) return { app: 'account' };
+  const slug = CAMPAIGN.exec(pathname)?.[1];
+  return slug !== undefined && searchParams.has('dm') ? { app: 'dm', slug } : { app: 'player' };
+}

@@ -1,5 +1,5 @@
 // Experience points: the setting, points given to the party, a level that falls due, and the share of a fight.
-import { campaignWithCharacter, either, expect, openPlayer, openSection, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openPlayer, openSection, test, deskState, deskSubmit } from './app.ts';
 
 test('experience: the setting, points for the party, the level due, and the sheet', async ({ program }) => {
   await campaignWithCharacter(program);
@@ -41,15 +41,11 @@ test('experience: a fight shares the defeated monsters, one taken out included, 
   await page.getByRole('button', { name: either('Add the monster', 'Aggiungi il mostro') }).click();
   await expect(page.locator('.fight')).toContainText('Goblin Boss');
   // Two more, down: one is then taken out of the order.
-  await page.evaluate(async () => {
-    interface State { readonly combat: { readonly id: string } }
-    const { twentide } = window as unknown as { twentide: { snapshot(): Promise<{ view: { state: State } }>, submit(type: string, args: object): Promise<unknown> } };
-    const combat = (await twentide.snapshot()).view.state.combat.id;
-    const ids = ['cbt_fallen001', 'cbt_fallen002'];
-    await twentide.submit('addCombatant', { combat, combatants: ids.map((id, i) => ({ kind: 'monster', id, name: `Fallen ${i + 1}`, monster: 'srd52:monster/goblin-warrior', ac: 15, maxHp: 10 })), initiative: null });
-    await twentide.submit('damageTargets', { combat, targets: ids.map((combatant) => ({ target: { combatant }, amount: 10 })) });
-    await twentide.submit('removeCombatant', { combat, combatant: ids[0] });
-  });
+  const combat = (await deskState(page)).combat.id;
+  const ids = ['cbt_fallen001', 'cbt_fallen002'];
+  await deskSubmit(page, 'addCombatant', { combat, combatants: ids.map((id, i) => ({ kind: 'monster', id, name: `Fallen ${i + 1}`, monster: 'srd52:monster/goblin-warrior', ac: 15, maxHp: 10 })), initiative: null });
+  await deskSubmit(page, 'damageTargets', { combat, targets: ids.map((combatant) => ({ target: { combatant }, amount: 10 })) });
+  await deskSubmit(page, 'removeCombatant', { combat, combatant: ids[0] });
   await expect(page.locator('.fight')).toContainText('Fallen 2');
   await expect(page.locator('.fight')).not.toContainText('Fallen 1');
 
