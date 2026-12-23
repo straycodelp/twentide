@@ -16,6 +16,12 @@ const OPERATION = /^[\w-]{22}$/;
 /** Sends the email that signs in. `link` is the address to open. */
 export type Mailer = (mail: SignInSecrets) => Promise<void>;
 
+/** A campaign made for a request; `again`: the request had already made it. */
+export interface Made {
+  readonly slug: string
+  readonly again: boolean
+}
+
 export interface ApiOptions {
   readonly database: ServiceDatabase
   readonly signIns: SignIns
@@ -26,9 +32,11 @@ export interface ApiOptions {
   readonly clientOf: (request: IncomingMessage) => string
   /** Counts one more attempt of this client to sign in; false when it made too many. */
   readonly mayTry: (client: string) => boolean
-  readonly create: (input: NewCampaign, maker: Maker) => Promise<{ readonly slug: string }>
+  readonly create: (input: NewCampaign, maker: Maker) => Promise<Made>
   /** Makes a campaign from a backup the account sent. */
-  readonly importBackup: (backup: string, maker: Maker) => Promise<{ readonly slug: string }>
+  readonly importBackup: (backup: string, maker: Maker) => Promise<Made>
+  /** The invitation to a campaign the account plays in, and its player's name; null when it plays in none of that address. */
+  readonly invitation: (slug: string, account: string) => Promise<{ readonly invitation: string, readonly name: string } | null>
   /** The session is over: what it holds open must end. */
   readonly closed: (session: string) => void
 }
@@ -88,17 +96,27 @@ function readName(body: Readonly<Record<string, unknown>>, field: string): strin
   }
 }
 
+/** What to answer when a campaign cannot be reached. */
+function unavailable(error: unknown): unknown {
+  if (!(error instanceof CampaignRefused)) return error;
+  if (error.cause) console.error('a campaign was not opened:', error.cause);
+  return new Refused(503, error.refusal);
+}
+
 export class Api {
   readonly #options: ApiOptions;
   readonly #calls: Readonly<Record<string, (call: Call) => unknown>> = {
     'GET account': (call) => this.#account(call),
     'POST sign-in': (call) => this.#signIn(call),
-    'POST sign-in/code': (call) => this.#enter(call, ({ body, device }) => this.#options.signIns.withCode(readText(body, 'request'), readText(body, 'code'), device)),
+    'POST sign-in/code': (call) => this.#enter(call, (asked) => this.#withCode(asked)),
     'POST sign-in/link': (call) => this.#enter(call, ({ body, device }) => this.#options.signIns.withLink(readText(body, 'token'), device)),
+    'POST sign-in/link/whose': (call) => this.#whose(call),
     'POST sign-out': (call) => this.#signOut(call),
     'POST sessions/close': (call) => this.#closeSessions(call),
     'POST campaigns': (call) => this.#create(call),
     'POST campaigns/import': (call) => this.#import(call),
+    'POST campaigns/invitation': (call) => this.#invitation(call),
+    'POST campaigns/admit-known': (call) => this.#admitKnown(call),
   };
 
   constructor(options: ApiOptions) {
@@ -144,11 +162,27 @@ export class Api {
     if (email === null) throw new Refused(400, 'email');
     this.#try(client);
     const started = await signIns.start(email, client);
-    if (!started) throw new Refused(429, 'tooMany');
+    if (!started) this.#limit(client);
     const { request, mail } = started;
     // Not waited for: how long it takes would tell whether there is an account.
     if (mail) mailer({ ...mail, link: signInLink(origin, mail.link) }).catch((error: unknown) => console.error('the email to sign in was not sent:', error));
     return { request };
+  }
+
+  async #withCode({ body, device, client }: Call): Promise<Entered | null> {
+    const { signIns, database } = this.#options;
+    const request = readText(body, 'request');
+    const found = await signIns.withCode(request, readText(body, 'code'), device);
+    if (!found) database.accounts.record({ action: 'wrongCode', account: signIns.askedBy(request), session: null, client });
+    return found;
+  }
+
+  /** Whose account a link opens, for the page that asks to confirm it. */
+  #whose({ body, client }: Call): unknown {
+    this.#try(client);
+    const email = this.#options.signIns.whose(readText(body, 'token'));
+    if (email === null) throw new Refused(401, 'wrong');
+    return { email };
   }
 
   async #enter(call: Call, enter: (call: Call) => Promise<Entered | null>): Promise<unknown> {
@@ -166,6 +200,7 @@ export class Api {
     return {
       email: account.email,
       campaigns: database.campaignsOf(account.id),
+      playing: database.players.campaignsOf(account.id),
       sessions: database.accounts.sessions(account.id).map((s) => ({ ...s, current: s.id === session })),
     };
   }
@@ -204,25 +239,54 @@ export class Api {
     return this.#make(call, 'importCampaign', (maker) => this.#options.importBackup(backup, maker));
   }
 
-  async #make({ body, signedIn, client }: Call, action: 'createCampaign' | 'importCampaign', make: (maker: Maker) => Promise<{ readonly slug: string }>): Promise<unknown> {
+  async #make({ body, signedIn, client }: Call, action: 'createCampaign' | 'importCampaign', make: (maker: Maker) => Promise<Made>): Promise<unknown> {
     const { session, account } = await signedIn();
     const operation = readText(body, 'operation');
     if (!OPERATION.test(operation)) throw new Refused(400, 'operation');
     try {
-      const { slug } = await make({ account: account.id, operation });
-      this.#options.database.accounts.record({ action, account: account.id, session, client, campaign: slug });
+      const { slug, again } = await make({ account: account.id, operation });
+      if (!again) this.#options.database.accounts.record({ action, account: account.id, session, client, campaign: slug });
       return { slug };
     } catch (error) {
       if (error instanceof TooManyCampaigns) throw new Refused(403, 'campaigns');
       if (error instanceof NoSuchImport) throw new Refused(409, 'backup');
-      if (!(error instanceof CampaignRefused)) throw error;
-      if (error.cause) console.error('a campaign was not made:', error.cause);
-      throw new Refused(503, error.refusal);
+      throw unavailable(error);
     }
   }
 
+  /** The way in to a campaign the account plays in, for a browser that never had its link. */
+  async #invitation({ body, signedIn }: Call): Promise<unknown> {
+    const { account } = await signedIn();
+    const slug = readText(body, 'campaign');
+    let found;
+    try {
+      found = await this.#options.invitation(slug, account.id);
+    } catch (error) {
+      throw unavailable(error);
+    }
+    if (!found) throw new Refused(404, 'campaign');
+    return found;
+  }
+
+  /** The DM says whether a new device of a player's account enters by itself. */
+  async #admitKnown({ body, signedIn, client }: Call): Promise<void> {
+    const { session, account } = await signedIn();
+    const { database } = this.#options;
+    const slug = readText(body, 'campaign');
+    const { admit } = body;
+    if (typeof admit !== 'boolean') throw new Refused(400, 'admit');
+    if (!database.accounts.isDm(slug, account.id)) throw new Refused(404, 'campaign');
+    database.admitKnown(slug, admit);
+    database.accounts.record({ action: admit ? 'admitKnown' : 'askKnown', account: account.id, session, client, campaign: slug });
+  }
+
   #try(client: string): void {
-    if (!this.#options.mayTry(client)) throw new Refused(429, 'tooMany');
+    if (!this.#options.mayTry(client)) this.#limit(client);
+  }
+
+  #limit(client: string): never {
+    this.#options.database.accounts.recordLimit(client);
+    throw new Refused(429, 'tooMany');
   }
 }
 

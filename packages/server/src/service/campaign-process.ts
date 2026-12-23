@@ -2,11 +2,12 @@
 // other table. The service starts it, sends it connections over a local socket, and stops it.
 import { join } from 'node:path';
 import type { Connection } from '@twentide/core';
+import type { Vouched } from '@twentide/table';
 import { Desk, type Reach } from '../desk.ts';
 import { joinUrl, type Host } from '../host.ts';
 import { CampaignFiles } from './campaign-files.ts';
 import { runCheck } from './check-file.ts';
-import { CONNECTION_HEADER } from './forward.ts';
+import { CONNECTION_HEADER, PERSON_HEADER } from './forward.ts';
 import { createHttpServer } from '../http.ts';
 import { readPackFiles } from '../packs.ts';
 import { serviceSealer } from './keys.ts';
@@ -43,8 +44,8 @@ class SocketReach implements Reach {
     return this.#host !== null;
   }
 
-  accept(connection: Connection): void {
-    void (this.#host ? this.#host.gateway.accept(connection) : connection.close());
+  accept(connection: Connection, vouched: Vouched): void {
+    void (this.#host ? this.#host.gateway.accept(connection, vouched) : connection.close());
   }
 }
 
@@ -91,6 +92,7 @@ async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks
     files: files.forDesk,
     keepAwake: () => () => {},
     lastingInvitation: true,
+    players: (players) => void tell({ t: 'players', players }),
     changed: () => {
       void tellInvitation();
       void tellName();
@@ -105,10 +107,25 @@ async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks
   if (phase !== 'open') console.error(`the campaign did not open: ${failure?.detail ?? phase}`);
   const dm = new DmChannel(desk, { folder: dir, done: (by, action) => void tell({ t: 'done', by, action }) });
   channel = dm;
+  /** Lets in a device of a player whose account the service knows. */
+  const admit = async (device: string, person: string, by: string): Promise<void> => {
+    try {
+      if (await desk.admitKnown(device, person)) await tell({ t: 'done', by, action: 'admitDevice' });
+    } catch (error) {
+      console.error('a device of a player was not admitted, and waits for the DM:', error);
+    }
+  };
   const server = createHttpServer({
     appDir: null,
     isOpen: () => reach.isOpen,
-    onConnection: (connection) => reach.accept(connection),
+    onConnection: (connection, { headers }) => {
+      const by = String(headers[CONNECTION_HEADER] ?? '');
+      const known = headers[PERSON_HEADER];
+      reach.accept(connection, {
+        joined: (person, name) => void tell({ t: 'player', by, person, name }),
+        ...(typeof known === 'string' && { admit: (device: string) => admit(device, known, by) }),
+      });
+    },
     onDm: (screens, { headers }) => dm.accept(screens, String(headers[CONNECTION_HEADER] ?? '')),
     onRequest: (request, response) => void files.answer(request, response),
   });

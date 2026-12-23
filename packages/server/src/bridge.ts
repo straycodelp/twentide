@@ -25,10 +25,10 @@ export interface BackupStatus {
   readonly failed: boolean
 }
 
-/** A backup the DM picked, to confirm before it replaces the campaign. */
 /** A backup sent to make a campaign from, always a new table. */
 export type PickedCampaign = Omit<PickedBackup, 'newKeys'>;
 
+/** A backup the DM picked, to confirm before it replaces the campaign. */
 export interface PickedBackup {
   /** What confirms it. */
   readonly id: string

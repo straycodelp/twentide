@@ -27,6 +27,7 @@ import { openDeviceStore, type DeviceStore } from './device-store.ts';
 import { History, useDueSaves, useSaves } from './History.tsx';
 import { Journal } from './Journal.tsx';
 import { parseHash, type Invitation } from './join.ts';
+import { ACCOUNT_PAGE } from '../route.ts';
 import { folderOf } from './page.ts';
 import { PlayerSession } from './session.ts';
 
@@ -75,7 +76,7 @@ export function PlayerApp() {
     case 'loading':
       return <Status>{t('common.loading')}</Status>;
     case 'noLink':
-      return <Status>{t('join.noLink')}</Status>;
+      return folderOf(location.href) === '/' ? <Status>{t('join.noLink')}</Status> : <NoLinkOnServer />;
     case 'badLink':
       return <Status>{t('join.badLink')}</Status>;
     case 'name':
@@ -83,6 +84,19 @@ export function PlayerApp() {
     case 'session':
       return <Table session={start.session} />;
   }
+}
+
+/** On a server a player may have an account, which knows their campaigns. */
+function NoLinkOnServer() {
+  const { t } = useI18n();
+  return (
+    <Gate>
+      <p>{t('web.join.noLink')}</p>
+      <Btn variant="primary" onClick={() => location.assign(ACCOUNT_PAGE)}>
+        {t('web.campaigns.title')}
+      </Btn>
+    </Gate>
+  );
 }
 
 /** `known` is the name given at another table from this address. */
@@ -365,7 +379,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
       {section === 'journal' && <Journal journal={view.journal} />}
       {section === 'requests' && <Requests session={session} names={namesOf(view)} />}
       {section === 'history' && <History view={view} session={session} />}
-      {section === 'settings' && <Settings />}
+      {section === 'settings' && <Settings>{folderOf(location.href) !== '/' && <AccountLink />}</Settings>}
     </Shell>
     <SearchWindow
       open={searching}
@@ -406,6 +420,19 @@ function OwnCharacter({ character, session, party, combat, waiting, experience }
         play={sheet && <PlayControls character={character} sheet={sheet} disabled={!online} send={send} />}
       />
     </div>
+  );
+}
+
+/** To the player's campaigns, and to signing in for who has not: this device is then known as theirs. */
+function AccountLink() {
+  const { t } = useI18n();
+  return (
+    <Panel className="flex flex-col gap-2 p-5">
+      <a href={ACCOUNT_PAGE} className="self-start underline">
+        {t('web.campaigns.title')}
+      </a>
+      <p className="m-0 text-sm text-muted-foreground">{t('web.account.playerHint')}</p>
+    </Panel>
   );
 }
 

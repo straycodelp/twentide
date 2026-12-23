@@ -1,19 +1,20 @@
 // Many campaigns behind one server. The service serves the app, knows which campaigns there are and passes each
 // connection on to the process of its campaign; it opens none of their data itself.
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, BlockList } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
-import { pageHandler, pathOf, DM_PATH, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
+import { pageHandler, pathOf, refuseUpgrade, DM_PATH, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
 import type { Access, SignedIn } from './accounts.ts';
-import { Api, API_PATH, type Mailer } from './api.ts';
+import { Api, API_PATH, type Made, type Mailer } from './api.ts';
 import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
+import type { Player } from './players.ts';
 import { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
 import { ServiceDatabase, TooManyCampaigns, type Maker } from './database.ts';
-import { forwardUpgrade, refuseUpgrade } from './forward.ts';
+import { forwardUpgrade } from './forward.ts';
 import { accountsSecret, campaignKeys, type ServiceKey } from './keys.ts';
 import { takeLock, type Lock } from './lock.ts';
 import { Imports } from './imports.ts';
@@ -92,6 +93,10 @@ export interface CreatedCampaign {
 export const DATABASE_FILE = 'service.db';
 /** The app's page of the account, which sends to sign in who is not. */
 const ACCOUNT_PATH = '/campaigns';
+/** Where the campaigns are, in the service's data. */
+const CAMPAIGNS_DIR = 'campaigns';
+/** In the folder of a campaign until it is recorded. */
+const MAKING_FILE = 'making';
 const SLUG_BYTES = 16;
 /** How long a connection that is over is still known: what was asked on it may be done after. */
 const REMEMBERED_MS = 60_000;
@@ -101,11 +106,8 @@ const CAMPAIGN_SOCKET = new RegExp(`^/c/([^/]+)(${TABLE_PATH}|${DM_PATH})$`);
 /** The address of a campaign, and what is asked for there. */
 const CAMPAIGN_PAGE = /^\/c\/([^/]*)(\/.*)?$/;
 
-/** A connection the service lets through: to which campaign, and, of a DM, whose it is. */
-interface Admitted {
-  readonly slug: string
-  readonly dm: SignedIn | null
-}
+/** A connection the service lets through: to which campaign, as whom, and whose it is, which of a player may not be known. */
+type Admitted = { readonly slug: string } & ({ readonly as: 'dm', readonly who: SignedIn } | { readonly as: 'player', readonly who: SignedIn | null });
 
 export class Service {
   readonly #options: ServiceOptions;
@@ -125,8 +127,8 @@ export class Service {
   readonly #accountCampaigns: number;
   readonly #api: Api;
   /** The campaigns being made, by who asked. */
-  readonly #making = new Map<string, Promise<{ readonly slug: string }>>();
-  /** The open connections of the DMs. */
+  readonly #making = new Map<string, Promise<CreatedCampaign>>();
+  /** The open connections of the DMs. A player's device is admitted in its own right, and stays when a session ends. */
   readonly #dms = new Map<Duplex, { readonly slug: string, readonly dm: SignedIn }>();
   /** Who is behind each of them, by the name its campaign knows it by. */
   readonly #known = new Map<string, Omit<Access, 'action'>>();
@@ -161,6 +163,7 @@ export class Service {
       },
       create: (input, maker) => this.#makeOnce(maker, () => this.create(input, maker)),
       importBackup: (backup, maker) => this.#makeOnce(maker, () => this.#imports.use(maker.account, backup, ({ path, name }) => this.create({ name, backup: path }, maker))),
+      invitation: (slug, account) => this.#invitationFor(slug, account),
       closed: (session) => this.#endDms((dm) => dm.session === session),
     });
     this.#imports = new Imports({ folder: join(options.dir, 'imports'), worker: options.worker, keys: options.keys, packs: options.packs, code: options.code, limits });
@@ -197,6 +200,7 @@ export class Service {
     try {
       database = new ServiceDatabase(join(options.dir, DATABASE_FILE));
       database.useKeys(options.keys.map((k) => k.id));
+      clearUnmade(join(options.dir, CAMPAIGNS_DIR), database);
       return new Service(options, lock, database);
     } catch (error) {
       database?.close();
@@ -223,16 +227,27 @@ export class Service {
   }
 
   /** Makes the campaign of a request, or finds the one it already made. */
-  #makeOnce(maker: Maker, make: () => Promise<{ readonly slug: string }>): Promise<{ readonly slug: string }> {
+  #makeOnce(maker: Maker, make: () => Promise<CreatedCampaign>): Promise<Made> {
     const made = this.#database.madeBy(maker);
-    if (made !== null) return Promise.resolve({ slug: made });
+    if (made !== null) return Promise.resolve({ slug: made, again: true });
     const key = `${maker.account}/${maker.operation}`;
     const already = this.#making.get(key);
-    if (already) return already;
+    if (already) return already.then(({ slug }) => ({ slug, again: true }));
     if (!this.#mayMake(maker.account)) return Promise.reject(new TooManyCampaigns('too many campaigns'));
     const making = make().finally(() => this.#making.delete(key));
     this.#making.set(key, making);
-    return making;
+    return making.then(({ slug }) => ({ slug, again: false }));
+  }
+
+  /** The way in for an account that plays in the campaign, on a device that may not have it. */
+  async #invitationFor(slug: string, account: string): Promise<{ readonly invitation: string, readonly name: string } | null> {
+    const { players } = this.#database;
+    if (!players.of(slug, account)) return null;
+    const { invitation, release } = await this.#campaigns.hold(slug);
+    release();
+    // Read again: opening, the campaign says who its players are.
+    const player = players.of(slug, account);
+    return player && invitation !== null ? { invitation, name: player.name } : null;
   }
 
   /** Whether `account` may have one more campaign. */
@@ -246,10 +261,12 @@ export class Service {
     const slug = randomBytes(SLUG_BYTES).toString('hex');
     const dir = this.#dirOf(slug);
     mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, MAKING_FILE), '');
     try {
       const { invitation, release } = await this.#campaigns.hold(slug, { create: input });
       if (invitation === null) throw new Error('the campaign was made and is not open');
       this.#database.addCampaign(slug, input.name, new Date(), maker);
+      unmark(dir);
       release();
       return { slug, invitation };
     } catch (error) {
@@ -275,7 +292,7 @@ export class Service {
   }
 
   #dirOf(slug: string): string {
-    return join(this.#options.dir, 'campaigns', slug);
+    return join(this.#options.dir, CAMPAIGNS_DIR, slug);
   }
 
   #startWorker(slug: string, create: NewCampaign | null, limits: WorkerLimits & CheckLimits): WorkerProcess {
@@ -303,12 +320,22 @@ export class Service {
   #told(slug: string, told: Told): void {
     try {
       if (told.t === 'name') return this.#database.nameCampaign(slug, told.name);
+      if (told.t === 'players') return this.#database.players.keep(slug, told.players);
       const who = this.#known.get(told.by);
-      if (who?.campaign === slug) this.#database.accounts.record({ ...who, action: told.action });
+      if (who?.campaign !== slug) return;
+      if (told.t === 'player') this.#playing(slug, who, told);
+      else this.#database.accounts.record({ ...who, action: told.action });
     } catch (error) {
       // The name is told again at the next opening.
       console.error(`campaign ${slug}: what it said was not written:`, error);
     }
+  }
+
+  /** An admitted device of a player is signed in: from now on the account is theirs here. A DM looking at it is not. */
+  #playing(slug: string, who: Omit<Access, 'action'>, player: Player): void {
+    const { accounts, players } = this.#database;
+    if (who.account === null || who.session === null || !accounts.stillOpen(who.session) || accounts.isDm(slug, who.account)) return;
+    if (players.tie(slug, who.account, player)) accounts.record({ ...who, action: 'playCampaign' });
   }
 
   /** The app is the same everywhere: under a campaign's address its files are asked for there. */
@@ -375,10 +402,20 @@ export class Service {
     // A browser's connection must come from a page of the service; the players' apps send no Origin.
     const { origin } = request.headers;
     if (origin !== this.#options.origin && !(origin === undefined && path === TABLE_PATH)) return 403;
-    if (path === TABLE_PATH) return { slug, dm: null };
+    if (path === TABLE_PATH) return { slug, as: 'player', who: await this.#playerSignedIn(request) };
     const dm = await this.#signIns.signedIn(request.headers.cookie);
     if (!dm) return 401;
-    return this.#database.accounts.isDm(slug, dm.account.id) ? { slug, dm } : 404;
+    return this.#database.accounts.isDm(slug, dm.account.id) ? { slug, as: 'dm', who: dm } : 404;
+  }
+
+  /** Whose account a player is signed in to. A player needs none, so nothing here refuses them. */
+  async #playerSignedIn(request: IncomingMessage): Promise<SignedIn | null> {
+    try {
+      return await this.#signIns.signedIn(request.headers.cookie);
+    } catch (error) {
+      console.error('the account of a player was not read:', error);
+      return null;
+    }
   }
 
   /** The DM who sends or takes a file. Until it is over, its connection ends with the session. */
@@ -407,12 +444,16 @@ export class Service {
     socket.once('close', () => this.#connections.delete(socket));
     const client = this.#clientOf(request);
     const refused = this.#clients.enter(client, Date.now());
-    if (refused !== null) return refuseUpgrade(socket, refused);
+    if (refused !== null) {
+      this.#database.accounts.recordLimit(client);
+      return refuseUpgrade(socket, refused);
+    }
     socket.once('close', () => this.#clients.leave(client));
     const admitted = await this.#admit(request);
     if (socket.destroyed) return;
     if (typeof admitted === 'number') return refuseUpgrade(socket, admitted);
-    const { slug, dm } = admitted;
+    const { slug, who: signedIn } = admitted;
+    const dm = admitted.as === 'dm' ? admitted.who : null;
     if (dm) {
       // It may have been closed while it was read; from here on, closing it ends this too.
       if (!this.#database.accounts.stillOpen(dm.session)) return refuseUpgrade(socket, 401);
@@ -427,20 +468,54 @@ export class Service {
       else if (error.cause) console.error(`campaign ${slug}:`, error.cause);
       return refuseUpgrade(socket, error instanceof CampaignRefused ? 503 : 500);
     }
-    const who = dm && { account: dm.account.id, session: dm.session, client, campaign: slug };
+    const who = signedIn && { account: signedIn.account.id, session: signedIn.session, client, campaign: slug };
     const record = (action: 'openCampaign' | 'leaveCampaign'): void => {
-      if (who) this.#database.accounts.record({ ...who, action });
+      if (who && dm) this.#database.accounts.record({ ...who, action });
     };
     const connection = randomBytes(SLUG_BYTES).toString('hex');
     if (who) this.#known.set(connection, who);
     try {
       if (socket.destroyed) return;
       record('openCampaign');
-      await forwardUpgrade(request, socket, head, hold.socket, dm ? DM_PATH : TABLE_PATH, connection);
+      const person = signedIn && !dm ? this.#knownPlayer(slug, signedIn) : null;
+      await forwardUpgrade(request, socket, head, hold.socket, dm ? DM_PATH : TABLE_PATH, { connection, person });
       record('leaveCampaign');
     } finally {
       hold.release();
       setTimeout(() => this.#known.delete(connection), REMEMBERED_MS).unref();
+    }
+  }
+
+  /** The player whose new devices enter by themselves, when this account is one and the DM lets them. */
+  #knownPlayer(slug: string, { session, account }: SignedIn): string | null {
+    const { accounts, players } = this.#database;
+    return this.#database.admitsKnown(slug) && accounts.stillOpen(session) ? (players.of(slug, account.id)?.person ?? null) : null;
+  }
+}
+
+/** The campaign is recorded: one still marked is seen to at the next start. */
+function unmark(dir: string): void {
+  try {
+    rmSync(join(dir, MAKING_FILE), { force: true });
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+/** Takes away what a service that was killed was making: only folders it marked, and never one that is recorded. */
+function clearUnmade(dir: string, database: ServiceDatabase): void {
+  if (!existsSync(dir)) return;
+  for (const slug of readdirSync(dir)) {
+    const folder = join(dir, slug);
+    if (!existsSync(join(folder, MAKING_FILE))) continue;
+    if (database.hasCampaign(slug)) unmark(folder);
+    else {
+      try {
+        rmSync(folder, { recursive: true, force: true });
+      } catch (error) {
+        // Such as its process, not yet gone: the next start tries again.
+        console.error(error);
+      }
     }
   }
 }

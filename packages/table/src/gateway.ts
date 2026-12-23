@@ -150,6 +150,17 @@ export interface WaitingRequest {
   readonly code: string
 }
 
+/** What whoever passes a connection on knows of the person behind it. */
+export interface Vouched {
+  /**
+   * Has the DM's side admit a device that asks to join, when it is known to be of one of the players. Never rejects:
+   * one that is not admitted waits for the DM like any other. Absent when nobody knows whose it is.
+   */
+  readonly admit?: (device: Key) => Promise<void>
+  /** A device of this player is on the connection, now admitted. */
+  readonly joined: (person: PersonId, name: string) => void
+}
+
 /** The hashes of the packs a view pins. */
 const packsOf = (v: View): string[] => Object.values(v.kind === 'dm' ? v.state.campaign.packs : v.campaign.packs);
 
@@ -173,10 +184,11 @@ class Session {
   readonly alive: Keepalive
   /** Grants and revocations presented to the gateway do not change while it runs. */
   readonly isDm: boolean
+  readonly vouched: Vouched | null
   admitted: boolean
   last: View | null = null
 
-  constructor(channel: Channel, connection: Connection, hello: Hello, admitted: boolean, isDm: boolean, clock: Clock, onDrop: () => void) {
+  constructor(channel: Channel, connection: Connection, hello: Hello, admitted: boolean, isDm: boolean, clock: Clock, vouched: Vouched | null, onDrop: () => void) {
     this.id = toBase64Url(channel.remoteStatic);
     this.key = hello.key;
     this.channel = channel;
@@ -185,6 +197,7 @@ class Session {
     this.name = hello.name ?? '';
     this.admitted = admitted;
     this.isDm = isDm;
+    this.vouched = vouched;
     this.alive = keepalive(clock, () => this.send({ t: 'ping' }), () => this.queue.drop());
   }
 
@@ -325,10 +338,10 @@ export class Gateway {
   }
 
   /** Runs one connection to its end. Never throws. */
-  async accept(connection: Connection): Promise<void> {
+  async accept(connection: Connection, vouched: Vouched | null = null): Promise<void> {
     let session: Session | null = null;
     try {
-      session = await this.#handshake(connection);
+      session = await this.#handshake(connection, vouched);
       if (session) await this.#serve(session);
     } catch {
       // A malformed or hostile peer: the connection is closed below.
@@ -360,7 +373,7 @@ export class Gateway {
     }
   }
 
-  async #handshake(connection: Connection): Promise<Session | null> {
+  async #handshake(connection: Connection, vouched: Vouched | null): Promise<Session | null> {
     const { key, campaign, random } = this.#options;
     const first = await this.#firstMessage(connection);
     if (!first) return null;
@@ -379,7 +392,7 @@ export class Gateway {
     const id = toBase64Url(noise.remoteStaticKey());
     if (admission === 'member') {
       if (this.#replayed(id, toBase64Url(first.subarray(0, EPHEMERAL_BYTES)))) return null;
-      return this.#memberHandshake(id, connection, noise, hello);
+      return this.#memberHandshake(id, connection, noise, hello, vouched);
     }
     // Strangers with the secret: a bounded number at once, and slower after each abandoned attempt.
     if (this.#halfOpen >= MAX_HALF_OPEN) return null;
@@ -387,7 +400,7 @@ export class Gateway {
     try {
       const delay = await this.#backoff(id);
       if (delay > 0) await this.#options.clock.wait(delay);
-      const session = await this.#complete(connection, noise, hello, admission);
+      const session = await this.#complete(connection, noise, hello, admission, vouched);
       if (!session) this.#abandoned(id);
       return session;
     } catch (error) {
@@ -407,26 +420,28 @@ export class Gateway {
   }
 
   /** A member has one half-open handshake, and a newer one, never a replayed one, replaces it. */
-  async #memberHandshake(id: string, connection: Connection, noise: IKHandshake, hello: Hello): Promise<Session | null> {
+  async #memberHandshake(id: string, connection: Connection, noise: IKHandshake, hello: Hello, vouched: Vouched | null): Promise<Session | null> {
     const older = this.#memberHalfOpen.get(id);
     this.#memberHalfOpen.set(id, connection);
     await older?.close().catch(() => {});
     try {
-      return await this.#complete(connection, noise, hello, 'member');
+      return await this.#complete(connection, noise, hello, 'member', vouched);
     } finally {
       if (this.#memberHalfOpen.get(id) === connection) this.#memberHalfOpen.delete(id);
     }
   }
 
   /** Sends the `Welcome` and waits for the first transport message: before it, nothing of the `Hello` shows. */
-  async #complete(connection: Connection, noise: IKHandshake, hello: Hello, admission: 'member' | 'waiting'): Promise<Session | null> {
+  async #complete(connection: Connection, noise: IKHandshake, hello: Hello, admission: 'member' | 'waiting', vouched: Vouched | null): Promise<Session | null> {
     await connection.send(noise.writeMessage2(utf8Encode(JSON.stringify(await this.#welcome(hello, admission)))));
     const channel = new Channel(connection, noise.transport(), MAX_CLIENT_MESSAGE);
     const raw = await this.#within(channel.receive());
     if (raw === null || parseClientMessage(raw).t !== 'ready') return null;
+    // Before it waits, so the DM is not asked.
+    if (admission === 'waiting' && vouched?.admit) await this.#within(vouched.admit(hello.key));
     const { trust, presented, clock } = this.#options;
     const isDm = canActAsDm(trust, hello.key, presented);
-    const session = new Session(channel, connection, hello, admission === 'member', isDm, clock, () => this.#forget(session));
+    const session = new Session(channel, connection, hello, admission === 'member', isDm, clock, vouched, () => this.#forget(session));
     this.#replaceOlder(session);
     const promoted = await this.#options.table.read((state) => this.#enter(session, state));
     if (promoted) this.#notify();
@@ -463,7 +478,14 @@ export class Gateway {
     const full = this.#viewOf(session, state);
     session.last = full;
     session.send({ t: 'view', view: full, results: [] });
+    this.#tellJoined(session, state);
     return promoted;
+  }
+
+  #tellJoined({ id, vouched }: Session, state: CampaignState): void {
+    const person = deviceOf(state, id)?.person;
+    const member = person === undefined ? undefined : state.members[person];
+    if (person !== undefined && member?.role === 'player') vouched?.joined(person, member.name);
   }
 
   /** A request the DM has not answered in time is closed, as abandoned, so it does not hold a waiting place. */
@@ -685,6 +707,7 @@ export class Gateway {
         this.#forgive();
         waitingChanged = true;
         session.send({ t: 'admitted' });
+        this.#tellJoined(session, state);
       }
       const closing = fact.system?.type === 'epochEnd';
       this.#update(session, fact, state, closing);

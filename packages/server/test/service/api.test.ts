@@ -2,6 +2,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +24,7 @@ let sent: SignInSecrets[];
 let tries: number;
 const closed = vi.fn();
 const create = vi.fn();
+const invitation = vi.fn();
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 1) });
@@ -32,9 +34,10 @@ beforeEach(async () => {
   sent = [];
   tries = 1000;
   closed.mockReset();
-  create.mockReset().mockResolvedValue({ slug: 'made' });
+  create.mockReset().mockResolvedValue({ slug: 'made', again: false });
+  invitation.mockReset().mockResolvedValue(null);
   const signIns = database.signIns({ origin: ORIGIN, secret: 'S'.repeat(43), registration: 'invite', emailsPerDay: EMAILS_PER_DAY });
-  const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => void sent.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported' }), closed });
+  const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => void sent.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, closed });
   server = createServer((request, response) => void api.answer(request, response, (request.url ?? '').slice(API_PATH.length)));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 });
@@ -246,4 +249,46 @@ describe('the limits on signing in', () => {
       later(HOUR_MS);
     }
   });
+});
+
+it('says whose account a link opens, without using it', async () => {
+  await call('POST', 'sign-in', { email: 'sam@example.com' });
+  const token = sent[0]?.link.split('#t=')[1];
+  for (let i = 0; i < 2; i++) expect(await call('POST', 'sign-in/link/whose', { token })).toMatchObject({ status: 200, body: { email: SAM } });
+  expect((await call('POST', 'sign-in/link/whose', { token: 'x' })).status).toBe(401);
+  expect((await call('POST', 'sign-in/link', { token })).status).toBe(200);
+  expect((await call('POST', 'sign-in/link/whose', { token })).status).toBe(401);
+  await call('POST', 'sign-in', { email: 'sam@example.com' });
+  vi.setSystemTime(Date.now() + HOUR_MS);
+  expect((await call('POST', 'sign-in/link/whose', { token: sent.at(-1)?.link.split('#t=')[1] })).status).toBe(401);
+});
+
+it('records wrong codes, and the limits a client met once an hour', async () => {
+  const account = database.accounts.find(SAM)?.id ?? '';
+  const { body } = await call('POST', 'sign-in', { email: SAM });
+  await call('POST', 'sign-in/code', { request: body['request'], code: sent[0]?.code === '000000' ? '000001' : '000000' });
+  expect(database.accounts.accessOf(account)).toMatchObject([{ action: 'wrongCode', session: null, client: '203.0.113.7' }]);
+  tries = 0;
+  const limits = (): number => {
+    const beside = new DatabaseSync(join(dir, 'service.db'), { readOnly: true });
+    const found = beside.prepare("SELECT client FROM access WHERE action = 'limit'").all().length;
+    beside.close();
+    return found;
+  };
+  for (let i = 0; i < 3; i++) expect((await call('POST', 'sign-in', { email: SAM })).status).toBe(429);
+  expect(limits()).toBe(1);
+  await call('POST', 'sign-in', { email: SAM }, { [CLIENT]: '203.0.113.8' });
+  expect(limits()).toBe(2);
+  vi.setSystemTime(Date.now() + HOUR_MS);
+  await call('POST', 'sign-in', { email: SAM });
+  expect(limits()).toBe(3);
+});
+
+it('records a campaign once, also when the same request comes again', async () => {
+  const session = await signIn();
+  const input = { operation: OPERATION, name: 'One', dmName: 'Sam' };
+  await call('POST', 'campaigns', input, session);
+  create.mockResolvedValue({ slug: 'made', again: true });
+  expect(await call('POST', 'campaigns', input, session)).toMatchObject({ status: 200, body: { slug: 'made' } });
+  expect(database.accounts.accessOf(database.accounts.find(SAM)?.id ?? '').filter((a) => a.action === 'createCampaign')).toHaveLength(1);
 });

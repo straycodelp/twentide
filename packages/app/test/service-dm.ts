@@ -148,7 +148,12 @@ export class TestService {
         sockets.push(socket);
         return socket as unknown as RemoteSocket;
       },
-      signedIn: async () => (await this.account(dm.cookie)).status !== 401,
+      standing: async () => {
+        const answer = await this.account(dm.cookie);
+        if (answer.status === 401) return 'signedOut';
+        const { campaigns } = (await answer.json()) as { campaigns: { slug: string }[] };
+        return campaigns.some((c) => c.slug === dm.slug) ? 'dm' : 'notYours';
+      },
       files: {
         pickPack: () => sent<PickedPack>('pack'),
         pickBackup: () => sent<PickedBackup>('backup'),

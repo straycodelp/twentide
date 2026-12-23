@@ -14,10 +14,12 @@ import {
   processCommand,
   removedMonsters,
   toBase64Url,
+  type CampaignState,
   type Clock,
   type Connection,
   type HistoryEntry,
   type Json,
+  type PersonId,
   type RemovedMonster,
   type Random,
   type Storage,
@@ -45,6 +47,8 @@ export interface HostOptions {
   readonly lastingInvitation?: boolean
   /** The invitation was replaced. */
   readonly invitationChanged?: () => void
+  /** Told who the players are at every opening, and each time one comes or goes; before a device of a new one is let in. */
+  readonly players?: (players: readonly PersonId[]) => void
 }
 
 /** Stores the entries, by key. */
@@ -70,6 +74,8 @@ export interface JoinPayload {
 
 /** The link a QR holds: the invitation in the fragment, which no server is sent. */
 export const joinUrl = (page: string, payload: JoinPayload): string => `${page}#j=${toBase64Url(canonicalBytes(payload))}`;
+
+const playersOf = ({ members }: CampaignState): PersonId[] => Object.entries(members).flatMap(([id, { role }]) => (role === 'player' ? [id] : []));
 
 // Connections receive views through the gateway, never the table's own rendering.
 const NO_RENDER: Renderer = { full: () => canonicalBytes(null), update: () => canonicalBytes(null) };
@@ -200,6 +206,18 @@ export class Host {
       // Who was removed still has the link.
       await table.watch((fact) => {
         if (fact.command?.type === 'removeMember' && fact.status === 'accepted') host.newInvitation().catch((error: unknown) => console.error('the invitation was not replaced:', error));
+      });
+    }
+    const { players } = options;
+    if (players) {
+      let { members } = table.state;
+      await table.watch((_fact, state) => {
+        if (state.members === members) return;
+        members = state.members;
+        players(playersOf(state));
+      }, (state) => {
+        members = state.members;
+        players(playersOf(state));
       });
     }
     void host.#serveLocal();

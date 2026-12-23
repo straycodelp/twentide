@@ -18,7 +18,7 @@ export interface WorkerLimits {
 }
 
 /** What the process of a campaign tells that the service writes down. */
-export type Told = FromWorker & { readonly t: 'name' | 'done' };
+export type Told = FromWorker & { readonly t: 'name' | 'done' | 'players' | 'player' };
 
 export class WorkerProcess {
   readonly socket: string;
@@ -69,7 +69,7 @@ export class WorkerProcess {
           this.#invitation = message.invitation;
           return;
         }
-        if (message.t === 'name' || message.t === 'done') return told(message);
+        if (message.t !== 'ready' && message.t !== 'failed') return told(message);
         clearTimeout(late);
         if (message.t === 'failed') return fail(new Error(message.detail));
         this.#watch();

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { DATABASE_FILE, ServiceDatabase, SESSION_COOKIE } from '../../server/src/service/index.ts';
-import { RemoteBridge, type RemoteSocket } from '../src/dm/remote-bridge.ts';
+import { RemoteBridge, type RemoteSocket, type Standing } from '../src/dm/remote-bridge.ts';
 import { newCharacter, newOperation, online, ORIGIN, settled, TestService, type Device, type Dm } from './service-dm.ts';
 
 let running: TestService;
@@ -139,7 +139,7 @@ describe('the DM in a browser', () => {
     expect([bridge.status, sockets.length]).toEqual(['online', 1]);
     beside.exec('ALTER TABLE roles_away RENAME TO roles');
     beside.exec(`DELETE FROM roles WHERE campaign = '${sam.slug}'`);
-    await vi.waitFor(() => expect(bridge.status).not.toBe('online'));
+    await vi.waitFor(() => expect(bridge.status).toBe('notYours'));
     beside.prepare("INSERT INTO roles SELECT ?, id, 'dm' FROM accounts WHERE email = 'sam@example.com'").run(sam.slug);
     beside.close();
     bridge.stop();
@@ -161,8 +161,8 @@ describe('the DM in a browser', () => {
     await online(bridge);
     const beside = new ServiceDatabase(join(running.dir, DATABASE_FILE));
     const { id } = beside.accounts.invite('sam@example.com');
-    const { session = '' } = beside.accounts.accessOf(id).find((a) => a.action === 'openCampaign') ?? {};
-    beside.accounts.closeSession(id, session);
+    const { session } = beside.accounts.accessOf(id).find((a) => a.action === 'openCampaign') ?? {};
+    beside.accounts.closeSession(id, session ?? '');
     await vi.waitFor(() => expect(bridge.status).toBe('signedOut'));
     expect(beside.accounts.accessOf(id)[0]).toMatchObject({ action: 'leaveCampaign', session, campaign: sam.slug });
     beside.close();
@@ -213,6 +213,39 @@ describe('the DM in a browser', () => {
   });
 });
 
+describe('a connection that is refused', () => {
+  /** Connections that never open. */
+  const refused = (standing: () => Promise<Standing>) => {
+    let made = 0;
+    const bridge = new RemoteBridge({
+      connect: () => {
+        made++;
+        return { send: () => {}, close: () => {}, addEventListener: (type: string, listener: (event: unknown) => void) => void (type === 'close' && setTimeout(() => listener({ code: 1006 }))) } as unknown as RemoteSocket;
+      },
+      standing,
+      files: { pickPack: async () => null, pickBackup: async () => null, saveBackup: async () => {} },
+      retryMs: 1,
+      standingMs: 10,
+    });
+    return { bridge, made: () => made };
+  };
+
+  it('is not tried again by who is not the DM any more, or not signed in', async () => {
+    for (const standing of ['notYours', 'signedOut'] as const) {
+      const { bridge, made } = refused(async () => standing);
+      await vi.waitFor(() => expect(bridge.status).toBe(standing));
+      await new Promise((done) => setTimeout(done, 30));
+      expect(made()).toBe(1);
+    }
+  });
+
+  it('is tried again when the server does not say who this is', async () => {
+    const { bridge, made } = refused(() => new Promise(() => {}));
+    await vi.waitFor(() => expect(made()).toBeGreaterThan(2));
+    bridge.stop();
+  });
+});
+
 describe('a call the server does not take', () => {
   /** A server of the test's: `close` ends the connection with a code. */
   function fake() {
@@ -230,7 +263,7 @@ describe('a call the server does not take', () => {
         });
         return { send: (text: string) => void calls.push(text), close: () => {}, addEventListener: (type: string, listener: (event: unknown) => void) => void (listeners[type] = listener) } as unknown as RemoteSocket;
       },
-      signedIn: async () => true,
+      standing: async () => 'dm',
       files: { pickPack: async () => null, pickBackup: async () => null, saveBackup: async () => {} },
       retryMs: 1,
     });

@@ -7,14 +7,17 @@ const RETRY_MIN_MS = 500;
 const RETRY_MAX_MS = 10_000;
 /** The server is heard every 15 seconds: past this the connection is dead, whatever the browser says. */
 const SILENCE_MS = 40_000;
+const STANDING_MS = 10_000;
 const ID_BYTES = 16;
 /** How many connections may be lost with the same call unanswered before it is given up: it may be what ends them. */
 const MAX_SENDS = 5;
 /** The codes of a connection closed over what it was sent: not a call, and too big. */
 const NOT_TAKEN: ReadonlySet<number> = new Set([1008, 1009]);
 
-/** `signedOut`: the session is over, and only signing in again helps. */
-export type RemoteStatus = 'connecting' | 'online' | 'offline' | 'signedOut';
+/** `signedOut`: the session is over, and only signing in again helps. `notYours`: the account is not the DM of the campaign any more. */
+export type RemoteStatus = 'connecting' | 'online' | 'offline' | 'signedOut' | 'notYours';
+/** Who this browser is to the campaign, as the service says. */
+export type Standing = 'dm' | 'signedOut' | 'notYours';
 
 /** What this needs of a browser's WebSocket. */
 export type RemoteSocket = Pick<WebSocket, 'send' | 'close' | 'addEventListener'>;
@@ -32,9 +35,11 @@ export interface RemotePorts {
   readonly files: RemoteFiles
   /** Opens a connection to the campaign. */
   readonly connect: () => RemoteSocket
-  /** Whether this browser is still signed in; asked when a connection is refused, since the browser does not say why. */
-  readonly signedIn: () => Promise<boolean>
+  /** Asked when a connection is refused, since the browser does not say why. */
+  readonly standing: () => Promise<Standing>
   readonly retryMs?: number
+  /** How long `standing` may take before the connection is tried again anyway. */
+  readonly standingMs?: number
 }
 
 interface Unanswered {
@@ -203,12 +208,24 @@ export class RemoteBridge implements DeskBridge {
     this.#socket = null;
     clearTimeout(this.#silence);
     this.#tell('offline');
-    // Not known when the server cannot be asked either: it is tried again.
-    const signedIn = opened || (await this.#ports.signedIn().catch(() => true));
+    const standing = opened ? 'dm' : await this.#standing();
     if (this.#stopped) return;
-    if (!signedIn) return this.#end('signedOut');
+    if (standing !== 'dm') return this.#end(standing);
     this.#timer = setTimeout(() => this.#connect(), this.#delay);
     this.#delay = Math.min(RETRY_MAX_MS, this.#delay * 2);
+  }
+
+  /** `dm` also when the server cannot be asked, or does not answer: it is tried again. */
+  async #standing(): Promise<Standing> {
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const given = new Promise<Standing>((done) => (late = setTimeout(() => done('dm'), this.#ports.standingMs ?? STANDING_MS)));
+    try {
+      return await Promise.race([this.#ports.standing(), given]);
+    } catch {
+      return 'dm';
+    } finally {
+      clearTimeout(late);
+    }
   }
 
   #end(status: RemoteStatus): void {

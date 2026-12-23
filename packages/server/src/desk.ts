@@ -2,7 +2,7 @@
 // Whoever runs it brings the screens and what belongs to the machine: see DeskOptions.
 import { existsSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { commandKey, toBase64Url, type AnyPack, type CommandKey, type HistoryEntry, type LogPoint, type RemovedMonster, type TableClient } from '@twentide/core';
+import { commandKey, toBase64Url, type AnyPack, type CommandKey, type HistoryEntry, type LogPoint, type PersonId, type RemovedMonster, type TableClient } from '@twentide/core';
 import { BackupFolder } from './backup-folder.ts';
 import { BACKUP_SUFFIX, backupBeforeUpdate, backupName, inspectBackup, prepareRestore, writeBackup, type BackupInfo } from './backup.ts';
 import type { DeskSnapshot, LoadedPack, PickedBackup, PickedPack } from './bridge.ts';
@@ -60,6 +60,8 @@ const RESTORED_KEY = 'restored';
 const RESTORED_BYTES = 16;
 /** How long stopping waits for the change being made: less than the service waits for a campaign's process. */
 const STOP_WAIT_MS = 10_000;
+/** The devices a player may have before a new one waits for the DM, also when it is known to be theirs. */
+export const KNOWN_DEVICES_MAX = 10;
 
 export interface DeskOptions {
   /** The folder of the campaign's database, which exists. */
@@ -77,6 +79,8 @@ export interface DeskOptions {
   keepAwake(): () => void
   /** The snapshot changed. */
   changed(): void
+  /** Who the players are: at every opening of the table, and each time one comes or goes. */
+  players?(players: readonly PersonId[]): void
 }
 
 export class Desk {
@@ -198,6 +202,18 @@ export class Desk {
   refuse(key: unknown): void {
     if (typeof key !== 'string') throw new Error('a device key is a string');
     this.#host?.gateway.refuse(key);
+  }
+
+  /**
+   * Admits a device known to be of `person` without asking the DM, as one of the DM's commands. False when it is for
+   * the DM to say: they are not a player here, or have many devices already.
+   */
+  async admitKnown(device: string, person: PersonId): Promise<boolean> {
+    const dm = this.#dm;
+    const { members = {}, devices = {} } = this.#host?.table.state ?? {};
+    if (!dm || !Object.hasOwn(members, person) || members[person]?.role !== 'player') return false;
+    if (Object.values(devices).filter((d) => d.person === person && !d.revoked).length >= KNOWN_DEVICES_MAX) return false;
+    return whenAnswered(dm, commandKey(await dm.submit('admitDevice', { device, person })));
   }
 
   /** Replaces the invitation: the links given until now admit nobody new. Asked again as the same `operation`, it is done once. */
@@ -439,7 +455,7 @@ export class Desk {
     const storage = this.#requireStorage();
     const { dir, packs, sealer, code, reach, keepAwake, lastingInvitation = false } = this.#options;
     await backupBeforeUpdate(storage, dir);
-    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code, lastingInvitation, invitationChanged: () => this.#changed() });
+    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code, lastingInvitation, invitationChanged: () => this.#changed(), players: (players) => this.#options.players?.(players) });
     // Held from here, so that what fails next still stops it.
     this.#host = host;
     await reach.open(host, () => this.#changed());

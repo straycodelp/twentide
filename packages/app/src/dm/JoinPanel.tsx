@@ -4,7 +4,7 @@ import type { DeskSnapshot } from '@twentide/server/bridge';
 import type { CampaignState } from '@twentide/core';
 import { personId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
-import { Badge, Btn, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
+import { Badge, Btn, PageHeader, Panel, PanelHeader, Switch, Warning } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 import { InviteLink } from './InviteLink.tsx';
 import { likelyPlayer } from './likely-player.ts';
@@ -107,6 +107,27 @@ function Request({ request, state, run, refuse }: {
   );
 }
 
+/** Whether a player signed in to their account enters from a new device without being admitted again. */
+function KnownDevices({ server }: { readonly server: ServerDesk }) {
+  const { t } = useI18n();
+  const [failed, setFailed] = useState(false);
+  const change = async (admit: boolean): Promise<void> => {
+    setFailed(false);
+    try {
+      await server.admitKnown(admit);
+    } catch (failure) {
+      console.warn(failure);
+      setFailed(true);
+    }
+  };
+  return (
+    <Panel className="p-4">
+      <Switch checked={server.admitsKnown} onChange={(admit) => void change(admit)} label={t('web.known.label')} description={t('web.known.hint')} />
+      {failed && <Warning className="mt-3">{t('web.problem.failed')}</Warning>}
+    </Panel>
+  );
+}
+
 export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork, server }: {
   readonly snapshot: DeskSnapshot
   readonly state: CampaignState
@@ -133,7 +154,12 @@ export function Players({ snapshot, state, run, refuse, listenOn, trustNetwork, 
       )}
       {snapshot.alerts.suspicious && <Warning>{t('dm.suspicious')}</Warning>}
       <div className="grid items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)]">
-        {server ? <InviteLink url={snapshot.joinUrls[0]} onRenew={() => server.newInvitation()} /> : <JoinPanel joinUrls={snapshot.joinUrls} listenOn={listenOn} />}
+        {server ? (
+          <div className="flex flex-col gap-4">
+            <InviteLink url={snapshot.joinUrls[0]} onRenew={() => server.newInvitation()} />
+            <KnownDevices server={server} />
+          </div>
+        ) : <JoinPanel joinUrls={snapshot.joinUrls} listenOn={listenOn} />}
         <div className="flex flex-col gap-4">
           <Panel>
             <PanelHeader title={t('dm.waiting.title')} action={snapshot.waiting.length > 0 ? <Badge tone="pending">{snapshot.waiting.length}</Badge> : undefined} />

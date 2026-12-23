@@ -185,6 +185,17 @@ export class SignIns {
     return null;
   }
 
+  /** The account that asked with `request`, for the record of access; null when there is none. */
+  askedBy(request: string): string | null {
+    return (this.#sql.get('SELECT a.id FROM sign_ins s JOIN accounts a ON a.email = s.email WHERE s.request = ?', hash(request))?.['id'] as string | undefined) ?? null;
+  }
+
+  /** The address a link signs in, or null when it is over. The link stays good. */
+  whose(link: string): string | null {
+    const found = this.#sql.get("SELECT json_extract(value, '$.email') AS email FROM verifications WHERE identifier = ? AND expiresAt > ?", `magic-link:${hash(link)}`, new Date().toISOString());
+    return (found?.['email'] as string | undefined) ?? null;
+  }
+
   /** Signs in the browser that opened the link of the email. */
   async withLink(link: string, device: string): Promise<Entered | null> {
     const answer = await unlessRefused(this.#auth.api.magicLinkVerify({ query: { token: link }, headers: headersOf({ device }), returnHeaders: true }));

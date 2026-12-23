@@ -2,4 +2,7 @@
 export interface ServerDesk {
   /** Replaces the link that asks to join. */
   newInvitation(): Promise<void>
+  /** A new device of a player's account enters without asking the DM. */
+  readonly admitsKnown: boolean
+  admitKnown(admit: boolean): Promise<void>
 }

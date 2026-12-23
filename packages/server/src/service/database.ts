@@ -3,9 +3,10 @@
 import { DatabaseSync } from 'node:sqlite';
 import { NewerDatabaseError } from '../storage.ts';
 import { Accounts, ACCOUNTS_SCHEMA } from './accounts.ts';
+import { Players, PLAYERS_SCHEMA } from './players.ts';
 import { SignIns, type SignInOptions } from './sign-in.ts';
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 /** How long to wait for another process, such as the operator's commands, to finish writing. */
 const BUSY_MS = 5000;
@@ -14,13 +15,15 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS campaigns (
     slug TEXT PRIMARY KEY,
     created TEXT NOT NULL,
-    name TEXT NOT NULL DEFAULT ''
+    name TEXT NOT NULL DEFAULT '',
+    admitsKnown INTEGER NOT NULL DEFAULT 1
   ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS service_key (
     one INTEGER PRIMARY KEY CHECK (one = 1),
     id TEXT NOT NULL
   );
   ${ACCOUNTS_SCHEMA}
+  ${PLAYERS_SCHEMA}
   CREATE TABLE IF NOT EXISTS creations (
     account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
     operation TEXT NOT NULL,
@@ -65,10 +68,13 @@ export interface CampaignInfo {
   readonly slug: string
   readonly name: string
   readonly created: string
+  /** A new device of an account already playing enters without asking the DM. */
+  readonly admitsKnown: boolean
 }
 
 export class ServiceDatabase {
   readonly accounts: Accounts;
+  readonly players: Players;
   readonly #db: DatabaseSync;
 
   constructor(path: string) {
@@ -79,12 +85,14 @@ export class ServiceDatabase {
         const version = Number((this.#db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version);
         if (version > SCHEMA_VERSION) throw new NewerDatabaseError(`the service database was written by a newer version (schema ${version})`);
         if (version === 1) this.#db.exec("ALTER TABLE campaigns ADD COLUMN name TEXT NOT NULL DEFAULT ''");
+        if (version >= 1 && version <= 3) this.#db.exec('ALTER TABLE campaigns ADD COLUMN admitsKnown INTEGER NOT NULL DEFAULT 1');
         if (version === 2) this.#db.exec(LEAVE_VERSION_2);
         this.#db.exec(SCHEMA);
         if (version === 2) this.#db.exec(ENTER_VERSION_3);
         this.#db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
       });
       this.accounts = new Accounts(this.#db);
+      this.players = new Players(this.#db);
     } catch (error) {
       this.#db.close();
       throw error;
@@ -128,7 +136,17 @@ export class ServiceDatabase {
 
   /** The campaigns `account` is a DM of, the newest first. */
   campaignsOf(account: string): CampaignInfo[] {
-    return this.#db.prepare("SELECT c.slug, c.name, c.created FROM roles r JOIN campaigns c ON c.slug = r.campaign WHERE r.account = ? AND r.role = 'dm' ORDER BY c.created DESC").all(account) as unknown as CampaignInfo[];
+    const found = this.#db.prepare("SELECT c.slug, c.name, c.created, c.admitsKnown FROM roles r JOIN campaigns c ON c.slug = r.campaign WHERE r.account = ? AND r.role = 'dm' ORDER BY c.created DESC").all(account);
+    return found.map((c) => ({ slug: String(c['slug']), name: String(c['name']), created: String(c['created']), admitsKnown: c['admitsKnown'] === 1 }));
+  }
+
+  /** Whether the campaign lets in by itself the new devices of the accounts that play in it. */
+  admitsKnown(slug: string): boolean {
+    return this.#db.prepare('SELECT admitsKnown FROM campaigns WHERE slug = ?').get(slug)?.['admitsKnown'] === 1;
+  }
+
+  admitKnown(slug: string, admits: boolean): void {
+    this.#db.prepare('UPDATE campaigns SET admitsKnown = ? WHERE slug = ?').run(Number(admits), slug);
   }
 
   /**

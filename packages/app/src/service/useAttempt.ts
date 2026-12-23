@@ -1,11 +1,11 @@
 // One thing asked of the service at a time, and what went wrong with it.
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { problemOf, type Problem } from './api.ts';
 
 export function useAttempt() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  const attempt = async (work: () => Promise<void>): Promise<void> => {
+  const attempt = useCallback(async (work: () => Promise<void>): Promise<void> => {
     setBusy(true);
     setProblem(null);
     try {
@@ -15,6 +15,6 @@ export function useAttempt() {
       setProblem(problemOf(failure));
     }
     setBusy(false);
-  };
+  }, []);
   return { busy, problem, attempt, clear: () => setProblem(null) };
 }

@@ -87,7 +87,7 @@ export class DmChannel {
     };
     this.#calls = deskCalls(desk);
     this.#changes = {
-      newInvitation: (id) => desk.newInvitation(id),
+      newInvitation: recorded('newInvitation', (id) => desk.newInvitation(id)),
       addPack: recorded('addPack', (id, picked) => desk.addPack(picked, id)),
       removePack: recorded('removePack', (id, pack) => desk.removePack(pack, id)),
       restoreBackup: recorded('restoreBackup', (id, picked) => desk.restoreBackup(picked, id)),
@@ -129,10 +129,15 @@ export class DmChannel {
     try {
       message = { t: 'answer', id, value: (await this.#run(id, call, args, peer.by)) ?? null };
     } catch (error) {
-      console.error(`the DM's "${call}" failed:`, error);
+      // Only a name of ours is written: the others are whatever was sent.
+      console.error(`the DM's "${this.#knows(call) ? call : 'unknown'}" failed:`, error);
       message = { t: 'failed', id, error: withoutPaths(error instanceof Error ? error.message : String(error), this.#options.folder) };
     }
     this.#send(peer, message);
+  }
+
+  #knows(call: string): boolean {
+    return call === 'submit' || Object.hasOwn(this.#changes, call) || (Object.hasOwn(this.#calls, call) && !NOT_HERE.has(call));
   }
 
   #run(id: string, call: string, args: readonly unknown[], by: string): Promise<unknown> {

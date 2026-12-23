@@ -24,6 +24,8 @@ async function freePort(): Promise<number> {
 export interface Started {
   /** The line the runner wrote once it was ready. */
   readonly line: string
+  /** Gives the runner a line, and returns the one it answers. */
+  readonly ask: (line: string) => Promise<string>
   readonly stop: () => Promise<void>
 }
 
@@ -39,6 +41,11 @@ export async function startService(runner: string, worker: string): Promise<Star
   const [line] = (await Promise.race([once(child.stdout, 'data'), gone.then(() => Promise.reject(new Error('the service ended')))])) as [Buffer];
   return {
     line: line.toString().trim(),
+    ask: async (given) => {
+      const answer = once(child.stdout, 'data') as Promise<[Buffer]>;
+      child.stdin.write(`${given}\n`);
+      return (await answer)[0].toString().trim();
+    },
     stop: async () => {
       child.stdin.end();
       await gone;

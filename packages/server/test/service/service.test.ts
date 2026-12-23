@@ -1,7 +1,8 @@
 // Many campaigns behind one address, each in a process of its own, over real HTTP and WebSocket.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -158,6 +159,20 @@ describe('the service', () => {
     for (const socket of open) socket.close();
   });
 
+  it('lets go of a connection it refused, also when the client keeps its side open', async () => {
+    const socket = connect({ port, host: '127.0.0.1', allowHalfOpen: true });
+    let answer = '';
+    socket.on('data', (part) => (answer += String(part)));
+    socket.on('error', () => {});
+    socket.write('GET /c/x/table HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+    await vi.waitFor(() => expect(answer).toContain('404 Not Found'));
+    // Written to until the other side is gone: a connection only half closed would take it all.
+    await vi.waitFor(() => {
+      if (!socket.destroyed) socket.write('x');
+      expect(socket.destroyed).toBe(true);
+    }, { timeout: 5000, interval: 100 });
+  });
+
   it('limits the attempts to sign in of each address, whatever they are', async () => {
     const attempt = async (path: string, body: unknown, address: string): Promise<number> =>
       (await fetch(`http://127.0.0.1:${port}/api/${path}`, { method: 'POST', headers: { origin: 'https://play.example', 'content-type': 'application/json', 'x-forwarded-for': address }, body: JSON.stringify(body) })).status;
@@ -201,7 +216,14 @@ describe('the service', () => {
     await service.stop();
     await left;
     expect(service.running.size).toBe(0);
+    // What a service killed while it made a campaign leaves; a folder it did not mark is not its to take away.
+    const [unmade, unknown] = ['1'.repeat(32), '2'.repeat(32)];
+    for (const slug of [unmade, unknown]) mkdirSync(dirOf(slug));
+    for (const slug of [unmade, two.slug]) writeFileSync(join(dirOf(slug), 'making'), '');
     await start();
+    expect([unmade, unknown].map((slug) => existsSync(dirOf(slug)))).toEqual([false, true]);
+    expect(existsSync(join(dirOf(two.slug), 'making'))).toBe(false);
+    rmSync(dirOf(unknown), { recursive: true });
     // The invitation just given still holds.
     expect(await ask(two, await dial(two.slug))).toBe('waiting');
     expect([...service.running.keys()]).toEqual([two.slug]);

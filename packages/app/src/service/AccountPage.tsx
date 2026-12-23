@@ -2,12 +2,13 @@
 import { useState } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
-import { dmPage, SIGN_IN_PAGE } from '../route.ts';
+import { dmPage, playerPage, SIGN_IN_PAGE } from '../route.ts';
 import { useTitle } from '../shared/useTitle.ts';
 import { Status } from '../ui/gate.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { Btn, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
-import { createCampaign, newOperation, signOut, type Campaign } from './api.ts';
+import { createCampaign, newOperation, signOut, type Account } from './api.ts';
+import { enterAsPlayer } from './enter.ts';
 import { ImportCampaign } from './ImportCampaign.tsx';
 import { Sessions } from './Sessions.tsx';
 import { Unreachable } from './Unreachable.tsx';
@@ -16,23 +17,46 @@ import { useAttempt } from './useAttempt.ts';
 
 const NAME_MAX = 80;
 
-function CampaignList({ campaigns }: { readonly campaigns: readonly Campaign[] }) {
-  const { t, locale } = useI18n();
-  if (campaigns.length === 0) return <p className="m-0 p-4 text-muted-foreground">{t('web.campaigns.empty')}</p>;
+function CampaignRow({ name, about, disabled = false, onOpen }: { readonly name: string, readonly about: string, readonly disabled?: boolean, readonly onOpen: () => void }) {
+  const { t } = useI18n();
   return (
-    <ul className="m-0 list-none p-0">
-      {campaigns.map((c) => (
-        <li key={c.slug} className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 last:border-b-0">
-          <span className="min-w-0">
-            <span className="block font-medium break-words">{c.name}</span>
-            <span className="block text-sm text-muted-foreground">{t('web.campaigns.created', { date: new Date(c.created).toLocaleDateString(locale) })}</span>
-          </span>
-          <Btn variant="accent" aria-label={t('web.campaigns.openOf', { name: c.name })} onClick={() => location.assign(dmPage(c.slug))}>
-            {t('web.campaigns.open')}
-          </Btn>
-        </li>
-      ))}
-    </ul>
+    <li className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 last:border-b-0">
+      <span className="min-w-0">
+        <span className="block font-medium break-words">{name}</span>
+        <span className="block text-sm break-words text-muted-foreground">{about}</span>
+      </span>
+      <Btn variant="accent" disabled={disabled} aria-label={t('web.campaigns.openOf', { name })} onClick={onOpen}>
+        {t('web.campaigns.open')}
+      </Btn>
+    </li>
+  );
+}
+
+/** The campaigns the account is the DM of, then those it plays in. */
+function CampaignList({ campaigns, playing }: Pick<Account, 'campaigns' | 'playing'>) {
+  const { t, locale } = useI18n();
+  const { busy, problem, attempt } = useAttempt();
+  const none = campaigns.length + playing.length === 0;
+  return (
+    <>
+      {none && <p className="m-0 px-4 pt-4 text-muted-foreground">{t('web.campaigns.empty')}</p>}
+      {problem && <Warning className="m-4">{t(`web.problem.${problem}`)}</Warning>}
+      <ul className="m-0 list-none p-0">
+        {campaigns.map((c) => (
+          <CampaignRow key={`dm:${c.slug}`} name={c.name} about={t('web.campaigns.created', { date: new Date(c.created).toLocaleDateString(locale) })} onOpen={() => location.assign(dmPage(c.slug))} />
+        ))}
+        {playing.map((c) => (
+          <CampaignRow
+            key={`player:${c.slug}`}
+            name={c.name}
+            about={t('web.campaigns.playing', { name: c.player })}
+            disabled={busy}
+            onOpen={() => void attempt(async () => enterAsPlayer(c.slug).then(() => location.assign(playerPage(c.slug))))}
+          />
+        ))}
+      </ul>
+      {playing.length === 0 && <p className="m-0 p-4 text-sm text-muted-foreground">{t('web.campaigns.playingHint')}</p>}
+    </>
   );
 }
 
@@ -86,7 +110,7 @@ export function AccountPage() {
       <PageHeader title={t('web.campaigns.title')} />
       {(problem || failed) && <Warning>{t(`web.problem.${problem ?? 'unreachable'}`)}</Warning>}
       <Panel>
-        <CampaignList campaigns={account.campaigns} />
+        <CampaignList campaigns={account.campaigns} playing={account.playing} />
       </Panel>
       <Panel>
         <PanelHeader title={t('web.campaigns.new')} />

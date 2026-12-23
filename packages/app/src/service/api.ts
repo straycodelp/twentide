@@ -5,6 +5,16 @@ export interface Campaign {
   readonly slug: string
   readonly name: string
   readonly created: string
+  /** A new device of a player's account enters without asking the DM. */
+  readonly admitsKnown: boolean
+}
+
+/** A campaign the account plays in. */
+export interface PlayingIn {
+  readonly slug: string
+  readonly name: string
+  /** Who the account is there. */
+  readonly player: string
 }
 
 export interface Session {
@@ -21,6 +31,7 @@ export interface Session {
 export interface Account {
   readonly email: string
   readonly campaigns: readonly Campaign[]
+  readonly playing: readonly PlayingIn[]
   readonly sessions: readonly Session[]
 }
 
@@ -65,6 +76,8 @@ export async function getAccount(): Promise<Account | null> {
 export const startSignIn = (email: string): Promise<{ readonly request: string }> => ask('sign-in', { email });
 export const signInWithCode = (request: string, code: string): Promise<unknown> => ask('sign-in/code', { request, code });
 export const signInWithLink = (token: string): Promise<unknown> => ask('sign-in/link', { token });
+/** The address of the account a link opens. Asking does not use the link. */
+export const whoseLink = async (token: string): Promise<string> => (await ask<{ readonly email: string }>('sign-in/link/whose', { token })).email;
 export const signOut = (): Promise<unknown> => ask('sign-out', {});
 export const closeSession = (session: string): Promise<unknown> => ask('sessions/close', { session });
 export const closeOtherSessions = (): Promise<unknown> => ask('sessions/close', { others: true });
@@ -74,5 +87,8 @@ export const createCampaign = (operation: string, name: string, dmName: string):
 
 /** Makes a campaign from the backup sent as `backup` (see files.ts), once for each `operation`. */
 export const importCampaign = (operation: string, backup: string): Promise<{ readonly slug: string }> => ask('campaigns/import', { operation, backup });
+/** The link to a campaign the account plays in, as it is now, and the name of the player. */
+export const invitationTo = (campaign: string): Promise<{ readonly invitation: string, readonly name: string }> => ask('campaigns/invitation', { campaign });
+export const setAdmitKnown = (campaign: string, admit: boolean): Promise<unknown> => ask('campaigns/admit-known', { campaign, admit });
 
 export const newOperation = (): string => toBase64Url(crypto.getRandomValues(new Uint8Array(16)));

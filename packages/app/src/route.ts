@@ -13,6 +13,9 @@ const CAMPAIGN = /^\/c\/([0-9a-f]{32})\/$/;
 
 export const dmPage = (slug: string): string => `/c/${slug}/?dm`;
 
+/** The page of a campaign's players, which is also the folder what a device keeps of it goes by. */
+export const playerPage = (slug: string): string => `/c/${slug}/`;
+
 /** `program`: the page is the PC program's window, which has the bridge. */
 export function routeOf(href: string, program: boolean): Route {
   if (program) return { app: 'program' };

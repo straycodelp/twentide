@@ -17,6 +17,9 @@ export const ACCESS_KEPT_MS = 90 * DAY_MS;
 /** How finely the last use of a session is written down. */
 const USED_STEP_MS = HOUR_MS;
 
+/** The clients whose last limit is remembered. */
+const LIMITED_KEPT = 10_000;
+
 const ID_BYTES = 16;
 const EMAIL_MAX = 254;
 const EMAIL = /^[^\s@<>()[\]\\,;:"]+@[^\s@<>()[\]\\,;:"]+\.[^\s@<>()[\]\\,;:"]+$/;
@@ -125,9 +128,10 @@ export interface SessionInfo {
 
 /** An event of the record of access. */
 export interface Access {
-  readonly action: 'signIn' | 'signOut' | 'closeSession' | 'createCampaign' | 'importCampaign' | 'openCampaign' | 'leaveCampaign' | 'downloadBackup' | Recorded
-  readonly account: string
-  readonly session: string
+  readonly action: 'signIn' | 'wrongCode' | 'limit' | 'signOut' | 'closeSession' | 'createCampaign' | 'importCampaign' | 'openCampaign' | 'leaveCampaign' | 'playCampaign' | 'admitKnown' | 'askKnown' | 'downloadBackup' | Recorded
+  /** Null when nobody is signed in, and the address typed has no account. */
+  readonly account: string | null
+  readonly session: string | null
   /** The address, as the limits count it. */
   readonly client: string
   readonly campaign?: string
@@ -145,6 +149,8 @@ const iso = (at: number): string => new Date(at).toISOString();
 export class Accounts {
   readonly #sql: Statements;
   #purged = 0;
+  /** When each client last had a limit recorded. */
+  readonly #limited = new Map<string, number>();
 
   constructor(db: DatabaseSync) {
     this.#sql = new Statements(db);
@@ -207,6 +213,15 @@ export class Accounts {
     const now = Date.now();
     this.#purge(now);
     this.#sql.run('INSERT INTO access (at, action, account, session, client, campaign) VALUES (?, ?, ?, ?, ?, ?)', now, action, account, session, client, campaign ?? null);
+  }
+
+  /** Writes that a client met a limit, once an hour at most: whoever goes on trying does not fill the record. */
+  recordLimit(client: string): void {
+    const now = Date.now();
+    if (now - (this.#limited.get(client) ?? -Infinity) < HOUR_MS) return;
+    if (this.#limited.size >= LIMITED_KEPT) this.#limited.clear();
+    this.#limited.set(client, now);
+    this.record({ action: 'limit', account: null, session: null, client });
   }
 
   /** The events of an account, the latest first. */

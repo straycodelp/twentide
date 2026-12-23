@@ -7,6 +7,7 @@ export { ServiceDatabase, TooManyCampaigns, type CampaignInfo, type Maker } from
 export { accountsSecret, campaignKeys, parseServiceKeys, serviceSealer, type ServiceKey } from './keys.ts';
 export { takeLock, type Lock } from './lock.ts';
 export type { NewCampaign } from './messages.ts';
+export { Players, type Player, type PlayingIn } from './players.ts';
 export { DATABASE_FILE, Service, SERVICE_LIMITS, type CreatedCampaign, type ServiceLimits, type ServiceOptions } from './service.ts';
 export { SESSION_COOKIE, SignIns, type Entered, type Registration, type SignInOptions, type SignInSecrets } from './sign-in.ts';
 export { FILE_NAME_HEADER } from './campaign-files.ts';

@@ -1,12 +1,12 @@
 // Signing in: an email with a code, typed where it was asked for, and a link that any browser may confirm.
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { LanguagePicker } from '../shared/LanguagePicker.tsx';
 import { ACCOUNT_PAGE, SIGN_IN_PAGE } from '../route.ts';
 import { useTitle } from '../shared/useTitle.ts';
 import { Gate } from '../ui/gate.tsx';
 import { Btn, Warning } from '../ui/kit.tsx';
-import { signInWithCode, signInWithLink, startSignIn } from './api.ts';
+import { signInWithCode, signInWithLink, startSignIn, whoseLink } from './api.ts';
 import { useAttempt } from './useAttempt.ts';
 
 const enter = (): void => location.replace(ACCOUNT_PAGE);
@@ -31,10 +31,20 @@ export function SignIn() {
 function ByLink({ token, onAskNew }: { readonly token: string, readonly onAskNew: () => void }) {
   const { t } = useI18n();
   const { busy, problem, attempt } = useAttempt();
+  const [email, setEmail] = useState<string | null>(null);
+  // Said before confirming: a link sent by somebody else would open their account here.
+  const load = useCallback(() => attempt(async () => setEmail(await whoseLink(token))), [attempt, token]);
+  useEffect(() => void load(), [load]);
   return (
     <Gate title={t('web.signIn.title')}>
       <LanguagePicker />
-      {problem === 'wrong' ? <Warning className="text-left">{t('web.signIn.linkOver')}</Warning> : <p>{t('web.signIn.confirm')}</p>}
+      {problem === 'wrong' && <Warning className="text-left">{t('web.signIn.linkOver')}</Warning>}
+      {problem !== 'wrong' && email !== null && (
+        <>
+          <p>{t('web.signIn.confirm')}</p>
+          <p className="font-medium break-all">{email}</p>
+        </>
+      )}
       {problem && problem !== 'wrong' && <Warning className="text-left">{t(`web.problem.${problem}`)}</Warning>}
       {problem === 'wrong' ? (
         <Btn variant="primary" onClick={onAskNew}>
@@ -42,8 +52,8 @@ function ByLink({ token, onAskNew }: { readonly token: string, readonly onAskNew
         </Btn>
       ) : (
         // Opening the link signs nobody in: a mail program that looks at it would use it up.
-        <Btn variant="primary" disabled={busy} onClick={() => void attempt(async () => signInWithLink(token).then(enter))}>
-          {t('web.signIn.confirmButton')}
+        <Btn variant="primary" disabled={busy} onClick={() => void (email === null ? load() : attempt(async () => signInWithLink(token).then(enter)))}>
+          {t(email === null ? 'common.retry' : 'web.signIn.confirmButton')}
         </Btn>
       )}
     </Gate>

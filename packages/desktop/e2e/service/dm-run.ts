@@ -1,7 +1,9 @@
-// A service with one account and no campaign, until its input closes: prints the link that signs it in.
+// A service with one account and no campaign, until its input closes: prints the link that signs it in, then one for
+// each address it is given on a line.
 //   node run.mjs <data> <worker> <pack> <app> <port> <origin>
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { signInLink } from '../../../server/src/service/api.ts';
 import { accountsSecret, DATABASE_FILE, parseServiceKeys, Service, SERVICE_LIMITS, ServiceDatabase } from '@twentide/server/service';
 
@@ -11,7 +13,9 @@ const service = Service.open({ dir, worker, packs: [pack], appDir, origin, keys,
 await service.listen('127.0.0.1', Number(port));
 const database = new ServiceDatabase(join(dir, DATABASE_FILE));
 const signIns = database.signIns({ origin, registration: 'invite', secret: accountsSecret(keys), emailsPerDay: SERVICE_LIMITS.emailsPerDay });
-process.stdout.write(`${signInLink(origin, await signIns.operatorLink('sam@example.com'))}\n`);
+const link = async (email: string): Promise<void> => void process.stdout.write(`${signInLink(origin, await signIns.operatorLink(email))}\n`);
+await link('sam@example.com');
+for await (const email of createInterface(process.stdin)) await link(email);
 database.close();
-process.stdin.resume();
-process.stdin.once('end', () => void service.stop().then(() => process.exit(0)));
+await service.stop();
+process.exit(0);

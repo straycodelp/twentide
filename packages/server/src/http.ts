@@ -1,12 +1,15 @@
 // HTTP: the app's files and the table's WebSocket at /table.
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer, STATUS_CODES, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { MAX_CLIENT_MESSAGE, NOISE_MAX_MESSAGE, type Connection } from '@twentide/core';
 import { socketConnection } from './websocket.ts';
+
+/** How long one that is refused may take to close its side. */
+const REFUSED_LINGER_MS = 1000;
 
 export const TABLE_PATH = '/table';
 /** Where a server takes the DM's screens. */
@@ -38,7 +41,7 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
 export interface HttpOptions {
   /** The built app; null serves no page. */
   readonly appDir: string | null
-  readonly onConnection: (connection: Connection) => void
+  readonly onConnection: (connection: Connection, request: IncomingMessage) => void
   /** False refuses the players' devices; absent, they are taken. */
   readonly isOpen?: () => boolean
   /** Takes the DM's screens; absent, nobody can be the DM from here. Who may was checked before. */
@@ -102,6 +105,13 @@ export function sameOrigin(request: IncomingMessage): boolean {
   }
 }
 
+/** Answers an upgrade that is not made. A client that keeps its side open does not keep the connection. */
+export function refuseUpgrade(socket: Duplex, status: number): void {
+  socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status] ?? ''}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  // Not at once: what it was still sending would take the answer away.
+  setTimeout(() => socket.destroy(), REFUSED_LINGER_MS).unref();
+}
+
 /** Answers with the files of the app; null serves none. */
 export const pageHandler = (appDir: string | null) => (request: IncomingMessage, response: ServerResponse): void => {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -124,7 +134,7 @@ export function createHttpServer(options: HttpOptions): Server {
   server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
     const pathname = pathOf(request);
     if (pathname === null) {
-      socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+      refuseUpgrade(socket, 400);
       return;
     }
     if (onDm && pathname === DM_PATH) {
@@ -132,14 +142,14 @@ export function createHttpServer(options: HttpOptions): Server {
       return;
     }
     if (pathname !== TABLE_PATH || !sameOrigin(request)) {
-      socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
+      refuseUpgrade(socket, 403);
       return;
     }
     if (!isOpen()) {
-      socket.end('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+      refuseUpgrade(socket, 503);
       return;
     }
-    sockets.handleUpgrade(request, socket, head, (ws) => options.onConnection(socketConnection(ws)));
+    sockets.handleUpgrade(request, socket, head, (ws) => options.onConnection(socketConnection(ws), request));
   });
   server.on('close', () => {
     sockets.close();

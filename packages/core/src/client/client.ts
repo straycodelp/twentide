@@ -122,6 +122,8 @@ export class TableClient {
   readonly #inflight = new Set<CommandKey>();
   /** When the table answered each command of the last second: those are recorded, so they count against its limit. */
   #answeredAt: number[] = [];
+  /** Commands of the outbox being saved, by nonce: they are sent once they are. */
+  readonly #unsaved = new Map<string, Promise<void>>();
   #shown: { readonly from: ClientState, readonly shown: Shown } | null = null;
 
   /** Starts from a saved state. A view saved in an older format is converted. */
@@ -315,14 +317,33 @@ export class TableClient {
     const known = this.#state.outbox.find((e) => e.command.id.nonce === nonce)?.command;
     if (known) {
       if (known.type !== type || canonicalJson(known.args as Json) !== canonicalJson(args as Json)) throw new ClientError('idReused', 'another command has this id');
+      await this.#unsaved.get(nonce);
       return known;
     }
     const entry = this.#sign(type, args, options, now, nonce);
     const problem = commandProblem(entry.command);
     if (problem) throw new ClientError(problem, problem === 'tooBig' ? 'the command is too big' : 'the table could not read this command');
-    await this.#set({ ...this.#state, outbox: [...this.#state.outbox, entry] });
+    const saving = this.#keep(entry);
+    this.#unsaved.set(nonce, saving);
+    try {
+      await saving;
+    } finally {
+      this.#unsaved.delete(nonce);
+    }
     this.#enqueue([entry.command]);
     return entry.command;
+  }
+
+  /** Puts a new command in the outbox. One that cannot be saved is taken out: whoever gave it is told it failed. */
+  async #keep(entry: OutboxEntry): Promise<void> {
+    try {
+      await this.#set({ ...this.#state, outbox: [...this.#state.outbox, entry] });
+    } catch (error) {
+      // Another change may have saved it meanwhile. When this cannot be saved either, that is the same failure.
+      await this.#set({ ...this.#state, outbox: this.#state.outbox.filter((e) => e !== entry) }).catch(ignore);
+      this.#changed();
+      throw error;
+    }
   }
 
   /** A command on the confirmed view, or on the point given. */
@@ -340,7 +361,7 @@ export class TableClient {
 
   /** Commands without a final outcome, oldest first: a pending one may have been decided while away. */
   #unanswered(): Command[] {
-    return this.#state.outbox.filter((e) => !e.dropped && (!e.result || e.result.status === 'pending')).map((e) => e.command);
+    return this.#state.outbox.filter((e) => !e.dropped && (!e.result || e.result.status === 'pending') && !this.#unsaved.has(e.command.id.nonce)).map((e) => e.command);
   }
 
   #enqueue(commands: readonly Command[]): void {
