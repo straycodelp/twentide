@@ -11,7 +11,6 @@ import { characterResults, journalResults } from '../shared/own-search.ts';
 import { NOTHING_LOOKED, SearchWindow } from '../shared/SearchWindow.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import { Shell } from '../shared/Shell.tsx';
-import { CAMPAIGNS_PAGE } from '../route.ts';
 import { Gate, Status } from '../ui/gate.tsx';
 import { Btn, Warning } from '../ui/kit.tsx';
 import { Toasts } from '../ui/toasts.tsx';
@@ -19,6 +18,7 @@ import { useTitle } from '../shared/useTitle.ts';
 import { HistoryList, Requests } from './Activity.tsx';
 import { Restore } from './Backups.tsx';
 import { MovedCampaign } from './MovedCampaign.tsx';
+import { AllCampaigns, SignedInAs } from './CampaignAccount.tsx';
 import { CampaignSettings } from './CampaignSettings.tsx';
 import { Characters } from './Characters.tsx';
 import { Encounters } from './Encounters.tsx';
@@ -201,6 +201,8 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
         items={TABS.map((id) => ({ id, label: t(`dm.tab.${id}`), short: SHORT[id] && t(SHORT[id]), rank: RANK[id], count: counts[id], group: GROUPS[id] && t(GROUPS[id]) }))}
         value={tab}
         onSearch={openSearch}
+        above={server && <AllCampaigns />}
+        below={server && <SignedInAs email={server.email} />}
         onChange={(next) => {
           setCharacter(null);
           // The section already open, chosen again, goes back to its start.
@@ -220,10 +222,12 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
           {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} skipped={snapshot.skippedContent} server={server !== undefined} readOnly={snapshot.readOnly} />}
           {tab === 'settings' && (
             <Settings>
+              {/* A narrow window has no side menu to keep these in. */}
               {server && (
-                <a href={CAMPAIGNS_PAGE} className="self-start underline">
-                  {t('web.campaigns.title')}
-                </a>
+                <div className="side-narrow flex-col gap-2">
+                  <AllCampaigns />
+                  <SignedInAs email={server.email} />
+                </div>
               )}
             </Settings>
           )}

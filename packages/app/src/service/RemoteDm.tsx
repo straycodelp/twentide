@@ -45,9 +45,10 @@ export function RemoteDm({ slug }: { readonly slug: string }) {
   const { bridge, status } = useBridge(slug, campaign !== undefined);
   const mine = campaign !== undefined && status !== 'notYours';
   const admitsKnown = campaign?.admitsKnown ?? false;
+  const email = account?.email ?? '';
   const server = useMemo(
-    () => bridge && { newInvitation: bridge.newInvitation, admitsKnown, admitKnown: (admit: boolean) => setAdmitKnown(slug, admit).then(load) },
-    [bridge, admitsKnown, slug, load],
+    () => bridge && { email, newInvitation: bridge.newInvitation, admitsKnown, admitKnown: (admit: boolean) => setAdmitKnown(slug, admit).then(load) },
+    [bridge, email, admitsKnown, slug, load],
   );
 
   if (!account) return failed ? <Unreachable onRetry={() => void load()} /> : <Status>{t('common.loading')}</Status>;

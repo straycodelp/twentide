@@ -30,7 +30,7 @@ test('web: a DM makes a campaign, admits a player by its link, and signs out', a
   await expect(phone.locator('.shell')).toBeVisible();
 
   await openSection(page, /^(App settings|Impostazioni app|App)$/);
-  await page.getByRole('link', { name: either('Your campaigns', 'Le tue campagne') }).click();
+  await page.getByRole('link', { name: either('All campaigns', 'Tutte le campagne') }).click();
   await expect(page.getByRole('button', { name: either('Open La Rocca', 'Apri La Rocca') })).toBeVisible();
   await page.getByRole('link', { name: 'sam@example.com' }).click();
   await expect(page).toHaveURL(/\/account$/);

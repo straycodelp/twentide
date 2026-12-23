@@ -54,7 +54,7 @@ test('move: a campaign is taken from the PC to a server, and back', async ({ pro
     await web.getByRole('alertdialog').getByRole('button', { name: RESTORE }).click();
     await expect(web.getByRole('alertdialog')).toHaveCount(0, SERVER);
     await openSection(web, /^(App settings|Impostazioni app|App)$/);
-    await web.getByRole('link', { name: either('Your campaigns', 'Le tue campagne') }).click();
+    await web.getByRole('link', { name: either('All campaigns', 'Tutte le campagne') }).click();
     await expect(web.getByRole('button', { name: either('Open La Rocca', 'Apri La Rocca') })).toBeVisible();
     await shot('move-web-campaigns', web);
     await web.locator('header a[href="/account"]').click();

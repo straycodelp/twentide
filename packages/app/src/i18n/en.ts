@@ -63,6 +63,7 @@ export const en = {
   'web.problem.failed': 'Something went wrong. Try again.',
   'web.problem.unreachable': 'The server cannot be reached. Check the connection and try again.',
   'web.campaigns.title': 'Your campaigns',
+  'web.campaigns.all': 'All campaigns',
   'web.campaigns.empty': 'You have no campaign yet.',
   'web.campaigns.open': 'Open',
   'web.campaigns.openOf': 'Open {name}',

@@ -65,6 +65,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'web.problem.failed': 'Qualcosa è andato storto. Riprova.',
   'web.problem.unreachable': 'Il server non risponde. Controlla la connessione e riprova.',
   'web.campaigns.title': 'Le tue campagne',
+  'web.campaigns.all': 'Tutte le campagne',
   'web.campaigns.empty': 'Non hai ancora nessuna campagna.',
   'web.campaigns.open': 'Apri',
   'web.campaigns.openOf': 'Apri {name}',

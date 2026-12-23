@@ -54,6 +54,9 @@ interface Props<T extends string> {
   readonly value: T
   readonly onChange: (id: T) => void
   readonly banner?: ReactNode
+  /** At the top and at the foot of the side menu; a narrow window shows neither. */
+  readonly above?: ReactNode
+  readonly below?: ReactNode
   /** Opens the search, in reach from every section. */
   readonly onSearch: () => void
   readonly children: ReactNode
@@ -70,7 +73,7 @@ function Entry<T extends string>({ item, active, label = item.label, onPick }: {
   );
 }
 
-export function Shell<T extends string>({ title, items, value, onChange, banner, onSearch, children }: Props<T>): ReactNode {
+export function Shell<T extends string>({ title, items, value, onChange, banner, above, below, onSearch, children }: Props<T>): ReactNode {
   const { t } = useI18n();
   const [bar, room] = useBarRoom();
   // When they do not all fit, the last place in the bar opens the rest.
@@ -88,6 +91,7 @@ export function Shell<T extends string>({ title, items, value, onChange, banner,
         </IconBtn>
       </header>
       <aside className="side">
+        {above && <div className="side-wide">{above}</div>}
         <h1 className="side-title">{title}</h1>
         <button type="button" className="side-search" aria-keyshortcuts="Control+K" onClick={onSearch}>
           <Search aria-hidden="true" size={16} />
@@ -130,6 +134,7 @@ export function Shell<T extends string>({ title, items, value, onChange, banner,
             </Popover>
           )}
         </nav>
+        {below && <div className="side-wide mt-auto">{below}</div>}
       </aside>
       <main className="page">
         {banner}

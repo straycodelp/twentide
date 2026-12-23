@@ -98,6 +98,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 .side-search:hover { color: var(--ink); }
 .side-search kbd { font: inherit; font-size: 0.72rem; }
 .topbar { display: none; }
+.side-wide { display: flex; flex-direction: column; flex: none; }
+.side-narrow { display: none; }
 .menu-group { margin: 0.9rem 0.6rem 0.25rem; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .menu-group:first-child { margin-top: 0; }
 .menu { display: flex; flex-direction: column; gap: 0.25rem; }
@@ -111,7 +113,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 @media (max-width: 52rem) {
   .shell { display: block; padding-bottom: 4.25rem; }
   .side { position: fixed; z-index: 10; inset: auto 0 0 0; height: auto; flex-direction: row; align-items: center; padding: 0.35rem 0.5rem calc(0.35rem + env(safe-area-inset-bottom)); border-right: none; border-top: 1px solid var(--line); }
-  .side-title, .side-search, .menu-group { display: none; }
+  .side-title, .side-search, .side-wide, .menu-group { display: none; }
+  .side-narrow { display: flex; }
   .topbar { position: sticky; top: 0; z-index: 9; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.15rem 0.35rem 0.15rem 0.75rem; background: var(--panel); border-bottom: 1px solid var(--line); }
   .topbar-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
   /* Under the line that says the table is out of reach. */
