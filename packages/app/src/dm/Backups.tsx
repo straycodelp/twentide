@@ -76,7 +76,7 @@ function AutomaticBackups({ status, onChoose }: { readonly status: BackupStatus,
 }
 
 /** `server`: the campaign is on a server, and its backups are files of this device. */
-export function Backups({ bridge, status, server }: { readonly bridge: DeskBridge, readonly status: BackupStatus, readonly server: boolean }) {
+export function Backups({ bridge, status, server, readOnly }: { readonly bridge: DeskBridge, readonly status: BackupStatus, readonly server: boolean, readonly readOnly: boolean }) {
   const { t } = useI18n();
   const problemOf = useFileProblem();
   const [busy, setBusy] = useState(false);
@@ -104,12 +104,14 @@ export function Backups({ bridge, status, server }: { readonly bridge: DeskBridg
           {saved && <p className="m-0 text-sm text-muted-foreground" role="status">{t('dm.backup.saved')}</p>}
         </div>
       </Panel>
-      <Panel>
-        <PanelHeader title={t('dm.backup.restoreTitle')} />
-        <div className="flex flex-col items-start p-4">
-          <Restore bridge={bridge} server={server} />
-        </div>
-      </Panel>
+      {!readOnly && (
+        <Panel>
+          <PanelHeader title={t('dm.backup.restoreTitle')} />
+          <div className="flex flex-col items-start p-4">
+            <Restore bridge={bridge} server={server} />
+          </div>
+        </Panel>
+      )}
       {!server && (
         <Panel>
           <PanelHeader title={t('dm.move.title')} />

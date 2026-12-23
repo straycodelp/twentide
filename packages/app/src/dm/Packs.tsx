@@ -1,7 +1,7 @@
 // The campaign's content: the packs loaded, adding one from a file and removing it.
 import { useState } from 'react';
 import { packUses, type CampaignState, type PackUse, type Skipped } from '@twentide/core';
-import type { DeskBridge, LoadedPack, PickedPack } from '@twentide/server/bridge';
+import type { DeskBridge, LoadedPack, PickedPack, ReadOnly } from '@twentide/server/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { useFileProblem } from './file-problem.ts';
 import { useContent } from '../shared/content-context.ts';
@@ -14,6 +14,8 @@ interface Props {
   readonly packs: readonly LoadedPack[]
   readonly unreadable: readonly string[]
   readonly skipped: readonly Skipped[]
+  /** Why the campaign can only be read; one without room can still take a pack out. */
+  readonly readOnly: ReadOnly | null
 }
 
 /** Asks before a pack goes, or says what still uses it. */
@@ -76,7 +78,7 @@ function SkippedContent({ skipped, titleOf }: { readonly skipped: readonly Skipp
   );
 }
 
-export function Packs({ bridge, state, packs, unreadable, skipped }: Props) {
+export function Packs({ bridge, state, packs, unreadable, skipped, readOnly }: Props) {
   const [removing, setRemoving] = useState<LoadedPack | null>(null);
   const { t, locale } = useI18n();
   const [picked, setPicked] = useState<PickedPack | null>(null);
@@ -124,7 +126,7 @@ export function Packs({ bridge, state, packs, unreadable, skipped }: Props) {
               <span className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                 {pack.version} · {t(pack.added ? 'dm.packs.added' : 'dm.packs.builtIn')}
                 {pack.added && (
-                  <Btn variant="outline" disabled={busy} onClick={() => setRemoving(pack)}>
+                  <Btn variant="outline" disabled={busy || readOnly === 'lapsed'} onClick={() => setRemoving(pack)}>
                     {t('dm.packs.remove')}
                   </Btn>
                 )}
@@ -172,7 +174,7 @@ export function Packs({ bridge, state, packs, unreadable, skipped }: Props) {
               </div>
             </div>
           ) : (
-            <Btn variant="outline" disabled={busy} onClick={() => void attempt(async () => setPicked(await bridge.pickPack()))}>
+            <Btn variant="outline" disabled={busy || readOnly !== null} onClick={() => void attempt(async () => setPicked(await bridge.pickPack()))}>
               {t('dm.packs.add')}
             </Btn>
           )}

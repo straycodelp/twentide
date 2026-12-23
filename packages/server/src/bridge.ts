@@ -6,6 +6,9 @@ import type { JoinAlerts, WaitingRequest } from '@twentide/table';
 export const PACK_FILE_MAX = 32 * 1024 * 1024;
 export const BACKUP_FILE_MAX = 128 * 1024 * 1024;
 
+/** Why a campaign on a server can only be read: its DM's plan ended, or it takes up far more than the plan gives. */
+export type ReadOnly = 'lapsed' | 'space';
+
 export interface OutboxItem {
   readonly command: CommandKey
   readonly type: string
@@ -99,6 +102,8 @@ export interface DeskSnapshot {
   readonly unreadablePacks: readonly string[]
   /** What of the loaded packs does not count. */
   readonly skippedContent: readonly Skipped[]
+  /** Null when the campaign can be played, as always on a PC. */
+  readonly readOnly: ReadOnly | null
 }
 
 /** What a browser asks over its connection to a server. */

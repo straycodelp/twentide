@@ -31,6 +31,7 @@ import { memberDevices, revokedByDm } from './devices.ts';
 import { addedPacks, AddPackError, checkPackFile, checkRemoval, dropPack, keepPack, type CheckedPack, type PackFile } from './packs.ts';
 import { lastingSecret, newSecret, openingSecret, secretEntry } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
+import { NO_TERMS, refusedBy, type Terms } from './terms.ts';
 
 export const HISTORY_LIMIT = 200;
 const JOIN_VERSION = 1;
@@ -51,6 +52,8 @@ export interface HostOptions {
   readonly invitationChanged?: () => void
   /** Told who the players are at every opening, and each time one comes or goes; before a device of a new one is let in. */
   readonly players?: (players: readonly PersonId[]) => void
+  /** What the campaign may do, asked at each command. */
+  readonly terms?: () => Terms
 }
 
 /** Stores the entries, by key. */
@@ -148,8 +151,12 @@ export class Host {
     const playerPacks = new Set(files.filter((f) => f.visibility === 'players').map((f) => f.id));
     const handlers = createHandlers(srdEngine, packs, playerPacks);
     const rules = createRulesCheck(srdEngine, packs);
-    const processor: Processor = ({ state, command, dice, history }) =>
-      processCommand({ state, command, trust, presented: record.presented, handlers, permission: matrixPermission, rules, dice, history });
+    const { terms = () => NO_TERMS } = options;
+    const processor: Processor = ({ state, command, dice, history }) => {
+      const outcome = processCommand({ state, command, trust, presented: record.presented, handlers, permission: matrixPermission, rules, dice, history });
+      const code = refusedBy(terms(), state, command, outcome);
+      return code === null ? outcome : { kind: 'drop', code };
+    };
     const table = await Table.open({
       ports: { storage, clock, random },
       campaign: record.id,

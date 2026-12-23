@@ -4,7 +4,7 @@ import { existsSync, renameSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { commandKey, toBase64Url, type AnyPack, type CommandKey, type HistoryEntry, type LogPoint, type PersonId, type RemovedMonster, type TableClient } from '@twentide/core';
 import { BackupFolder } from './backup-folder.ts';
-import { BACKUP_SUFFIX, backupBeforeUpdate, backupName, inspectBackup, prepareRestore, writeBackup, type BackupInfo } from './backup.ts';
+import { BACKUP_SUFFIX, backupBeforeUpdate, backupName, inspectBackup, prepareRestore, rotateReplaced, writeBackup, type BackupInfo } from './backup.ts';
 import type { DeskSnapshot, LoadedPack, MemberDevice, PickedBackup, PickedPack } from './bridge.ts';
 import { createCampaign, readCampaign } from './campaign.ts';
 import { cleanName, fileSize, fileStamp, openStorage, outboxOf, whenAnswered, whenView } from './desk-helpers.ts';
@@ -13,10 +13,11 @@ import { Host } from './host.ts';
 import { systemClock, systemRandom } from './node-ports.ts';
 import { forgetMoved, movedMark, keepMoved, type Moved } from './moved.ts';
 import { doneEntry, isDone, onlyDone } from './operations.ts';
-import { AddPackError, checkPackFile, type CheckedPack, type PackFile } from './packs.ts';
+import { addedHashes, AddPackError, checkPackFile, type CheckedPack, type PackFile } from './packs.ts';
 import { Picks } from './picks.ts';
 import type { KeySealer } from './sealer.ts';
 import type { SqliteStorage } from './storage.ts';
+import { NO_TERMS, type Terms } from './terms.ts';
 
 /** The files and folders the DM chooses; null when they cancel. */
 export interface DeskFiles {
@@ -75,6 +76,10 @@ export interface DeskOptions {
   readonly reach: Reach
   /** The invitation is a link that lasts, not the QR of an open table. */
   readonly lastingInvitation?: boolean
+  /** How many of the campaigns replaced by a restore are kept; all of them unless told. At least one. */
+  readonly replacedKept?: number
+  /** What the campaign may do, until `setTerms`; everything unless told. */
+  readonly terms?: Terms
   /** Keeps the machine from sleeping while a table is open; returns what lets it again. */
   keepAwake(): () => void
   /** The snapshot changed. */
@@ -106,9 +111,11 @@ export class Desk {
   #host: Host | null = null;
   #dm: TableClient | null = null;
   #letSleep: (() => void) | null = null;
+  #terms: Terms;
 
   constructor(options: DeskOptions) {
     this.#options = options;
+    this.#terms = options.terms ?? NO_TERMS;
     this.#dbPath = join(options.dir, 'campaign.db');
     this.#backups = new BackupFolder(options.dir, () => this.#storage, () => this.#changed());
   }
@@ -120,6 +127,12 @@ export class Desk {
   /** The open campaign's name, or null. */
   get campaignName(): string | null {
     return this.#host?.record.name ?? null;
+  }
+
+  /** From now on the campaign may do this; the table stays open. */
+  setTerms(terms: Terms): void {
+    this.#terms = terms;
+    this.#changed();
   }
 
   /** Opens the database, and the table when it holds a campaign that was not taken elsewhere. */
@@ -153,7 +166,7 @@ export class Desk {
     if (!host || !dm) {
       const phase = this.#failure ? 'failed' : this.#moved ? 'moved' : this.#storage ? 'new' : this.#unusable;
       const failure = this.#failure ? { detail: this.#failure, folder: this.#options.dir } : null;
-      return { phase, failure, moved: this.#moved && { name: this.#moved.name, at: this.#moved.at }, campaign: null, restored: this.#restored, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup, packs: [], unreadablePacks: [], skippedContent: [] };
+      return { phase, failure, moved: this.#moved && { name: this.#moved.name, at: this.#moved.at }, campaign: null, restored: this.#restored, joinUrls: [], view: null, outbox: [], waiting: [], alerts: { attempts: 0, collisions: 0, suspicious: false }, publicNetwork: false, backup, packs: [], unreadablePacks: [], skippedContent: [], readOnly: this.#terms.readOnly };
     }
     return {
       phase: 'open',
@@ -171,6 +184,7 @@ export class Desk {
       packs: this.#loadedPacks(host),
       unreadablePacks: host.unreadable,
       skippedContent: host.skipped,
+      readOnly: this.#terms.readOnly,
     };
   }
 
@@ -275,12 +289,14 @@ export class Desk {
   addPack(id: unknown, operation?: string): Promise<void> {
     return this.#once(operation, async () => {
       if (await this.#packsWereSet(operation)) return;
+      this.#checkWritable();
       const { checked, host } = this.#packPicks.get(id);
       const dm = this.#dm;
       if (!dm || host !== this.#host) throw new Error('the packs changed since this one was picked: pick it again');
       await this.#setPacks(dm, await host.keepPack(checked), operation);
       this.#packPicks.delete(id);
       await this.#reopen();
+      await this.#forgetPacks();
     });
   }
 
@@ -300,9 +316,11 @@ export class Desk {
     if (await this.#packsWereSet(operation)) {
       await host.dropPack(id);
       if (id in host.packs) await this.#reopen();
+      await this.#forgetPacks();
       return null;
     }
     if (!(id in host.packs)) throw new Error('no such pack');
+    if (this.#terms.readOnly !== 'space') this.#checkWritable();
     let args;
     try {
       args = host.withoutPack(id);
@@ -313,7 +331,23 @@ export class Desk {
     await this.#setPacks(dm, args, operation);
     await host.dropPack(id);
     await this.#reopen();
+    await this.#forgetPacks();
     return null;
+  }
+
+  /** Lets go of the bytes of the packs removed or replaced. One left by a failure here goes at the next change. */
+  async #forgetPacks(): Promise<void> {
+    if (!this.#host) return;
+    try {
+      const storage = this.#requireStorage();
+      storage.keepPacks(await addedHashes(storage));
+    } catch (error) {
+      console.error('the packs no longer used were not taken away:', error);
+    }
+  }
+
+  #checkWritable(): void {
+    if (this.#terms.readOnly !== null) throw new Error('the campaign can only be read');
   }
 
   async chooseBackupFolder(): Promise<void> {
@@ -398,9 +432,10 @@ export class Desk {
   }
 
   async #restore(id: unknown, operation: string | undefined): Promise<void> {
+    this.#checkWritable();
     if (!this.#storage && this.#unusable === 'newer') throw new Error('the campaign was saved by a newer program');
     const { path, newKeys } = this.#backupPicks.get(id);
-    const { dir, sealer } = this.#options;
+    const { dir, sealer, replacedKept } = this.#options;
     // What the DM confirmed is what is done: new keys send every phone back to the QR.
     if ((await inspectBackup(path, sealer)).keysOpen === newKeys) throw new Error('the keys of this backup have changed since it was picked: pick it again');
     const storage = this.#storage;
@@ -420,6 +455,16 @@ export class Desk {
       const dm = await this.#tryOpen();
       if (dm) await whenView(dm);
     });
+    if (replacedKept !== undefined) this.#rotateReplaced(replacedKept);
+  }
+
+  /** The restore is done, whatever comes of this: one left goes at the next. */
+  #rotateReplaced(kept: number): void {
+    try {
+      rotateReplaced(this.#options.dir, kept);
+    } catch (error) {
+      console.error('the campaigns replaced before were not taken away:', error);
+    }
   }
 
   async #openDatabase(): Promise<void> {
@@ -461,7 +506,7 @@ export class Desk {
     const storage = this.#requireStorage();
     const { dir, packs, sealer, code, reach, keepAwake, lastingInvitation = false } = this.#options;
     await backupBeforeUpdate(storage, dir);
-    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code, lastingInvitation, invitationChanged: () => this.#changed(), players: (players) => this.#options.players?.(players) });
+    const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer, code, lastingInvitation, terms: () => this.#terms, invitationChanged: () => this.#changed(), players: (players) => this.#options.players?.(players) });
     // Held from here, so that what fails next still stops it.
     this.#host = host;
     await reach.open(host, () => this.#changed());

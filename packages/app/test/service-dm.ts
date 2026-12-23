@@ -9,7 +9,7 @@ import { WebSocket } from 'ws';
 import { newId } from '@twentide/core';
 import type { PickedBackup, PickedPack } from '@twentide/server/bridge';
 import { bundle } from '../../server/scripts/bundle.ts';
-import { FILE_NAME_HEADER, parseServiceKeys, Service, type ServiceLimits, type SignInSecrets } from '../../server/src/service/index.ts';
+import { FILE_NAME_HEADER, NO_LIMITS, parseServiceKeys, Service, type Plan, type ServiceLimits, type SignInSecrets } from '../../server/src/service/index.ts';
 import { RemoteBridge, type RemoteSocket } from '../src/dm/remote-bridge.ts';
 
 const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
@@ -65,7 +65,7 @@ export class TestService {
     this.#mails = mails;
   }
 
-  static async start(limits: Partial<ServiceLimits> = {}): Promise<TestService> {
+  static async start(limits: Partial<ServiceLimits> = {}, plan: Partial<Plan> = { campaigns: 3 }): Promise<TestService> {
     const root = mkdtempSync(join(tmpdir(), 'twentide-remote-'));
     const worker = join(root, 'worker.mjs');
     mkdirSync(join(root, 'data'));
@@ -81,7 +81,8 @@ export class TestService {
       origin: ORIGIN,
       registration: 'open',
       mailer: async (mail) => void mails.push(mail),
-      limits: { accountCampaigns: 3, signInsPerMinute: 1000, clientPerMinute: 10_000, recheckMs: 100, ...limits },
+      plan: { ...NO_LIMITS, ...plan },
+      limits: { signInsPerMinute: 1000, clientPerMinute: 10_000, recheckMs: 100, ...limits },
     });
     const started = new TestService(root, service, mails);
     started.port = await service.listen('127.0.0.1', 0);

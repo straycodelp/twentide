@@ -9,11 +9,13 @@ import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { pageHandler, pathOf, refuseUpgrade, DM_PATH, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
 import type { Access, SignedIn } from './accounts.ts';
+import { Allowance } from './allowance.ts';
 import { Api, API_PATH, type Made, type Mailer } from './api.ts';
 import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
+import { NO_LIMITS, PlanRefused, type Plan, type PlanLimit } from './plans.ts';
 import type { Player } from './players.ts';
 import { clientAddress, clientOf, Clients, proxyList, type ClientLimits } from './clients.ts';
-import { ServiceDatabase, TooManyCampaigns, type Maker } from './database.ts';
+import { ServiceDatabase, type Maker } from './database.ts';
 import { forwardUpgrade } from './forward.ts';
 import { accountsSecret, campaignKeys, type ServiceKey } from './keys.ts';
 import { takeLock, type Lock } from './lock.ts';
@@ -21,7 +23,8 @@ import { Imports } from './imports.ts';
 import type { NewCampaign } from './messages.ts';
 import type { Registration, SignIns } from './sign-in.ts';
 import type { CheckLimits } from './check-file.ts';
-import { IMPORT_PATH, Transfers, type TransferLimits } from './transfers.ts';
+import { IMPORT_PATH, Transfers, type Refusal, type Sender, type TransferLimits } from './transfers.ts';
+import type { Terms } from '../terms.ts';
 import { WorkerProcess, type Told, type WorkerLimits } from './worker-process.ts';
 
 /** How long the service that had the data before may take to let it go. */
@@ -32,9 +35,7 @@ export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & Check
   readonly signInsPerMinute: number
   /** Emails the service may send in a day. Those of the provider are counted by the month: 3,000. */
   readonly emailsPerDay: number
-  /** Campaigns one account may make: each can be open at once, and all the accounts share `open`. */
-  readonly accountCampaigns: number
-  /** How often an open connection of a DM is checked again: its session may be over, or the role gone. */
+  /** How often what is open is checked again: a DM's session may be over or the role gone, the plan changed. */
   readonly recheckMs: number
 };
 
@@ -58,7 +59,6 @@ export const SERVICE_LIMITS: ServiceLimits = {
   clientPerMinute: 200,
   signInsPerMinute: 20,
   emailsPerDay: 90,
-  accountCampaigns: 10,
   recheckMs: 60_000,
 };
 
@@ -78,6 +78,8 @@ export interface ServiceOptions {
   readonly proxies?: readonly string[]
   /** Who may have an account; `invite` unless told. */
   readonly registration?: Registration
+  /** The plan of the accounts that were given none; no limits unless told. */
+  readonly plan?: Plan
   readonly mailer: Mailer
   /** The built `worker.ts`. */
   readonly worker: string
@@ -94,7 +96,7 @@ export const DATABASE_FILE = 'service.db';
 /** The app's page of the account, which sends to sign in who is not. */
 const ACCOUNT_PATH = '/campaigns';
 /** Where the campaigns are, in the service's data. */
-const CAMPAIGNS_DIR = 'campaigns';
+export const CAMPAIGNS_DIR = 'campaigns';
 /** In the folder of a campaign until it is recorded. */
 const MAKING_FILE = 'making';
 const SLUG_BYTES = 16;
@@ -124,7 +126,9 @@ export class Service {
   readonly #proxies: BlockList;
   readonly #tries: Clients;
   readonly #signIns: SignIns;
-  readonly #accountCampaigns: number;
+  readonly #allowance: Allowance;
+  /** The processes of the open campaigns, when each started and the terms it was last told. */
+  readonly #open = new Map<string, { readonly worker: WorkerProcess, readonly started: number, terms: Terms }>();
   readonly #api: Api;
   /** The campaigns being made, by who asked. */
   readonly #making = new Map<string, Promise<CreatedCampaign>>();
@@ -147,7 +151,7 @@ export class Service {
     this.#campaigns = new Campaigns((slug, create) => this.#startWorker(slug, create, limits), limits);
     this.#clients = new Clients(limits);
     this.#proxies = proxyList(options.proxies ?? []);
-    this.#accountCampaigns = limits.accountCampaigns;
+    this.#allowance = new Allowance({ database, dirOf: (slug) => this.#dirOf(slug), plan: options.plan ?? NO_LIMITS });
     this.#signIns = database.signIns({ origin: options.origin, secret: accountsSecret(options.keys), registration: options.registration ?? 'invite', emailsPerDay: limits.emailsPerDay });
     this.#tries = new Clients({ connections: Infinity, clientConnections: Infinity, clientPerMinute: limits.signInsPerMinute });
     this.#api = new Api({
@@ -164,6 +168,7 @@ export class Service {
       create: (input, maker) => this.#makeOnce(maker, () => this.create(input, maker)),
       importBackup: (backup, maker) => this.#makeOnce(maker, () => this.#imports.use(maker.account, backup, ({ path, name }) => this.create({ name, backup: path }, maker))),
       invitation: (slug, account) => this.#invitationFor(slug, account),
+      planUse: (account) => this.#allowance.use(account),
       closed: (session) => this.#endDms((dm) => dm.session === session),
     });
     this.#imports = new Imports({ folder: join(options.dir, 'imports'), worker: options.worker, keys: options.keys, packs: options.packs, code: options.code, limits });
@@ -175,7 +180,7 @@ export class Service {
       hold: (slug) => this.#campaigns.hold(slug, { asDm: true }),
       taken: (request, dm, slug) => database.accounts.record({ action: 'downloadBackup', account: dm.account.id, session: dm.session, client: this.#clientOf(request), campaign: slug }),
     });
-    this.#recheck = setInterval(() => this.#recheckDms(), limits.recheckMs);
+    this.#recheck = setInterval(() => this.#recheckOpen(), limits.recheckMs);
     this.#files = pageHandler(options.appDir);
     this.#server = createServer((request, response) => this.#page(request, response));
     this.#server.on('upgrade', (request: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -228,12 +233,13 @@ export class Service {
 
   /** Makes the campaign of a request, or finds the one it already made. */
   #makeOnce(maker: Maker, make: () => Promise<CreatedCampaign>): Promise<Made> {
-    const made = this.#database.madeBy(maker);
+    const made = this.#database.madeFor(maker);
     if (made !== null) return Promise.resolve({ slug: made, again: true });
     const key = `${maker.account}/${maker.operation}`;
     const already = this.#making.get(key);
     if (already) return already.then(({ slug }) => ({ slug, again: true }));
-    if (!this.#mayMake(maker.account)) return Promise.reject(new TooManyCampaigns('too many campaigns'));
+    const limit = this.#refusesCampaign(maker.account);
+    if (limit !== null) return Promise.reject(new PlanRefused(limit));
     const making = make().finally(() => this.#making.delete(key));
     this.#making.set(key, making);
     return making.then(({ slug }) => ({ slug, again: false }));
@@ -250,10 +256,10 @@ export class Service {
     return player && invitation !== null ? { invitation, name: player.name } : null;
   }
 
-  /** Whether `account` may have one more campaign. */
-  #mayMake(account: string): boolean {
+  /** What in its plan keeps `account` from having one more campaign. */
+  #refusesCampaign(account: string): PlanLimit | null {
     const beingMade = [...this.#making.keys()].filter((k) => k.startsWith(`${account}/`)).length;
-    return this.#database.madeCount(account) + beingMade < this.#accountCampaigns;
+    return this.#allowance.refusesCampaign(account, beingMade);
   }
 
   /** The campaign exists once it is in the service's database: a folder without it is what a failure left. */
@@ -266,6 +272,7 @@ export class Service {
       const { invitation, release } = await this.#campaigns.hold(slug, { create: input });
       if (invitation === null) throw new Error('the campaign was made and is not open');
       this.#database.addCampaign(slug, input.name, new Date(), maker);
+      this.#tellTerms(slug);
       unmark(dir);
       release();
       return { slug, invitation };
@@ -298,7 +305,9 @@ export class Service {
   #startWorker(slug: string, create: NewCampaign | null, limits: WorkerLimits & CheckLimits): WorkerProcess {
     const { keys, packs, code, origin, worker } = this.#options;
     const name = randomBytes(SLUG_BYTES).toString('hex');
-    return new WorkerProcess(
+    const started = Date.now();
+    const terms = this.#allowance.termsOf(slug, started);
+    const running = new WorkerProcess(
       worker,
       {
         t: 'open',
@@ -309,11 +318,33 @@ export class Service {
         page: `${origin}/c/${slug}/`,
         socket: process.platform === 'win32' ? `\\\\.\\pipe\\twentide-${name}` : join(this.#sockets, name),
         check: { checkMemoryMb: limits.checkMemoryMb, checkMs: limits.checkMs },
+        terms,
         create,
       },
       limits,
       (told) => this.#told(slug, told),
     );
+    const open = { worker: running, started, terms };
+    this.#open.set(slug, open);
+    void running.gone.then(() => {
+      if (this.#open.get(slug) === open) this.#open.delete(slug);
+    });
+    return running;
+  }
+
+  /** Tells an open campaign what it may do now, when that changed. Never throws: a campaign just made must not be undone by it. */
+  #tellTerms(slug: string): void {
+    const open = this.#open.get(slug);
+    if (!open) return;
+    try {
+      const terms = this.#allowance.termsOf(slug, open.started);
+      if (terms.players === open.terms.players && terms.readOnly === open.terms.readOnly) return;
+      open.terms = terms;
+      open.worker.setTerms(terms);
+    } catch (error) {
+      // It goes on as it was told last, and is checked again the next time.
+      console.error(`campaign ${slug}: its plan was not checked:`, error);
+    }
   }
 
   /** Writes down what a campaign says of itself. */
@@ -377,6 +408,11 @@ export class Service {
     return clientOf(address);
   }
 
+  #recheckOpen(): void {
+    this.#recheckDms();
+    for (const slug of this.#open.keys()) this.#tellTerms(slug);
+  }
+
   /** Ends the connections of the DMs whose session is over, or whose role is gone. */
   #recheckDms(): void {
     const { accounts } = this.#database;
@@ -419,23 +455,25 @@ export class Service {
   }
 
   /** The DM who sends or takes a file. Until it is over, its connection ends with the session. */
-  async #admitTransfer(request: IncomingMessage, slug: string): Promise<SignedIn | number> {
+  async #admitTransfer(request: IncomingMessage, slug: string): Promise<Sender | Refusal> {
     if (!this.#isCampaign(slug)) return 404;
     // A browser names no origin when it only reads; the cookie is not sent for a page of another site.
     if (request.method !== 'GET' && request.headers.origin !== this.#options.origin) return 403;
     const dm = await this.#signIns.signedIn(request.headers.cookie);
     if (!dm) return 401;
     if (!this.#database.accounts.isDm(slug, dm.account.id)) return 404;
+    // A campaign that can only be read is still saved.
+    if (request.method !== 'GET' && this.#allowance.termsOf(slug, this.#open.get(slug)?.started ?? null).readOnly === 'lapsed') return 'lapsed';
     this.#dms.set(request.socket, { slug, dm });
-    return dm;
+    return { dm, room: this.#allowance.roomIn(slug) };
   }
 
   /** Who sends a backup to make a campaign from; told before it is sent that no more can be made. */
-  async #admitImport(request: IncomingMessage): Promise<SignedIn | number> {
+  async #admitImport(request: IncomingMessage): Promise<Sender | Refusal> {
     if (request.headers.origin !== this.#options.origin) return 403;
     const dm = await this.#signIns.signedIn(request.headers.cookie);
     if (!dm) return 401;
-    return this.#mayMake(dm.account.id) ? dm : 409;
+    return this.#refusesCampaign(dm.account.id) ?? { dm, room: this.#allowance.room(dm.account.id) };
   }
 
   async #connect(request: IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {

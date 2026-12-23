@@ -4,6 +4,7 @@ import { BackupError } from '../backup.ts';
 import { BACKUP_FILE_MAX, PACK_FILE_MAX, type PickedCampaign } from '../bridge.ts';
 import { DM_PATH, SECURITY_HEADERS } from '../http.ts';
 import type { SignedIn } from './accounts.ts';
+import type { PlanLimit } from './plans.ts';
 import { FILE_NAME_HEADER } from './campaign-files.ts';
 import { CampaignRefused, type Hold } from './campaigns.ts';
 import { TooHeavy } from './check-file.ts';
@@ -15,13 +16,22 @@ export interface TransferLimits {
   readonly transferMs: number
 }
 
+/** Who sends or takes a file, and how many bytes their plan lets them send. */
+export interface Sender {
+  readonly dm: SignedIn
+  readonly room: number
+}
+
+/** A status, or what in the plan does not allow it. */
+export type Refusal = number | PlanLimit;
+
 export interface TransferOptions {
   readonly limits: TransferLimits
-  /** Whose request it is when they are a DM of the campaign, or the status that refuses it. */
-  readonly admit: (request: IncomingMessage, slug: string) => Promise<SignedIn | number>
+  /** Whose request it is when they are a DM of the campaign, or what refuses it. */
+  readonly admit: (request: IncomingMessage, slug: string) => Promise<Sender | Refusal>
   readonly hold: (slug: string) => Promise<Hold>
-  /** The same, for a backup to make a campaign from: 409 when the account can have no more. */
-  readonly admitNew: (request: IncomingMessage) => Promise<SignedIn | number>
+  /** The same, for a backup to make a campaign from. */
+  readonly admitNew: (request: IncomingMessage) => Promise<Sender | Refusal>
   /** Reads the backup in the request and checks it. `signal`: who sent it left. */
   readonly take: (dm: SignedIn, request: IncomingMessage, signal: AbortSignal) => Promise<PickedCampaign>
   /** A backup went out whole. */
@@ -31,7 +41,7 @@ export interface TransferOptions {
 /** Where a backup is sent to make a campaign from. */
 export const IMPORT_PATH = '/api/campaigns/backup';
 /** The words for who may not ask. */
-const REFUSED: Readonly<Record<number, string>> = { 401: 'signedOut', 409: 'campaigns' };
+const REFUSED: Readonly<Record<number, string>> = { 401: 'signedOut' };
 /** The address of a file of a campaign. */
 const CAMPAIGN_FILE = new RegExp(`^/c/([^/]+)${DM_PATH}/(pack|backup)$`);
 const LARGEST: Readonly<Record<string, number>> = { pack: PACK_FILE_MAX, backup: BACKUP_FILE_MAX };
@@ -49,6 +59,16 @@ function refuse(request: IncomingMessage, response: ServerResponse, status: numb
   // What is left of a file refused is not waited for.
   if (!request.complete) response.setHeader('Connection', 'close');
   reply(response, status, { error, detail });
+}
+
+/**
+ * Says what in the plan refuses a file. What is left of it is read, up to `largest`: a browser still sending when the
+ * connection closes is told nothing.
+ */
+function refuseByPlan(request: IncomingMessage, response: ServerResponse, limit: PlanLimit, largest: number): void {
+  if (!(Number(request.headers['content-length']) <= largest)) return refuse(request, response, 403, limit);
+  reply(response, 403, { error: limit });
+  request.resume();
 }
 
 export class Transfers {
@@ -109,16 +129,19 @@ export class Transfers {
   async #one(
     request: IncomingMessage,
     response: ServerResponse,
-    { admit, largest }: { readonly admit: () => Promise<SignedIn | number>, readonly largest: number | null },
+    { admit, largest }: { readonly admit: () => Promise<Sender | Refusal>, readonly largest: number | null },
     work: (dm: SignedIn) => Promise<void>,
   ): Promise<void> {
-    const dm = await admit();
-    if (typeof dm === 'number') return refuse(request, response, dm, REFUSED[dm] ?? 'refused');
+    const admitted = await admit();
+    if (typeof admitted === 'string') return refuseByPlan(request, response, admitted, largest ?? 0);
+    if (typeof admitted === 'number') return refuse(request, response, admitted, REFUSED[admitted] ?? 'refused');
+    const { dm, room } = admitted;
     if (largest !== null) {
       // Said before it comes, and held to by the parser: nothing longer is read.
       const { 'content-length': length } = request.headers;
       if (length === undefined) return refuse(request, response, 411, 'length');
       if (Number(length) > largest) return refuse(request, response, 413, 'tooBig');
+      if (Number(length) > room) return refuseByPlan(request, response, 'space', largest);
     }
     const account = dm.account.id;
     if (this.#busy.has(account)) return refuse(request, response, 429, 'busy');

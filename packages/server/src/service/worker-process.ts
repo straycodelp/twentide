@@ -2,6 +2,7 @@
 import { fork, type ChildProcess } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { childEnv } from './child-env.ts';
+import type { Terms } from '../terms.ts';
 import type { FromWorker, OpenCampaign, ToWorker } from './messages.ts';
 
 export interface WorkerLimits {
@@ -88,6 +89,10 @@ export class WorkerProcess {
   /** The link to the campaign; null while it is not open, and only its DM is taken. */
   get invitation(): string | null {
     return this.#invitation;
+  }
+
+  setTerms(terms: Terms): void {
+    this.#send({ t: 'terms', terms });
   }
 
   /** Resolves once the process is gone. */

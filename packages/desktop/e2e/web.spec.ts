@@ -141,3 +141,41 @@ test('web: the DM revokes one device, which may ask again, and a player unlinks 
   await phone.goto(new URL('/campaigns', link).href);
   await expect(open).toBeVisible();
 });
+
+test('web: a plan says what it gives, stops at its limits, and once it has ended the campaign is only read', async ({ program }) => {
+  const { page, shot, givePlan } = program;
+  await givePlan('sam@example.com', 'campaigns=1 players=0 space=50MB until=2099-12-31');
+  await campaignWithCharacter(program);
+  const table = page.url();
+  await openSection(page, either('Players', 'Giocatori'));
+  const link = await page.getByLabel(either('Invitation link', 'Link di invito')).inputValue();
+  const phone = await openPlayer(program, link);
+  await phone.getByLabel(/Il tuo nome|Your name/).fill('Alice');
+  await phone.getByRole('button', { name: /Chiedi di entrare|Ask to join/ }).click();
+  const admit = page.getByRole('button', { name: either('Admit', 'Ammetti') });
+  await admit.click();
+  await expect(page.getByText(either('This campaign has as many players as it may.', 'Questa campagna ha già il numero massimo di giocatori.'))).toBeVisible();
+  await shot('web-plan-players');
+  await givePlan('sam@example.com', 'players=1');
+  await expect(async () => {
+    await admit.click({ timeout: 1000 });
+    await expect(phone.locator('.shell')).toBeVisible({ timeout: 1000 });
+  }).toPass();
+
+  await page.goto(new URL('/campaigns', table).href);
+  await expect(page.getByText(either('Campaigns: 1 of 1', 'Campagne: 1 su 1'))).toBeVisible();
+  await expect(page.getByText(either('New campaign', 'Nuova campagna'))).toHaveCount(0);
+  await shot('web-plan');
+
+  await givePlan('sam@example.com', 'until=2026-01-31');
+  await page.reload();
+  await expect(page.getByText(/The plan ended on|Il piano è scaduto il/)).toBeVisible();
+  await shot('web-plan-ended');
+  await page.goto(table);
+  await expect(page.getByText(/The plan of this campaign has ended|Il piano di questa campagna è scaduto/)).toBeVisible();
+  await shot('web-plan-read-only');
+  await openSection(page, either('Campaign settings', 'Impostazioni campagna'));
+  await page.getByRole('tab', { name: either('Backups', 'Backup') }).click();
+  await expect(page.getByRole('button', { name: either('Save a backup…', 'Salva un backup…') })).toBeVisible();
+  await expect(page.getByText(either('Restore', 'Ripristino'))).toHaveCount(0);
+});

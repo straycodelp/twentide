@@ -145,6 +145,9 @@ export async function dropPack(storage: Storage, id: string): Promise<void> {
   await storage.put(ADDED_KEY, list as unknown as Json);
 }
 
+/** The hashes of the packs added, those that cannot be read by this program included. */
+export const addedHashes = async (storage: Storage): Promise<string[]> => (await readList(storage)).map((a) => a.hash);
+
 const idsOf = (pack: AnyPack): string[] => [...Object.keys(pack.entries), ...Object.keys(pack.aliases ?? {})];
 
 /**

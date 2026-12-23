@@ -3,10 +3,11 @@
 import { DatabaseSync } from 'node:sqlite';
 import { NewerDatabaseError } from '../storage.ts';
 import { Accounts, ACCOUNTS_SCHEMA } from './accounts.ts';
+import { Plans, PLANS_SCHEMA } from './plans.ts';
 import { Players, PLAYERS_SCHEMA } from './players.ts';
 import { SignIns, type SignInOptions } from './sign-in.ts';
 
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 
 /** How long to wait for another process, such as the operator's commands, to finish writing. */
 const BUSY_MS = 5000;
@@ -24,12 +25,14 @@ const SCHEMA = `
   );
   ${ACCOUNTS_SCHEMA}
   ${PLAYERS_SCHEMA}
+  ${PLANS_SCHEMA}
   CREATE TABLE IF NOT EXISTS creations (
     account TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
     operation TEXT NOT NULL,
     campaign TEXT NOT NULL REFERENCES campaigns (slug) ON DELETE CASCADE,
     PRIMARY KEY (account, operation)
   ) WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS creations_campaign ON creations (campaign);
 `;
 
 /** The accounts as version 2 kept them go to the new tables; its sessions, which the new cookie does not carry, end. */
@@ -59,11 +62,6 @@ export interface Maker {
   readonly operation: string
 }
 
-/** The account made as many campaigns as it may. */
-export class TooManyCampaigns extends Error {
-  override readonly name = 'TooManyCampaigns';
-}
-
 export interface CampaignInfo {
   readonly slug: string
   readonly name: string
@@ -75,6 +73,7 @@ export interface CampaignInfo {
 export class ServiceDatabase {
   readonly accounts: Accounts;
   readonly players: Players;
+  readonly plans: Plans;
   readonly #db: DatabaseSync;
 
   constructor(path: string) {
@@ -94,6 +93,7 @@ export class ServiceDatabase {
       });
       this.accounts = new Accounts(this.#db);
       this.players = new Players(this.#db);
+      this.plans = new Plans(this.#db);
     } catch (error) {
       this.#db.close();
       throw error;
@@ -125,7 +125,7 @@ export class ServiceDatabase {
   }
 
   /** The campaign that request made, if it did. */
-  madeBy({ account, operation }: Maker): string | null {
+  madeFor({ account, operation }: Maker): string | null {
     const found = this.#db.prepare('SELECT campaign FROM creations WHERE account = ? AND operation = ?').get(account, operation) as { campaign: string } | undefined;
     return found?.campaign ?? null;
   }
@@ -133,6 +133,17 @@ export class ServiceDatabase {
   /** How many campaigns `account` made. */
   madeCount(account: string): number {
     return Number(this.#db.prepare('SELECT COUNT(*) AS made FROM creations WHERE account = ?').get(account)?.['made']);
+  }
+
+  /** The campaigns `account` made. */
+  madeBy(account: string): string[] {
+    return this.#db.prepare('SELECT campaign FROM creations WHERE account = ?').all(account).map((c) => String(c['campaign']));
+  }
+
+  /** The account that made a campaign, whose plan it is under; null when none did. */
+  makerOf(slug: string): string | null {
+    const found = this.#db.prepare('SELECT account FROM creations WHERE campaign = ?').get(slug) as { account: string } | undefined;
+    return found?.account ?? null;
   }
 
   /** The campaigns `account` is a DM of, the newest first. */

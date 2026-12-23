@@ -1,6 +1,7 @@
 // What the service and the process of a campaign tell each other.
 import type { CheckFile, CheckLimits } from './check-file.ts';
 import type { ServiceKey } from './keys.ts';
+import type { Terms } from '../terms.ts';
 
 /** The first message of the service: the campaign to open. */
 export interface OpenCampaign {
@@ -17,6 +18,7 @@ export interface OpenCampaign {
   /** The local socket to take connections on. */
   readonly socket: string
   readonly check: CheckLimits
+  readonly terms: Terms
   /** Makes the campaign, in a folder that has none. */
   readonly create: NewCampaign | null
 }
@@ -27,7 +29,13 @@ export type NewCampaign = { readonly name: string, readonly dmName: string } | {
 /** What was done over a connection that the record of access keeps. */
 export type Recorded = 'newInvitation' | 'restoreBackup' | 'addPack' | 'removePack' | 'admitDevice';
 
-export type ToWorker = OpenCampaign | CheckFile | { readonly t: 'ping' } | { readonly t: 'stop' };
+/** From now on the campaign may do this. */
+export interface NewTerms {
+  readonly t: 'terms'
+  readonly terms: Terms
+}
+
+export type ToWorker = OpenCampaign | CheckFile | NewTerms | { readonly t: 'ping' } | { readonly t: 'stop' };
 
 export type FromWorker =
   /** The process takes connections. */

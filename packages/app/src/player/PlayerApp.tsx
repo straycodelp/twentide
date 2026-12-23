@@ -7,7 +7,7 @@ import { ContentContext, useContent } from '../shared/content-context.ts';
 import { AccountLink } from './AccountLink.tsx';
 import { DueSavesContext } from '../shared/due-saves.ts';
 import { about } from '../shared/history-text.ts';
-import { commandLabel, NOTIFIED, reasonText, type Names } from '../shared/outcome.ts';
+import { commandLabel, droppedText, NOTIFIED, reasonText, type Names } from '../shared/outcome.ts';
 import { CombatPanel, myTurn, type Fight, type Fighter } from '../shared/Combat.tsx';
 import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
 import { Settings } from '../shared/Settings.tsx';
@@ -470,7 +470,7 @@ function useOutcomes(session: PlayerSession, view: PlayerView, push: (toast: Toa
         id: e.command.id.nonce,
         tone: status === 'pending' ? 'pending' : 'error',
         text: commandLabel(t, e.command.type),
-        detail: status === 'rejected' && reason ? reasonText(t, reason, e.result?.reasons?.[0]?.params, names) : t(`status.${status}`),
+        detail: status === 'rejected' && reason ? reasonText(t, reason, e.result?.reasons?.[0]?.params, names) : (droppedText(t, e.dropped) ?? t(`status.${status}`)),
       });
     }
   });
@@ -499,6 +499,7 @@ function Requests({ session, names }: { readonly session: PlayerSession, readonl
                         {reasonText(t, r.code, r.params, names)}
                       </span>
                     ))}
+                    {status === 'dropped' && <span className="block text-sm text-muted-foreground">{droppedText(t, e.dropped)}</span>}
                   </span>
                   <Badge tone={TONE_OF[status]}>{t(`status.${status}`)}</Badge>
                 </li>

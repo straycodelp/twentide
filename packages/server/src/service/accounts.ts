@@ -169,6 +169,11 @@ export class Accounts {
     return (this.#sql.get('SELECT id, email FROM accounts WHERE email = ?', email) as unknown as Account | undefined) ?? null;
   }
 
+  /** Every account, by address. */
+  all(): Account[] {
+    return this.#sql.all('SELECT id, email FROM accounts ORDER BY email') as unknown as Account[];
+  }
+
   /** Whether a session found before still holds; being asked is a use of it. */
   stillOpen(session: string): boolean {
     const now = Date.now();

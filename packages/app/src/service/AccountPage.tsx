@@ -8,9 +8,10 @@ import { Status } from '../ui/gate.tsx';
 import { Logo } from '../ui/Logo.tsx';
 import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { Btn, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
-import { createCampaign, newOperation, unlinkCampaign, signOut, type Account } from './api.ts';
+import { createCampaign, mayMake, newOperation, unlinkCampaign, signOut, type Account } from './api.ts';
 import { enterAsPlayer } from './enter.ts';
 import { ImportCampaign } from './ImportCampaign.tsx';
+import { PlanPanel } from './PlanPanel.tsx';
 import { Sessions } from './Sessions.tsx';
 import { Unreachable } from './Unreachable.tsx';
 import { useAccount } from './useAccount.ts';
@@ -123,14 +124,19 @@ export function AccountPage() {
       <Panel>
         <CampaignList campaigns={account.campaigns} playing={account.playing} onChanged={load} />
       </Panel>
-      <Panel>
-        <PanelHeader title={t('web.campaigns.new')} />
-        <NewCampaign />
-      </Panel>
-      <Panel>
-        <PanelHeader title={t('web.import.title')} />
-        <ImportCampaign />
-      </Panel>
+      <PlanPanel plan={account.plan} />
+      {mayMake(account.plan) && (
+        <>
+          <Panel>
+            <PanelHeader title={t('web.campaigns.new')} />
+            <NewCampaign />
+          </Panel>
+          <Panel>
+            <PanelHeader title={t('web.import.title')} />
+            <ImportCampaign />
+          </Panel>
+        </>
+      )}
       <Panel>
         <PanelHeader
           title={t('web.account.title')}

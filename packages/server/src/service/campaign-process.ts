@@ -14,6 +14,7 @@ import { serviceSealer } from './keys.ts';
 import { takeLock } from './lock.ts';
 import { DmChannel } from './dm-channel.ts';
 import type { FromWorker, OpenCampaign, ToWorker } from './messages.ts';
+import type { Terms } from '../terms.ts';
 
 /** How long the process that had the campaign before may take to let it go. */
 const LOCK_WAIT_MS = 10_000;
@@ -49,6 +50,15 @@ class SocketReach implements Reach {
   }
 }
 
+/** The campaigns replaced by a restore that are kept: nobody but who runs the service can reach them. */
+const REPLACED_KEPT = 3;
+
+/** An open campaign, as this process drives it. */
+interface Running {
+  readonly setTerms: (terms: Terms) => void
+  readonly stop: () => Promise<void>
+}
+
 /** What a program built on this one may add. */
 export interface CampaignHooks {
   /** Called when what the DM would see of the campaign changes. */
@@ -61,9 +71,9 @@ const tell = (message: FromWorker): Promise<void> =>
     else done();
   });
 
-/** Takes connections, also when the campaign does not open: its DM may restore it. Returns what stops it. */
-async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks): Promise<() => Promise<void>> {
-  const { dir, keys, packs, code, page, socket, create } = message;
+/** Takes connections, also when the campaign does not open: its DM may restore it. */
+async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks): Promise<Running> {
+  const { dir, keys, packs, code, page, socket, create, terms } = message;
   const lock = takeLock(join(dir, 'lock.db'), LOCK_WAIT_MS);
   const reach = new SocketReach(page);
   let channel: DmChannel | null = null;
@@ -92,6 +102,8 @@ async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks
     files: files.forDesk,
     keepAwake: () => () => {},
     lastingInvitation: true,
+    replacedKept: REPLACED_KEPT,
+    terms,
     players: (players) => void tell({ t: 'players', players }),
     changed: () => {
       void tellInvitation();
@@ -136,28 +148,31 @@ async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks
   await tellInvitation();
   await tellName();
   await tell({ t: 'ready' });
-  return async () => {
-    dm.stop();
-    await desk.stop();
-    const closed = new Promise<void>((done) => server.close(() => done()));
-    server.closeAllConnections();
-    await closed;
-    files.clear();
-    lock.release();
+  return {
+    setTerms: (next) => desk.setTerms(next),
+    stop: async () => {
+      dm.stop();
+      await desk.stop();
+      const closed = new Promise<void>((done) => server.close(() => done()));
+      server.closeAllConnections();
+      await closed;
+      files.clear();
+      lock.release();
+    },
   };
 }
 
 /** Runs this process as that of a campaign, or of the check of a file for one. */
 export function runCampaign(hooks: CampaignHooks = {}): void {
-  let opening: Promise<() => Promise<void>> | null = null;
+  let opening: Promise<Running> | null = null;
   let stopping = false;
 
   /** Ends the process once what the table is doing is stored. */
   const stop = async (): Promise<void> => {
     if (stopping) return;
     stopping = true;
-    const close = await opening?.catch(() => null);
-    await close?.();
+    const running = await opening?.catch(() => null);
+    await running?.stop();
     process.exit(0);
   };
 
@@ -165,6 +180,8 @@ export function runCampaign(hooks: CampaignHooks = {}): void {
     if (message.t === 'ping') void tell({ t: 'pong' });
     else if (message.t === 'stop') void stop();
     else if (message.t === 'check') void runCheck(message);
+    // One that does not open says so by itself.
+    else if (message.t === 'terms') void opening?.then((running) => running.setTerms(message.terms), () => {});
     else if (!opening) {
       opening = open(message, hooks);
       opening.catch(async (error: unknown) => {

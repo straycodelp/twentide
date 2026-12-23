@@ -28,12 +28,28 @@ export interface Session {
   readonly current: boolean
 }
 
+/** What the account may do and has; in each, null is no limit. */
+export interface AccountPlan {
+  readonly campaigns: { readonly used: number, readonly max: number | null }
+  /** In each campaign, the DM not counted. */
+  readonly players: number | null
+  /** In bytes, for all the campaigns together. */
+  readonly space: { readonly used: number, readonly max: number | null }
+  /** The first moment it no longer holds. */
+  readonly until: number | null
+  readonly lapsed: boolean
+}
+
+/** Whether the plan leaves room for one more campaign; the service has the last word. */
+export const mayMake = ({ campaigns, lapsed }: AccountPlan): boolean => !lapsed && (campaigns.max === null || campaigns.used < campaigns.max);
+
 export interface Account {
   readonly email: string
   readonly campaigns: readonly Campaign[]
   readonly playing: readonly PlayingIn[]
   /** The campaigns the account was unlinked from. */
   readonly unlinked: readonly string[]
+  readonly plan: AccountPlan
   readonly sessions: readonly Session[]
 }
 
@@ -49,7 +65,7 @@ export class ApiError extends Error {
 }
 
 /** The refusals a page has words for; the rest is a failure. */
-const KNOWN = ['email', 'tooMany', 'wrong', 'signedOut', 'full', 'campaigns', 'name', 'dmName', 'backup'] as const;
+const KNOWN = ['email', 'tooMany', 'wrong', 'signedOut', 'full', 'campaigns', 'space', 'lapsed', 'name', 'dmName', 'backup'] as const;
 export type Problem = (typeof KNOWN)[number] | 'failed' | 'unreachable';
 
 export function problemOf(failure: unknown): Problem {

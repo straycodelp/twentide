@@ -28,6 +28,12 @@ export function reasonText(t: Translate, code: string, params?: Readonly<Record<
   return who === undefined ? text : t('reason.named', { reason: text, name: who });
 }
 
+/** Why the table took no note of a command, when there are words for it. */
+export function droppedText(t: Translate, code: string | undefined): string | null {
+  const key = `reason.${code}`;
+  return code !== undefined && has(key) ? t(key) : null;
+}
+
 /** What takes something away: done at once or after a question, and offered back. */
 export const REMOVALS: readonly string[] = ['removeItem', 'forgetSpell', 'endEffect', 'removeCondition', 'removeCombatant', 'endCombat', 'removeEncounter', 'removeNote'];
 

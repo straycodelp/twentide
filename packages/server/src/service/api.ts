@@ -4,9 +4,11 @@ import { cleanName } from '../desk-helpers.ts';
 import { SECURITY_HEADERS } from '../http.ts';
 import { readEmail, type SignedIn } from './accounts.ts';
 import { CampaignRefused } from './campaigns.ts';
-import { TooManyCampaigns, type Maker, type ServiceDatabase } from './database.ts';
+import type { PlanUse } from './allowance.ts';
+import type { Maker, ServiceDatabase } from './database.ts';
 import { NoSuchImport } from './imports.ts';
 import type { NewCampaign } from './messages.ts';
+import { PlanRefused } from './plans.ts';
 import { SESSION_COOKIE, type Entered, type SignIns, type SignInSecrets } from './sign-in.ts';
 
 export const API_PATH = '/api/';
@@ -37,6 +39,8 @@ export interface ApiOptions {
   readonly importBackup: (backup: string, maker: Maker) => Promise<Made>
   /** The invitation to a campaign the account plays in, and its player's name; null when it plays in none of that address. */
   readonly invitation: (slug: string, account: string) => Promise<{ readonly invitation: string, readonly name: string } | null>
+  /** What the account has of what its plan gives. */
+  readonly planUse: (account: string) => PlanUse
   /** The session is over: what it holds open must end. */
   readonly closed: (session: string) => void
 }
@@ -204,8 +208,15 @@ export class Api {
       campaigns: database.campaignsOf(account.id),
       playing: database.players.campaignsOf(account.id),
       unlinked: database.players.unlinkedFrom(account.id),
+      plan: this.#planOf(account.id),
       sessions: database.accounts.sessions(account.id).map((s) => ({ ...s, current: s.id === session })),
     };
+  }
+
+  /** For the page: the limits, and what is used of them. */
+  #planOf(account: string): unknown {
+    const { plan: { campaigns, players, space, until }, lapsed, ...used } = this.#options.planUse(account);
+    return { campaigns: { used: used.campaigns, max: campaigns }, players, space: { used: used.space, max: space }, until, lapsed };
   }
 
   async #signOut({ signedIn, client, setCookie }: Call): Promise<void> {
@@ -251,7 +262,7 @@ export class Api {
       if (!again) this.#options.database.accounts.record({ action, account: account.id, session, client, campaign: slug });
       return { slug };
     } catch (error) {
-      if (error instanceof TooManyCampaigns) throw new Refused(403, 'campaigns');
+      if (error instanceof PlanRefused) throw new Refused(403, error.limit);
       if (error instanceof NoSuchImport) throw new Refused(409, 'backup');
       throw unavailable(error);
     }

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { CampaignState, Skipped } from '@twentide/core';
-import type { BackupStatus, DeskBridge, LoadedPack } from '@twentide/server/bridge';
+import type { BackupStatus, DeskBridge, LoadedPack, ReadOnly } from '@twentide/server/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { PageHeader, Tabs } from '../ui/kit.tsx';
 import { AdvancementSetting } from './AdvancementSetting.tsx';
@@ -24,10 +24,11 @@ interface Props {
   readonly skipped: readonly Skipped[]
   /** The campaign is on a server, which makes no backups on this PC by itself. */
   readonly server: boolean
+  readonly readOnly: ReadOnly | null
 }
 
 /** What belongs to the campaign, not to this device. */
-export function CampaignSettings({ name, state, run, bridge, backup, packs, unreadable, skipped, server }: Props) {
+export function CampaignSettings({ name, state, run, bridge, backup, packs, unreadable, skipped, server, readOnly }: Props) {
   const { t } = useI18n();
   const [part, setPart] = useState<Part>('permissions');
   return (
@@ -42,8 +43,8 @@ export function CampaignSettings({ name, state, run, bridge, backup, packs, unre
           <AdvancementSetting state={state} run={run} />
         </>
       )}
-      {part === 'content' && <Packs bridge={bridge} state={state} packs={packs} unreadable={unreadable} skipped={skipped} />}
-      {part === 'backup' && <Backups bridge={bridge} status={backup} server={server} />}
+      {part === 'content' && <Packs bridge={bridge} state={state} packs={packs} unreadable={unreadable} skipped={skipped} readOnly={readOnly} />}
+      {part === 'backup' && <Backups bridge={bridge} status={backup} server={server} readOnly={readOnly !== null} />}
     </section>
   );
 }

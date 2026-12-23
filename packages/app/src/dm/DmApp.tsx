@@ -208,6 +208,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
           setTab(next);
         }}
       >
+        {snapshot.readOnly && <Warning className="mb-4">{t(`web.dm.readOnly.${snapshot.readOnly}`)}</Warning>}
         <Fragment key={visit}>
           {tab === 'join' && <Players bridge={bridge} snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} server={server} />}
           {tab === 'characters' && <Characters view={view} run={run} picked={character} onPick={setCharacter} />}
@@ -216,7 +217,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
           {tab === 'journal' && <Journal view={view} run={run} draft={draft} onDraft={setDraft} />}
           {tab === 'requests' && <Requests state={view.state} run={run} />}
           {tab === 'history' && <HistoryList bridge={bridge} state={view.state} at={view.at} run={run} />}
-          {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} skipped={snapshot.skippedContent} server={server !== undefined} />}
+          {tab === 'campaign' && <CampaignSettings name={snapshot.campaign?.name ?? ''} state={view.state} run={run} bridge={bridge} backup={snapshot.backup} packs={snapshot.packs} unreadable={snapshot.unreadablePacks} skipped={snapshot.skippedContent} server={server !== undefined} readOnly={snapshot.readOnly} />}
           {tab === 'settings' && (
             <Settings>
               {server && (

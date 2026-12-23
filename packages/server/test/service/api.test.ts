@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, API_PATH } from '../../src/service/api.ts';
-import { SERVICE_LIMITS, ServiceDatabase, SESSION_COOKIE, TooManyCampaigns, type SignInSecrets } from '../../src/service/index.ts';
+import { SERVICE_LIMITS, ServiceDatabase, SESSION_COOKIE, NO_LIMITS, PlanRefused, type PlanUse, type SignInSecrets } from '../../src/service/index.ts';
 import { ASKED_PER_DAY, ASKED_PER_HOUR, ASKED_PER_HOUR_BY_ALL, WRONG_PER_DAY } from '../../src/service/sign-in.ts';
 
 const ORIGIN = 'https://play.example';
@@ -25,6 +25,7 @@ let tries: number;
 const closed = vi.fn();
 const create = vi.fn();
 const invitation = vi.fn();
+const planUse = (): PlanUse => ({ plan: { ...NO_LIMITS, campaigns: 3 }, campaigns: 1, space: 5, lapsed: false });
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 1) });
@@ -37,7 +38,7 @@ beforeEach(async () => {
   create.mockReset().mockResolvedValue({ slug: 'made', again: false });
   invitation.mockReset().mockResolvedValue(null);
   const signIns = database.signIns({ origin: ORIGIN, secret: 'S'.repeat(43), registration: 'invite', emailsPerDay: EMAILS_PER_DAY });
-  const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => void sent.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, closed });
+  const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => void sent.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, closed });
   server = createServer((request, response) => void api.answer(request, response, (request.url ?? '').slice(API_PATH.length)));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 });
@@ -159,9 +160,13 @@ it('makes a campaign only for who is signed in, naming who asks', async () => {
   expect(create.mock.calls).toEqual([[{ name: 'Keep', dmName: 'Sam' }, { account: database.accounts.invite('sam@example.com').id, operation: OPERATION }]]);
 });
 
-it('says that an account made all the campaigns it may', async () => {
-  create.mockRejectedValue(new TooManyCampaigns());
-  expect(await call('POST', 'campaigns', { operation: OPERATION, name: 'Keep', dmName: 'Sam' }, await signIn())).toMatchObject({ status: 403, body: { error: 'campaigns' } });
+it('says what in the plan does not allow a campaign, and what the plan is', async () => {
+  const session = await signIn();
+  for (const limit of ['campaigns', 'space', 'lapsed'] as const) {
+    create.mockRejectedValue(new PlanRefused(limit));
+    expect(await call('POST', 'campaigns', { operation: OPERATION, name: 'Keep', dmName: 'Sam' }, session)).toMatchObject({ status: 403, body: { error: limit } });
+  }
+  expect((await call('GET', 'account', undefined, session)).body['plan']).toEqual({ campaigns: { used: 1, max: 3 }, players: null, space: { used: 5, max: null }, until: null, lapsed: false });
 });
 
 describe('the limits on signing in', () => {

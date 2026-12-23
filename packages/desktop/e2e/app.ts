@@ -20,6 +20,8 @@ export interface Program {
   readonly shot: (name: string, window?: Page) => Promise<void>
   /** A link that signs `email` in to the service of a browser's DM. */
   readonly linkFor: (email: string) => Promise<string>
+  /** Changes the plan of an account of that service, as whoever runs it does. */
+  readonly givePlan: (email: string, words: string) => Promise<void>
 }
 
 /** Starts the program on `data`: a data folder of its own is a PC of its own, since the keys at rest are sealed with it. */
@@ -52,12 +54,12 @@ export type DmScreens = 'program' | 'browser' | 'phone';
  * A browser signed in to a service of its own, at "Your campaigns": a window with no bridge to the program, on a
  * partition of its own.
  */
-export async function openBrowserDm(app: ElectronApplication): Promise<{ readonly page: Page, readonly stop: () => Promise<void>, readonly linkFor: (email: string) => Promise<string> }> {
+export async function openBrowserDm(app: ElectronApplication): Promise<{ readonly page: Page, readonly stop: () => Promise<void>, readonly linkFor: (email: string) => Promise<string>, readonly givePlan: Program['givePlan'] }> {
   const { line, stop, ask } = await startService('dm-run.ts', WORKER);
   const page = await openPlayer({ app }, line, 'persist:dm');
   await page.getByRole('button', { name: either('Confirm sign-in', 'Conferma l’accesso') }).click();
   await page.waitForURL(/\/campaigns$/);
-  return { page, stop, linkFor: ask };
+  return { page, stop, linkFor: ask, givePlan: async (email, words) => void (await ask(`plan ${email} ${words}`)) };
 }
 
 export const test = base.extend<{ program: Program, emulated: boolean, screens: DmScreens }>({
@@ -79,7 +81,8 @@ export const test = base.extend<{ program: Program, emulated: boolean, screens: 
     page.on('pageerror', (e) => errors.push(String(e)));
     try {
       const prefix = screens === 'program' ? '' : `${screens}-`;
-      await use({ app, page, linkFor: remote?.linkFor ?? (() => Promise.reject(new Error('there is no service'))), shot: async (name, window = page) => void (await window.screenshot({ path: join(SHOTS, `${prefix}${name}.png`), animations: 'disabled', style: STILL_TOASTS })) });
+      const noService = (): Promise<never> => Promise.reject(new Error('there is no service'));
+      await use({ app, page, linkFor: remote?.linkFor ?? noService, givePlan: remote?.givePlan ?? noService, shot: async (name, window = page) => void (await window.screenshot({ path: join(SHOTS, `${prefix}${name}.png`), animations: 'disabled', style: STILL_TOASTS })) });
       // A screen that logs an error is broken even when it looks right. Closing the window logs some, so look first.
       expect(errors).toEqual([]);
     } finally {

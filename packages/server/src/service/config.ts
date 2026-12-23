@@ -2,6 +2,7 @@
 import { isIP } from 'node:net';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { proxyList } from './clients.ts';
+import { changePlan, NO_LIMITS, type Plan } from './plans.ts';
 import type { Registration } from './sign-in.ts';
 
 const MAX_PORT = 65_535;
@@ -18,6 +19,8 @@ export interface ServiceConfig {
   readonly port: number
   readonly proxies: readonly string[]
   readonly registration: Registration
+  /** The plan of the accounts that were given none. */
+  readonly plan: Plan
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -48,6 +51,20 @@ function readRegistration(text: string): Registration {
   return text;
 }
 
+/** "none" is said, and not only left out, where anybody may make an account. */
+function readPlan(text: string | undefined, registration: Registration): Plan {
+  const words = (text ?? '').split(/\s+/).filter((w) => w !== '');
+  if (words.length === 0 && registration === 'open') throw new Error('TWENTIDE_PLAN is not set: with open registration it says what an account may do, or "none"');
+  if (words.length === 0 || words.join() === 'none') return NO_LIMITS;
+  try {
+    const plan = changePlan(NO_LIMITS, words);
+    if (plan.until !== null) throw new Error('until is for the plan of one account');
+    return plan;
+  } catch (error) {
+    throw new Error(`TWENTIDE_PLAN: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+  }
+}
+
 /** Throws, naming the variable, on what is missing or cannot be read. */
 export function readConfig(env: Env): ServiceConfig {
   const dir = resolve(required(env, 'TWENTIDE_DATA'));
@@ -60,5 +77,6 @@ export function readConfig(env: Env): ServiceConfig {
   } catch (error) {
     throw new Error(`TWENTIDE_PROXIES: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
-  return { dir, keyFile, origin: readOrigin(required(env, 'TWENTIDE_ORIGIN')), ...readListen(env['TWENTIDE_LISTEN']?.trim() || DEFAULT_LISTEN), proxies, registration: readRegistration(env['TWENTIDE_REGISTRATION']?.trim() || 'invite') };
+  const registration = readRegistration(env['TWENTIDE_REGISTRATION']?.trim() || 'invite');
+  return { dir, keyFile, origin: readOrigin(required(env, 'TWENTIDE_ORIGIN')), ...readListen(env['TWENTIDE_LISTEN']?.trim() || DEFAULT_LISTEN), proxies, registration, plan: readPlan(env['TWENTIDE_PLAN'], registration) };
 }

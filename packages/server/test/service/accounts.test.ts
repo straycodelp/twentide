@@ -286,7 +286,7 @@ describe('the database', () => {
       const opened = new ServiceDatabase(older);
       expect(opened.accounts.invite(SAM)).toEqual({ id: '1', email: SAM });
       expect(opened.campaignsOf('1').map((c) => c.name)).toEqual(['The Keep']);
-      expect(opened.madeBy({ account: '1', operation: 'op' })).toBe('a');
+      expect(opened.madeFor({ account: '1', operation: 'op' })).toBe('a');
       const entered = await enter(SAM, opened.signIns(optionsOf('invite')));
       expect(entered.account.id).toBe('1');
       opened.close();

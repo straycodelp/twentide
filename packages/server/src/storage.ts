@@ -174,6 +174,12 @@ export class SqliteStorage implements Storage {
     this.#sql.putPack.run(hash, bytes);
   }
 
+  /** Forgets the packs but those of `hashes`, and gives their room back to the disk. */
+  keepPacks(hashes: readonly string[]): void {
+    const { changes } = this.#db.prepare('DELETE FROM packs WHERE hash NOT IN (SELECT value FROM json_each(?))').run(JSON.stringify(hashes));
+    if (Number(changes) > 0) this.#db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
+  }
+
   /** The next opening reads the whole log. */
   dropSnapshot(): void {
     this.#db.exec('DELETE FROM snapshot');

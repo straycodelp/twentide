@@ -85,7 +85,11 @@ export type DropCode =
   | 'member'
   /** Another command of this device already has this id: a broken or hostile signer. */
   | 'idReused'
-  | 'rateLimited';
+  | 'rateLimited'
+  /** Whoever runs the table lets the campaign be read only. */
+  | 'readOnly'
+  /** Whoever runs the table lets the campaign have no more players. */
+  | 'playersLimit';
 
 export type Outcome =
   | { readonly kind: 'record', readonly resolution: Resolution }

@@ -1,12 +1,12 @@
 // What the service is told by its environment.
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
-import { readConfig } from '../../src/service/index.ts';
+import { NO_LIMITS, readConfig } from '../../src/service/index.ts';
 
 const env = { TWENTIDE_DATA: 'data', TWENTIDE_KEY_FILE: 'secrets/keys', TWENTIDE_ORIGIN: 'https://play.example/' };
 
 it('reads where things are, and listens on this machine alone unless told', () => {
-  expect(readConfig(env)).toEqual({ dir: resolve('data'), keyFile: resolve('secrets/keys'), origin: 'https://play.example', address: '127.0.0.1', port: 8788, proxies: [], registration: 'invite' });
+  expect(readConfig(env)).toEqual({ dir: resolve('data'), keyFile: resolve('secrets/keys'), origin: 'https://play.example', address: '127.0.0.1', port: 8788, proxies: [], registration: 'invite', plan: NO_LIMITS });
   expect(readConfig({ ...env, TWENTIDE_LISTEN: '[::]:80', TWENTIDE_PROXIES: '127.0.0.1, 172.16.0.0/12' })).toMatchObject({ address: '::', port: 80, proxies: ['127.0.0.1', '172.16.0.0/12'] });
   expect(readConfig({ ...env, TWENTIDE_ORIGIN: 'http://127.0.0.1:8788' }).origin).toBe('http://127.0.0.1:8788');
 });
