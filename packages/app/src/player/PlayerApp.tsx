@@ -100,7 +100,7 @@ function NoLinkOnServer() {
     <Gate>
       <p>{t('web.join.noLink')}</p>
       <Btn variant="primary" onClick={() => location.assign(CAMPAIGNS_PAGE)}>
-        {t('web.campaigns.title')}
+        {t('web.campaigns.all')}
       </Btn>
     </Gate>
   );

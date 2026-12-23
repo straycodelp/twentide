@@ -1,28 +1,24 @@
-// What the pages of the account have in common: at the top, who is signed in and the way out.
+// What the pages of the account have in common: a bar with the way home, who is signed in and the way out.
 import type { ReactNode } from 'react';
-import { useI18n } from '../i18n/index.ts';
-import { ACCOUNT_PAGE, CAMPAIGNS_PAGE } from '../route.ts';
-import { LanguagePicker } from '../shared/LanguagePicker.tsx';
+import { CAMPAIGNS_PAGE } from '../route.ts';
 import { Logo } from '../ui/Logo.tsx';
-import { SignOut } from './SignOut.tsx';
+import { SignedIn } from './AccountRows.tsx';
+
+/** The bar and the page keep the same edges. */
+const WIDTH = 'mx-auto w-full max-w-4xl px-4';
 
 export function PageShell({ email, children }: { readonly email: string, readonly children: ReactNode }) {
-  const { t } = useI18n();
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <a href={CAMPAIGNS_PAGE} aria-label={t('web.campaigns.title')}>
-          <Logo className="w-36" />
-        </a>
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
-          <LanguagePicker />
-          <a href={ACCOUNT_PAGE} className="inline-flex min-h-11 min-w-0 items-center break-all underline" title={t('web.account.title')}>
-            {email}
+    <>
+      <header className="border-b border-border bg-card">
+        <div className={`${WIDTH} flex items-center justify-between gap-3 py-2`}>
+          <a href={CAMPAIGNS_PAGE} className="flex min-h-11 shrink-0 items-center">
+            <Logo line className="h-8 w-auto" />
           </a>
-          <SignOut />
+          <SignedIn email={email} inBar />
         </div>
       </header>
-      {children}
-    </main>
+      <main className={`${WIDTH} flex flex-col gap-6 py-8`}>{children}</main>
+    </>
   );
 }

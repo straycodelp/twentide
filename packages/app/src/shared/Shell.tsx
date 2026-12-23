@@ -91,7 +91,7 @@ export function Shell<T extends string>({ title, items, value, onChange, banner,
         </IconBtn>
       </header>
       <aside className="side">
-        {above && <div className="side-wide">{above}</div>}
+        {above && <div className="side-wide side-head">{above}</div>}
         <h1 className="side-title">{title}</h1>
         <button type="button" className="side-search" aria-keyshortcuts="Control+K" onClick={onSearch}>
           <Search aria-hidden="true" size={16} />
@@ -134,7 +134,7 @@ export function Shell<T extends string>({ title, items, value, onChange, banner,
             </Popover>
           )}
         </nav>
-        {below && <div className="side-wide mt-auto">{below}</div>}
+        {below && <div className="side-wide side-foot">{below}</div>}
       </aside>
       <main className="page">
         {banner}

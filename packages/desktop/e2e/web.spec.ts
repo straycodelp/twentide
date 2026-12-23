@@ -32,6 +32,12 @@ test('web: a DM makes a campaign, admits a player by its link, and signs out', a
   await openSection(page, /^(App settings|Impostazioni app|App)$/);
   await page.getByRole('link', { name: either('All campaigns', 'Tutte le campagne') }).click();
   await expect(page.getByRole('button', { name: either('Open La Rocca', 'Apri La Rocca') })).toBeVisible();
+  await shot('web-campaigns-grid');
+  await page.getByRole('button', { name: either('New campaign', 'Nuova campagna') }).click();
+  await expect(page.getByRole('dialog').locator('form input')).toHaveCount(2);
+  await shot('web-campaigns-new');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('link', { name: 'sam@example.com' }).click();
   await expect(page).toHaveURL(/\/account$/);
   await expect(page.getByText(either('This device', 'Questo dispositivo'))).toBeVisible();

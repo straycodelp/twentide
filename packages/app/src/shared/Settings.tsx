@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { LOCALES, UNITS, useI18n, type Locale } from '../i18n/index.ts';
 import { MODES, MOTIONS, SIZES, useAppearance } from '../theme/appearance.tsx';
 import { THEME_IDS } from '../theme/themes.ts';
-import { PageHeader, Panel, PanelHeader, Segmented } from '../ui/kit.tsx';
+import { Choice } from '../ui/Choice.tsx';
+import { PageHeader, Panel, PanelHeader } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 
 /** The program's own window opens no other page: there the licences are in the program's folder. */
@@ -46,24 +47,5 @@ export function Settings({ children }: { readonly children?: ReactNode }) {
         </div>
       </Panel>
     </section>
-  );
-}
-
-interface ChoiceProps<T extends string> {
-  readonly label: string
-  readonly value: T
-  readonly options: readonly T[]
-  readonly name: (option: T) => string
-  readonly onChange: (option: T) => void
-  readonly hint?: string
-}
-
-function Choice<T extends string>({ label, value, options, name, onChange, hint }: ChoiceProps<T>) {
-  return (
-    <div className="flex flex-col items-start gap-1.5">
-      <span className="text-sm font-semibold">{label}</span>
-      <Segmented label={label} value={value} options={options.map((id) => ({ id, label: name(id) }))} onChange={onChange} />
-      {hint && <p className="m-0 text-sm text-muted-foreground">{hint}</p>}
-    </div>
   );
 }

@@ -59,7 +59,7 @@ test('move: a campaign is taken from the PC to a server, and back', async ({ pro
     await shot('move-web-campaigns', web);
     await web.locator('header a[href="/account"]').click();
     await expect(web.getByText(/ (from|da) 127\.0\.0\.1/)).toBeVisible();
-    await web.getByRole('link', { name: either('Your campaigns', 'Le tue campagne') }).last().click();
+    await web.getByRole('link', { name: either('All campaigns', 'Tutte le campagne') }).click();
 
     await answerDialogs(app, back);
     await pc.getByRole('button', { name: either('Restore from a backup…', 'Ripristina da un backup…') }).click();

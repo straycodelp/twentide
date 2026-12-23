@@ -12,13 +12,13 @@ import { NOTHING_LOOKED, SearchWindow } from '../shared/SearchWindow.tsx';
 import { Settings } from '../shared/Settings.tsx';
 import { Shell } from '../shared/Shell.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
-import { Btn, Warning } from '../ui/kit.tsx';
+import { Btn, Panel, Warning } from '../ui/kit.tsx';
 import { Toasts } from '../ui/toasts.tsx';
+import { AllCampaigns, SignedIn } from '../service/AccountRows.tsx';
 import { useTitle } from '../shared/useTitle.ts';
 import { HistoryList, Requests } from './Activity.tsx';
 import { Restore } from './Backups.tsx';
 import { MovedCampaign } from './MovedCampaign.tsx';
-import { AllCampaigns, SignedInAs } from './CampaignAccount.tsx';
 import { CampaignSettings } from './CampaignSettings.tsx';
 import { Characters } from './Characters.tsx';
 import { Encounters } from './Encounters.tsx';
@@ -202,7 +202,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
         value={tab}
         onSearch={openSearch}
         above={server && <AllCampaigns />}
-        below={server && <SignedInAs email={server.email} />}
+        below={server && <SignedIn email={server.email} />}
         onChange={(next) => {
           setCharacter(null);
           // The section already open, chosen again, goes back to its start.
@@ -224,10 +224,10 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
             <Settings>
               {/* A narrow window has no side menu to keep these in. */}
               {server && (
-                <div className="side-narrow flex-col gap-2">
+                <Panel className="side-narrow flex-col gap-1 p-2">
                   <AllCampaigns />
-                  <SignedInAs email={server.email} />
-                </div>
+                  <SignedIn email={server.email} />
+                </Panel>
               )}
             </Settings>
           )}

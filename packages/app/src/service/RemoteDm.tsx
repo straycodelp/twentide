@@ -57,7 +57,7 @@ export function RemoteDm({ slug }: { readonly slug: string }) {
       <Gate>
         <p>{t(mine ? 'web.problem.signedOut' : 'web.dm.notYours')}</p>
         <Btn variant="primary" onClick={() => location.assign(mine ? SIGN_IN_PAGE : CAMPAIGNS_PAGE)}>
-          {t(mine ? 'web.signIn.title' : 'web.campaigns.title')}
+          {t(mine ? 'web.signIn.title' : 'web.campaigns.all')}
         </Btn>
       </Gate>
     );

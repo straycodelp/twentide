@@ -35,7 +35,7 @@ export function ImportCampaign() {
   const make = ({ operation, id }: Picked): Promise<void> => attempt(async () => location.assign(dmPage((await importCampaign(operation, id)).slug)));
 
   return (
-    <div className="flex flex-col items-start gap-3 p-4">
+    <div className="flex flex-col items-start gap-3">
       <p className="m-0 text-sm text-muted-foreground">{t('web.import.hint')}</p>
       {refused && <Warning>{refused}</Warning>}
       {problem && <Warning>{t(`web.problem.${problem}`)}</Warning>}
