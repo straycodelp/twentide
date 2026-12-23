@@ -61,9 +61,9 @@ test('packs: the DM adds one from a file, and the phones receive it', async ({ p
   await expect(dm.getByText(/already in the campaign|già nella campagna/)).toBeVisible();
 
   // Nothing uses it, so it goes.
-  await dm.getByRole('button', { name: either('Remove', 'Rimuovi') }).click();
+  await dm.getByRole('button', { name: either('Remove', 'Togli') }).click();
   await program.shot('packs-remove');
-  await dm.getByRole('alertdialog').getByRole('button', { name: either('Remove', 'Rimuovi') }).click();
+  await dm.getByRole('alertdialog').getByRole('button', { name: either('Remove', 'Togli') }).click();
   await expect(dm.locator('li', { hasText: /Table pack|Pacchetto del tavolo/ })).toHaveCount(0);
 });
 

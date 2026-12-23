@@ -1,5 +1,5 @@
 // The parts every screen is made of. They take their colours, type and shapes from the theme in use.
-import { AlertTriangle, ChevronLeft, ChevronRight, Clock, Minus, Plus, X } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, ChevronRight, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { drawingsOf, useAppearance } from '../theme/appearance.tsx';
@@ -56,16 +56,6 @@ export const badgeClass = (tone: Tone = 'neutral'): string => cn('inline-flex it
 
 export function Badge({ tone = 'neutral', children, className }: { readonly tone?: Tone, readonly children: ReactNode, readonly className?: string }) {
   return <span className={cn(badgeClass(tone), className)}>{children}</span>;
-}
-
-export function PendingBadge() {
-  const { t } = useI18n();
-  return (
-    <Badge tone="pending">
-      <Clock className="size-3.5 text-pending" aria-hidden />
-      {t('ui.waiting')}
-    </Badge>
-  );
 }
 
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'outline' | 'accent';
