@@ -34,6 +34,14 @@ describe('search', () => {
     expect(ids('fireball')[0]).toBe('srd52:spell/fireball');
   });
 
+  it('shows the English name beside the Italian one, and nothing beside the English', () => {
+    const fireball = (entries: typeof index) => entries.find((found) => found.id === 'srd52:spell/fireball');
+    expect(fireball(index)).toMatchObject({ name: 'Palla di fuoco', other: 'Fireball' });
+    const english = indexOf(content, 'en');
+    expect(fireball(english)).toMatchObject({ name: 'Fireball', other: null });
+    expect(search(english, 'palla di fuoco', 'all')[0]?.id).toBe('srd52:spell/fireball');
+  });
+
   it('ignores accents, case and the shape of an apostrophe', () => {
     expect(ids('ALTEZZA')).toContain('lore:rule/height');
     expect(ids('quanto e alta')).toContain('lore:rule/height');

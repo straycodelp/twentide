@@ -56,7 +56,7 @@ export interface Own extends Searchable {
 export interface Indexed extends Searchable {
   readonly group: Group
   readonly kind: string
-  /** The name in another language, when it differs: many know the English one. */
+  /** The English name, when the entry is read in another language and it differs: it is the one in the manuals. */
   readonly other: string | null
   /** What it comes from, which tells apart entries of the same name. */
   readonly from: Origin
@@ -111,7 +111,7 @@ export function indexOf(content: Content, locale: Locale): readonly Indexed[] {
         if (kind === 'trait' && content.descOf(id, locale) === '') return [];
         const name = content.nameOf(id, locale);
         const names = [...new Set(languages.map((l) => content.nameOf(id, l)))];
-        return [{ id, group, kind, name, other: names.find((n) => n !== name) ?? null, from: originOf(content, id, species), names: names.map(fold), text: fold(textOf(content, id, locale)) }];
+        return [{ id, group, kind, name, other: locale === 'en' ? null : (names.find((n) => n !== name) ?? null), from: originOf(content, id, species), names: names.map(fold), text: fold(textOf(content, id, locale)) }];
       }),
     ),
   );
