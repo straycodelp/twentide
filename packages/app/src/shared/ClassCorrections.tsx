@@ -7,6 +7,7 @@ import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
 import type { Send } from './Play.tsx';
 import { useRepairMode } from './repair-context.ts';
+import { FIELD } from '../ui/field.ts';
 
 const NONE = '';
 
@@ -47,7 +48,7 @@ function ClassRow({ cls, character, send, disabled }: Props & { readonly cls: Ch
     <div className="flex flex-col gap-2 rounded-md border border-border p-3">
       <strong className="font-serif text-lg">{name}</strong>
       <div className="flex flex-wrap items-center gap-2">
-        <select className="h-11 rounded-md border border-border bg-background px-3 text-foreground" aria-label={t('correct.field.subclass')} value={picked} onChange={(e) => setPicked(e.target.value)}>
+        <select className={FIELD} aria-label={t('correct.field.subclass')} value={picked} onChange={(e) => setPicked(e.target.value)}>
           <option value={NONE}>{t('common.none')}</option>
           {own.map(option)}
           {/* Still offered: the DM may want one the rules contest. */}

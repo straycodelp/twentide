@@ -107,7 +107,7 @@ function AmountDialog({ character, max, mode, title, send, onClose, onHit }: {
           placeholder="0"
           onChange={(e) => setAmount(Math.max(0, Math.min(MAX_AMOUNT, Math.trunc(Number(e.target.value)))))}
           onKeyDown={(e) => e.key === 'Enter' && apply()}
-          className="h-20 w-full rounded-lg border border-border bg-background text-center font-serif text-5xl font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+          className="h-20 w-full rounded-lg border border-edge bg-background text-center font-serif text-5xl font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
         />
         <div className="grid grid-cols-4 gap-2">
           {STEPS.map((d) => (

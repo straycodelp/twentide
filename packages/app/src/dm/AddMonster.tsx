@@ -9,10 +9,10 @@ import { EntryPicker } from '../shared/EntryPicker.tsx';
 import { Btn, Stepper } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 import { numberedNames } from './numbering.ts';
+import { FIELD } from '../ui/field.ts';
 
 const MAX_INITIATIVE = 99;
 const MAX_NUMBER = 1000;
-const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
 const REVEALS: readonly MonsterRevealSetting[] = ['hidden', 'name', 'band'];
 

@@ -55,11 +55,11 @@ function Finder({ whose, isDm, send, onAdded }: Omit<Props, 'disabled'> & { read
         </div>
       )}
       <div className="flex gap-2">
-        <label className="m-0 flex h-12 min-w-0 flex-1 flex-row items-center gap-2 rounded-md border border-border bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
+        <label className="m-0 flex h-12 min-w-0 flex-1 flex-row items-center gap-2 rounded-md border border-edge bg-background px-3 focus-within:ring-2 focus-within:ring-ring">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <input type="search" autoFocus value={query} placeholder={t('inv.search')} aria-label={t('inv.search')} onChange={(e) => setQuery(e.target.value)} className="h-full min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 outline-none focus-visible:shadow-none" />
         </label>
-        <input className="h-11 w-20 min-w-0 rounded-md border border-border bg-background px-3 text-foreground" type="number" inputMode="numeric" min={1} aria-label={t('inv.quantity')} value={count} onChange={(e) => setCount(e.target.value)} />
+        <input className="h-11 w-20 min-w-0 rounded-md border border-edge bg-background px-3 text-foreground" type="number" inputMode="numeric" min={1} aria-label={t('inv.quantity')} value={count} onChange={(e) => setCount(e.target.value)} />
       </div>
       {words.length >= 2 && matches.length === 0 && <p className="m-0 text-sm text-muted-foreground">{t('inv.noMatch')}</p>}
       <ul className="m-0 flex list-none flex-col p-0">

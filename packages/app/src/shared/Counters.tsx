@@ -87,7 +87,7 @@ function Pool({ resource, left, move, disabled }: ControlProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <input
-        className="h-9 w-20 rounded-md border border-border bg-background px-2 text-foreground"
+        className="h-9 w-20 rounded-md border border-edge bg-background px-2 text-foreground"
         type="number"
         inputMode="numeric"
         min={1}

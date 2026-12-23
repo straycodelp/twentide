@@ -5,9 +5,9 @@ import { useI18n } from '../i18n/index.ts';
 import { SaveDialog } from '../shared/Concentration.tsx';
 import { Btn, Overlay, Panel, PanelHeader } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { NUMBER_FIELD } from '../ui/field.ts';
 
 const MAX_AMOUNT = 100_000;
-const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground tabular-nums';
 
 interface Picked {
   readonly id: CombatantId
@@ -90,14 +90,14 @@ export function Targets({ view, combat, picked, run, beside, onDone }: {
         <>
           <label className="m-0 flex flex-col gap-1 text-sm text-muted-foreground">
             {t('fight.sameAmount')}
-            <input ref={(field) => void (!beside && field?.setAttribute('autofocus', ''))} className={`${FIELD} w-28`} type="number" min={0} max={MAX_AMOUNT} value={same} onChange={(e) => setSame(e.target.value)} />
+            <input ref={(field) => void (!beside && field?.setAttribute('autofocus', ''))} className={`${NUMBER_FIELD} w-28`} type="number" min={0} max={MAX_AMOUNT} value={same} onChange={(e) => setSame(e.target.value)} />
           </label>
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             {targets.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-2">
                 <span className="min-w-0 flex-1 break-words">{p.name}</span>
                 <input
-                  className={`${FIELD} w-24`}
+                  className={`${NUMBER_FIELD} w-24`}
                   type="number"
                   min={0}
                   max={MAX_AMOUNT}

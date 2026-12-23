@@ -5,10 +5,10 @@ import { useI18n } from '../i18n/index.ts';
 import { Btn } from '../ui/kit.tsx';
 import { GiveDialog, useRecipients, type Recipient } from './GiveDialog.tsx';
 import { typed, type Send } from './Play.tsx';
+import { FIELD } from '../ui/field.ts';
 
 const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'] as const;
 const MAX_COINS = 1_000_000;
-const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 
 interface Props {
   /** A character's id, or the stash. */

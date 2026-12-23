@@ -43,7 +43,7 @@ export function RestDialog({ character, mode, title, send, onClose }: {
           <label key={r.id} className="m-0 flex flex-row flex-wrap items-center justify-between gap-2 text-base">
             <span className="min-w-0 flex-1">{t('rest.rolled', { name: r.name, min: r.min, max: r.max })}</span>
             <input
-              className={`h-11 w-20 rounded-md border bg-background px-3 text-foreground tabular-nums ${r.bad ? 'border-error' : 'border-border'}`}
+              className={`h-11 w-20 rounded-md border bg-background px-3 text-foreground tabular-nums ${r.bad ? 'border-error' : 'border-edge'}`}
               type="number"
               inputMode="numeric"
               min={r.min}

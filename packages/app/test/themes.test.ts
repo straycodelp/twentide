@@ -16,6 +16,7 @@ const text: readonly (readonly [keyof Palette, keyof Palette])[] = [
 ];
 
 const drawn: readonly (readonly [keyof Palette, keyof Palette])[] = [
+  ['edge', 'card'], ['edge', 'background'], ['edge', 'raise'],
   ['peg', 'hole'], ['peg', 'card'], ['peg', 'background'],
   ['mark', 'card'], ['mark', 'background'], ['extra', 'card'], ['focus', 'background'], ['focus', 'card'],
 ];

@@ -14,12 +14,12 @@ import type { Send } from './Play.tsx';
 import { signed, SpellsTab } from './SheetParts.tsx';
 import { givenSpells } from './spell-sources.ts';
 import { SpellName } from './SpellName.tsx';
+import { FIELD } from '../ui/field.ts';
 
 const SHOWN_MATCHES = 40;
 const HEADING = 'm-0 mt-6 mb-2 flex items-baseline gap-2 font-serif text-lg font-semibold';
 const LIST = 'list m-0 flex list-none flex-col gap-2 p-0';
 const ROW = 'flex flex-wrap items-center gap-3 rounded-md border border-border py-2 pr-2 pl-3';
-const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 const NONE = 'm-0 text-sm text-muted-foreground';
 
 interface Props {

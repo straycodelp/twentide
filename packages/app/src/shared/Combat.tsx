@@ -13,6 +13,7 @@ import { BeginFight } from './BeginFight.tsx';
 import { EndFight, type AskRemoved } from './EndFight.tsx';
 import type { Lingering } from './lingering.ts';
 import type { Send } from './Play.tsx';
+import { NUMBER_FIELD } from '../ui/field.ts';
 
 const MAX_INITIATIVE = 99;
 
@@ -84,7 +85,6 @@ function turnColour(arms: Arms | undefined, under = 'transparent'): CSSPropertie
   return { borderColor: colour, backgroundColor: `color-mix(in srgb, ${colour} 22%, ${under})` };
 }
 
-const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground tabular-nums';
 const CELL = 'hidden @min-[40rem]:block';
 const ACTIONS = 'col-span-full flex items-center justify-end gap-2 @min-[40rem]:contents';
 
@@ -121,7 +121,7 @@ function InitiativeField({ fight, fighter, send, disabled }: { readonly fight: F
   return (
     <input
       type="number"
-      className={cn(FIELD, 'w-20 text-center font-serif text-xl font-semibold')}
+      className={cn(NUMBER_FIELD, 'w-20 text-center font-serif text-xl font-semibold')}
       aria-label={t('fight.initiativeOf', { name: fighter.name })}
       min={-MAX_INITIATIVE}
       max={MAX_INITIATIVE}
@@ -228,7 +228,7 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
                   <span className="@min-[40rem]:sr-only">{t('fight.bonus')}</span>
                   <input
                     type="number"
-                    className={cn(FIELD, 'w-16 px-2')}
+                    className={cn(NUMBER_FIELD, 'w-16 px-2')}
                     aria-label={t('fight.bonusOf', { name: f.name })}
                     min={-50}
                     max={50}

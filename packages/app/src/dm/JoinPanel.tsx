@@ -12,8 +12,8 @@ import { likelyPlayer } from './likely-player.ts';
 import { PlayerCharacters } from './PlayerCharacters.tsx';
 import { QrImage } from './QrImage.tsx';
 import type { ServerDesk } from './ServerDesk.ts';
+import { FIELD } from '../ui/field.ts';
 
-const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
 
 /** The QR of the address the table listens on; choosing another moves the table there. */

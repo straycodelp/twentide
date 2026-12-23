@@ -1,11 +1,11 @@
 // Who an effect is put on and how long it goes on, as casting a spell and using a feature ask it.
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import type { Party } from './EffectsPanel.tsx';
+import { FIELD } from '../ui/field.ts';
 
 const LASTS = ['shortRest', 'longRest', 'removed'] as const;
 export type Lasts = (typeof LASTS)[number];
 export const MAX_ROUNDS = 14_400;
-export const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 
 /** A whole number from `min` to `max`, or null; an empty text is `empty`. */
 export function whole(text: string, min: number, max: number, empty: number | null): number | null {

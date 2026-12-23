@@ -22,7 +22,7 @@ export function PlayerCharacters({ person, name, state, run }: { readonly person
         </Badge>
       ))}
       {others.length > 0 && (
-        <select className="h-9 min-w-0 rounded-md border border-border bg-background px-2 text-sm text-foreground" aria-label={t('dm.members.assignTo', { player: name })} value="" onChange={(e) => assign(e.target.value, person)}>
+        <select className="h-9 min-w-0 rounded-md border border-edge bg-background px-2 text-sm text-foreground" aria-label={t('dm.members.assignTo', { player: name })} value="" onChange={(e) => assign(e.target.value, person)}>
           <option value="" disabled>
             {t('dm.members.assign')}
           </option>

@@ -5,8 +5,9 @@ import { MAX_EXPERIENCE, type Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, Overlay } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { FIELD } from '../ui/field.ts';
 
-const FIELD = 'h-11 w-28 rounded-md border border-border bg-background px-3 text-foreground';
+const AMOUNT = `${FIELD} w-28`;
 
 /** A typed amount: a whole number from 1 up, else null. */
 const amountOf = (text: string): number | null => {
@@ -35,7 +36,7 @@ function Choose({ characters, run, onClose }: { readonly characters: readonly Ch
     <div className="flex flex-col gap-4">
       <label className="m-0 flex flex-col gap-1 text-sm text-muted-foreground">
         {t('xp.everyone')}
-        <input type="number" inputMode="numeric" min={1} max={MAX_EXPERIENCE} className={FIELD} value={all} onChange={(e) => setAll(e.target.value)} />
+        <input type="number" inputMode="numeric" min={1} max={MAX_EXPERIENCE} className={AMOUNT} value={all} onChange={(e) => setAll(e.target.value)} />
       </label>
       <ul className="m-0 flex list-none flex-col gap-2 p-0">
         {characters.map((c) => (
@@ -54,7 +55,7 @@ function Choose({ characters, run, onClose }: { readonly characters: readonly Ch
               inputMode="numeric"
               min={1}
               max={MAX_EXPERIENCE}
-              className={FIELD}
+              className={AMOUNT}
               aria-label={t('xp.of', { name: c.name })}
               placeholder={all}
               value={single[c.id] ?? ''}

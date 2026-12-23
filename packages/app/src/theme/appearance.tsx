@@ -48,6 +48,7 @@ export function variablesOf(theme: Theme, palette: Palette & { readonly arms: Re
     '--card': palette.card,
     '--raise': palette.raise,
     '--border': palette.line,
+    '--edge': palette.edge,
     '--foreground': palette.ink,
     '--muted-foreground': palette.muted,
     '--primary': palette.accent,

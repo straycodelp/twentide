@@ -14,6 +14,7 @@
   --color-card: var(--card);
   --color-raise: var(--raise);
   --color-border: var(--border);
+  --color-edge: var(--edge);
   --color-secondary: var(--raise);
   --color-popover: var(--raise);
   --color-sunken: var(--background);
@@ -62,8 +63,8 @@ h4 { margin: 0.75rem 0 0.25rem; }
 p { margin: 0.4rem 0; }
 label { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.6rem 0; font-size: 0.9rem; }
 input, select, textarea, button { font: inherit; color: inherit; border-radius: calc(var(--radius) * 0.8); border: 1px solid var(--line); padding: 0.5rem 0.75rem; min-height: 2.75rem; transition: color 0.15s, background-color 0.15s, border-color 0.15s, box-shadow 0.15s, filter 0.15s, transform 0.1s; }
-input, select, textarea { background-color: var(--bg); }
-input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--muted) 60%, var(--line)); }
+input, select, textarea { background-color: var(--bg); border-color: var(--edge); }
+input:hover, select:hover, textarea:hover { border-color: var(--muted); }
 input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--mark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--muted) 75%, transparent); }
 /* The system's arrow differs on every device: one drawn here, the same everywhere. */

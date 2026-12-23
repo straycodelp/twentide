@@ -23,6 +23,8 @@ export interface Palette {
   readonly card: string
   readonly raise: string
   readonly line: string
+  /** The border of what is written in or picked from: it is all that says where the field is. */
+  readonly edge: string
   readonly ink: string
   readonly muted: string
   readonly accent: string
@@ -76,12 +78,12 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     radius: 8,
     drawings: { hitPoints: 'bar', mark: 'hex', slot: 'hex', head: 'banner' },
     dark: {
-      background: '#0f1930', card: '#17243f', raise: '#203152', line: '#35496f', ink: '#eaf2f5', muted: '#a7b8d1',
+      background: '#0f1930', card: '#17243f', raise: '#203152', line: '#35496f', edge: '#697c9c', ink: '#eaf2f5', muted: '#a7b8d1',
       accent: '#ff6b4a', accentInk: '#1f0700', bad: '#ff8fa6', ok: '#74cf9f', signalInk: '#1f0700', pending: '#f0b84a', focus: '#ffffff',
       hole: '#0a1224', peg: '#8fb0d9', mark: '#ff7f61', extra: '#8fd3e8', arms: armsDark,
     },
     light: {
-      background: '#e3e9f1', card: '#ffffff', raise: '#f1f5f9', line: '#c2cedd', ink: '#14213d', muted: '#4a5b78',
+      background: '#e3e9f1', card: '#ffffff', raise: '#f1f5f9', line: '#c2cedd', edge: '#75849c', ink: '#14213d', muted: '#4a5b78',
       accent: '#c23a1c', accentInk: '#ffffff', bad: '#a3123f', ok: '#1a6e52', signalInk: '#ffffff', pending: '#7d5600', focus: '#14213d',
       hole: '#cdd8e5', peg: '#3f5f8a', mark: '#c23a1c', extra: '#2a7a94', arms: armsLight,
     },
@@ -92,12 +94,12 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     radius: 8,
     drawings: { hitPoints: 'bar', mark: 'shield', slot: 'shield', head: 'banner' },
     dark: {
-      background: '#15171c', card: '#1d2027', raise: '#282c35', line: '#383d49', ink: '#f1f3f6', muted: '#a7aebb',
+      background: '#15171c', card: '#1d2027', raise: '#282c35', line: '#383d49', edge: '#707682', ink: '#f1f3f6', muted: '#a7aebb',
       accent: '#2b57a7', accentInk: '#ffffff', bad: '#ff8577', ok: '#7bcf95', signalInk: '#15171c', pending: '#e0a526', focus: '#ffffff',
       hole: '#383d49', peg: '#86aef5', mark: '#86aef5', extra: '#8fd3e8', arms: armsDark,
     },
     light: {
-      background: '#e4e7ec', card: '#ffffff', raise: '#f1f3f6', line: '#c9ced8', ink: '#181b21', muted: '#565e6c',
+      background: '#e4e7ec', card: '#ffffff', raise: '#f1f3f6', line: '#c9ced8', edge: '#7c8390', ink: '#181b21', muted: '#565e6c',
       accent: '#2b57a7', accentInk: '#ffffff', bad: '#b3261e', ok: '#1b6b3a', signalInk: '#ffffff', pending: '#8a5f00', focus: '#181b21',
       hole: '#d3d8e0', peg: '#2b57a7', mark: '#2b57a7', extra: '#2d88a3', arms: armsLight,
     },
@@ -108,12 +110,12 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     radius: 10,
     drawings: { hitPoints: 'pegs', mark: 'token', slot: 'dot', head: 'mark' },
     dark: {
-      background: '#10292b', card: '#17383a', raise: '#1f4749', line: '#2f5b5c', ink: '#edf1e6', muted: '#a3bdb5',
+      background: '#10292b', card: '#17383a', raise: '#1f4749', line: '#2f5b5c', edge: '#71938f', ink: '#edf1e6', muted: '#a3bdb5',
       accent: '#d8a441', accentInk: '#1c1606', bad: '#ee8a74', ok: '#86c28b', signalInk: '#1c1606', pending: '#e0b85a', focus: '#f2d48f',
       hole: '#0b1e20', peg: '#d8a441', mark: '#d8a441', extra: '#cfe3e8', arms: armsDark,
     },
     light: {
-      background: '#cfdcd6', card: '#e6eee9', raise: '#f6faf7', line: '#a9c0b7', ink: '#14302f', muted: '#3f5e58',
+      background: '#cfdcd6', card: '#e6eee9', raise: '#f6faf7', line: '#a9c0b7', edge: '#637f78', ink: '#14302f', muted: '#3f5e58',
       accent: '#8a5a0c', accentInk: '#ffffff', bad: '#a83a24', ok: '#27693a', signalInk: '#ffffff', pending: '#7d5600', focus: '#14302f',
       hole: '#b4c7bf', peg: '#7a5000', mark: '#7a5000', extra: '#2f6f82', arms: armsLight,
     },
@@ -124,12 +126,12 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     radius: 8,
     drawings: { hitPoints: 'bar', mark: 'token', slot: 'dot', head: 'mark' },
     dark: {
-      background: '#16141a', card: '#221f28', raise: '#2c2833', line: '#37323f', ink: '#ece8f0', muted: '#a49db0',
+      background: '#16141a', card: '#221f28', raise: '#2c2833', line: '#37323f', edge: '#777182', ink: '#ece8f0', muted: '#a49db0',
       accent: '#b94a33', accentInk: '#ffffff', bad: '#e0708a', ok: '#6bc487', signalInk: '#16141a', pending: '#d9a93a', focus: '#ffffff',
       hole: '#37323f', peg: '#4f9d69', mark: '#e0735c', extra: '#9db8e8', arms: armsDark,
     },
     light: {
-      background: '#f4f1ee', card: '#ffffff', raise: '#ebe6e0', line: '#ddd6cf', ink: '#1f1b24', muted: '#645c6c',
+      background: '#f4f1ee', card: '#ffffff', raise: '#ebe6e0', line: '#ddd6cf', edge: '#877f89', ink: '#1f1b24', muted: '#645c6c',
       accent: '#b8412a', accentInk: '#ffffff', bad: '#b0334a', ok: '#2f7a4a', signalInk: '#ffffff', pending: '#7d5600', focus: '#1f1b24',
       hole: '#e0d9d2', peg: '#2f7a4a', mark: '#b8412a', extra: '#2b5aa8', arms: armsLight,
     },
@@ -140,12 +142,12 @@ export const THEMES: Readonly<Record<ThemeId, Theme>> = {
     radius: 10,
     drawings: { hitPoints: 'bar', mark: 'hex', slot: 'hex', head: 'banner' },
     dark: {
-      background: '#1f1718', card: '#2b2021', raise: '#3a2b2b', line: '#573f3c', ink: '#f8ede3', muted: '#cdb3a5',
+      background: '#1f1718', card: '#2b2021', raise: '#3a2b2b', line: '#573f3c', edge: '#8c736b', ink: '#f8ede3', muted: '#cdb3a5',
       accent: '#f0794f', accentInk: '#241008', bad: '#ff8fa3', ok: '#8ccb92', signalInk: '#241008', pending: '#e9b44c', focus: '#ffe3cf',
       hole: '#171011', peg: '#e9b44c', mark: '#f48a63', extra: '#9dbbe0', arms: armsDark,
     },
     light: {
-      background: '#efe1cf', card: '#fbf4ea', raise: '#fffdf8', line: '#d8c0a5', ink: '#3a2420', muted: '#6f5145',
+      background: '#efe1cf', card: '#fbf4ea', raise: '#fffdf8', line: '#d8c0a5', edge: '#977b69', ink: '#3a2420', muted: '#6f5145',
       accent: '#b0401f', accentInk: '#ffffff', bad: '#9e1b3c', ok: '#2f6334', signalInk: '#ffffff', pending: '#7d5600', focus: '#3a2420',
       hole: '#dfc9ae', peg: '#8f5410', mark: '#b0401f', extra: '#2f5f8f', arms: armsLight,
     },

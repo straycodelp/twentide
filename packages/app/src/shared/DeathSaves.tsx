@@ -3,13 +3,13 @@ import { useState } from 'react';
 import type { Character, DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
+import { FIELD } from '../ui/field.ts';
 import { Badge, Btn, SectionTitle } from '../ui/kit.tsx';
 import { CorrectValue } from './CorrectValue.tsx';
 import { typed, type PlayProps } from './Play.tsx';
 
 const SAVES = 3;
 const MAX_BONUS = 30;
-const FIELD = 'h-11 w-24 rounded-md border bg-background px-2 text-foreground';
 
 export function isDown(character: Character, sheet: DerivedSheet): boolean {
   return character.hp.damage >= sheet.hitPoints.max + character.hp.bonusMax;
@@ -55,8 +55,8 @@ export function DeathSaves({ character, sheet, send, disabled }: PlayProps) {
         ))}
         {!dead && !stable && (
           <div className="flex flex-wrap items-center gap-2">
-            <input className={cn(FIELD, badRoll ? 'border-error' : 'border-border')} type="number" inputMode="numeric" min={1} max={20} aria-label={t('death.ownRoll')} title={t('death.ownRoll')} placeholder={t('play.ownRollShort')} value={roll} onChange={(e) => setRoll(e.target.value)} />
-            <input className={cn(FIELD, badBonus ? 'border-error' : 'border-border')} type="number" inputMode="numeric" min={-MAX_BONUS} max={MAX_BONUS} aria-label={t('death.bonus')} title={t('death.bonus')} placeholder={t('death.bonusShort')} value={bonus} onChange={(e) => setBonus(e.target.value)} />
+            <input className={cn(FIELD, 'w-24 px-2', badRoll && 'border-error')} type="number" inputMode="numeric" min={1} max={20} aria-label={t('death.ownRoll')} title={t('death.ownRoll')} placeholder={t('play.ownRollShort')} value={roll} onChange={(e) => setRoll(e.target.value)} />
+            <input className={cn(FIELD, 'w-24 px-2', badBonus && 'border-error')} type="number" inputMode="numeric" min={-MAX_BONUS} max={MAX_BONUS} aria-label={t('death.bonus')} title={t('death.bonus')} placeholder={t('death.bonusShort')} value={bonus} onChange={(e) => setBonus(e.target.value)} />
             <Btn variant="primary" disabled={disabled || badRoll || badBonus} onClick={submit}>
               {t(natural === null ? 'death.roll' : 'death.record')}
             </Btn>

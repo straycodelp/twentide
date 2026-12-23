@@ -94,7 +94,7 @@ function Finder({ looked, onChange, own, onCharacter }: Props): ReactNode {
   return (
     <section ref={top} className="flex scroll-mt-4 flex-col gap-4">
       <div className="sticky -top-4 z-10 -mx-4 -mt-4 bg-popover px-4 pt-4 pb-1">
-        <div className="flex h-12 items-center gap-2 rounded-md border border-border bg-background pl-3 focus-within:ring-2 focus-within:ring-ring">
+        <div className="flex h-12 items-center gap-2 rounded-md border border-edge bg-background pl-3 focus-within:ring-2 focus-within:ring-ring">
           <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <input
             ref={(input) => {

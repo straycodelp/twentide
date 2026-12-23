@@ -230,7 +230,7 @@ function HitDice({ character, sheet, send, disabled }: PlayProps) {
               </span>
               <span className="flex items-center gap-2">
                 <input
-                  className={cn('h-9 w-24 rounded-md border bg-background px-2 text-foreground', bad ? 'border-error' : 'border-border')}
+                  className={cn('h-9 w-24 rounded-md border bg-background px-2 text-foreground', bad ? 'border-error' : 'border-edge')}
                   type="number"
                   inputMode="numeric"
                   min={1}
@@ -306,7 +306,7 @@ export function HealOther({ character, send, asks, disabled }: {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2">
       <input
-        className="h-11 w-28 rounded-md border border-border bg-background px-3"
+        className="h-11 w-28 rounded-md border border-edge bg-background px-3"
         type="number"
         inputMode="numeric"
         min={1}

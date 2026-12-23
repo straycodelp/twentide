@@ -9,8 +9,8 @@ import { EntryPicker } from '../shared/EntryPicker.tsx';
 import { Btn, IconBtn, Stepper } from '../ui/kit.tsx';
 import { typedNumber } from './AddMonster.tsx';
 import type { Run } from './desk.ts';
+import { FIELD } from '../ui/field.ts';
 
-const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
 const MAX_NAME = 100;
 

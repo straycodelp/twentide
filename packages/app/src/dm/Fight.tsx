@@ -16,8 +16,8 @@ import type { Run } from './desk.ts';
 import { PickCharacters, usePickedCharacters } from './PickCharacters.tsx';
 import { MonsterEdit } from './MonsterEdit.tsx';
 import { Targets } from './Targets.tsx';
+import { FIELD } from '../ui/field.ts';
 
-const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground';
 
 /** The order on one line for each row (40rem), a gap, and the column beside it. */
 const BESIDE_REM = 61;

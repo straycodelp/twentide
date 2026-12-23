@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { concentrationDc, type Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
+import { FIELD } from '../ui/field.ts';
 import { Btn, Overlay, SectionTitle, Switch } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 import { useAskDue } from './due-saves.ts';
@@ -10,7 +11,6 @@ import { typed, type Send } from './Play.tsx';
 
 const MAX_DC = 30;
 const MAX_BONUS = 30;
-const FIELD = 'h-11 w-24 rounded-md border bg-background px-2 text-foreground';
 
 interface Props {
   readonly character: Character
@@ -71,11 +71,11 @@ export function SaveDialog({ character, send, disabled, dc: asked = concentratio
       <div className="mx-auto flex max-w-md flex-col gap-3">
         <label className="m-0 flex flex-row items-center justify-between gap-3 text-base">
           {t('conc.dc')}
-          <input className={cn(FIELD, difficulty === null ? 'border-error' : 'border-border')} type="number" inputMode="numeric" min={1} max={MAX_DC} value={dc} onChange={(e) => setDc(e.target.value)} />
+          <input className={cn(FIELD, 'w-24 px-2', difficulty === null && 'border-error')} type="number" inputMode="numeric" min={1} max={MAX_DC} value={dc} onChange={(e) => setDc(e.target.value)} />
         </label>
         <div className="flex flex-wrap items-center gap-2">
-          <input className={cn(FIELD, badRoll ? 'border-error' : 'border-border')} type="number" inputMode="numeric" min={1} max={20} aria-label={t('death.ownRoll')} title={t('death.ownRoll')} placeholder={t('play.ownRollShort')} value={roll} onChange={(e) => setRoll(e.target.value)} />
-          <input className={cn(FIELD, badBonus ? 'border-error' : 'border-border')} type="number" inputMode="numeric" min={-MAX_BONUS} max={MAX_BONUS} aria-label={t('death.bonus')} title={t('death.bonus')} placeholder={t('death.bonusShort')} value={bonus} onChange={(e) => setBonus(e.target.value)} />
+          <input className={cn(FIELD, 'w-24 px-2', badRoll && 'border-error')} type="number" inputMode="numeric" min={1} max={20} aria-label={t('death.ownRoll')} title={t('death.ownRoll')} placeholder={t('play.ownRollShort')} value={roll} onChange={(e) => setRoll(e.target.value)} />
+          <input className={cn(FIELD, 'w-24 px-2', badBonus && 'border-error')} type="number" inputMode="numeric" min={-MAX_BONUS} max={MAX_BONUS} aria-label={t('death.bonus')} title={t('death.bonus')} placeholder={t('death.bonusShort')} value={bonus} onChange={(e) => setBonus(e.target.value)} />
         </div>
         {natural === null && <Switch checked={advantage} onChange={setAdvantage} label={t('conc.advantage')} />}
         <Btn variant="primary" className="min-h-14 text-lg" disabled={disabled || difficulty === null || badRoll || badBonus} onClick={submit}>

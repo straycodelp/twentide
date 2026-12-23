@@ -7,6 +7,7 @@ import type { Fight, Fighter } from './Combat.tsx';
 import { useContent } from './content-context.ts';
 import { shareOf, worthOf, type Worth } from './fight-worth.ts';
 import type { Send } from './Play.tsx';
+import { FIELD } from '../ui/field.ts';
 
 /** A spell of this many rounds or fewer is over by the time a fight is. */
 const FIGHT_LENGTH = 10;
@@ -97,7 +98,7 @@ function AwardFields({ award }: { readonly award: ReturnType<typeof useAward> })
           </fieldset>
           <label className="m-0 flex min-h-11 flex-row flex-wrap items-center gap-3 pl-8 text-base">
             {t('xp.fightGive', { sum: award.sum, count: award.count })}
-            <input type="number" inputMode="numeric" min={0} max={MAX_EXPERIENCE} className="h-11 w-28 rounded-md border border-border bg-background px-3 text-foreground" aria-label={t('xp.fightEach')} aria-invalid={!award.valid} value={award.text} onChange={(e) => award.write(e.target.value)} />
+            <input type="number" inputMode="numeric" min={0} max={MAX_EXPERIENCE} className={`${FIELD} w-28`} aria-label={t('xp.fightEach')} aria-invalid={!award.valid} value={award.text} onChange={(e) => award.write(e.target.value)} />
           </label>
         </>
       )}

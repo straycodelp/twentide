@@ -8,8 +8,8 @@ import { Badge, Btn, IconBtn } from '../ui/kit.tsx';
 import { Popover } from '../ui/Popover.tsx';
 import type { Run } from './desk.ts';
 import { typedNumber } from './AddMonster.tsx';
+import { NUMBER_FIELD } from '../ui/field.ts';
 
-const FIELD = 'h-11 min-w-0 rounded-md border border-border bg-background px-3 text-foreground tabular-nums';
 const LABEL = 'm-0 flex flex-col gap-1 text-sm text-muted-foreground';
 const MAX_AC = 1000;
 const MAX_HP = 100_000;
@@ -46,16 +46,16 @@ function Numbers({ combat, id, monster, run, close }: { readonly combat: Combat,
     >
       <label className={LABEL}>
         {t('fight.monsterName')}
-        <input className={FIELD} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+        <input className={NUMBER_FIELD} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
       </label>
       <div className="flex gap-3">
         <label className={LABEL}>
           {t('fight.ac')}
-          <input className={`${FIELD} w-24`} type="number" min={0} max={MAX_AC} value={ac} onChange={(e) => setAc(e.target.value)} />
+          <input className={`${NUMBER_FIELD} w-24`} type="number" min={0} max={MAX_AC} value={ac} onChange={(e) => setAc(e.target.value)} />
         </label>
         <label className={LABEL}>
           {t('fight.hp')}
-          <input className={`${FIELD} w-28`} type="number" min={1} max={MAX_HP} value={hp} onChange={(e) => setHp(e.target.value)} />
+          <input className={`${NUMBER_FIELD} w-28`} type="number" min={1} max={MAX_HP} value={hp} onChange={(e) => setHp(e.target.value)} />
         </label>
       </div>
       <Btn type="submit" variant="primary" className="self-start" disabled={!valid || !changed}>
@@ -75,7 +75,7 @@ function Reveal({ combat, id, monster, run }: { readonly combat: Combat, readonl
   return (
     <label className={LABEL}>
       {t('fight.reveal')}
-      <select className={FIELD} value={shown} onChange={(e) => void run('revealMonster', { combat: combat.id, combatant: id, reveal: e.target.value })}>
+      <select className={NUMBER_FIELD} value={shown} onChange={(e) => void run('revealMonster', { combat: combat.id, combatant: id, reveal: e.target.value })}>
         {REVEALS.map((level) => (
           <option key={level} value={level}>
             {t(`fight.reveal.${level}`)}
