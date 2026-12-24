@@ -283,7 +283,7 @@ describe('the service', () => {
       const { accounts } = beside;
       const [sam, kim, lee] = ['sam', 'kim', 'lee'].map((name) => accounts.invite(`${name}@example.com`)) as [Account, Account, Account];
       const on = await deleting.listen('127.0.0.1', 0);
-      const make = (account: Account): Promise<CreatedCampaign> => deleting.create({ name: 'Keep', dmName: 'DM' }, { account: account.id, operation: account.id });
+      const make = (account: Account, operation = account.id): Promise<CreatedCampaign> => deleting.create({ name: 'Keep', dmName: 'DM' }, { account: account.id, operation });
       const [his, hers, theirs] = [await make(sam), await make(kim), await make(lee)];
 
       const [phone, other] = [await dial(his.slug, {}, on), await dial(theirs.slug, {}, on)];
@@ -295,6 +295,12 @@ describe('the service', () => {
       await expect(dial(his.slug, {}, on)).rejects.toThrow('HTTP 404');
       expect(accounts.find('sam@example.com')).toBeNull();
       expect(accounts.events({ since: 0, action: 'deleteAccount' })).toMatchObject([{ email: null, detail: 'campaigns=1' }]);
+
+      const old = await make(kim, 'old');
+      beside.askDeletion(old.slug, Date.now());
+      await vi.waitFor(() => expect(existsSync(folder(old.slug))).toBe(false), { timeout: 10_000 });
+      expect([beside.hasCampaign(old.slug), beside.hasCampaign(hers.slug), beside.madeCount(kim.id)]).toEqual([false, true, 1]);
+      expect(accounts.events({ since: 0, action: 'deleteCampaign' })).toMatchObject([{ email: 'kim@example.com', campaign: old.slug }]);
 
       const operator = new Operator({ database: beside, dir: data, plan: NO_LIMITS });
       expect(operator.remove('kim@example.com', [])).toContain(hers.slug);

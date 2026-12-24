@@ -11,7 +11,7 @@ const DAY_MS = 24 * HOUR_MS;
 export const SESSION_IDLE_MS = 90 * DAY_MS;
 /** and in any case this long after signing in. */
 export const SESSION_MAX_MS = 365 * DAY_MS;
-/** How long an account waits to be deleted once asked, so that it can still be kept. */
+/** How long an account, or a campaign, waits to be deleted once asked, so that it can still be kept. */
 export const DELETION_WAIT_MS = 14 * DAY_MS;
 /** How long before it goes an account is reminded. */
 export const DELETION_REMINDER_MS = 3 * DAY_MS;
@@ -147,7 +147,7 @@ export interface SessionInfo {
 /** What the record of access keeps. */
 export const ACTIONS = [
   'signIn', 'mailFailed', 'wrongCode', 'limit', 'signOut', 'closeSession', 'askDeletion', 'keepAccount', 'deleteAccount',
-  'createCampaign', 'importCampaign', 'openCampaign', 'leaveCampaign', 'playCampaign', 'unlinkCampaign', 'relinkCampaign',
+  'createCampaign', 'importCampaign', 'openCampaign', 'leaveCampaign', 'askCampaignDeletion', 'keepCampaign', 'deleteCampaign', 'playCampaign', 'unlinkCampaign', 'relinkCampaign',
   'admitKnown', 'askKnown', 'admitDevice', 'newInvitation', 'addPack', 'removePack', 'downloadBackup', 'restoreBackup',
   // By whoever runs the service.
   'invite', 'operatorLink', 'changePlan', 'restoreService',

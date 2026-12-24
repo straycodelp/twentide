@@ -176,6 +176,25 @@ test('web: an account asks to be deleted by typing its address, and is kept', as
   await expect(keep).toHaveCount(0);
 });
 
+test('web: a DM has a campaign deleted, keeps it, then deletes it at once', async ({ program }) => {
+  const { page, shot } = program;
+  await campaignWithCharacter(program);
+  await page.goto(new URL('/campaigns', page.url()).href);
+  const button = (en: string, it: string) => page.getByRole('button', { name: either(en, it) });
+  const confirm = async (en: string, it: string, picture: string): Promise<void> => {
+    await button(en, it).click();
+    await shot(picture);
+    await page.getByRole('dialog').getByRole('button', { name: either(en, it) }).click();
+  };
+  await confirm('Delete La Rocca', 'Elimina La Rocca', 'web-campaign-delete');
+  await expect(page.getByText(/^(Will be deleted on|Verrà eliminata il)/)).toBeVisible();
+  await shot('web-campaign-waiting');
+  await button('Keep La Rocca', 'Tieni La Rocca').click();
+  await confirm('Delete La Rocca', 'Elimina La Rocca', 'web-campaign-delete');
+  await confirm('Delete La Rocca now', 'Elimina ora La Rocca', 'web-campaign-delete-now');
+  await expect(page.getByText(either('You have no campaign yet.', 'Non hai ancora nessuna campagna.'))).toBeVisible();
+});
+
 test('web: a plan says what it gives, stops at its limits, and once it has ended the campaign is only read', async ({ program }) => {
   const { page, shot, givePlan } = program;
   await givePlan('sam@example.com', 'campaigns=1 players=0 space=50MB until=2099-12-31');

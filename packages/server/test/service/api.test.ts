@@ -27,6 +27,7 @@ let lost: Error | null;
 const closed = vi.fn();
 const create = vi.fn();
 const invitation = vi.fn();
+const deleteDue = vi.fn();
 const planUse = (): PlanUse => ({ plan: { ...NO_LIMITS, campaigns: 3 }, campaigns: 1, space: 5, lapsed: false });
 
 beforeEach(async () => {
@@ -39,13 +40,14 @@ beforeEach(async () => {
   tries = 1000;
   lost = null;
   closed.mockReset();
+  deleteDue.mockReset();
   create.mockReset().mockResolvedValue({ slug: 'made', again: false });
   invitation.mockReset().mockResolvedValue(null);
   const signIns = database.signIns({ origin: ORIGIN, secret: 'S'.repeat(43), registration: 'invite', emailsPerDay: EMAILS_PER_DAY });
   const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => {
     if (lost) throw lost;
     sent.push(mail);
-  }, mailDeletion: async (mail) => void deletions.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, closed });
+  }, mailDeletion: async (mail) => void deletions.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, deleteDue, closed });
   server = createServer((request, response) => void api.answer(request, response, (request.url ?? '').slice(API_PATH.length)));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 });
@@ -236,6 +238,35 @@ it('has an account deleted after some days, once its address is typed, and says 
   expect(accounts.events({ since: 0 }).map((e) => e.action)).toEqual(['signIn', 'askDeletion', 'keepAccount', 'askDeletion']);
   expect(accounts.dueForDeletion(Date.now() + DELETION_WAIT_MS - 1)).toEqual([]);
   expect(accounts.dueForDeletion(Date.now() + DELETION_WAIT_MS)).toMatchObject([{ email: SAM }]);
+});
+
+it('has a campaign deleted after some days by its DM alone, who may keep it or have it go at once', async () => {
+  const session = await signIn();
+  const sam = database.accounts.invite(SAM);
+  const kim = database.accounts.invite('kim@example.com');
+  for (const [slug, maker] of [['mine', sam], ['hers', kim]] as const) database.addCampaign(slug, slug, new Date(), { account: maker.id, operation: slug });
+  database.players.tie('hers', sam.id, { person: 'sam', name: 'Sam' });
+  const post = async (path: string, body: unknown, headers: Record<string, string> = session): Promise<number> => (await call('POST', `campaigns/${path}`, body, headers)).status;
+  const due = Date.now() + DELETION_WAIT_MS;
+
+  expect(await post('delete', { campaign: 'mine' }, {})).toBe(401);
+  // A player is not its DM.
+  for (const path of ['delete', 'keep']) expect(await post(path, { campaign: 'hers' })).toBe(404);
+  expect(await post('delete', { campaign: 'mine', now: true })).toBe(409);
+  expect(await post('delete', { campaign: 'mine' })).toBe(200);
+  vi.setSystemTime(Date.now() + HOUR_MS);
+  expect(await post('delete', { campaign: 'mine' })).toBe(200);
+  expect((await call('GET', 'account', undefined, session)).body['campaigns']).toMatchObject([{ slug: 'mine', deletion: due }]);
+  expect([database.dueForDeletion(due - 1), database.dueForDeletion(due)]).toEqual([[], ['mine']]);
+  expect(await post('keep', { campaign: 'mine' })).toBe(200);
+  expect(database.deletionOf('mine')).toBeNull();
+
+  await post('delete', { campaign: 'mine' });
+  expect(deleteDue).not.toHaveBeenCalled();
+  expect(await post('delete', { campaign: 'mine', now: true })).toBe(200);
+  expect(deleteDue).toHaveBeenCalledTimes(1);
+  expect(database.dueForDeletion(Date.now())).toEqual(['mine']);
+  expect(database.accounts.events({ since: 0, campaign: 'mine' }).map((e) => e.action)).toEqual(['askCampaignDeletion', 'keepCampaign', 'askCampaignDeletion', 'askCampaignDeletion']);
 });
 
 describe('the limits on signing in', () => {

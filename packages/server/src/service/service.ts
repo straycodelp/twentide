@@ -187,6 +187,10 @@ export class Service {
       importBackup: (backup, maker) => this.#makeOnce(maker, () => this.#imports.use(maker.account, backup, ({ path, name }) => this.create({ name, backup: path }, maker))),
       invitation: (slug, account) => this.#invitationFor(slug, account),
       planUse: (account) => this.#allowance.use(account),
+      deleteDue: () => {
+        this.#deleteDue();
+        return this.#clearDeleted();
+      },
       closed: (session) => this.#endDms((dm) => dm.session === session),
     });
     this.#imports = new Imports({ folder: join(options.dir, 'imports'), worker: options.worker, keys: options.keys, packs: options.packs, code: options.code, limits });
@@ -305,10 +309,15 @@ export class Service {
     }
   }
 
-  /** Deletes the accounts whose time has come, with the campaigns only they are the DM of. */
+  /** Deletes the campaigns and the accounts whose time has come, these with the campaigns only they are the DM of. */
   #deleteDue(): void {
     const { accounts } = this.#database;
     try {
+      for (const slug of this.#database.dueForDeletion(Date.now())) {
+        const account = this.#database.makerOf(slug);
+        this.#database.removeCampaign(slug, () => mark(this.#dirOf(slug)));
+        accounts.record({ action: 'deleteCampaign', account, session: null, client: null, campaign: slug });
+      }
       for (const account of accounts.dueForDeletion(Date.now())) {
         const { length } = this.#database.removeAccount(account, (slug) => mark(this.#dirOf(slug)));
         this.#imports.forget(account.id);
@@ -316,7 +325,7 @@ export class Service {
       }
     } catch (error) {
       // Tried again at the next check.
-      console.error('the accounts to delete were not deleted:', error);
+      console.error('what was to be deleted was not:', error);
     }
   }
 

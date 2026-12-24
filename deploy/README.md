@@ -7,7 +7,7 @@ If your table plays in one room, you do not need it: the program on the DM's PC 
 
 **Before you start**, know that whoever runs the service can read every campaign on it, and holds the email addresses of its accounts,
 their browsers and, for 90 days, the addresses they connect from (longer in your old backups). An account can be deleted, with
-the campaigns it is the DM of; there is no command to delete one campaign. Tell those you invite. [SECURITY.md](../SECURITY.md) says what is protected.
+the campaigns it is the DM of, and so can one campaign, by its DM. Tell those you invite. [SECURITY.md](../SECURITY.md) says what is protected.
 
 ## What you need
 
@@ -152,8 +152,8 @@ With `TWENTIDE_MAIL=console`, the code to type is in `docker compose logs servic
 Signed in, make a campaign in **Your campaigns** and send the players its link. They need no account: you admit each device, as on
 the PC. To bring a campaign from the PC program, choose **Move to a server** there, then **Import from a backup** here.
 
-Who has an account can ask to delete it from its page: it goes after 14 days, and until then they can change their mind. To delete one at
-once, use `delete` among the [operator's commands](#look-after-it).
+Who has an account can ask to delete it from its page: it goes after 14 days, and until then they can change their mind. A DM does the
+same with a campaign in **Your campaigns**, and there can also have it go at once. To delete an account at once, use `delete` among the [operator's commands](#look-after-it).
 
 ## Back it up
 

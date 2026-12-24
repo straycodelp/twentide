@@ -32,6 +32,10 @@ const SCHEMA = `
     campaign TEXT NOT NULL REFERENCES campaigns (slug) ON DELETE CASCADE,
     PRIMARY KEY (account, operation)
   ) WITHOUT ROWID;
+  CREATE TABLE IF NOT EXISTS campaign_deletions (
+    campaign TEXT NOT NULL PRIMARY KEY REFERENCES campaigns (slug) ON DELETE CASCADE,
+    due INTEGER NOT NULL
+  ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS creations_campaign ON creations (campaign);
 `;
 
@@ -68,6 +72,8 @@ export interface CampaignInfo {
   readonly created: string
   /** A new device of an account already playing enters without asking the DM. */
   readonly admitsKnown: boolean
+  /** When it is to be deleted; null when it is not. */
+  readonly deletion: number | null
 }
 
 export class ServiceDatabase {
@@ -137,13 +143,40 @@ export class ServiceDatabase {
   removeAccount(account: Account, mark: (slug: string) => void): string[] {
     return this.#transaction(() => {
       const campaigns = this.goingWith(account.id);
-      for (const slug of campaigns) {
-        mark(slug);
-        this.#db.prepare('DELETE FROM campaigns WHERE slug = ?').run(slug);
-      }
+      for (const slug of campaigns) this.#remove(slug, mark);
       this.accounts.remove(account);
       return campaigns;
     });
+  }
+
+  /** Has the campaign deleted at `due`, in place of when it was to be. */
+  askDeletion(slug: string, due: number): void {
+    this.#db.prepare('INSERT INTO campaign_deletions (campaign, due) VALUES (?, ?) ON CONFLICT (campaign) DO UPDATE SET due = excluded.due').run(slug, due);
+  }
+
+  /** When the campaign is to be deleted; null when it is not. */
+  deletionOf(slug: string): number | null {
+    return (this.#db.prepare('SELECT due FROM campaign_deletions WHERE campaign = ?').get(slug)?.['due'] as number | undefined) ?? null;
+  }
+
+  /** The campaign is no longer to be deleted; false when it was not. */
+  keepCampaign(slug: string): boolean {
+    return Number(this.#db.prepare('DELETE FROM campaign_deletions WHERE campaign = ?').run(slug).changes) > 0;
+  }
+
+  /** The campaigns whose time to be deleted has come. */
+  dueForDeletion(now: number): string[] {
+    return this.#db.prepare('SELECT campaign FROM campaign_deletions WHERE due <= ? ORDER BY campaign').all(now).map((c) => String(c['campaign']));
+  }
+
+  /** Deletes the campaign; `mark` as for an account. */
+  removeCampaign(slug: string, mark: (slug: string) => void): void {
+    this.#transaction(() => this.#remove(slug, mark));
+  }
+
+  #remove(slug: string, mark: (slug: string) => void): void {
+    mark(slug);
+    this.#db.prepare('DELETE FROM campaigns WHERE slug = ?').run(slug);
   }
 
   /** Follows the name the campaign gives itself, which a restore may change. */
@@ -180,8 +213,8 @@ export class ServiceDatabase {
 
   /** The campaigns `account` is a DM of, the newest first. */
   campaignsOf(account: string): CampaignInfo[] {
-    const found = this.#db.prepare("SELECT c.slug, c.name, c.created, c.admitsKnown FROM roles r JOIN campaigns c ON c.slug = r.campaign WHERE r.account = ? AND r.role = 'dm' ORDER BY c.created DESC").all(account);
-    return found.map((c) => ({ slug: String(c['slug']), name: String(c['name']), created: String(c['created']), admitsKnown: c['admitsKnown'] === 1 }));
+    const found = this.#db.prepare("SELECT c.slug, c.name, c.created, c.admitsKnown, d.due FROM roles r JOIN campaigns c ON c.slug = r.campaign LEFT JOIN campaign_deletions d ON d.campaign = c.slug WHERE r.account = ? AND r.role = 'dm' ORDER BY c.created DESC").all(account);
+    return found.map((c) => ({ slug: String(c['slug']), name: String(c['name']), created: String(c['created']), admitsKnown: c['admitsKnown'] === 1, deletion: c['due'] === null ? null : Number(c['due']) }));
   }
 
   /** Whether the campaign lets in by itself the new devices of the accounts that play in it. */

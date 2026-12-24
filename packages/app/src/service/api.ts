@@ -8,6 +8,8 @@ export interface Campaign {
   readonly created: string
   /** A new device of a player's account enters without asking the DM. */
   readonly admitsKnown: boolean
+  /** When it is to be deleted; null when it is not. */
+  readonly deletion: number | null
 }
 
 /** A campaign the account plays in. */
@@ -117,6 +119,9 @@ export const invitationTo = (campaign: string): Promise<{ readonly invitation: s
 /** The account is no longer the player it was in the campaign, until it is let in again from a device already there. */
 export const unlinkCampaign = (campaign: string): Promise<unknown> => ask('campaigns/unlink', { campaign });
 export const relinkCampaign = (campaign: string): Promise<unknown> => ask('campaigns/relink', { campaign });
+/** Has the campaign deleted in some days; once it waits, `now` has it go at once. */
+export const deleteCampaign = (campaign: string, now = false): Promise<unknown> => ask('campaigns/delete', { campaign, now });
+export const keepCampaign = (campaign: string): Promise<unknown> => ask('campaigns/keep', { campaign });
 export const setAdmitKnown = (campaign: string, admit: boolean): Promise<unknown> => ask('campaigns/admit-known', { campaign, admit });
 
 export const newOperation = (): string => toBase64Url(crypto.getRandomValues(new Uint8Array(16)));

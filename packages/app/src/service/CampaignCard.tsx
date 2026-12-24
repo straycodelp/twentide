@@ -32,9 +32,9 @@ export function CampaignCard({ name, dm = false, about, disabled = false, onOpen
           {t(dm ? 'dm.members.dm' : 'web.campaigns.player')}
         </Badge>
       </div>
-      <div className="flex min-h-9 items-center justify-between gap-3">
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
         <p className="m-0 min-w-0 text-sm break-words text-muted-foreground">{about}</p>
-        {children && <div className="relative shrink-0">{children}</div>}
+        {children && <div className="relative flex flex-wrap gap-2">{children}</div>}
       </div>
     </li>
   );

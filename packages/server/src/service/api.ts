@@ -43,6 +43,8 @@ export interface ApiOptions {
   readonly invitation: (slug: string, account: string) => Promise<{ readonly invitation: string, readonly name: string } | null>
   /** What the account has of what its plan gives. */
   readonly planUse: (account: string) => PlanUse
+  /** Deletes what is due by now; resolves once it is gone. */
+  readonly deleteDue: () => Promise<void>
   /** The session is over: what it holds open must end. */
   readonly closed: (session: string) => void
 }
@@ -131,6 +133,8 @@ export class Api {
     'POST campaigns/invitation': (call) => this.#invitation(call),
     'POST campaigns/unlink': (call) => this.#link(call, 'unlink'),
     'POST campaigns/relink': (call) => this.#link(call, 'relink'),
+    'POST campaigns/delete': (call) => this.#deleteCampaign(call),
+    'POST campaigns/keep': (call) => this.#keepCampaign(call),
     'POST campaigns/admit-known': (call) => this.#admitKnown(call),
   };
 
@@ -361,12 +365,40 @@ export class Api {
   async #admitKnown({ body, signedIn, client }: Call): Promise<void> {
     const { session, account } = await signedIn();
     const { database } = this.#options;
-    const slug = readText(body, 'campaign');
     const { admit } = body;
     if (typeof admit !== 'boolean') throw new Refused(400, 'admit');
-    if (!database.accounts.isDm(slug, account.id)) throw new Refused(404, 'campaign');
+    const slug = this.#ofDm(body, account.id);
     database.admitKnown(slug, admit);
     database.accounts.record({ action: admit ? 'admitKnown' : 'askKnown', account: account.id, session, client, campaign: slug });
+  }
+
+  /** The campaign goes later, and until then it can be kept. Once it waits, its DM may have it go at once with `now`. */
+  async #deleteCampaign({ body, signedIn, client }: Call): Promise<void> {
+    const { session, account } = await signedIn();
+    const { database, deleteDue } = this.#options;
+    const slug = this.#ofDm(body, account.id);
+    const waiting = database.deletionOf(slug) !== null;
+    const now = body['now'] === true;
+    if (now && !waiting) throw new Refused(409, 'notWaiting');
+    if (!now && waiting) return;
+    const due = now ? Date.now() : Date.now() + DELETION_WAIT_MS;
+    database.askDeletion(slug, due);
+    database.accounts.record({ action: 'askCampaignDeletion', account: account.id, session, client, campaign: slug, detail: `due=${new Date(due).toISOString()}` });
+    if (now) await deleteDue();
+  }
+
+  async #keepCampaign({ body, signedIn, client }: Call): Promise<void> {
+    const { session, account } = await signedIn();
+    const { database } = this.#options;
+    const slug = this.#ofDm(body, account.id);
+    if (database.keepCampaign(slug)) database.accounts.record({ action: 'keepCampaign', account: account.id, session, client, campaign: slug });
+  }
+
+  /** The campaign a request names, whose DM must be `account`. */
+  #ofDm(body: Call['body'], account: string): string {
+    const slug = readText(body, 'campaign');
+    if (!this.#options.database.accounts.isDm(slug, account)) throw new Refused(404, 'campaign');
+    return slug;
   }
 
   #try(client: string): void {

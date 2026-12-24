@@ -9,6 +9,7 @@ import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { Btn, Overlay, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 import { createCampaign, mayMake, newOperation, unlinkCampaign, type Account } from './api.ts';
 import { CampaignCard } from './CampaignCard.tsx';
+import { CampaignDeletion } from './CampaignDeletion.tsx';
 import { DeletionNotice } from './DeletionNotice.tsx';
 import { enterAsPlayer } from './enter.ts';
 import { ImportCampaign } from './ImportCampaign.tsx';
@@ -33,9 +34,11 @@ function CampaignGrid({ campaigns, playing, onChanged }: Pick<Account, 'campaign
             key={`dm:${c.slug}`}
             name={c.name}
             dm
-            about={t('web.campaigns.created', { date: new Date(c.created).toLocaleDateString(locale) })}
+            about={c.deletion === null ? t('web.campaigns.created', { date: new Date(c.created).toLocaleDateString(locale) }) : t('web.campaigns.deleteDue', { date: new Date(c.deletion).toLocaleDateString(locale) })}
             onOpen={() => location.assign(dmPage(c.slug))}
-          />
+          >
+            <CampaignDeletion campaign={c} disabled={busy} act={(work) => void attempt(async () => work().then(onChanged))} />
+          </CampaignCard>
         ))}
         {playing.map((c) => (
           <CampaignCard
