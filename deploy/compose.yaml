@@ -10,7 +10,7 @@ x-logging: &logging
 
 services:
   service:
-    # Named by its version. It is on no registry: brought by send-image.sh, and never looked for elsewhere.
+    # Named by its version. It is on no registry: built from this repository, and never looked for elsewhere.
     image: ${TWENTIDE_IMAGE:?}
     pull_policy: never
     restart: unless-stopped
