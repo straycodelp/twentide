@@ -33,7 +33,10 @@ const tidy = (...args: string[]): void => void spawnSync('docker', args, { stdio
 const once = (...args: string[]): string => docker('run', '--rm', image, ...args);
 const say = (text: string): void => void process.stdout.write(`${text}\n`);
 
-const ALONE = ['compose', '-p', NAME, '-f', join(DEPLOY, 'compose.yaml')];
+/** In place of deploy/.env, which is of a real service. */
+const NO_ENV = join(folder, 'none.env');
+writeFileSync(NO_ENV, '');
+const ALONE = ['compose', '--env-file', NO_ENV, '-p', NAME, '-f', join(DEPLOY, 'compose.yaml')];
 const TUNNELLED = [...ALONE, '-f', join(DEPLOY, 'compose.cloudflare.yaml')];
 let files = TUNNELLED;
 let environment: Record<string, string> = {};
@@ -182,7 +185,9 @@ async function checkAlone(): Promise<void> {
   tidy('rm', '-f', `${NAME}-tunnel`);
   compose('down');
   files = ALONE;
-  environment = { ...environment, TWENTIDE_AT: `127.0.0.1:${ALONE_PORT}`, TWENTIDE_BACKUP_TO: '', TWENTIDE_EMAILS_PER_DAY: '7' };
+  const { ports } = (JSON.parse(compose('config', '--format', 'json')) as { services: { service: { ports: { host_ip: string }[] } } }).services.service;
+  deepEqual(ports.map((port) => port.host_ip), ['127.0.0.1'], 'the port is not of this machine alone');
+  environment = { ...environment, TWENTIDE_AT: `127.0.0.1:${ALONE_PORT}`, TWENTIDE_BACKUP_TO: '' };
   compose('up', '-d', '--wait');
   const response = await fetch(`http://127.0.0.1:${ALONE_PORT}/api/sign-in/code`, {
     method: 'POST',

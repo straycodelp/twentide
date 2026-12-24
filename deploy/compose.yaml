@@ -2,6 +2,10 @@
 #   play.example.com {
 #     reverse_proxy 127.0.0.1:8788
 #   }
+# Any other must write X-Forwarded-For itself, and not pass on the one it is sent: whoever visits could choose the address
+# they are counted by. In nginx: proxy_set_header X-Forwarded-For $remote_addr; and the headers of WebSocket.
+# A proxy in a container does not reach that port: it joins the network twentide-edge with an address of its own, which is
+# then said in TWENTIDE_PROXIES, or all visitors are counted as one.
 # What it is told is in .env, beside this file: at least TWENTIDE_IMAGE, TWENTIDE_HOST and how emails go out.
 #   docker compose up -d --wait
 # With compose.cloudflare.yaml it is reached through a Cloudflare Tunnel instead, and no port is published.
@@ -27,7 +31,7 @@ services:
     stop_grace_period: 30s
     # Local sockets, and what SQLite writes while it shrinks a database.
     tmpfs: ["/tmp:size=512m,mode=1777"]
-    # For the proxy alone: what is published here is in clear.
+    # For the proxy alone: what is published here is in clear, and who comes by it is believed on its address. Keep 127.0.0.1.
     ports: ["${TWENTIDE_AT:-127.0.0.1:8788}:8788"]
     volumes:
       # A folder of the machine, of user 1000 alone, where something deletes the volumes not in use.

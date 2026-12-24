@@ -1,7 +1,8 @@
 # The service behind a Cloudflare Tunnel, which connects from here to Cloudflare: no port is published. In the tunnel's
 # settings the public hostname goes to http://service:8788, and its token is in tunnel.token, among the secrets.
 #   docker compose -f compose.yaml -f compose.cloudflare.yaml up -d --wait
-# or, in .env: COMPOSE_FILE=compose.yaml:compose.cloudflare.yaml
+# or, in .env, on Linux: COMPOSE_FILE=compose.yaml:compose.cloudflare.yaml
+# It takes Docker Compose 2.24 or later. "docker compose config" says what will run: no port may be "published" there.
 services:
   service:
     ports: !reset []
