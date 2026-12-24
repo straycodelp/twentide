@@ -1,7 +1,7 @@
 // Many campaigns behind one server. The service serves the app, knows which campaigns there are and passes each
 // connection on to the process of its campaign; it opens none of their data itself.
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, BlockList } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -39,6 +39,8 @@ export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & Check
   readonly emailsPerDay: number
   /** How often what is open is checked again: a DM's session may be over or the role gone, the plan changed. */
   readonly recheckMs: number
+  /** The free space under which whoever watches the service is told that the disk is low. */
+  readonly diskFreeMb: number
 };
 
 export const SERVICE_LIMITS: ServiceLimits = {
@@ -63,6 +65,7 @@ export const SERVICE_LIMITS: ServiceLimits = {
   signInsPerMinute: 20,
   emailsPerDay: 90,
   recheckMs: 60_000,
+  diskFreeMb: 5 * 1024,
 };
 
 export interface ServiceOptions {
@@ -447,7 +450,7 @@ export class Service {
     }
   }
 
-  /** 503 when the service's data cannot be read. Emails are only said: whoever is signed in goes on without. */
+  /** 503 when the service's data cannot be read. Emails and the disk are only said: whoever is signed in goes on. */
   #health(response: ServerResponse): void {
     let data = true;
     try {
@@ -458,7 +461,18 @@ export class Service {
     }
     const works = this.#options.mailWorks?.() ?? null;
     const mail = works === null ? 'unknown' : works ? 'ok' : 'failing';
-    response.writeHead(data ? 200 : 503, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ data: data ? 'ok' : 'failing', mail }));
+    response.writeHead(data ? 200 : 503, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ data: data ? 'ok' : 'failing', mail, disk: this.#disk() }));
+  }
+
+  /** Whether the disk of the data has room. How much is not said, since anybody may ask. */
+  #disk(): 'ok' | 'low' | 'unknown' {
+    try {
+      const { bavail, bsize } = statfsSync(this.#options.dir);
+      return bavail * bsize < (this.#options.limits?.diskFreeMb ?? SERVICE_LIMITS.diskFreeMb) * MB ? 'low' : 'ok';
+    } catch (error) {
+      console.error('the free space of the disk cannot be read:', error);
+      return 'unknown';
+    }
   }
 
   #isCampaign(slug: string): boolean {

@@ -107,6 +107,13 @@ function makeCampaign(tunnel: string): string {
   return slug.split(' ')[0] ?? '';
 }
 
+/** The disk of the data is read from inside the container. */
+function checkHealth(tunnel: string): void {
+  const said = client(`console.log(await (await fetch('${AT}/health')).text());`, tunnel);
+  match(said, /^{"data":"ok","mail":"unknown","disk":"(ok|low)"}$/);
+  say(`health: ${said}`);
+}
+
 /** Each is counted by its own address, and neither by the one it claims. */
 function checkVisitors(tunnel: string): void {
   const visit = `${POST}
@@ -170,6 +177,7 @@ try {
   checkFiles();
   const tunnel = start();
   const slug = makeCampaign(tunnel);
+  checkHealth(tunnel);
   checkVisitors(tunnel);
   checkBackup(slug);
   checkFetch();

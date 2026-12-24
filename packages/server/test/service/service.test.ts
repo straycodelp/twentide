@@ -73,6 +73,12 @@ async function dial(slug: string, headers: Record<string, string> = {}, on = por
   return socket;
 }
 
+/** What the service answers to whoever watches it. */
+async function health(on: number): Promise<unknown[]> {
+  const response = await fetch(`http://127.0.0.1:${on}/health`);
+  return [response.status, await response.json()];
+}
+
 const over = (socket: WebSocket): Promise<void> => new Promise((done) => socket.once('close', () => done()));
 
 /** A new phone asks to join, over a connection of its own. */
@@ -128,14 +134,21 @@ describe('the service', () => {
   });
 
   it('says to whoever watches it that its data can be read, and whether emails go out', async () => {
-    const health = async (): Promise<unknown[]> => {
-      const response = await fetch(`http://127.0.0.1:${port}/health`);
-      return [response.status, await response.json()];
-    };
-    expect(await health()).toEqual([200, { data: 'ok', mail: 'unknown' }]);
+    expect(await health(port)).toEqual([200, { data: 'ok', mail: 'unknown', disk: expect.stringMatching(/^(ok|low)$/) as string }]);
     mailWorks = false;
-    expect(await health()).toEqual([200, { data: 'ok', mail: 'failing' }]);
+    expect(await health(port)).toEqual([200, expect.objectContaining({ data: 'ok', mail: 'failing' })]);
     mailWorks = null;
+  });
+
+  it.each([[0, 'ok'], [Number.MAX_SAFE_INTEGER, 'low']])('with %i MB wanted free says that the disk is %s, and goes on', async (diskFreeMb, disk) => {
+    const small = join(root, `disk-${disk}`);
+    mkdirSync(small);
+    const other = Service.open({ ...options, dir: small, limits: { diskFreeMb } });
+    try {
+      expect(await health(await other.listen('127.0.0.1', 0))).toEqual([200, { data: 'ok', mail: 'unknown', disk }]);
+    } finally {
+      await other.stop();
+    }
   });
 
   it('opens nothing for an address that is not of a campaign, or for a page of another site', async () => {
