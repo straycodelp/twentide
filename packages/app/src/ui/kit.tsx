@@ -2,7 +2,7 @@
 import { AlertTriangle, ChevronLeft, ChevronRight, Minus, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useI18n } from '../i18n/index.ts';
-import { drawingsOf, useAppearance } from '../theme/appearance.tsx';
+import { drawingsOf, motionOff, useAppearance } from '../theme/appearance.tsx';
 import { cn } from './cn.ts';
 import { SHAPES } from './shapes.ts';
 import { useTabLine } from './useTabLine.ts';
@@ -317,6 +317,9 @@ export function Overlay({ open, onClose, title, children, reading }: OverlayProp
   ) : null;
 }
 
+/** A little over the time a dialog takes to go: it closes then, should the end of its animation never be told. */
+const LEAVE_MS = 300;
+
 function Dialog({ onClose, title, children, reading }: OverlayProps) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
@@ -328,7 +331,12 @@ function Dialog({ onClose, title, children, reading }: OverlayProps) {
     dialog.showModal();
     return () => dialog.close();
   }, []);
-  const leave = (): void => setLeaving(true);
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const late = setTimeout(onClose, LEAVE_MS);
+    return () => clearTimeout(late);
+  }, [leaving, onClose]);
+  const leave = (): void => (motionOff() ? onClose() : setLeaving(true));
   return (
     <dialog
       ref={ref}

@@ -26,8 +26,8 @@ async function addPack(app: ElectronApplication, page: Page, file: string): Prom
     }) as typeof real;
   }, file);
   const picked = await page.evaluate(() => window.twentide.pickPack());
-  if (picked?.problem !== null) throw new Error(`${file} cannot be added: ${picked?.problem} ${picked?.detail}`);
-  await page.evaluate(() => window.twentide.addPack());
+  if (picked === null || picked.problem !== null) throw new Error(`${file} cannot be added: ${picked?.problem} ${picked?.detail}`);
+  await page.evaluate((pack) => window.twentide.addPack(pack), picked.id);
 }
 
 /** Adds the packs of the file given on the command line. Returns the characters that use them. */
@@ -44,12 +44,14 @@ const data = await mkdtemp(join(tmpdir(), 'twentide-demo-'));
 // A free port, so a program already open does not stop the demo.
 const env = { ...process.env, TWENTIDE_PORT: '0' } as Record<string, string>;
 const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: DESKTOP, env,
-  // Playwright would otherwise show the light theme and full motion whatever the system says.
-  colorScheme: null, reducedMotion: null,
+  // Playwright would otherwise show the light theme whatever the system says.
+  colorScheme: null,
 });
 try {
   const closed = app.waitForEvent('close', { timeout: 0 });
   const page = await app.firstWindow();
+  // The same for motion.
+  await page.emulateMedia({ reducedMotion: null });
   await page.waitForSelector('form');
   await page.evaluate(() => window.twentide.create({ name: 'Demo: La Rocca', dmName: 'Sam' }));
   const send = sender(page);

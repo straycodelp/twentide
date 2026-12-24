@@ -55,6 +55,20 @@ test('search: opened over a section, it finds, reads in place, and comes back to
   await expect(page.locator('.sheet')).toBeVisible();
 });
 
+test('search: its window closes when no animation runs', async ({ program }) => {
+  await campaignWithCharacter(program);
+  const { page } = program;
+  await page.evaluate(() => {
+    const still = new CSSStyleSheet();
+    still.replaceSync('dialog { animation: none !important; }');
+    document.adoptedStyleSheets = [still];
+  });
+  await page.keyboard.press('Control+k');
+  await expect(box(page)).toBeFocused();
+  await page.getByRole('dialog').getByRole('button', { name: either('Close', 'Chiudi'), exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('search: a player searches from a phone, from wherever the page is, without sideways scroll', async ({ program }) => {
   await campaignWithCharacter(program);
   const { page } = program;
