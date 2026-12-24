@@ -1,12 +1,15 @@
 import { X } from 'lucide-react';
+import { useState } from 'react';
 import type { CampaignState } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
-import { Badge, IconBtn } from '../ui/kit.tsx';
+import { Badge, Btn, IconBtn, Overlay } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { NewCharacter } from './NewCharacter.tsx';
 
-/** The characters a player has, each with a way to take it back, and the others that can be given to them. */
+/** The characters a player has, each with a way to take it back, and the others that can be given to them. With none in the campaign, the way to make one. */
 export function PlayerCharacters({ person, name, state, run }: { readonly person: string, readonly name: string, readonly state: CampaignState, readonly run: Run }) {
   const { t } = useI18n();
+  const [creating, setCreating] = useState(false);
   const characters = Object.values(state.characters).filter((c) => !c.archived);
   const theirs = characters.filter((c) => c.owner === person);
   const others = characters.filter((c) => c.owner !== person);
@@ -36,6 +39,17 @@ export function PlayerCharacters({ person, name, state, run }: { readonly person
           })}
         </select>
       )}
+      {characters.length === 0 && (
+        <>
+          <span className="text-sm text-muted-foreground">{t('dm.members.noCharacters')}</span>
+          <Btn size="sm" variant="outline" aria-label={t('dm.members.createFor', { player: name })} onClick={() => setCreating(true)}>
+            {t('dm.members.create')}
+          </Btn>
+        </>
+      )}
+      <Overlay open={creating} onClose={() => setCreating(false)} title={t('dm.chars.new')}>
+        <NewCharacter state={state} run={run} player={person} onClose={() => setCreating(false)} />
+      </Overlay>
     </div>
   );
 }

@@ -908,6 +908,9 @@ export const en = {
   'dm.members.assignTo': 'Add a character to {player}',
   'dm.members.unassign': 'Remove {character} from {player}',
   'dm.members.takenBy': '{character} (now {player})',
+  'dm.members.noCharacters': 'No character to assign.',
+  'dm.members.create': 'Create a character',
+  'dm.members.createFor': 'Create a character for {player}',
 
   'level.up': 'Level up',
   'level.party': 'Level up the party',
