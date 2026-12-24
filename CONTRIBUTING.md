@@ -13,6 +13,7 @@ Bug reports and ideas are welcome as issues. Before a large change, open an issu
 | `npm start` | builds and runs the program |
 | `npm run dev` | the same, and changes to the screens show at once |
 | `npm run demo` | runs it on a temporary campaign that is already filled |
+| `npm run web` | runs the service on this machine, with the codes to sign in written in the console |
 | `npm run check` | types, lint and tests: it must pass |
 | `npm test -- <part of a file name>` | only some tests |
 | `npm run shots` | end-to-end tests, with screenshots. Like the demo, it opens windows |

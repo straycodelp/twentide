@@ -1,22 +1,24 @@
 # Twentide
 
 A companion app for people who play fifth edition around a table. The DM runs the program on a PC, and the players open their
-characters in the browser of their phones, over the local network. It needs no internet, no account and no server of ours.
+characters in the browser of their phones, over the local network. It needs no internet, no account and no server of ours. For a
+table that is not all in one place, the same program [runs on a server of your own](deploy/README.md).
 
-It is not a virtual tabletop: there are no maps or tokens, and everyone is on the same network. It is for a table that keeps its dice
-and miniatures, and wants the sheets, the spells and the order of a fight to take care of themselves.
+It is not a virtual tabletop: there are no maps or tokens. It is for a table that keeps its dice and miniatures, and wants the sheets,
+the spells and the order of a fight to take care of themselves.
 
 - **Sheets that explain themselves.** Every number is computed from the 2024 rules and says where it comes from. The DM can correct any
   of them by hand.
 - **The DM decides.** What players may do is set by kind of action: allowed, to be approved, or denied. The DM sees the history and can
   undo.
-- **Players see only what they may.** Hidden monsters and other players' private data never leave the DM's PC.
+- **Players see only what they may.** Hidden monsters and other players' private data never reach their phones.
 - **Play:** hit points, spell slots, features and their uses, conditions, effects with a duration, concentration, inventory,
   encounters prepared in advance, initiative and turns.
 - **Content:** the whole SRD 5.2.1 in English and Italian, and your own content as [packs](packs/FORMAT.md).
 
-**It is in development.** It runs on Windows, has had no release yet, and the files it saves can still change. Spells do not show their
-range and duration yet, and of a monster a fight uses only the hit points.
+**It is in development.** It has had no release yet, and the files it saves can still change. The program for the DM runs on Windows,
+the server on Linux. A spell's range and duration are found by searching for it, not yet on the sheet. A monster in a fight has hit
+points, armor class and conditions; its attacks and the rest of its stat block are not in the app yet.
 
 ## At the table
 
@@ -33,6 +35,13 @@ for it or block the program. The table listens on port 8787, or on the one in th
 
 Campaigns are in `%APPDATA%\Twentide\campaigns`; the program run from the source keeps its own in `Twentide-dev`. **To update,** run the
 new installer: it closes the program and keeps the campaigns. Uninstalling keeps them too: to remove them, delete that folder.
+
+## On a server of your own
+
+One container holds many campaigns: DMs sign in with a code sent by email and run them in the browser, and the players join from
+anywhere with a link. The backups of the whole service are encrypted, the one a DM downloads is not, and a campaign moves there from
+the PC program and back.
+[How to set it up](deploy/README.md).
 
 ## Running it from the source
 
@@ -56,10 +65,11 @@ makes the Windows installer in `packages/desktop/release`.
 |---|---|
 | `packages/core` | rules, commands, permissions and state, with no access to a browser or to Node |
 | `packages/table` | the table: receives commands, records them and sends each device its own view |
-| `packages/server` | the table on Node: network, storage, backups |
+| `packages/server` | the table on Node: network, storage, backups, and the service of many campaigns |
 | `packages/desktop` | the DM's program, in Electron |
 | `packages/app` | the screens of the DM and of the players, in React |
 | `packs/srd` | the SRD as a pack, and how it is built |
+| `deploy` | what runs the service on a server, and [how](deploy/README.md) |
 | `vendor/srd-rules-engine` | the [rules engine](https://github.com/straycodelp/srd-rules-engine), a submodule |
 
 To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); to report a vulnerability, [SECURITY.md](SECURITY.md).
@@ -69,7 +79,7 @@ To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); to report a vulnerability
 Copyright (C) 2026 straycodelp. Twentide is free software under the [GNU Affero General Public License](LICENSE), version 3 only.
 
 Some parts have licences of their own: the [rules engine](https://github.com/straycodelp/srd-rules-engine) (MIT), the SRD pack in
-`packs/srd` (CC BY 4.0) and the test vectors in `packages/core/test/vectors`, from other projects.
+`packs/srd` (CC BY 4.0) and the test vectors in `packages/core/test/vectors`, from other projects. The name Twentide and its logo identify this project.
 
 This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available

@@ -2,7 +2,7 @@
 # Takes a backup of the service to this machine, encrypted as it comes, and keeps the last ones. For cron:
 #   0 5 * * * fetch-backup.sh <ssh host> <folder>
 # On the server the key of <ssh host> may do this alone; in authorized_keys, before the key:
-#   restrict,command="docker exec <container> node /app/packages/server/dist/service.mjs backup"
+#   restrict,command="docker exec twentide-service-1 node /app/packages/server/dist/service.mjs backup"
 # At most KEPT copies (30) and KEPT_MB megabytes in all (10240): the oldest go first, the new one never.
 # With PING_URL, that address is asked for after each whole backup: what watches it says when one is missing.
 set -eu
