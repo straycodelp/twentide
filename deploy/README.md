@@ -6,8 +6,8 @@ It is the same program as on the PC, in one container. Nothing in it is paid for
 If your table plays in one room, you do not need it: the program on the DM's PC is enough.
 
 **Before you start**, know that whoever runs the service can read every campaign on it, and holds the email addresses of its accounts,
-their browsers and, for 90 days, the addresses they connect from (longer in your old backups). There is no command to delete an
-account or a campaign. Tell those you invite. [SECURITY.md](../SECURITY.md) says what is protected.
+their browsers and, for 90 days, the addresses they connect from (longer in your old backups). An account can be deleted, with
+the campaigns it is the DM of; there is no command to delete one campaign. Tell those you invite. [SECURITY.md](../SECURITY.md) says what is protected.
 
 ## What you need
 
@@ -152,6 +152,9 @@ With `TWENTIDE_MAIL=console`, the code to type is in `docker compose logs servic
 Signed in, make a campaign in **Your campaigns** and send the players its link. They need no account: you admit each device, as on
 the PC. To bring a campaign from the PC program, choose **Move to a server** there, then **Import from a backup** here.
 
+Who has an account can ask to delete it from its page: it goes after 14 days, and until then they can change their mind. To delete one at
+once, use `delete` among the [operator's commands](#look-after-it).
+
 ## Back it up
 
 The data are all on this machine. Set up backups before anybody depends on them.
@@ -199,7 +202,8 @@ docker compose up -d --wait
 ```
 
 A backup is restored only where there is nothing: it never writes over a service. The players' devices go on as they were, and
-everybody with an account signs in again. What happened after the backup is lost, a device revoked since then included: revoke it again.
+everybody with an account signs in again. What happened after the backup is lost, a device revoked since then included: revoke it again. An
+account deleted since then is back too: delete it again.
 
 **To move a service to another machine,** stop it before the last backup, so that nothing is played on it afterwards:
 
@@ -243,6 +247,7 @@ change the status.
 |---|---|
 | `invite <email>` | lets that address have an account |
 | `link <email>` | the same, and writes a link that signs it in, for a day: for when emails do not arrive |
+| `delete <email>` | says what goes with that account: the campaigns it is the only DM of, for everybody in them. `delete <email> yes` deletes it at once |
 | `plan` | every account, its limits and what it uses |
 | `plan <email> campaigns=3 players=6 space=500MB until=2027-12-31` | limits an account; `plan <email> default` removes the limits given |
 | `log [account=<email>] [campaign=<id>] [action=refused] [days=7]` | who came in, and what was refused and why |

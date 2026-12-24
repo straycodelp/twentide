@@ -12,6 +12,20 @@ export interface SignInMail extends SignInSecrets {
 
 export type Mailer = (mail: SignInMail) => Promise<void>;
 
+/** What tells an account that it is going to be deleted. */
+export interface DeletionMail {
+  readonly email: string
+  /** When it goes. */
+  readonly due: number
+  /** The page of the account, where it can be kept. */
+  readonly page: string
+  readonly language: Language
+  /** It was told before, and the time is near. */
+  readonly reminder: boolean
+}
+
+export type DeletionMailer = (mail: DeletionMail) => Promise<void>;
+
 export interface SmtpSettings {
   readonly host: string
   readonly port: number
@@ -25,6 +39,7 @@ export interface SmtpSettings {
 /** An email server that takes emails for others, and whether the last try went well; null before the first. */
 export interface Post {
   readonly send: Mailer
+  readonly sendDeletion: DeletionMailer
   /** Sends a trial email. */
   readonly trial: (email: string) => Promise<void>
   /** Signs in to the server and sends nothing. */
@@ -68,6 +83,38 @@ Il codice e il link valgono ${MINUTES} minuti e si usano una volta sola. Se non 
 
 export const signInText = ({ code, link, language }: SignInMail): { readonly subject: string, readonly text: string } => TEXTS[language](code, link);
 
+const DELETION_TEXTS: Readonly<Record<Language, (day: string, page: string) => { readonly subject: string, readonly text: string }>> = {
+  en: (day, page) => ({
+    subject: `Your Twentide account will be deleted on ${day}`,
+    text: `You asked to delete your Twentide account. On ${day} it goes for good, with the campaigns you are the DM of and the characters in them.
+
+Until then everything works as before, and you can still save a backup of your campaigns.
+
+If you change your mind, or did not ask for this, sign in and choose "Keep the account":
+
+${page}
+`,
+  }),
+  it: (day, page) => ({
+    subject: `Il tuo account Twentide verrà eliminato il ${day}`,
+    text: `Hai chiesto di eliminare il tuo account Twentide. Il ${day} sparirà per sempre, insieme alle campagne di cui sei il DM e ai loro personaggi.
+
+Fino ad allora tutto funziona come prima, e puoi ancora salvare un backup delle tue campagne.
+
+Se cambi idea, o se non l’hai chiesto tu, accedi e scegli “Tieni l’account”:
+
+${page}
+`,
+  }),
+};
+
+const REMINDER: Readonly<Record<Language, string>> = { en: 'Reminder: ', it: 'Promemoria: ' };
+
+export function deletionText({ due, page, language, reminder }: DeletionMail): { readonly subject: string, readonly text: string } {
+  const { subject, text } = DELETION_TEXTS[language](new Date(due).toLocaleDateString(language === 'it' ? 'it-IT' : 'en-GB', { dateStyle: 'long', timeZone: 'UTC' }), page);
+  return { subject: reminder ? `${REMINDER[language]}${subject.charAt(0).toLowerCase()}${subject.slice(1)}` : subject, text };
+}
+
 /** Whether the server refused this address alone, and would take others. */
 const isOfAddress = (error: unknown): boolean => (error as { readonly code?: unknown } | null)?.code === 'EENVELOPE';
 
@@ -95,6 +142,7 @@ export function smtpPost({ host, port, user, from }: SmtpSettings, password: str
     tried(transport.sendMail({ from: { name: 'Twentide', address: from }, to: { name: '', address: email }, ...message }));
   return {
     send: (mail) => send(mail.email, signInText(mail)),
+    sendDeletion: (mail) => send(mail.email, deletionText(mail)),
     trial: (email) => send(email, { subject: 'Twentide: a trial email', text: 'Emails from this service arrive.\n' }),
     check: () => tried(transport.verify()),
     works: () => works,

@@ -2,12 +2,12 @@
 // stays in the database of that campaign.
 import { DatabaseSync } from 'node:sqlite';
 import { NewerDatabaseError } from '../storage.ts';
-import { Accounts, ACCOUNTS_SCHEMA } from './accounts.ts';
+import { Accounts, ACCOUNTS_SCHEMA, type Account } from './accounts.ts';
 import { Plans, PLANS_SCHEMA } from './plans.ts';
 import { Players, PLAYERS_SCHEMA } from './players.ts';
 import { SignIns, type SignInOptions } from './sign-in.ts';
 
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 
 /** How long to wait for another process, such as the operator's commands, to finish writing. */
 const BUSY_MS = 5000;
@@ -125,6 +125,27 @@ export class ServiceDatabase {
     });
   }
 
+  /** The campaigns that go with `account`: those it is the only DM of. */
+  goingWith(account: string): string[] {
+    return this.#db.prepare("SELECT campaign FROM roles WHERE account = ? AND role = 'dm' AND campaign NOT IN (SELECT campaign FROM roles WHERE account <> ? AND role = 'dm') ORDER BY campaign").all(account, account).map((c) => String(c['campaign']));
+  }
+
+  /**
+   * Deletes the account and the campaigns that go with it, which it returns. `mark` is told each of them before
+   * anything is written: their folders are the caller's to take away.
+   */
+  removeAccount(account: Account, mark: (slug: string) => void): string[] {
+    return this.#transaction(() => {
+      const campaigns = this.goingWith(account.id);
+      for (const slug of campaigns) {
+        mark(slug);
+        this.#db.prepare('DELETE FROM campaigns WHERE slug = ?').run(slug);
+      }
+      this.accounts.remove(account);
+      return campaigns;
+    });
+  }
+
   /** Follows the name the campaign gives itself, which a restore may change. */
   nameCampaign(slug: string, name: string): void {
     this.#db.prepare('UPDATE campaigns SET name = ? WHERE slug = ? AND name <> ?').run(name, slug, name);
@@ -186,11 +207,12 @@ export class ServiceDatabase {
     this.#db.close();
   }
 
-  #transaction(work: () => void): void {
+  #transaction<T>(work: () => T): T {
     this.#db.exec('BEGIN IMMEDIATE');
     try {
-      work();
+      const result = work();
       this.#db.exec('COMMIT');
+      return result;
     } catch (error) {
       this.#db.exec('ROLLBACK');
       throw error;

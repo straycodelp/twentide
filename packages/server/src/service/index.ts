@@ -1,4 +1,4 @@
-export { ACCESS_KEPT_MS, Accounts, readEmail, type Access, type AccessEvent, type Account, type SessionInfo, type SignedIn } from './accounts.ts';
+export { ACCESS_KEPT_MS, Accounts, DELETION_REMINDER_MS, DELETION_WAIT_MS, readEmail, type Access, type AccessEvent, type Account, type SessionInfo, type SignedIn } from './accounts.ts';
 export { signInLink } from './api.ts';
 export { BackupProblem, makeBackupKey, restoreService, writeServiceBackup, type Restored } from './service-backup.ts';
 export { CampaignRefused, Campaigns, type CampaignLimits, type Hold, type Refusal } from './campaigns.ts';
@@ -7,7 +7,7 @@ export { readConfig, type ServiceConfig } from './config.ts';
 export { ServiceDatabase, type CampaignInfo, type Maker } from './database.ts';
 export { accountsSecret, campaignKeys, parseServiceKeys, serviceSealer, type ServiceKey } from './keys.ts';
 export { takeLock, type Lock } from './lock.ts';
-export { mailFailure, signInText, smtpPost, type Language, type Mailer, type Post, type SignInMail, type SmtpSettings } from './mail.ts';
+export { deletionText, mailFailure, signInText, smtpPost, type DeletionMail, type DeletionMailer, type Language, type Mailer, type Post, type SignInMail, type SmtpSettings } from './mail.ts';
 export type { NewCampaign } from './messages.ts';
 export { Allowance, LAST_SESSION_MS, PLAY_ROOM, sizeOf, type AllowanceOptions, type PlanUse } from './allowance.ts';
 export { changePlan, NO_LIMITS, PlanRefused, Plans, planText, type Plan, type PlanLimit } from './plans.ts';

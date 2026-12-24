@@ -6,6 +6,7 @@ import { Allowance, type PlanUse } from './allowance.ts';
 import type { ServiceDatabase } from './database.ts';
 import { changePlan, planText, type Plan } from './plans.ts';
 import { CAMPAIGNS_DIR } from './service.ts';
+import { mark } from './unrecorded.ts';
 
 const MB = 1024 * 1024;
 const DAY_MS = 24 * 60 * 60_000;
@@ -47,6 +48,21 @@ export class Operator {
     const after = this.#given(account.id);
     if (after !== before) accounts.record({ action: 'changePlan', account: account.id, session: null, client: null, detail: `${before} -> ${after}` });
     return this.#line(account);
+  }
+
+  /** Deletes the account of `email` with the campaigns only it is the DM of, once `words` say yes; until then it only says what would go. */
+  remove(email: string, words: readonly string[]): string {
+    const { database, dir } = this.#options;
+    const account = database.accounts.find(email);
+    if (!account) throw new Error(`${email} has no account`);
+    if (words.length === 0) {
+      const names = database.campaignsOf(account.id).filter(({ slug }) => database.goingWith(account.id).includes(slug)).map(({ slug, name }) => `${name} (${slug})`);
+      return `${email} would be deleted, with ${names.length === 0 ? 'no campaign' : `these campaigns: ${names.join(', ')}`}. Nothing brings them back: to do it, delete ${email} yes`;
+    }
+    if (words.join(' ') !== 'yes') throw new Error(`"${words.join(' ')}": to delete it, delete ${email} yes`);
+    const { length } = database.removeAccount(account, (slug) => mark(join(dir, CAMPAIGNS_DIR, slug)));
+    database.accounts.record({ action: 'deleteAccount', account: account.id, session: null, client: null, detail: `campaigns=${length}` });
+    return `${email} is deleted, campaigns: ${length}. Their files go within a minute, or when the service starts.`;
   }
 
   /** What happened, as `words` ask for it, a line each. */

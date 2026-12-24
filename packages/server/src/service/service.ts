@@ -1,7 +1,7 @@
 // Many campaigns behind one server. The service serves the app, knows which campaigns there are and passes each
 // connection on to the process of its campaign; it opens none of their data itself.
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statfsSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, BlockList } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -10,7 +10,7 @@ import type { Duplex } from 'node:stream';
 import { pageHandler, pathOf, refuseUpgrade, DM_PATH, SECURITY_HEADERS, TABLE_PATH } from '../http.ts';
 import type { Access, SignedIn } from './accounts.ts';
 import { Allowance } from './allowance.ts';
-import { Api, API_PATH, type Made } from './api.ts';
+import { ACCOUNT_PAGE, Api, API_PATH, type Made } from './api.ts';
 import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
 import { NO_LIMITS, PlanRefused, type Plan, type PlanLimit } from './plans.ts';
 import type { Player } from './players.ts';
@@ -20,11 +20,12 @@ import { forwardUpgrade } from './forward.ts';
 import { accountsSecret, campaignKeys, type ServiceKey } from './keys.ts';
 import { takeLock, type Lock } from './lock.ts';
 import { Imports } from './imports.ts';
-import type { Mailer } from './mail.ts';
+import { mailFailure, type DeletionMailer, type Mailer } from './mail.ts';
 import type { NewCampaign } from './messages.ts';
 import type { Registration, SignIns } from './sign-in.ts';
 import type { CheckLimits } from './check-file.ts';
 import { IMPORT_PATH, Transfers, type Refusal, type Sender, type TransferLimits } from './transfers.ts';
+import { clearUnrecorded, mark, takeAway, unmark, unrecordedIn } from './unrecorded.ts';
 import type { Terms } from '../terms.ts';
 import { WorkerProcess, type Told, type WorkerLimits } from './worker-process.ts';
 
@@ -89,6 +90,8 @@ export interface ServiceOptions {
   /** The plan of the accounts that were given none; no limits unless told. */
   readonly plan?: Plan
   readonly mailer: Mailer
+  /** Tells an account that it is going to be deleted; without it only the page says so. */
+  readonly mailDeletion?: DeletionMailer
   /** Whether emails go out, for whoever watches the service; null when it is not known. */
   readonly mailWorks?: () => boolean | null
   /** The built `worker.ts`. */
@@ -109,8 +112,6 @@ const ACCOUNT_PATH = '/campaigns';
 export const HEALTH_PATH = '/health';
 /** Where the campaigns are, in the service's data. */
 export const CAMPAIGNS_DIR = 'campaigns';
-/** In the folder of a campaign until it is recorded. */
-const MAKING_FILE = 'making';
 const SLUG_BYTES = 16;
 /** How long a connection that is over is still known: what was asked on it may be done after. */
 const REMEMBERED_MS = 60_000;
@@ -144,6 +145,10 @@ export class Service {
   readonly #api: Api;
   /** The campaigns being made, by who asked. */
   readonly #making = new Map<string, Promise<CreatedCampaign>>();
+  /** The campaigns whose folder is there before they are recorded. */
+  readonly #unrecorded = new Set<string>();
+  /** Taking away the folders of the campaigns deleted, one time after the other. */
+  #clearing: Promise<void> = Promise.resolve();
   /** The open connections of the DMs. A player's device is admitted in its own right, and stays when a session ends. */
   readonly #dms = new Map<Duplex, { readonly slug: string, readonly dm: SignedIn }>();
   /** Who is behind each of them, by the name its campaign knows it by. */
@@ -171,6 +176,7 @@ export class Service {
       signIns: this.#signIns,
       origin: options.origin,
       mailer: options.mailer,
+      mailDeletion: options.mailDeletion ?? (async () => {}),
       clientOf: (request) => this.#clientOf(request),
       mayTry: (client) => {
         const allowed = this.#tries.enter(client, Date.now()) === null;
@@ -216,9 +222,10 @@ export class Service {
     const lock = takeLock(join(options.dir, 'lock.db'), LOCK_WAIT_MS);
     let database: ServiceDatabase | null = null;
     try {
-      database = new ServiceDatabase(join(options.dir, DATABASE_FILE));
+      const opened = new ServiceDatabase(join(options.dir, DATABASE_FILE));
+      database = opened;
       database.useKeys(options.keys.map((k) => k.id));
-      clearUnmade(join(options.dir, CAMPAIGNS_DIR), database);
+      clearUnrecorded(join(options.dir, CAMPAIGNS_DIR), (slug) => opened.hasCampaign(slug));
       return new Service(options, lock, database);
     } catch (error) {
       database?.close();
@@ -279,9 +286,9 @@ export class Service {
   async create(input: NewCampaign, maker: Maker | null = null): Promise<CreatedCampaign> {
     const slug = randomBytes(SLUG_BYTES).toString('hex');
     const dir = this.#dirOf(slug);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, MAKING_FILE), '');
+    this.#unrecorded.add(slug);
     try {
+      mark(dir);
       const { invitation, release } = await this.#campaigns.hold(slug, { create: input });
       if (invitation === null) throw new Error('the campaign was made and is not open');
       this.#database.addCampaign(slug, input.name, new Date(), maker);
@@ -293,7 +300,55 @@ export class Service {
       await this.#campaigns.close(slug);
       rmSync(dir, { recursive: true, force: true });
       throw error;
+    } finally {
+      this.#unrecorded.delete(slug);
     }
+  }
+
+  /** Deletes the accounts whose time has come, with the campaigns only they are the DM of. */
+  #deleteDue(): void {
+    const { accounts } = this.#database;
+    try {
+      for (const account of accounts.dueForDeletion(Date.now())) {
+        const { length } = this.#database.removeAccount(account, (slug) => mark(this.#dirOf(slug)));
+        this.#imports.forget(account.id);
+        accounts.record({ action: 'deleteAccount', account: account.id, session: null, client: null, detail: `campaigns=${length}` });
+      }
+    } catch (error) {
+      // Tried again at the next check.
+      console.error('the accounts to delete were not deleted:', error);
+    }
+  }
+
+  /** Tells the accounts about to be deleted, once each. Never throws. */
+  async #remind(): Promise<void> {
+    const { accounts } = this.#database;
+    const { mailDeletion, origin } = this.#options;
+    if (!mailDeletion) return;
+    try {
+      await Promise.all(accounts.takeReminders(Date.now()).map(async ({ id, email, due, language }) => {
+        try {
+          await mailDeletion({ email, due, page: `${origin}${ACCOUNT_PAGE}`, language: language === 'it' ? 'it' : 'en', reminder: true });
+        } catch (error) {
+          console.error('a reminder was not sent:', error);
+          accounts.record({ action: 'mailFailed', account: id, session: null, client: null, detail: mailFailure(error) });
+        }
+      }));
+    } catch (error) {
+      console.error('the accounts about to be deleted were not reminded:', error);
+    }
+  }
+
+  /** Closes the campaigns deleted, here or by the operator, and takes their folders away. */
+  #clearDeleted(): Promise<void> {
+    this.#clearing = this.#clearing.then(async () => {
+      const deleted = unrecordedIn(join(this.#options.dir, CAMPAIGNS_DIR), (slug) => this.#unrecorded.has(slug) || this.#database.hasCampaign(slug));
+      await Promise.all(deleted.map(async (slug) => {
+        await this.#campaigns.close(slug);
+        takeAway(this.#dirOf(slug));
+      }));
+    }).catch((error: unknown) => console.error('the campaigns deleted were not taken away:', error));
+    return this.#clearing;
   }
 
   /** Stops every campaign once what it is doing is stored; its devices are told it will be back. */
@@ -305,6 +360,7 @@ export class Service {
     for (const socket of this.#connections) socket.destroy();
     await closed;
     await Promise.all(this.#connecting);
+    await this.#clearing;
     this.#imports.stop();
     this.#database.close();
     rmSync(this.#sockets, { recursive: true, force: true });
@@ -316,6 +372,8 @@ export class Service {
   }
 
   #startWorker(slug: string, create: NewCampaign | null, limits: WorkerLimits & CheckLimits): WorkerProcess {
+    // Deleted since whoever connects was let in.
+    if (create === null && !this.#database.hasCampaign(slug)) throw new Error(`campaign ${slug} is not there`);
     const { keys, packs, code, origin, worker } = this.#options;
     const name = randomBytes(SLUG_BYTES).toString('hex');
     const started = Date.now();
@@ -493,9 +551,22 @@ export class Service {
   }
 
   #recheckOpen(): void {
+    this.#deleteDue();
+    void this.#remind();
     this.#recheckDms();
+    void this.#clearDeleted();
+    this.#forgetSignIns();
     for (const slug of this.#open.keys()) this.#tellTerms(slug);
     this.#measure();
+  }
+
+  /** Also while nobody asks to sign in: the requests hold addresses. */
+  #forgetSignIns(): void {
+    try {
+      this.#signIns.purge();
+    } catch (error) {
+      console.error('the requests to sign in were not forgotten:', error);
+    }
   }
 
   /** Ends the connections of the DMs whose session is over, or whose role is gone. */
@@ -614,32 +685,5 @@ export class Service {
   #knownPlayer(slug: string, { session, account }: SignedIn): string | null {
     const { accounts, players } = this.#database;
     return this.#database.admitsKnown(slug) && accounts.stillOpen(session) ? (players.of(slug, account.id)?.person ?? null) : null;
-  }
-}
-
-/** The campaign is recorded: one still marked is seen to at the next start. */
-function unmark(dir: string): void {
-  try {
-    rmSync(join(dir, MAKING_FILE), { force: true });
-  } catch (error) {
-    console.error(error);
-  }
-}
-
-/** Takes away what a service that was killed was making: only folders it marked, and never one that is recorded. */
-function clearUnmade(dir: string, database: ServiceDatabase): void {
-  if (!existsSync(dir)) return;
-  for (const slug of readdirSync(dir)) {
-    const folder = join(dir, slug);
-    if (!existsSync(join(folder, MAKING_FILE))) continue;
-    if (database.hasCampaign(slug)) unmark(folder);
-    else {
-      try {
-        rmSync(folder, { recursive: true, force: true });
-      } catch (error) {
-        // Such as its process, not yet gone: the next start tries again.
-        console.error(error);
-      }
-    }
   }
 }

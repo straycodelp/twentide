@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { getMigrations } from 'better-auth/db/migration';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACCESS_KEPT_MS, SESSION_IDLE_MS, SESSION_MAX_MS, type Accounts } from '../../src/service/accounts.ts';
-import { readEmail, ServiceDatabase, SESSION_COOKIE, type Registration, type SignInOptions, type SignIns } from '../../src/service/index.ts';
+import { readEmail, DELETION_REMINDER_MS, ServiceDatabase, SESSION_COOKIE, type Registration, type SignInOptions, type SignIns } from '../../src/service/index.ts';
 import { authOptions, OPERATOR_LINK_MS, SIGN_IN_MS } from '../../src/service/sign-in.ts';
 
 const HOUR_MS = 3_600_000;
@@ -237,6 +237,52 @@ describe('the database', () => {
       expect(opened.accounts.events({ since: 0 })).toMatchObject([{ action: 'signIn', email: SAM, detail: null }]);
       opened.close();
     }
+  });
+
+  it('deletes an account with the campaigns only it is the DM of, and nothing of the others', async () => {
+    const opened = new ServiceDatabase(join(dir, 'deleted.db'));
+    const { accounts, players, plans } = opened;
+    const [sam, kim] = [accounts.invite(SAM), accounts.invite('kim@example.com')];
+    for (const [slug, maker] of [['mine', sam], ['shared', sam], ['hers', kim]] as const) opened.addCampaign(slug, slug, new Date(), { account: maker.id, operation: slug });
+    accounts.addDm('shared', kim.id);
+    players.tie('hers', sam.id, { person: 'sam', name: 'Sam' });
+    players.tie('mine', kim.id, { person: 'kim', name: 'Kim' });
+    plans.give(sam.id, { campaigns: 3, players: null, space: null, until: null });
+    accounts.record({ action: 'invite', account: sam.id, session: null, client: null });
+    const signIns = opened.signIns(optionsOf('open'));
+    await enter(SAM, signIns);
+    const waiting = await signIns.start(SAM, 'c');
+    accounts.askDeletion(sam.id, 5, 'en');
+
+    expect(() => opened.removeAccount(sam, () => {
+      throw new Error('no room');
+    })).toThrow('no room');
+    expect([accounts.find(SAM), opened.hasCampaign('mine')]).toEqual([sam, true]);
+
+    const marked: string[] = [];
+    expect(opened.removeAccount(sam, (slug) => void marked.push(slug))).toEqual(['mine']);
+    expect([marked, opened.slugs()]).toEqual([['mine'], ['hers', 'shared']]);
+    expect([accounts.find(SAM), accounts.sessions(sam.id), plans.of(sam.id), players.of('hers', sam.id), players.campaignsOf(kim.id), accounts.deletionOf(sam.id)]).toEqual([null, [], null, null, [], null]);
+    // The email sent before would make the account again, where anybody may have one.
+    expect(await signIns.withCode(waiting?.request ?? '', waiting?.mail?.code ?? '', '')).toBeNull();
+    expect(accounts.events({ since: 0, action: 'invite' })).toMatchObject([{ email: null }]);
+    opened.close();
+  });
+
+  it('reminds an account once, in the last days before it goes', () => {
+    const opened = new ServiceDatabase(join(dir, 'reminded.db'));
+    const { id } = opened.accounts.invite(SAM);
+    const due = 100 * DELETION_REMINDER_MS;
+    opened.accounts.askDeletion(id, due, 'it');
+    expect(opened.accounts.takeReminders(due - DELETION_REMINDER_MS - 1)).toEqual([]);
+    expect(opened.accounts.takeReminders(due)).toEqual([]);
+    expect(opened.accounts.takeReminders(due - DELETION_REMINDER_MS)).toEqual([{ id, email: SAM, due, language: 'it' }]);
+    expect(opened.accounts.takeReminders(due - 1)).toEqual([]);
+    // Kept and asked again, it is told again.
+    opened.accounts.keep(id);
+    opened.accounts.askDeletion(id, due, 'en');
+    expect(opened.accounts.takeReminders(due - 1)).toHaveLength(1);
+    opened.close();
   });
 
   it('does not tie an account again to a player it was unlinked from until it asks, but to another', () => {

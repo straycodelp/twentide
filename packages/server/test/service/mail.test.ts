@@ -2,7 +2,7 @@
 import { createServer, type Server, type Socket } from 'node:net';
 import type { AddressInfo } from 'node:net';
 import { afterEach, expect, it } from 'vitest';
-import { mailFailure, signInText, smtpPost } from '../../src/service/index.ts';
+import { deletionText, mailFailure, signInText, smtpPost } from '../../src/service/index.ts';
 
 const mail = { email: 'sam@example.com', code: '123456', link: 'https://play.example/sign-in#t=abc', language: 'en' } as const;
 let server: Server | null = null;
@@ -38,6 +38,14 @@ it('says the code first, then the link, in the language of the page', () => {
     expect(text.indexOf('123456')).toBeLessThan(text.indexOf(mail.link));
     expect(text).toContain('10 min');
   }
+});
+
+it('says when an account goes and where to keep it', () => {
+  const asked = { email: mail.email, due: Date.UTC(2027, 0, 7, 12), page: 'https://play.example/account', reminder: false };
+  expect(deletionText({ ...asked, language: 'en' }).subject).toContain('7 January 2027');
+  expect(deletionText({ ...asked, language: 'it' }).subject).toContain('7 gennaio 2027');
+  expect(deletionText({ ...asked, language: 'it', reminder: true }).subject).toBe('Promemoria: il tuo account Twentide verrà eliminato il 7 gennaio 2027');
+  for (const language of ['en', 'it'] as const) expect(deletionText({ ...asked, language }).text).toContain(asked.page);
 });
 
 it('never gives the password to a server that does not encrypt', async () => {

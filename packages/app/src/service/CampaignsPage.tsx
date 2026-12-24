@@ -9,6 +9,7 @@ import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { Btn, Overlay, PageHeader, Panel, PanelHeader, Warning } from '../ui/kit.tsx';
 import { createCampaign, mayMake, newOperation, unlinkCampaign, type Account } from './api.ts';
 import { CampaignCard } from './CampaignCard.tsx';
+import { DeletionNotice } from './DeletionNotice.tsx';
 import { enterAsPlayer } from './enter.ts';
 import { ImportCampaign } from './ImportCampaign.tsx';
 import { PageShell } from './PageShell.tsx';
@@ -149,6 +150,7 @@ export function CampaignsPage() {
         }
       />
       {failed && <Warning>{t('web.problem.unreachable')}</Warning>}
+      <DeletionNotice due={account.deletion} onChanged={load} />
       <PlanNotice plan={account.plan} />
       {none ? <FirstCampaign canMake={canMake} /> : <CampaignGrid campaigns={account.campaigns} playing={account.playing} onChanged={load} />}
       <Overlay open={adding === 'new'} onClose={close} title={t('web.campaigns.new')}>

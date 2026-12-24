@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, API_PATH } from '../../src/service/api.ts';
-import { SERVICE_LIMITS, ServiceDatabase, SESSION_COOKIE, NO_LIMITS, PlanRefused, type PlanUse, type SignInMail } from '../../src/service/index.ts';
+import { SERVICE_LIMITS, ServiceDatabase, SESSION_COOKIE, NO_LIMITS, PlanRefused, DELETION_WAIT_MS, type DeletionMail, type PlanUse, type SignInMail } from '../../src/service/index.ts';
 import { ASKED_PER_DAY, ASKED_PER_HOUR, ASKED_PER_HOUR_BY_ALL, WRONG_PER_DAY } from '../../src/service/sign-in.ts';
 
 const ORIGIN = 'https://play.example';
@@ -21,6 +21,7 @@ let dir = '';
 let database: ServiceDatabase;
 let server: Server;
 let sent: SignInMail[];
+let deletions: DeletionMail[];
 let tries: number;
 let lost: Error | null;
 const closed = vi.fn();
@@ -34,6 +35,7 @@ beforeEach(async () => {
   database = new ServiceDatabase(join(dir, 'service.db'));
   database.accounts.invite('sam@example.com');
   sent = [];
+  deletions = [];
   tries = 1000;
   lost = null;
   closed.mockReset();
@@ -43,7 +45,7 @@ beforeEach(async () => {
   const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => {
     if (lost) throw lost;
     sent.push(mail);
-  }, clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, closed });
+  }, mailDeletion: async (mail) => void deletions.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, closed });
   server = createServer((request, response) => void api.answer(request, response, (request.url ?? '').slice(API_PATH.length)));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 });
@@ -207,6 +209,33 @@ it('says what in the plan does not allow a campaign, and what the plan is', asyn
     expect(await call('POST', 'campaigns', { operation: OPERATION, name: 'Keep', dmName: 'Sam' }, session)).toMatchObject({ status: 403, body: { error: limit } });
   }
   expect((await call('GET', 'account', undefined, session)).body['plan']).toEqual({ campaigns: { used: 1, max: 3 }, players: null, space: { used: 5, max: null }, until: null, lapsed: false });
+});
+
+it('has an account deleted after some days, once its address is typed, and says so by email once a day', async () => {
+  const session = await signIn();
+  const deletion = async (): Promise<unknown> => (await call('GET', 'account', undefined, session)).body['deletion'];
+  expect(await call('POST', 'account/delete', { email: SAM })).toMatchObject({ status: 401 });
+  for (const email of [undefined, '', 'kim@example.com']) expect(await call('POST', 'account/delete', { email }, session)).toMatchObject({ status: 400 });
+  expect(await call('POST', 'account/delete', { email: SAM }, { ...session, origin: 'https://evil.example' })).toMatchObject({ status: 403 });
+  expect(await deletion()).toBeNull();
+
+  const due = Date.now() + DELETION_WAIT_MS;
+  expect(await call('POST', 'account/delete', { email: ' Sam@Example.com', language: 'it' }, session)).toMatchObject({ status: 200, body: { due } });
+  vi.setSystemTime(Date.now() + HOUR_MS);
+  // Asked again, it does not start over.
+  expect((await call('POST', 'account/delete', { email: SAM }, session)).body).toEqual({ due });
+  expect(await deletion()).toBe(due);
+  expect(deletions).toEqual([{ email: SAM, due, page: `${ORIGIN}/account`, language: 'it', reminder: false }]);
+
+  expect((await call('POST', 'account/keep', {})).status).toBe(401);
+  expect((await call('POST', 'account/keep', {}, session)).status).toBe(200);
+  expect(await deletion()).toBeNull();
+  await call('POST', 'account/delete', { email: SAM }, session);
+  expect(deletions).toHaveLength(1);
+  const { accounts } = database;
+  expect(accounts.events({ since: 0 }).map((e) => e.action)).toEqual(['signIn', 'askDeletion', 'keepAccount', 'askDeletion']);
+  expect(accounts.dueForDeletion(Date.now() + DELETION_WAIT_MS - 1)).toEqual([]);
+  expect(accounts.dueForDeletion(Date.now() + DELETION_WAIT_MS)).toMatchObject([{ email: SAM }]);
 });
 
 describe('the limits on signing in', () => {

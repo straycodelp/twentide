@@ -52,6 +52,8 @@ export interface Account {
   readonly unlinked: readonly string[]
   readonly plan: AccountPlan
   readonly sessions: readonly Session[]
+  /** When the account is to be deleted; null when it is not. */
+  readonly deletion: number | null
 }
 
 export class ApiError extends Error {
@@ -100,6 +102,10 @@ export const whoseLink = async (token: string): Promise<string> => (await ask<{ 
 export const signOut = (): Promise<unknown> => ask('sign-out', {});
 export const closeSession = (session: string): Promise<unknown> => ask('sessions/close', { session });
 export const closeOtherSessions = (): Promise<unknown> => ask('sessions/close', { others: true });
+
+/** Has the account deleted in some days, with the campaigns it is the DM of. `email`, its address as typed, confirms it. */
+export const askDeletion = (email: string, language: Locale): Promise<unknown> => ask('account/delete', { email, language });
+export const keepAccount = (): Promise<unknown> => ask('account/keep', {});
 
 /** Asked again with the same `operation`, the same campaign is found rather than a second one made. */
 export const createCampaign = (operation: string, name: string, dmName: string): Promise<{ readonly slug: string }> => ask('campaigns', { operation, name, dmName });

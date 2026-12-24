@@ -11,6 +11,10 @@ const DAY_MS = 24 * HOUR_MS;
 export const SESSION_IDLE_MS = 90 * DAY_MS;
 /** and in any case this long after signing in. */
 export const SESSION_MAX_MS = 365 * DAY_MS;
+/** How long an account waits to be deleted once asked, so that it can still be kept. */
+export const DELETION_WAIT_MS = 14 * DAY_MS;
+/** How long before it goes an account is reminded. */
+export const DELETION_REMINDER_MS = 3 * DAY_MS;
 /** How long the record of access is kept: it holds the addresses people connect from. */
 export const ACCESS_KEPT_MS = 90 * DAY_MS;
 /** How finely the last use of a session is written down. */
@@ -92,6 +96,12 @@ export const ACCOUNTS_SCHEMA = `
     PRIMARY KEY (campaign, account)
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS roles_account ON roles (account);
+  CREATE TABLE IF NOT EXISTS deletions (
+    account TEXT NOT NULL PRIMARY KEY REFERENCES accounts (id) ON DELETE CASCADE,
+    due INTEGER NOT NULL,
+    language TEXT NOT NULL,
+    reminded INTEGER NOT NULL DEFAULT 0
+  ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS access (
     id INTEGER PRIMARY KEY,
     at INTEGER NOT NULL,
@@ -109,6 +119,13 @@ export const ACCOUNTS_SCHEMA = `
 export interface Account {
   readonly id: string
   readonly email: string
+}
+
+/** An account to be reminded that it is about to be deleted. */
+export interface Reminder extends Account {
+  readonly due: number
+  /** That of the page it was asked from. */
+  readonly language: string
 }
 
 /** A session, and whose it is. */
@@ -129,7 +146,7 @@ export interface SessionInfo {
 
 /** What the record of access keeps. */
 export const ACTIONS = [
-  'signIn', 'mailFailed', 'wrongCode', 'limit', 'signOut', 'closeSession',
+  'signIn', 'mailFailed', 'wrongCode', 'limit', 'signOut', 'closeSession', 'askDeletion', 'keepAccount', 'deleteAccount',
   'createCampaign', 'importCampaign', 'openCampaign', 'leaveCampaign', 'playCampaign', 'unlinkCampaign', 'relinkCampaign',
   'admitKnown', 'askKnown', 'admitDevice', 'newInvitation', 'addPack', 'removePack', 'downloadBackup', 'restoreBackup',
   // By whoever runs the service.
@@ -235,6 +252,49 @@ export class Accounts {
   /** Closes a session of `account`; false when it has none of that id. */
   closeSession(account: string, session: string): boolean {
     return this.#sql.run('DELETE FROM sessions WHERE id = ? AND userId = ?', session, account) > 0;
+  }
+
+  /** What was sent to `email` signs nobody in any more. */
+  voidSecrets(email: string): void {
+    this.#sql.run(
+      "DELETE FROM verifications WHERE CASE WHEN identifier LIKE 'magic-link:%' THEN json_extract(value, '$.email') = ? ELSE identifier = ? END",
+      email,
+      `sign-in-otp-${email}`,
+    );
+  }
+
+  /** Has the account deleted at `due`, and reminded in `language`, unless it already waits for that; returns when it goes. */
+  askDeletion(account: string, due: number, language: string): number {
+    this.#sql.run('INSERT INTO deletions (account, due, language) VALUES (?, ?, ?) ON CONFLICT DO NOTHING', account, due, language);
+    return this.deletionOf(account) ?? due;
+  }
+
+  /** The account is no longer to be deleted; false when it was not. */
+  keep(account: string): boolean {
+    return this.#sql.run('DELETE FROM deletions WHERE account = ?', account) > 0;
+  }
+
+  /** When the account is to be deleted; null when it is not. */
+  deletionOf(account: string): number | null {
+    return (this.#sql.get('SELECT due FROM deletions WHERE account = ?', account)?.['due'] as number | undefined) ?? null;
+  }
+
+  /** The accounts whose time to be deleted has come. */
+  dueForDeletion(now: number): Account[] {
+    return this.#sql.all('SELECT a.id, a.email FROM deletions d JOIN accounts a ON a.id = d.account WHERE d.due <= ?', now) as unknown as Account[];
+  }
+
+  /** The accounts soon to be deleted and not reminded yet, which from now on count as reminded. */
+  takeReminders(now: number): Reminder[] {
+    const found = this.#sql.all('SELECT a.id, a.email, d.due, d.language FROM deletions d JOIN accounts a ON a.id = d.account WHERE d.reminded = 0 AND d.due > ? AND d.due <= ?', now, now + DELETION_REMINDER_MS) as unknown as Reminder[];
+    for (const { id } of found) this.#sql.run('UPDATE deletions SET reminded = 1 WHERE account = ?', id);
+    return found;
+  }
+
+  /** Forgets the account, its sessions and its roles. The record of access keeps its events, which no longer say whose they are. */
+  remove({ id, email }: Account): void {
+    this.voidSecrets(email);
+    this.#sql.run('DELETE FROM accounts WHERE id = ?', id);
   }
 
   /** Closes every session, and voids every code and link sent. */

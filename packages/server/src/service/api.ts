@@ -2,17 +2,20 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { cleanName } from '../desk-helpers.ts';
 import { SECURITY_HEADERS } from '../http.ts';
-import { readEmail, type SignedIn } from './accounts.ts';
+import { DELETION_WAIT_MS, readEmail, type SignedIn } from './accounts.ts';
 import { CampaignRefused } from './campaigns.ts';
 import type { PlanUse } from './allowance.ts';
 import type { Maker, ServiceDatabase } from './database.ts';
 import { NoSuchImport } from './imports.ts';
-import { mailFailure, type Language, type Mailer } from './mail.ts';
+import { mailFailure, type DeletionMailer, type Language, type Mailer } from './mail.ts';
 import type { NewCampaign } from './messages.ts';
 import { PlanRefused } from './plans.ts';
 import { SESSION_COOKIE, type Entered, type SignIns } from './sign-in.ts';
 
 export const API_PATH = '/api/';
+const DAY_MS = 24 * 60 * 60_000;
+/** The app's page of the account. */
+export const ACCOUNT_PAGE = '/account';
 const BODY_MAX = 16 * 1024;
 const OPERATION = /^[\w-]{22}$/;
 
@@ -28,6 +31,7 @@ export interface ApiOptions {
   /** The service's own address: what changes something must come from a page of it. */
   readonly origin: string
   readonly mailer: Mailer
+  readonly mailDeletion: DeletionMailer
   /** Who asks, as the limits count them. */
   readonly clientOf: (request: IncomingMessage) => string
   /** Counts one more attempt of this client to sign in; false when it made too many. */
@@ -114,6 +118,8 @@ export class Api {
   readonly #options: ApiOptions;
   readonly #calls: Readonly<Record<string, (call: Call) => unknown>> = {
     'GET account': (call) => this.#account(call),
+    'POST account/delete': (call) => this.#askDeletion(call),
+    'POST account/keep': (call) => this.#keepAccount(call),
     'POST sign-in': (call) => this.#signIn(call),
     'POST sign-in/code': (call) => this.#enter(call, (asked) => this.#withCode(asked)),
     'POST sign-in/link': (call) => this.#enter(call, ({ body, device }) => this.#options.signIns.withLink(readText(body, 'token'), device)),
@@ -182,12 +188,18 @@ export class Api {
   /** Never throws: whoever asked was answered, and an email that does not go is for who runs the service. */
   async #send(mail: Parameters<Mailer>[0], client: string): Promise<void> {
     const { mailer, database: { accounts } } = this.#options;
+    await this.#mail(() => mailer(mail), client, () => accounts.find(mail.email)?.id ?? null);
+  }
+
+  /** Never throws, as above. */
+  async #mail(send: () => Promise<void>, client: string, accountOf: () => string | null): Promise<void> {
+    const { accounts } = this.#options.database;
     try {
-      await mailer(mail);
+      await send();
     } catch (error) {
-      console.error('the email to sign in was not sent:', error);
+      console.error('an email was not sent:', error);
       try {
-        accounts.record({ action: 'mailFailed', account: accounts.find(mail.email)?.id ?? null, session: null, client, detail: mailFailure(error) });
+        accounts.record({ action: 'mailFailed', account: accountOf(), session: null, client, detail: mailFailure(error) });
       } catch (unwritten) {
         console.error('nor was it written down:', unwritten);
       }
@@ -235,6 +247,7 @@ export class Api {
       playing: database.players.campaignsOf(account.id),
       unlinked: database.players.unlinkedFrom(account.id),
       plan: this.#planOf(account.id),
+      deletion: database.accounts.deletionOf(account.id),
       sessions: database.accounts.sessions(account.id).map((s) => ({ ...s, current: s.id === session })),
     };
   }
@@ -243,6 +256,30 @@ export class Api {
   #planOf(account: string): unknown {
     const { plan: { campaigns, players, space, until }, lapsed, ...used } = this.#options.planUse(account);
     return { campaigns: { used: used.campaigns, max: campaigns }, players, space: { used: used.space, max: space }, until, lapsed };
+  }
+
+  /**
+   * The account goes later, and until then it can be kept. The page sends the address as it was typed. An email says it
+   * too, since whoever asks may only have found the browser open: once a day at most, however many times it is asked.
+   */
+  async #askDeletion({ body, signedIn, client }: Call): Promise<unknown> {
+    const { session, account } = await signedIn();
+    const { database: { accounts }, mailDeletion, origin } = this.#options;
+    if (readEmail(body['email']) !== account.email) throw new Refused(400, 'email');
+    const waiting = accounts.deletionOf(account.id);
+    if (waiting !== null) return { due: waiting };
+    const now = Date.now();
+    const told = accounts.events({ account: account.id, action: 'askDeletion', since: now - DAY_MS }).length > 0;
+    const due = accounts.askDeletion(account.id, now + DELETION_WAIT_MS, readLanguage(body));
+    accounts.record({ action: 'askDeletion', account: account.id, session, client, detail: `due=${new Date(due).toISOString()}` });
+    if (!told) void this.#mail(() => mailDeletion({ email: account.email, due, page: `${origin}${ACCOUNT_PAGE}`, language: readLanguage(body), reminder: false }), client, () => account.id);
+    return { due };
+  }
+
+  async #keepAccount({ signedIn, client }: Call): Promise<void> {
+    const { session, account } = await signedIn();
+    const { accounts } = this.#options.database;
+    if (accounts.keep(account.id)) accounts.record({ action: 'keepAccount', account: account.id, session, client });
   }
 
   async #signOut({ signedIn, client, setCookie }: Call): Promise<void> {

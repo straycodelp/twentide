@@ -60,7 +60,7 @@ export class Imports {
       // The keys of a campaign that does not exist: whatever the backup is of, it becomes a new table.
       const { name, lastChange } = await checkBackupApart({ path, keys: campaignKeys(keys, id), packs, code }, limits, signal, worker);
       const kept: Kept = { id, path, name, using: false, timer: undefined };
-      this.#forget(account);
+      this.forget(account);
       this.#kept.set(account, kept);
       this.#wait(account, kept);
       return { id, name, lastChange };
@@ -85,7 +85,7 @@ export class Imports {
       kept.using = false;
       if (this.#kept.get(account) !== kept) discard(kept.path);
       // The campaign takes the file away once it is restored, also when what comes after fails.
-      else if (made || !existsSync(kept.path)) this.#forget(account);
+      else if (made || !existsSync(kept.path)) this.forget(account);
       else this.#wait(account, kept);
     }
   }
@@ -97,11 +97,12 @@ export class Imports {
   }
 
   #wait(account: string, kept: Kept): void {
-    kept.timer = setTimeout(() => this.#forget(account), KEPT_MS);
+    kept.timer = setTimeout(() => this.forget(account), KEPT_MS);
     kept.timer.unref();
   }
 
-  #forget(account: string): void {
+  /** Takes away the backup the account sent, if one waits. */
+  forget(account: string): void {
     const kept = this.#kept.get(account);
     if (!kept) return;
     clearTimeout(kept.timer);

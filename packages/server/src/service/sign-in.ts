@@ -149,7 +149,7 @@ export class SignIns {
    */
   async start(email: string, client: string): Promise<{ readonly request: string, readonly mail: SignInSecrets | null } | null> {
     const now = Date.now();
-    this.#purge(now);
+    this.purge(now);
     if (!this.#mayAsk(email, client, now)) return null;
     const request = randomBytes(REQUEST_BYTES).toString('base64url');
     const invited = this.#options.registration === 'open' || this.#accounts.find(email) !== null;
@@ -215,11 +215,7 @@ export class SignIns {
   /** The session just made. What else was sent to its address signs nobody in any more. */
   #entered(token: string, headers: Headers): Entered {
     const { id, account, email } = this.#sql.get('SELECT s.id, s.userId AS account, a.email FROM sessions s JOIN accounts a ON a.id = s.userId WHERE s.token = ?', token) as { id: string, account: string, email: string };
-    this.#sql.run(
-      "DELETE FROM verifications WHERE CASE WHEN identifier LIKE 'magic-link:%' THEN json_extract(value, '$.email') = ? ELSE identifier = ? END",
-      email,
-      `sign-in-otp-${email}`,
-    );
+    this.#accounts.voidSecrets(email);
     const cookie = headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`));
     if (cookie === undefined) throw new Error('the session has no cookie');
     return { session: id, account: { id: account, email }, cookie };
@@ -257,7 +253,7 @@ export class SignIns {
   }
 
   /** Forgets, at most once an hour, the requests no limit counts any more. */
-  #purge(now: number): void {
+  purge(now = Date.now()): void {
     if (now - this.#purged < HOUR_MS) return;
     this.#purged = now;
     this.#sql.run('DELETE FROM sign_ins WHERE created <= ?', now - DAY_MS);

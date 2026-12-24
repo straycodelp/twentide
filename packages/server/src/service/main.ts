@@ -3,6 +3,7 @@
 //   node dist/service.mjs key    writes a new service key
 //   node dist/service.mjs invite <email>    lets that address have an account
 //   node dist/service.mjs link <email>      the same, and writes a link that signs it in, good for a day
+//   node dist/service.mjs delete <email> [yes]   says what goes with that account, its campaigns included; with "yes" deletes it
 //   node dist/service.mjs plan              writes the plan of every account, and what it has of it
 //   node dist/service.mjs plan <email> [campaigns=3] [players=6] [space=500MB] [until=2027-12-31]
 //                                           changes what is named, "none" for no limit; "default" alone takes the plan away
@@ -13,7 +14,7 @@
 //   node dist/service.mjs backup > <file>   writes the whole service, encrypted for TWENTIDE_BACKUP_TO; ends with 3 when a campaign is damaged
 //   node dist/service.mjs restore <private key file> < <file>
 //                                           puts a backup where TWENTIDE_DATA has nothing
-// All but "key", "backup-key" and "restore" may run beside the service, which follows a change of plan within a minute.
+// All but "key", "backup-key" and "restore" may run beside the service, which follows a change of plan, or an account deleted, within a minute.
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -53,6 +54,7 @@ const readKeyFile = (path: string): string => readSecret('the service keys', pat
 /** Without an email server, whoever runs the service reads here the code and the link. */
 const toConsole: Post = {
   send: async ({ email, code, link }) => say(`to sign in as ${email}: code ${code}, or ${link}`),
+  sendDeletion: async ({ email, due, reminder }) => say(`${reminder ? 'reminder: ' : ''}the account ${email} will be deleted on ${new Date(due).toISOString()}`),
   trial: async () => {
     throw new Error('TWENTIDE_MAIL is not "smtp": emails are written in the console');
   },
@@ -63,7 +65,7 @@ const toConsole: Post = {
 const postOf = (smtp: SmtpSettings | null): Post => (smtp ? smtpPost(smtp, readSecret('the password of the email server', smtp.passwordFile).trim()) : toConsole);
 
 /** The operator's commands on accounts. */
-async function onAccounts(command: 'invite' | 'link' | 'plan' | 'log', address: string | undefined, words: readonly string[]): Promise<void> {
+async function onAccounts(command: 'invite' | 'link' | 'delete' | 'plan' | 'log', address: string | undefined, words: readonly string[]): Promise<void> {
   const { dir, keyFile, origin, registration, plan, emailsPerDay } = readConfig(process.env);
   const every = command === 'log' || (command === 'plan' && address === undefined);
   const email = command === 'log' ? null : readEmail(address);
@@ -77,6 +79,7 @@ async function onAccounts(command: 'invite' | 'link' | 'plan' | 'log', address: 
       return say(email === null ? operator.plans().join('\n') : operator.plan(email, words));
     }
     if (email === null) return;
+    if (command === 'delete') return say(operator.remove(email, words));
     const record = (action: 'invite' | 'operatorLink'): void => database.accounts.record({ action, account: database.accounts.invite(email).id, session: null, client: null });
     if (command === 'link') {
       const signIns = database.signIns({ origin, registration, secret: accountsSecret(parseServiceKeys(readKeyFile(keyFile))), emailsPerDay: emailsPerDay ?? SERVICE_LIMITS.emailsPerDay });
@@ -149,6 +152,7 @@ async function run(): Promise<void> {
     registration,
     plan,
     mailer: post.send,
+    mailDeletion: post.sendDeletion,
     mailWorks: post.works,
     worker: join(here, 'worker.mjs'),
     limits: { ...(open !== null && { open }), ...(emailsPerDay !== null && { emailsPerDay }), ...(diskFreeMb !== null && { diskFreeMb }) },
@@ -180,13 +184,13 @@ function fail(error: unknown): void {
 
 async function main([command, address, ...words]: readonly string[]): Promise<void> {
   if (command === 'key') say(randomBytes(KEY_BYTES).toString('base64url'));
-  else if (command === 'invite' || command === 'link' || command === 'plan' || command === 'log') await onAccounts(command, address, words);
+  else if (command === 'invite' || command === 'link' || command === 'delete' || command === 'plan' || command === 'log') await onAccounts(command, address, words);
   else if (command === 'mail') await sendTrial(address);
   else if (command === 'backup-key') await writeKeyPair();
   else if (command === 'backup') await backup();
   else if (command === 'restore') await restore(address);
   else if (command === undefined) await run();
-  else throw new Error(`"${command}" is not a command: key, invite, link, plan, log, mail, backup-key, backup, restore`);
+  else throw new Error(`"${command}" is not a command: key, invite, link, delete, plan, log, mail, backup-key, backup, restore`);
 }
 
 main(process.argv.slice(2)).catch(fail);

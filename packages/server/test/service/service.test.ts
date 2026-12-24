@@ -11,7 +11,7 @@ import { WebSocket } from 'ws';
 import { fromBase64Url, newClientState, signingKeyFromSeed, TableClient, utf8Decode } from '@twentide/core';
 import { bundle } from '../../scripts/bundle.ts';
 import { socketConnection, systemClock, systemRandom, type JoinPayload } from '../../src/index.ts';
-import { parseServiceKeys, Service, type CreatedCampaign, type ServiceOptions, type SignInSecrets } from '../../src/service/index.ts';
+import { Operator, NO_LIMITS, parseServiceKeys, Service, ServiceDatabase, type Account, type CreatedCampaign, type DeletionMail, type ServiceOptions, type SignInSecrets } from '../../src/service/index.ts';
 
 const at = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 const root = mkdtempSync(join(tmpdir(), 'twentide-service-'));
@@ -270,6 +270,54 @@ describe('the service', () => {
     expect(await ask(two, await dial(two.slug))).toBe('waiting');
     expect([...service.running.keys()]).toEqual([two.slug]);
   });
+
+  it('deletes an account whose time has come, or that the operator deletes, with its open campaigns, and leaves the others', async () => {
+    const data = join(root, 'deleting');
+    mkdirSync(data);
+    const told: DeletionMail[] = [];
+    const open = (): Service => Service.open({ ...options, dir: data, mailDeletion: async (mail) => void told.push(mail), limits: { ...options.limits, recheckMs: 50 } });
+    let deleting = open();
+    const beside = new ServiceDatabase(join(data, 'service.db'));
+    const folder = (slug: string): string => join(data, 'campaigns', slug);
+    try {
+      const { accounts } = beside;
+      const [sam, kim, lee] = ['sam', 'kim', 'lee'].map((name) => accounts.invite(`${name}@example.com`)) as [Account, Account, Account];
+      const on = await deleting.listen('127.0.0.1', 0);
+      const make = (account: Account): Promise<CreatedCampaign> => deleting.create({ name: 'Keep', dmName: 'DM' }, { account: account.id, operation: account.id });
+      const [his, hers, theirs] = [await make(sam), await make(kim), await make(lee)];
+
+      const [phone, other] = [await dial(his.slug, {}, on), await dial(theirs.slug, {}, on)];
+      const left = over(phone);
+      accounts.askDeletion(lee.id, Date.now() + 3_600_000, 'it');
+      accounts.askDeletion(sam.id, Date.now(), 'en');
+      await left;
+      await vi.waitFor(() => expect(existsSync(folder(his.slug))).toBe(false), { timeout: 10_000 });
+      await expect(dial(his.slug, {}, on)).rejects.toThrow('HTTP 404');
+      expect(accounts.find('sam@example.com')).toBeNull();
+      expect(accounts.events({ since: 0, action: 'deleteAccount' })).toMatchObject([{ email: null, detail: 'campaigns=1' }]);
+
+      const operator = new Operator({ database: beside, dir: data, plan: NO_LIMITS });
+      expect(operator.remove('kim@example.com', [])).toContain(hers.slug);
+      expect(() => operator.remove('kim@example.com', ['no'])).toThrow('yes');
+      expect(() => operator.remove('nobody@example.com', ['yes'])).toThrow('no account');
+      expect(accounts.find('kim@example.com')).not.toBeNull();
+      operator.remove('kim@example.com', ['yes']);
+      await vi.waitFor(() => expect(existsSync(folder(hers.slug))).toBe(false), { timeout: 10_000 });
+
+      await answered(other);
+      other.close();
+      expect(told).toEqual([expect.objectContaining({ email: 'lee@example.com', page: 'https://play.example/account', language: 'it', reminder: true })]);
+      await deleting.stop();
+      // Deleted while the service does not run: its files go at the start.
+      operator.remove('lee@example.com', ['yes']);
+      expect(existsSync(folder(theirs.slug))).toBe(true);
+      deleting = open();
+      expect(existsSync(folder(theirs.slug))).toBe(false);
+    } finally {
+      beside.close();
+      await deleting.stop();
+    }
+  }, 60_000);
 
   it('keeps nothing of a campaign that could not be made', async () => {
     const before = readdirSync(join(dir, 'campaigns'));

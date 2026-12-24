@@ -151,6 +151,31 @@ test('web: the DM revokes one device, which may ask again, and a player unlinks 
   await expect(open).toBeVisible();
 });
 
+test('web: an account asks to be deleted by typing its address, and is kept', async ({ program }) => {
+  const { page, shot } = program;
+  await campaignWithCharacter(program);
+  await page.goto(new URL('/account', page.url()).href);
+  const ask = page.getByRole('button', { name: either('Delete account', 'Elimina account') });
+  await ask.click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('La Rocca')).toBeVisible();
+  await expect(dialog.locator('input')).toBeFocused();
+  const confirm = dialog.getByRole('button', { name: either('Delete account', 'Elimina account') });
+  await expect(confirm).toBeDisabled();
+  await dialog.locator('input').fill('Sam@example.com');
+  await shot('web-delete');
+  await confirm.click();
+  const keep = page.getByRole('button', { name: either('Keep the account', 'Tieni l’account') });
+  await expect(keep).toBeVisible();
+  await expect(ask).toHaveCount(0);
+  await shot('web-delete-waiting');
+  await page.goto(new URL('/campaigns', page.url()).href);
+  await expect(page.getByRole('button', { name: either('Open La Rocca', 'Apri La Rocca') })).toBeVisible();
+  await shot('web-delete-campaigns');
+  await keep.click();
+  await expect(keep).toHaveCount(0);
+});
+
 test('web: a plan says what it gives, stops at its limits, and once it has ended the campaign is only read', async ({ program }) => {
   const { page, shot, givePlan } = program;
   await givePlan('sam@example.com', 'campaigns=1 players=0 space=50MB until=2099-12-31');
