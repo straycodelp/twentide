@@ -178,16 +178,16 @@ docker compose exec -T service node /app/packages/server/dist/service.mjs backup
 It ends with status 3 when the backup is whole but a campaign in it could not be read. **With any other status but 0 there is no
 backup:** delete the file.
 
-**4. Keep copies somewhere else,** and with them one of `.env`, of `secrets/smtp.password` and, with Cloudflare, of the tunnel's token:
-a backup does not hold them. [fetch-backup.sh](fetch-backup.sh) is for another machine: it takes a backup over SSH every time it
-runs, keeps the last ones, and can tell a monitoring service that it did. Its first lines say how to set it up; the SSH key it uses
+**4. Keep copies somewhere else,** and with them one of `.env`, of `secrets/smtp.password`, of
+`secrets/health.secret` if you made it and, with Cloudflare, of the tunnel's token: a backup does not hold them.
+[fetch-backup.sh](fetch-backup.sh) is for another machine: it takes a backup over SSH every time it runs, keeps the last ones, and can tell a monitoring service that it did. Its first lines say how to set it up; the SSH key it uses
 may only ask for a backup. The container it names is `twentide-service-1`.
 
 ### Restore
 
 On a machine with no service yet: clone the source, build the image, and write the same `.env` as before, with the name of the new
-image. Make the `secrets` folder and put in it `smtp.password` and, with Cloudflare, `tunnel.token`, but **no** `service.keys`:
-they come from the backup. Copy the private key and the backup into `deploy`, then (with no file in `secrets`, skip the first
+image. Make the `secrets` folder and put in it `smtp.password`, `health.secret` if you had it and, with Cloudflare, `tunnel.token`, but
+**no** `service.keys`: they come from the backup. Copy the private key and the backup into `deploy`, then (with no file in `secrets`, skip the first
 command):
 
 ```sh
@@ -237,8 +237,20 @@ sudo install -d -m 700 -o 1000 -g 1000 /srv/twentide-restored
 
 Then run the commands of [Restore](#restore) from `sudo install` on; the `secrets` folder stays as it is.
 
-**Watch it.** `/health` answers 503 when the data cannot be read. Look also for `"mail":"failing"` and `"disk":"low"`, which do not
-change the status.
+**Watch it.** `/health` answers 503 when the data cannot be read. To whoever sends a secret it also says `"mail":"failing"` when
+emails do not go out and `"disk":"low"` when space is short, which do not change the status. Make the secret:
+
+```sh
+(umask 077 && docker run --rm twentide:<version> key > health.secret)    # move it, at the end, to where you watch from
+sudo install -m 400 -o 1000 -g 1000 health.secret secrets/health.secret
+```
+
+Write `TWENTIDE_HEALTH_SECRET_FILE=/secrets/health.secret` in `.env`, run `docker compose up -d --wait`, and ask, from where the
+copy is:
+
+```sh
+printf 'Authorization: Bearer %s\n' "$(cat health.secret)" | curl -H @- https://play.example.com/health
+```
 
 **The operator's commands** are run beside the service, as
 `docker compose exec service node /app/packages/server/dist/service.mjs <command>`:
@@ -268,11 +280,13 @@ In `deploy/.env`. Only the first two are required, and the emails'.
 | `TWENTIDE_REGISTRATION` | `invite` | `open` lets anybody make an account, and then `TWENTIDE_PLAN` is required |
 | `TWENTIDE_PLAN` | no limits | what an account may do unless given otherwise, as `campaigns=1 players=6 space=200MB`, or `none` |
 | `TWENTIDE_OPEN` | `12` | campaigns open at once |
+| `TWENTIDE_OPEN_PER_ACCOUNT` | `3` | of these, those made by one account |
 | `TWENTIDE_CPUS` | `1.5` | processors the service may use |
 | `TWENTIDE_STORE` | a Docker volume | a folder for the data instead, owned by user 1000 |
 | `TWENTIDE_SECRETS` | `./secrets` | the folder of the secrets |
 | `TWENTIDE_BACKUP_TO` | | the public key of the backups; without it there are none |
 | `TWENTIDE_DISK_FREE_MB` | `5120` | free space under which `/health` says the disk is low |
+| `TWENTIDE_HEALTH_SECRET_FILE` | | the secret that has `/health` tell of emails and the disk, such as `/secrets/health.secret` |
 | `TWENTIDE_AT` | `127.0.0.1:8788` | where the proxy finds the service; keep it on `127.0.0.1` |
 | `TWENTIDE_PROXIES` | the machine itself | the addresses believed on who connects |
 
