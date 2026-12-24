@@ -28,8 +28,8 @@ const PACKS_DIR = app.isPackaged ? join(process.resourcesPath, 'packs') : resolv
 // Run from the repository with `npm run dev`, the page comes from the development server, with hot reload.
 const DEV_ORIGIN = app.isPackaged ? null : devOrigin(process.env['TWENTIDE_DEV_URL']);
 const PACK_PATHS = [join(PACKS_DIR, 'srd52-5.2.1-twentide.17.twentide.json')];
-/** The name Windows files notifications under; the installer's `appId`. */
-const APP_ID = 'app.twentide.desktop';
+/** The name Windows files the program under: the installer's `appId`, and another from the repository, so that they are not mixed up. */
+const APP_ID = app.isPackaged ? 'app.twentide.desktop' : 'app.twentide.desktop.dev';
 /** Closes the program already open, as its "Quit" does; for an installer that is about to replace it. */
 const QUIT_SWITCH = '--quit';
 
@@ -160,6 +160,9 @@ class Program {
       icon: ICON,
       webPreferences: { preload: join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
     });
+    // The first notification makes a shortcut for APP_ID with Electron's icon, which the taskbar would take. Under a name
+    // without one, it takes the window's.
+    if (!app.isPackaged && process.platform === 'win32') window.setAppDetails({ appId: `${APP_ID}.window` });
     this.#shell.dress(window);
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
