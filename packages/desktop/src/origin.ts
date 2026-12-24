@@ -3,9 +3,8 @@
 // drive letter is folded. The rest of the path is compared as written.
 const upperDrive = (url: string): string => url.replace(/^file:\/\/\/([a-z]):/, (_, drive: string) => `file:///${drive.toUpperCase()}:`);
 
-/** True for a page inside the app folder (`appUrl`, a file address without a trailing slash) or the program's own data page. */
+/** True for a page inside the app folder (`appUrl`, a file address without a trailing slash), as every page of the program is. */
 export function isProgramUrl(url: string, appUrl: string): boolean {
-  if (url.startsWith('data:')) return true;
   const base = upperDrive(appUrl);
   const page = upperDrive(url);
   return page === base || page.startsWith(`${base}/`);

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import electronPath from 'electron';
+import { SOURCE_URL } from '../../server/src/bridge.ts';
 import { expect, launch, openSection, test } from './app.ts';
 
 const DESKTOP = join(import.meta.dirname, '..');
@@ -36,6 +37,23 @@ test('lifecycle: the program says its version, closes on --quit and offers to tr
     await page.locator('button[type=submit]').click();
     await openSection(page, /Impostazioni app|App settings/);
     await expect(page.getByText(new RegExp(`(Version|Versione) ${version.replaceAll('.', '\\.')}`))).toBeVisible();
+
+    // The source opens in the browser, no other address does, and the licence is read here.
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      Object.assign(globalThis, { opened });
+      shell.openExternal = async (url) => void opened.push(url);
+    });
+    await page.getByRole('link', { name: /Codice sorgente|Source code/ }).click();
+    await page.evaluate(() => void window.open('https://example.com/'));
+    await expect.poll(() => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual([SOURCE_URL]);
+    expect(app.windows()).toHaveLength(1);
+    await page.screenshot({ path: join(import.meta.dirname, 'shots', 'lifecycle-credits.png') });
+    await page.getByRole('button', { name: /Testo della licenza|Text of the licence/ }).click();
+    await expect(page.getByRole('dialog')).toContainText('GNU AFFERO GENERAL PUBLIC LICENSE');
+    await page.screenshot({ path: join(import.meta.dirname, 'shots', 'lifecycle-licence.png') });
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
 
     const closed = app.waitForEvent('close');
     await promisify(execFile)(electronPath as unknown as string, ['.', '--quit', `--user-data-dir=${data}`], { cwd: DESKTOP });

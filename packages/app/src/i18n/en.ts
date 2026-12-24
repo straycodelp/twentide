@@ -256,6 +256,8 @@ export const en = {
   'credits.title': 'Credits and licences',
   'credits.version': 'Version {version}',
   'credits.program': 'Twentide. Copyright (C) 2026 straycodelp. Free software under the GNU Affero General Public License, version 3, with no warranty.',
+  'credits.source': 'Source code',
+  'credits.licence': 'Text of the licence',
   'credits.libraries': 'Licences of the libraries',
   'common.unitsHint': 'Used on this device only. Distances are kept in feet.',
   'edit.title': 'Edit',

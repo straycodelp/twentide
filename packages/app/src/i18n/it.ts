@@ -258,6 +258,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'credits.title': 'Crediti e licenze',
   'credits.version': 'Versione {version}',
   'credits.program': 'Twentide. Copyright (C) 2026 straycodelp. Software libero con licenza GNU Affero General Public License, versione 3, senza alcuna garanzia.',
+  'credits.source': 'Codice sorgente',
+  'credits.licence': 'Testo della licenza',
   'credits.libraries': 'Licenze delle librerie',
   'common.unitsHint': 'Vale solo su questo dispositivo. Le distanze sono salvate in piedi.',
   'edit.title': 'Modifica',

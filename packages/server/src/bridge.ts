@@ -2,6 +2,9 @@
 import type { CommandKey, HistoryEntry, Lang, Reason, RemovedMonster, Skipped, View } from '@twentide/core';
 import type { JoinAlerts, WaitingRequest } from '@twentide/table';
 
+/** Where the source of this program is, offered to whoever uses it: a modified version gives the address of its own. */
+export const SOURCE_URL = 'https://github.com/straycodelp/twentide';
+
 /**
  * The largest files taken from outside, in bytes. A pack goes whole to every phone; a backup holds the packs too, and is
  * under the 100 MB that Cloudflare lets through in one request.

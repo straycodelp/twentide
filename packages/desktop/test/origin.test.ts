@@ -31,8 +31,8 @@ describe('which pages may call the program', () => {
     }
   });
 
-  it('accepts the program’s own fallback page, which is a data address', () => {
-    expect(isProgramUrl('data:text/html;charset=utf-8,%3Cp%3Ehi', APP)).toBe(true);
+  it('refuses a data address: the page that says the app is not built asks for nothing', () => {
+    expect(isProgramUrl('data:text/html;charset=utf-8,%3Cp%3Ehi', APP)).toBe(false);
   });
 
   it('does not touch a path that has no drive letter', () => {

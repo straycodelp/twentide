@@ -3,8 +3,9 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, powerSaveBlocker, session, shell, type IpcMainInvokeEvent } from 'electron';
 import { BACKUP_SUFFIX, Desk, deskCalls, Lan, readPackFiles, type DeskCallName, type DeskFiles, type KeySealer } from '@twentide/server';
+import { SOURCE_URL } from '@twentide/server/bridge';
 import { NetworkWatch } from './network.ts';
 import { devOrigin, isDevUrl, isProgramUrl } from './origin.ts';
 import { ICON, Shell } from './shell.ts';
@@ -165,7 +166,11 @@ class Program {
     if (!app.isPackaged && process.platform === 'win32') window.setAppDetails({ appId: `${APP_ID}.window` });
     this.#shell.dress(window);
     window.webContents.on('will-navigate', (event) => event.preventDefault());
-    window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    // No other window opens; the address of the source alone goes to the browser.
+    window.webContents.setWindowOpenHandler(({ url }) => {
+      if (url === SOURCE_URL) shell.openExternal(url).catch((error: unknown) => console.error('the browser did not open:', error));
+      return { action: 'deny' };
+    });
     if (DEV_ORIGIN) void window.loadURL(DEV_ORIGIN);
     else if (existsSync(APP_INDEX)) void window.loadFile(APP_INDEX);
     else void window.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent('<!doctype html><meta charset="utf-8"><title>Twentide</title><p>The app is not built: run <code>npm run build -w @twentide/app</code>.</p>')}`);
