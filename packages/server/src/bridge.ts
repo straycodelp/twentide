@@ -1,5 +1,5 @@
 // What the DM's screens may ask of the program that holds the campaign, and what they are told.
-import type { CommandKey, HistoryEntry, Lang, Reason, RemovedMonster, Skipped, View } from '@twentide/core';
+import type { CommandKey, HistoryEntry, Reason, RemovedMonster, Skipped, View } from '@twentide/core';
 import type { JoinAlerts, WaitingRequest } from '@twentide/table';
 
 /** Where the source of this program is, offered to whoever uses it: a modified version gives the address of its own. */
@@ -47,11 +47,21 @@ export interface PickedBackup {
   readonly newKeys: boolean
 }
 
+/** A text in the languages it has, by their codes. */
+export type InLanguages = Readonly<Record<string, string | undefined>>;
+
+/** Who wrote a pack, where it is published and what it holds, as the pack says it. */
+export interface PackAbout {
+  readonly authors: readonly string[]
+  readonly url: string | null
+  readonly description: InLanguages
+}
+
 /** A pack the open table has loaded. */
-export interface LoadedPack {
+export interface LoadedPack extends PackAbout {
   readonly id: string
   readonly hash: string
-  readonly title: Partial<Record<Lang, string>>
+  readonly title: InLanguages
   readonly version: string
   /** Added by the DM from a file, not brought by the program. */
   readonly added: boolean
@@ -59,17 +69,19 @@ export interface LoadedPack {
 
 /** A pack file the DM picked: what to confirm before adding it, or why it cannot be added. */
 export type PickedPack =
-  | {
+  | (PackAbout & {
       readonly problem: null
       /** What confirms it. */
       readonly id: string
-      readonly title: Partial<Record<Lang, string>>
+      readonly title: InLanguages
       readonly version: string
       readonly entries: number
       readonly visibility: 'players' | 'dm'
       /** The version of the pack it replaces, or null for a new one. */
       readonly replaces: string | null
-    }
+      /** The entries with an effect the program does not count yet, by name. */
+      readonly idle: readonly InLanguages[]
+    })
   | { readonly problem: 'file' | 'tooBig' | 'notPack' | 'builtIn' | 'same' | 'requires' | 'required' | 'dropsIds' | 'mistakes' | 'unsupported' | 'tooHeavy', readonly detail: string }
 
 /** A device of a player that may enter. */

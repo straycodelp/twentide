@@ -6,15 +6,20 @@ import { campaignWithCharacter, either, expect, openPlayer, openSection, pickPac
 
 const pack = {
   kind: 'pack',
-  format: 1,
+  format: 2,
   id: 'table',
   version: '1.0.0',
   title: { en: 'Table pack', it: 'Pacchetto del tavolo' },
+  authors: ['Sam', 'Alice'],
+  url: 'https://example.com/table-pack',
+  description: { en: 'What our table made up.', it: 'Le invenzioni del nostro tavolo.' },
   licence: 'private',
   visibility: 'players',
   languages: ['it'],
   requires: [{ id: 'srd52', version: '5.2.1' }],
-  entries: { 'table:species/mothfolk': { kind: 'species', text: { it: { name: 'Falene' } }, data: {} } },
+  entries: {
+    'table:species/mothfolk': { kind: 'species', text: { it: { name: 'Falene' } }, data: { speed: 30 }, effects: [{ type: 'carryingCapacity', value: 2 }] },
+  },
 };
 
 test('packs: the DM adds one from a file, and the phones receive it', async ({ program }) => {
@@ -34,6 +39,10 @@ test('packs: the DM adds one from a file, and the phones receive it', async ({ p
   await openSection(dm, /^(Campaign settings|Impostazioni campagna|Campaign|Campagna)/);
   await dm.getByRole('tab', { name: either('Content', 'Contenuti') }).click();
   await pickPack(program, file);
+  const confirm = dm.getByRole('alertdialog');
+  await expect(confirm).toContainText('Sam, Alice');
+  await confirm.locator('summary').click();
+  await expect(confirm).toContainText('Falene');
   await program.shot('packs-confirm');
   await dm.getByRole('button', { name: either('Add', 'Aggiungi') }).click();
   await expect(dm.locator('li', { hasText: /Table pack|Pacchetto del tavolo/ })).toBeVisible();

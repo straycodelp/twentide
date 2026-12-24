@@ -13,7 +13,7 @@ import { Host } from './host.ts';
 import { systemClock, systemRandom } from './node-ports.ts';
 import { forgetMoved, movedMark, keepMoved, type Moved } from './moved.ts';
 import { doneEntry, isDone, onlyDone } from './operations.ts';
-import { addedHashes, AddPackError, checkPackFile, type CheckedPack, type PackFile } from './packs.ts';
+import { aboutOf, addedHashes, AddPackError, checkPackFile, idleNames, type CheckedPack, type PackFile } from './packs.ts';
 import { Picks } from './picks.ts';
 import type { KeySealer } from './sealer.ts';
 import type { SqliteStorage } from './storage.ts';
@@ -282,7 +282,10 @@ export class Desk {
     try {
       const checked = await host.checkPack(path, check);
       const { title, version, entries, visibility } = checked.pack;
-      return { problem: null, id: this.#packPicks.add({ checked, host }), title, version, entries: Object.keys(entries).length, visibility, replaces: checked.replaces };
+      return {
+        problem: null, id: this.#packPicks.add({ checked, host }), title, version, entries: Object.keys(entries).length, visibility, replaces: checked.replaces,
+        ...aboutOf(checked.pack), idle: idleNames(checked.pack, host.files),
+      };
     } catch (error) {
       if (error instanceof AddPackError) return { problem: error.problem, detail: error.problem === 'notPack' ? `${name}, ${fileSize(path)} bytes. ${error.detail}` : error.detail };
       throw error;
@@ -596,8 +599,8 @@ export class Desk {
   #loadedPacks(host: Host): LoadedPack[] {
     const builtIn = new Set(this.#options.packs.map((f) => f.id));
     return host.files.map((f) => {
-      const { title, version } = f.json as AnyPack;
-      return { id: f.id, hash: host.packs[f.id] ?? '', title, version, added: !builtIn.has(f.id) };
+      const pack = f.json as AnyPack;
+      return { id: f.id, hash: host.packs[f.id] ?? '', title: pack.title, version: pack.version, added: !builtIn.has(f.id), ...aboutOf(pack) };
     });
   }
 

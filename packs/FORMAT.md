@@ -6,6 +6,26 @@ the code differ, the code is right.
 
 The program reads the content of the file, not its name. By convention it is `<id>-<version>.twentide.json`.
 
+To check a file without opening a campaign, in a copy of this repository after `npm ci`:
+
+```
+npm run check-pack -- my-pack.twentide.json
+```
+
+It names every mistake, and the entries with an effect that is not applied yet. After the file, add the packs it requires, if any
+besides the SRD's.
+
+## What to put in a pack
+
+Your own creations: the spells, items, monsters and classes of your table. If you own a book that is not in the SRD, you can also write
+what you use from it into a pack for your own table. The program does not provide such content. A pack added to a campaign stays with it: on
+the PC or the server that keeps the campaign and, unless it is a `dm` pack, on the devices of its players.
+
+Before you share a pack with anybody else, make sure that everything in it is yours to share, or under a licence that allows it: owning a book does not
+give the right to distribute its text. Say the licence in `licence`, and in `attribution` the notice it asks for.
+
+An entry can start as `text` alone, which is enough to read it at the table. Add `data` to have it counted, then `effects`.
+
 ## Example
 
 ```json
@@ -55,11 +75,14 @@ The program reads the content of the file, not its name. By convention it is `<i
 | `format` | required | `2` |
 | `id` | required | lowercase letters and digits, no hyphens. Unique among the packs of a campaign: choose one nobody else would, because a file with the same id updates the pack |
 | `version` | required | `x.y.z`, or `x.y.z-suffix`, which `requires` accepts as `x.y.z` |
-| `title` | required | text by language |
+| `title` | required | text by [language](#languages) |
 | `licence` | required | an SPDX identifier, or `private`. Not checked |
 | `attribution` | | the notice the licence asks for |
+| `authors` | | names of who wrote it, up to 20 |
+| `url` | | where it is published: an `https://` address, shown as text |
+| `description` | | what it holds, by [language](#languages), up to 2,000 characters |
 | `visibility` | required | `players`, or `dm`: the pack is never sent to players |
-| `languages` | required | `en`, `it`: those its texts are in |
+| `languages` | required | the codes of the [languages](#languages) its texts are in |
 | `requires` | | other packs, each `{ id, version }`, at that version or later |
 | `entries` | required | entries by id |
 | `extends` | | additions to entries of other packs, by id |
@@ -70,6 +93,13 @@ letters, digits and hyphens. Those of the SRD are in [`srd/ids.snapshot.txt`](sr
 [its pack](srd/srd52-5.2.1-twentide.17.twentide.json) has an example of nearly everything: look for an entry like yours.
 
 **Unknown fields are errors**, everywhere but in the keys of `text`.
+
+### Languages
+
+A text is given by language, under a code such as `en`, `it`, `es` or `pt-BR`. The app itself is in English and Italian. Whoever reads
+the app in a language the entry does not have sees it in English, or else in the first language it has; the search finds its name in all of them.
+
+Casting times, durations and the rolls a text speaks of are read from the words only in English and Italian.
 
 ## Entries
 
@@ -82,13 +112,12 @@ letters, digits and hyphens. Those of the SRD are in [`srd/ids.snapshot.txt`](sr
 | `data` | | the facts of its [kind](#kinds) |
 | `effects` | | what it changes on whoever has it ([effects](#effects)) |
 | `use` | | how it is used in play ([use](#use)) |
-| `media` | | file names. Reserved: nothing reads it yet |
 
 An entry with none of `data`, `effects` and `use` is shown and not computed.
 
 Text keys are flat. `name` and `desc` are used by every kind; a spell also has `castingTime`, `range`, `duration`, `material`
 and `higherLevel`, a feat `prerequisite`, a monster `alignment`, `languages`, `immunities` and the texts of its
-[actions](#monsters). The program shows `name` and `desc`, from another language when theirs is missing; the other keys are kept and
+[actions](#monsters). The program shows `name` and `desc`, in another [language](#languages) when theirs is missing; the other keys are kept and
 not shown yet.
 
 ### Extending another pack's entry
@@ -100,7 +129,7 @@ not shown yet.
   with a [`spellList`](#effects) effect instead. The whole must be valid once put together.
 - `effects`: added after the entry's own.
 - `parent` and `kind`, when given, must be those of the entry.
-- `text`, `visibility` and `media` are accepted and have no effect yet.
+- `text` and `visibility` cannot be given: nothing reads them yet.
 
 ### Retiring an id
 
@@ -122,14 +151,14 @@ lowercase; *proficiency* is `skill:`, `save:`, `weapon:`, `armor:` or `tool:` an
 | `spell` | all optional: `level` (0-9), `school` (slug), `classes` (ids), `ritual`, `concentration`, `components` (`V`, `S`, `M`), `attackType` (`ranged`, `melee`), `damage`, `dc`, `areaOfEffect`, `healAtSlotLevel` |
 | `item` | all optional: `category`, `cost` `{ amount, unit }`, `weight` (pounds), `attunement`, `enhancement` (1 to 3, on a weapon), `copyOf` (id of the plain weapon, on a weapon), `rarity`, `slot`, and one of `gear`, `tool`, `poison`, `vehicle`, `weapon`, `armor` |
 | `class` | [below](#classes): `hitDie`, `primaryAbility`, `startingChoices`, `multiclassing`, `spellcasting?`, `levels` `[{ level, abilityScoreImprovements, features, cantripsKnown?, spellsKnown?, spellSlots?, classSpecific }]` |
-| `subclass` | `levels` `[{ level, features }]`; `spells` always prepared `[{ classLevel, spell }]`; `expanded`, ids of spells added to the list the class chooses from |
+| `subclass` | `levels` `[{ level, features, cantripsKnown?, spellsKnown?, spellSlots? }]`; `spellcasting?` ([below](#spells-from-a-subclass)); `spells` always prepared `[{ classLevel, spell }]`; `expanded`, ids of spells added to the list the class chooses from |
 | `feature` | `level?`, `class?`, `subclass?`, `activation?` (`action`, `bonus`, `reaction`), `requires?` (a [condition](#conditions), checked when the feature is an option of a choice, not when a class gives it), `replaces?` (ids of features; not used yet). Give `class` or `subclass` to a feature that one of them gives: `minLevel` and `table` read the levels of that class, or else of the character |
 | `trait` | `class?`, `activation?`, `traitSpecific?` (a breath weapon) |
 | `option` | `{}`. A choice within its `parent` feature |
 | `feat` | `category` (`origin`, `general`, `fighting-style`, `epic-boon`), `requires?` (a [condition](#conditions)), `builtIn?` (`true`: never offered for an ability score improvement), `featureNamed?` (the English name of a feature the character must have), `variantOf?` (id of the feat it is a version of) |
 | `species` | `size?`, `speed` (feet) |
 | `subspecies` | `{}`. Nobody can pick one yet: offer lineages as a `choice` of traits of the species |
-| `background` | `abilityScores?`, `startingChoices?`: neither is used yet. The ability increases are `effects` ([example](#backgrounds)) |
+| `background` | `abilityScores?`, shown when the entry is read, and `startingChoices?`, not used yet. The ability increases are `effects` ([example](#backgrounds)) |
 | `monster` | see [monsters](#monsters) |
 | `condition` | `incapacitates?`: `true` when it leaves a creature Incapacitated |
 | `reserve` | a pool of points several entries share: `recharge` (rest), `fills?` (`rest`, the default, or `play`: it starts empty), `livesWith?` (with `play`: the id of a feature; it empties when the last mode of that feature ends) |
@@ -233,13 +262,33 @@ to whoever receives it.
 }
 ```
 
-`levels` needs a row for each level from 1 to 20, which the program does not check. `features` are those gained at that level; every
+The example shows the first row alone: `levels` needs one for each level from 1 to 20, or the pack is refused. It is refused too when, from the level the class
+casts at, a row has no `spellSlots` (or no `spellsKnown`, when that is what counts them), and when a feature reads a column that a row does not have. `features` are those gained at that level; every
 other number is the total at that level. `classSpecific` holds the other columns of the class's table, by name. Saving throws,
 armor, weapons and skills are effects of the class.
 
 `preparation` is `{ "type": "known" }`, `{ "type": "prepared", "levelDivisor": 1 }` or
 `{ "type": "spellbook", "initial": 6, "perLevel": 2 }` (spells in the book at level 1 and at each level after it). With
 `"fromTable": true`, `spellsKnown` is how many are prepared.
+
+`"pact": true` in `spellcasting` is Pact Magic: the slots of a level are all of one spell level (`[0, 2]`), a short rest gives them back, and they
+stay apart from those of other classes.
+
+#### Spells from a subclass
+
+A subclass can give spells to a class that has no `spellcasting`. The spells are known, and picked from the list of another class:
+
+```
+"spellcasting": { "ability": "int", "list": "srd52:class/wizard", "schools": ["illusion"], "startsAtLevel": 3, "kind": "third" },
+"levels": [
+  { "level": 3, "features": ["example:feature/veil"], "cantripsKnown": 2, "spellsKnown": 3, "spellSlots": [2] },
+  { "level": 4, "features": [], "cantripsKnown": 2, "spellsKnown": 4, "spellSlots": [3] }
+]
+```
+
+`schools`, when given, are those the spells known come from. `kind` says how the levels count for the slots of a character of several classes: `full`,
+`half`, `third` or `pact`. A row counts until the next one, so only the levels where something changes are needed; one that changes the
+spells has `spellSlots` and `spellsKnown` both.
 
 ### Backgrounds
 
@@ -291,7 +340,7 @@ What a hit or a failure does at once; what happens in later turns stays in the t
   `conditional` (`true`) a condition given only when something in the text holds. With no `until`, `minutes` or `saveEnds`,
   the text says when it ends.
 
-`attackBonus`, `damage` and `dc` on the action itself, as earlier packs have them, are accepted and read by nothing.
+`attackBonus`, `damage` and `dc` on the action itself, as earlier packs have them, are refused in a pack being added: nothing reads them.
 
 ```
 "attack": { "bonus": 4, "reach": 5, "damage": [{ "dice": "1d6+2", "type": "piercing" }],
@@ -338,7 +387,7 @@ A *term* is a number, or `{ text }`, `{ of: "proficiency" | "level" }`, `{ mod: 
 
 The ranges the numbers must be in are in [`effects.ts`](../packages/core/src/packs/v2/effects.ts).
 
-These are accepted and not applied or shown yet, so say in `desc` what they do: `carryingCapacity`, `d20Floor`, `rollDie`, `extraDamage`,
+These are accepted and not applied or shown yet, so say in `desc` what they do. Whoever adds the pack is told which entries have them: `carryingCapacity`, `d20Floor`, `rollDie`, `extraDamage`,
 `damageReduction`, `spellDamage`, `spellHealing`, `selfHeal`, `checkBoost`.
 
 **Numbers of the sheet**
@@ -446,6 +495,7 @@ Adding a pack to a campaign checks it whole, and the first mistakes are shown. B
 - it uses a name of a pack that is not in `requires`;
 - a `players` pack requires a `dm` one;
 - a class has the same slug as a class already loaded;
+- the table of a class has holes ([classes](#classes)), or a field is there that nothing reads;
 - it has the id of a pack that comes with the program.
 
 Once accepted, a pack keeps loading even if another pack changes: what no longer leads anywhere is skipped and listed for the DM.

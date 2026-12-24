@@ -1,7 +1,7 @@
 // The pack file of packs/FORMAT.md, format 2: everything in it is in our own format, and nothing unknown is
 // skipped. Names that lead to other entries are checked when a pack is added (`references.ts`).
 import * as v from 'valibot';
-import { headFields, kindOf, parseWith, plainRecord, structureProblems, texts } from '../schema.ts';
+import { anyTexts, contentHeadFields, kindOf, parseWith, plainRecord, structureProblems } from '../schema.ts';
 import { DATA_KINDS, dataProblems, TEXT_KINDS } from './data.ts';
 import { effectSchema, effectsIn, type Effect } from './effects.ts';
 import { actionProblems } from './monster.ts';
@@ -55,8 +55,8 @@ const entryFields = {
 };
 const kind = v.pipe(v.string(), v.check((k) => DATA_KINDS.includes(k) || TEXT_KINDS.includes(k), 'not a kind of entry'));
 
-const entrySchema = strict({ kind, text: texts, ...entryFields });
-const extensionSchema = strict({ kind: maybe(kind), text: maybe(texts), ...entryFields });
+const entrySchema = strict({ kind, text: anyTexts, ...entryFields });
+const extensionSchema = strict({ kind: maybe(kind), text: maybe(anyTexts), ...entryFields });
 
 export type ContentEntry = v.InferOutput<typeof entrySchema>;
 export type ContentExtension = v.InferOutput<typeof extensionSchema>;
@@ -70,14 +70,14 @@ function entryProblems(entry: ContentEntry): string[] {
   if (entry.data === undefined || wrong.length > 0) return wrong;
   const facts = dataProblems(entry.kind, entry.data);
   if (entry.kind !== 'monster' || facts.length > 0) return facts;
-  return actionProblems(entry.data, [...new Set(Object.values(entry.text).flatMap((text) => Object.keys(text ?? {})))]);
+  return actionProblems(entry.data, [...new Set(Object.values(entry.text).flatMap((text) => Object.keys(text)))]);
 }
 
 const packSchema = v.pipe(
   v.strictObject({
     format: v.literal(2),
     id: v.pipe(v.string(), v.regex(/^[a-z0-9]+$/, 'a pack id is lowercase letters and digits')),
-    ...headFields,
+    ...contentHeadFields,
     entries: plainRecord(contentId, entrySchema),
     extends: maybe(plainRecord(contentId, extensionSchema)),
     aliases: maybe(plainRecord(contentId, contentId)),

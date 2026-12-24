@@ -31,10 +31,14 @@ export const kindOf = (id: string): string => id.slice(id.indexOf(':') + 1, id.i
 
 const contentId = v.pipe(v.string(), v.regex(CONTENT_ID, 'not a content id (`pack:kind/slug`)'));
 const lang = v.picklist(LANGS);
+/** A language as a page or a browser names it: `en`, `pt-BR`. */
+const anyLang = v.pipe(v.string(), v.regex(/^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, 'not the code of a language (`en`, `pt-BR`)'));
 
 /** The texts of one language: flat keys, relative to the entry (`name`, `desc`, `actions.1.name`...). */
 const entryText = plainRecord(v.string(), v.string());
-export const texts = v.strictObject({ en: v.optional(entryText), it: v.optional(entryText) });
+const texts = v.strictObject({ en: v.optional(entryText), it: v.optional(entryText) });
+/** The texts of an entry in any language, by its code. */
+export const anyTexts = plainRecord(anyLang, entryText);
 const json = plainRecord(v.string(), v.unknown());
 
 const entrySchema = v.strictObject({
@@ -58,7 +62,7 @@ const extensionSchema = v.strictObject({
 });
 
 /** What a pack says of itself, in every format. */
-export const headFields = {
+const headFields = {
   /** What the file is, so that its name does not matter. */
   kind: v.literal('pack'),
   version: v.pipe(v.string(), v.regex(SEMVER, 'not a semantic version')),
@@ -70,9 +74,26 @@ export const headFields = {
   requires: v.optional(v.array(v.strictObject({ id: v.string(), version: v.string() }))),
 };
 
+const MAX_AUTHORS = 20;
+const MAX_NAME = 100;
+const MAX_URL = 500;
+const MAX_ABOUT = 2000;
+const line = v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(MAX_NAME));
+
+/** What a pack of our own format says of itself: texts in any language, and who wrote it. */
+export const contentHeadFields = {
+  ...headFields,
+  title: plainRecord(anyLang, v.string()),
+  languages: v.pipe(v.array(anyLang), v.minLength(1)),
+  authors: v.optional(v.pipe(v.array(line), v.minLength(1), v.maxLength(MAX_AUTHORS))),
+  /** Where the pack is published. */
+  url: v.optional(v.pipe(v.string(), v.maxLength(MAX_URL), v.url('not an address'), v.startsWith('https://', 'not an https address'))),
+  description: v.optional(plainRecord(anyLang, v.pipe(v.string(), v.maxLength(MAX_ABOUT)))),
+};
+
 interface Structure {
   readonly id: string;
-  readonly languages: readonly Lang[];
+  readonly languages: readonly string[];
   readonly entries: Readonly<Record<string, { readonly kind: string; readonly parent?: string | undefined; readonly text: object }>>;
   readonly aliases?: Readonly<Record<string, string>> | undefined;
 }
@@ -84,7 +105,7 @@ export function structureProblems(pack: Structure): string[] {
     return [
       ...(id.startsWith(`${pack.id}:`) ? [] : [`${id}: the id does not start with the pack id ${pack.id}`]),
       ...(kindOf(id) === entry.kind ? [] : [`${id}: the id names another kind than ${entry.kind}`]),
-      ...Object.keys(entry.text).flatMap((code) => (pack.languages.includes(code as Lang) ? [] : [`${id}: text in ${code}, which the pack does not declare`])),
+      ...Object.keys(entry.text).flatMap((code) => (pack.languages.includes(code) ? [] : [`${id}: text in ${code}, which the pack does not declare`])),
       ...(parent?.startsWith(`${pack.id}:`) && !(parent in pack.entries) ? [`${id}: parent ${parent} is not in the pack`] : []),
     ];
   });

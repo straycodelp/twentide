@@ -78,7 +78,7 @@ const castByCounter = new WeakMap<RulesPacks, ReadonlyMap<string, readonly strin
 function slugIndex(ids: Iterable<string>): Map<string, string> {
   const out = new Map<string, string>();
   for (const id of ids) {
-    const match = /^[^:]+:(proficiency|language|item|skill)\/(.+)$/.exec(id);
+    const match = /^[^:]+:(proficiency|language|item|skill|condition)\/(.+)$/.exec(id);
     if (match && !out.has(`${match[1]}/${match[2]}`)) out.set(`${match[1]}/${match[2]}`, id);
   }
   return out;
@@ -270,10 +270,11 @@ function toInventory(items: readonly RulesItem[], packs: RulesPacks, index: Pack
   });
 }
 
-const MAGIC_WEAPON = /:spell\/magic-weapon$/;
-const SHILLELAGH = /:spell\/shillelagh$/;
-const SACRED_WEAPON = /\/(channel-divinity|oath-of-devotion)-sacred-weapon$/;
-const RAGE = /:feature\/(barbarian-)?rage$/;
+// The engine has rules of its own for these four of the SRD. An entry of another pack with the same slug is not one of them.
+const MAGIC_WEAPON = /^srd52:spell\/magic-weapon$/;
+const SHILLELAGH = /^srd52:spell\/shillelagh$/;
+const SACRED_WEAPON = /^srd52:feature\/(channel-divinity|oath-of-devotion)-sacred-weapon$/;
+const RAGE = /^srd52:feature\/(barbarian-)?rage$/;
 
 /** Magic Weapon (2024): +1, +2 with a slot of level 3 to 5, +3 with level 6 or higher. */
 const magicWeaponBonus = (level: number | null): number => ((level ?? 2) >= 6 ? 3 : (level ?? 2) >= 3 ? 2 : 1);
@@ -491,7 +492,8 @@ function toSheet(sheet: EngineSheet, character: Character, { resolved, index, st
     attacksPerAction: sheet.attacksPerAction,
     attunement: { used: items.filter((i) => i.attuned).length, max: sheet.attunement.max },
     ...withGranted(sheet, resolved.granted ?? [], packs),
-    conditionImmunities: [...sheet.conditionImmunities],
+    // The engine names every condition as the SRD's; one that only another pack has is that pack's.
+    conditionImmunities: sheet.conditionImmunities.map((id) => (packs.resolve(id) === null ? (slugs.get(`condition/${id.slice(id.indexOf('/') + 1)}`) ?? id) : id)),
     spellSlots: [...sheet.spellSlots],
     pactSlots: sheet.pactSlots ? { ...sheet.pactSlots } : null,
     // Pact Magic kept apart comes back alone; a warlock with no other casting has only pact slots.

@@ -1,7 +1,8 @@
 // The campaign's content: the packs loaded, adding one from a file and removing it.
 import { useState } from 'react';
 import { packUses, type CampaignState, type PackUse, type Skipped } from '@twentide/core';
-import type { DeskBridge, LoadedPack, PickedPack, ReadOnly } from '@twentide/server/bridge';
+import type { DeskBridge, InLanguages, LoadedPack, PackAbout, PickedPack, ReadOnly } from '@twentide/server/bridge';
+import { inLanguage } from '../content.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useFileProblem } from './file-problem.ts';
 import { useContent } from '../shared/content-context.ts';
@@ -58,6 +59,32 @@ function Removal({ pack, uses, busy, onConfirm, onCancel }: {
   );
 }
 
+/** What a pack says of itself. Its address is text to copy: a file from outside gives no link to press. */
+function About({ authors, url, description }: PackAbout) {
+  const { t, locale } = useI18n();
+  const words = inLanguage(description, locale, (text) => text) ?? '';
+  if (words === '' && authors.length === 0 && url === null) return null;
+  return (
+    <div className="flex w-full min-w-0 flex-col gap-1 text-sm wrap-break-word text-muted-foreground">
+      {words !== '' && <p className="m-0 max-w-prose whitespace-pre-line">{words}</p>}
+      {authors.length > 0 && <p className="m-0">{t('dm.packs.authors', { names: authors.join(', ') })}</p>}
+      {url !== null && <p className="m-0 select-text">{url}</p>}
+    </div>
+  );
+}
+
+/** The entries whose effect is left to the table. */
+function Idle({ names }: { readonly names: readonly InLanguages[] }) {
+  const { t, locale } = useI18n();
+  if (names.length === 0) return null;
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer">{t('dm.packs.idle', { n: String(names.length) })}</summary>
+      <p className="m-0 mt-2 max-h-48 overflow-y-auto wrap-break-word text-muted-foreground">{names.map((name) => inLanguage(name, locale, (text) => text) ?? '').join(', ')}</p>
+    </details>
+  );
+}
+
 /** What of the loaded packs does not count, because another pack changed. */
 function SkippedContent({ skipped, titleOf }: { readonly skipped: readonly Skipped[], readonly titleOf: (pack: string) => string }) {
   const { t, locale } = useI18n();
@@ -68,7 +95,7 @@ function SkippedContent({ skipped, titleOf }: { readonly skipped: readonly Skipp
         <summary className="cursor-pointer">{t('dm.packs.skipped', { n: skipped.length })}</summary>
         <ul className="m-0 mt-2 max-h-64 overflow-y-auto pl-5 text-sm">
           {skipped.map((s) => (
-            <li key={`${s.pack} ${s.entry} ${s.problem} ${s.what}`} className="break-words">
+            <li key={`${s.pack} ${s.entry} ${s.problem} ${s.what}`} className="wrap-break-word">
               <strong>{titleOf(s.pack)}</strong>, {nameOf(s.entry, locale)}: {t(`dm.packs.skipped.${s.problem}`, { what: s.what })}
             </li>
           ))}
@@ -85,7 +112,7 @@ export function Packs({ bridge, state, packs, unreadable, skipped, readOnly }: P
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const problemOf = useFileProblem();
-  const titleOf = (title: LoadedPack['title']): string => title[locale] ?? title.en ?? title.it ?? '';
+  const titleOf = (title: LoadedPack['title']): string => inLanguage(title, locale, (text) => text) ?? '';
 
   const attempt = async (work: () => Promise<void>): Promise<void> => {
     setBusy(true);
@@ -131,6 +158,7 @@ export function Packs({ bridge, state, packs, unreadable, skipped, readOnly }: P
                   </Btn>
                 )}
               </span>
+              {pack.added && <About authors={pack.authors} url={pack.url} description={pack.description} />}
             </li>
           ))}
         </ul>
@@ -148,7 +176,7 @@ export function Packs({ bridge, state, packs, unreadable, skipped, readOnly }: P
           {picked && picked.problem !== null && (
             <Warning>
               {t(`dm.packs.problem.${picked.problem}`)}
-              {picked.detail && <span className="block text-sm break-words opacity-80">{picked.detail}</span>}
+              {picked.detail && <span className="block text-sm wrap-break-word opacity-80">{picked.detail}</span>}
             </Warning>
           )}
           {picked && picked.problem === null ? (
@@ -161,6 +189,8 @@ export function Packs({ bridge, state, packs, unreadable, skipped, readOnly }: P
                   entries: String(picked.entries),
                 })}
               </p>
+              <About authors={picked.authors} url={picked.url} description={picked.description} />
+              <Idle names={picked.idle} />
               <p className="m-0 text-sm text-muted-foreground">
                 {t(picked.visibility === 'players' ? 'dm.packs.toPlayers' : 'dm.packs.dmOnly')} {t('dm.packs.reopens')}
               </p>

@@ -7,6 +7,7 @@ import { dataProblems } from './data.ts';
 import { effectsIn, type Effect } from './effects.ts';
 import { conditionsInflicted } from './monster.ts';
 import type { ContentExtension, ContentPack } from './schema.ts';
+import { unfinished } from './unfinished.ts';
 import { isContentId, isProficiency } from './vocabulary.ts';
 
 type Facts = Readonly<Record<string, unknown>>;
@@ -61,6 +62,7 @@ function namesOfEffect(e: Effect): Name[] {
 
 function namesOfData(kind: string, data: Facts): Name[] {
   if (kind === 'spell') return slugs('school', strings(data['school']));
+  if (kind === 'subclass') return slugs('school', (data['spellcasting'] as { readonly schools?: readonly string[] } | undefined)?.schools ?? []);
   if (kind === 'monster') return [...slugs('condition', [...strings(data['conditionImmunities']), ...conditionsInflicted(data)]), ...slugs('skill', Object.keys(data['skills'] ?? {}))];
   return (kind === 'feat' || kind === 'feature') && data['requires'] !== undefined ? flagsIn(data['requires'] as Condition) : [];
 }
@@ -184,6 +186,7 @@ export function addingProblems(pack: ContentPack, others: readonly AnyPack[]): s
       ...lost(`extends ${id}`, [{ kind: 'id', value: id }, ...namesIn(kindIn(id), e)], near, far),
       ...extensionProblems(id, e, others).map((problem) => `extends ${id}: ${problem}`),
     ]),
+    ...unfinished(pack, others, (id) => liveId([pack, ...others], id)),
     ...Object.entries(pack.aliases ?? {}).flatMap(([from, to]) => lost(`alias ${from}`, [{ kind: 'id', value: to }], near, far)),
   ];
 }

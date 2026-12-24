@@ -998,6 +998,8 @@ export const en = {
   'dm.packs.hint': 'A pack is a .twentide.json file. It stays with this campaign, backups included.',
   'dm.packs.confirm': 'Add “{name}” {version}? Entries: {entries}.',
   'dm.packs.update': 'Replace version {before} of “{name}” with {version}? Entries: {entries}.',
+  'dm.packs.authors': 'By {names}',
+  'dm.packs.idle': 'Entries with an effect the program does not count yet: {n}. Their text says what they do, and you apply it.',
   'dm.packs.toPlayers': 'The players’ devices receive the whole file.',
   'dm.packs.dmOnly': 'Only you see it: the players’ devices do not receive it.',
   'dm.packs.reopens': 'The table reopens: the players reconnect by themselves.',

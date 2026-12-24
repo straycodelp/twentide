@@ -6,7 +6,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { commandKey, srdEngine, TableClient, type OutboxEntry } from '@twentide/core';
 import { packBytes, packHashOfBytes, parseAnyPack } from '@twentide/core/packs';
 import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile, type PackProblem } from '../src/index.ts';
-import { addedPacks, checkPackFile, keepPack, satisfies } from '../src/packs.ts';
+import { packReport } from '../src/check-pack.ts';
+import { aboutOf, addedPacks, checkPackFile, idleNames, keepPack, satisfies } from '../src/packs.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const builtIn: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
@@ -150,6 +151,29 @@ describe('a pack from a file', () => {
     first.storage.close();
   });
 
+  it('says who wrote it, and which entries have an effect that does not count yet', async () => {
+    const idle = { effects: [{ type: 'selfHeal', dice: '1d6' }] };
+    const path = write(homebrew({
+      format: 2, languages: ['es'], authors: ['Sam'], url: 'https://example.com/table', description: { es: 'Cosas' },
+      entries: { 'table:trait/x': { kind: 'trait', text: { es: { name: 'Vista' } }, data: {}, ...idle } }, extends: { 'srd52:species/elf': idle },
+    }));
+    const { pack } = await checkPackFile(path, builtIn, new Set(['srd52']));
+    expect(aboutOf(pack)).toEqual({ authors: ['Sam'], url: 'https://example.com/table', description: { es: 'Cosas' } });
+    expect(idleNames(pack, builtIn)).toEqual([{ es: 'Vista' }, expect.objectContaining({ en: 'Elf' })]);
+    expect(aboutOf(parseAnyPack(homebrew()))).toEqual({ authors: [], url: null, description: {} });
+  });
+
+  it('names as many mistakes as asked', async () => {
+    const trait = (id: string) => ({ kind: 'trait', text: {}, data: {}, effects: [{ type: 'trait', id }] });
+    const path = write(homebrew({ format: 2, entries: Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`table:trait/t${i}`, trait(`table:trait/none${i}`)])) }));
+    const named = async (shown?: number) => {
+      const error = await checkPackFile(path, builtIn, new Set(['srd52']), shown).catch((e: unknown) => e);
+      return (error as { readonly detail: string }).detail.split('; ').length;
+    };
+    expect(await named()).toBe(5);
+    expect(await named(Infinity)).toBe(8);
+  });
+
   it('asks for a version at least as late as the one required', () => {
     expect(satisfies('5.2.1-twentide.4', '5.2.1')).toBe(true);
     expect(satisfies('5.2.1-twentide.4', '5.2.1-twentide.2')).toBe(true);
@@ -248,3 +272,21 @@ describe('a pack from a file', () => {
   });
 });
 
+
+describe('the report on a pack file', () => {
+  const trait = (effect: object) => ({ kind: 'trait', text: { en: { name: 'Sight' } }, data: {}, effects: [effect] });
+  const two = (effect: object, over: object = {}) => write(homebrew({ format: 2, languages: ['en'], entries: { 'table:trait/a': trait(effect) }, ...over }));
+
+  it('says it is right, and what does not count yet', async () => {
+    const report = await packReport(two({ type: 'selfHeal', dice: '1d6' }), [], builtIn);
+    expect(report.ok).toBe(true);
+    expect(report.lines.join()).toMatch(/table 1\.0\.0: no mistakes.*Sight/);
+  });
+
+  it('names the mistakes, with the packs it requires beside it', async () => {
+    const path = two({ type: 'trait', id: 'more:trait/none' }, { requires: [{ id: 'more', version: '1.0.0' }] });
+    expect(await packReport(path, [], builtIn)).toMatchObject({ ok: false, lines: [expect.stringContaining('requires'), '  more 1.0.0'] });
+    const more = write(homebrew({ format: 2, id: 'more', entries: {} }));
+    expect(await packReport(path, [more], builtIn)).toMatchObject({ ok: false, lines: [expect.stringContaining('mistakes'), expect.stringContaining('more:trait/none')] });
+  });
+});

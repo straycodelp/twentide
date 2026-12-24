@@ -48,7 +48,8 @@ describe('what the engine cannot read is refused', () => {
   const casting = (preparation: Fields) => ({
     'example:class/warden': entry('class', {
       hitDie: 8, primaryAbility: ['wis'], startingChoices: [], multiclassing: { prerequisites: [], proficiencies: [] },
-      spellcasting: { ability: 'wis', startsAtLevel: 1, preparation }, levels: [],
+      spellcasting: { ability: 'wis', startsAtLevel: 1, preparation },
+      levels: Array.from({ length: 20 }, (_, i) => ({ level: i + 1, abilityScoreImprovements: 0, features: [], spellsKnown: 4, spellSlots: [2], classSpecific: {} })),
     }),
   });
 
@@ -71,7 +72,12 @@ describe('what the engine cannot read is refused', () => {
 });
 
 describe('the examples of packs/FORMAT.md', () => {
-  const all = pack(Object.assign({}, ...recipes) as Fields);
+  const entries = Object.assign({}, ...recipes) as Record<string, { readonly data: { readonly levels: readonly Fields[] } }>;
+  const warden = entries['example:class/warden'];
+  if (!warden) throw new Error('the class of the examples is gone');
+  // The page shows the first row of the class's table alone.
+  const levels = Array.from({ length: 20 }, (_, i) => ({ ...warden.data.levels[0], level: i + 1, features: i === 0 ? warden.data.levels[0]?.['features'] : [] }));
+  const all = pack({ ...entries, 'example:class/warden': { ...warden, data: { ...warden.data, levels } } });
 
   it('are accepted together', () => {
     expect(recipes).toHaveLength(3);

@@ -18,7 +18,7 @@ const DEFENSES = ['resistance', 'immunity', 'vulnerability'] as const;
 const DAMAGE = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'] as const;
 const MAX_ROUNDS = 14_400;
 const MAX_MODIFIER = 100;
-const ON_AN_ITEM = /:spell\/(magic-weapon|shillelagh)$/;
+const ON_AN_ITEM = /^srd52:spell\/(magic-weapon|shillelagh)$/;
 
 type Kind = 'entry' | 'die' | 'custom';
 type Row = { kind: 'modifier', target: (typeof TARGETS)[number], value: string } | { kind: 'defense', defense: (typeof DEFENSES)[number], damage: (typeof DAMAGE)[number] };

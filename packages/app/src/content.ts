@@ -50,7 +50,18 @@ export interface PackEntry {
     readonly target?: string
   }[]
   readonly data?: { readonly class?: string, readonly level?: number, readonly builtIn?: boolean } & Readonly<Record<string, unknown>>
-  readonly text: { readonly en?: EntryText, readonly it?: EntryText }
+  /** By language: the app's, and any other a pack is written in. */
+  readonly text: Readonly<Record<string, EntryText | undefined>>
+}
+
+/** What `texts` say in `locale`, else in English, else in the first language that has it. */
+export function inLanguage<T, V>(texts: Readonly<Record<string, T | undefined>>, locale: Locale, read: (text: T) => V | undefined): V | undefined {
+  for (const lang of [locale, 'en', 'it', ...Object.keys(texts).toSorted()]) {
+    const text = texts[lang];
+    const found = text === undefined ? undefined : read(text);
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 interface PackFile {
@@ -113,13 +124,13 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
   return {
     nameOf: (id, locale) => {
       const entry = entryOf(id);
-      const name = entry?.text[locale]?.name ?? entry?.text.en?.name ?? entry?.text.it?.name;
+      const name = entry && inLanguage(entry.text, locale, (text) => text.name);
       return name ?? id.slice(id.indexOf('/') + 1);
     },
     entry: (id) => entryOf(id) ?? null,
     descOf: (id, locale) => {
       const entry = entryOf(id);
-      return entry?.text[locale]?.desc ?? entry?.text.en?.desc ?? entry?.text.it?.desc ?? '';
+      return (entry && inLanguage(entry.text, locale, (text) => text.desc)) ?? '';
     },
     idsOfKind: (kind) =>
       Object.keys(entries).filter((id) => entries[id]?.kind === kind && !(options.player === true && entries[id]?.visibility === 'dm')),
@@ -140,12 +151,12 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
     activations: (id) => {
       const entry = entryOf(id);
       if (entry === undefined) return [];
-      const text = entry.text.en ?? entry.text.it;
+      const text = entry.text['en'] ?? entry.text['it'];
       if (entry.kind !== 'spell') return activationsOf(entry.data?.['activation'], text?.desc ?? '');
       const casting = castingActivation(text?.castingTime ?? '');
       return casting === null ? [] : [casting];
     },
-    reminders: (id, locale, roll) => remindersOf({ en: entryOf(id)?.text.en?.desc, it: entryOf(id)?.text.it?.desc }, locale, roll),
+    reminders: (id, locale, roll) => remindersOf({ en: entryOf(id)?.text['en']?.desc, it: entryOf(id)?.text['it']?.desc }, locale, roll),
     spell: (id) => loaded.spell(id),
     monsterNumbers: (id) => monsterNumbers(entryOf(id)?.data),
     monsterXp: (id) => {

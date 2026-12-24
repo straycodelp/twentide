@@ -1,6 +1,6 @@
 // The one search over the content of the campaign: whatever a pack has that there is something to read of. A pack
 // holds a few thousand entries at most, so each query reads them all.
-import type { Content } from '../content.ts';
+import { inLanguage, type Content } from '../content.ts';
 import { LOCALES, type Locale } from '../i18n/index.ts';
 
 export const GROUPS = ['rule', 'spell', 'class', 'feature', 'feat', 'origin', 'item'] as const;
@@ -75,10 +75,13 @@ export const fold = (text: string): string => text.normalize('NFD').replace(/\p{
 /** An entry's description and the texts of its parts, in `locale` or in the language it has. */
 function textOf(content: Content, id: string, locale: Locale): string {
   const texts = content.entry(id)?.text;
-  const own = texts?.[locale] ?? texts?.en ?? texts?.it ?? {};
+  const own = (texts && inLanguage(texts, locale, (text) => text)) ?? {};
   const parts = Object.entries(own).flatMap(([key, value]) => (key.startsWith('traits.') || key === 'summary' ? [value ?? ''] : []));
   return [content.descOf(id, locale), ...parts].join(' ');
 }
+
+/** Its names in every language it has: a pack may be in one the app is not. */
+const namesOf = (content: Content, id: string): string[] => Object.values(content.entry(id)?.text ?? {}).flatMap((text) => (text?.name === undefined ? [] : [text.name]));
 
 /** Which species have each trait, for certain or by choice. */
 function speciesOfTraits(content: Content): ReadonlyMap<string, readonly string[]> {
@@ -111,7 +114,7 @@ export function indexOf(content: Content, locale: Locale): readonly Indexed[] {
         if (kind === 'trait' && content.descOf(id, locale) === '') return [];
         const name = content.nameOf(id, locale);
         const names = [...new Set(languages.map((l) => content.nameOf(id, l)))];
-        return [{ id, group, kind, name, other: locale === 'en' ? null : (names.find((n) => n !== name) ?? null), from: originOf(content, id, species), names: names.map(fold), text: fold(textOf(content, id, locale)) }];
+        return [{ id, group, kind, name, other: locale === 'en' ? null : (names.find((n) => n !== name) ?? null), from: originOf(content, id, species), names: [...new Set([...names, ...namesOf(content, id)])].map(fold), text: fold(textOf(content, id, locale)) }];
       }),
     ),
   );

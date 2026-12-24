@@ -987,6 +987,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'dm.packs.hint': 'Un pacchetto è un file .twentide.json. Resta con questa campagna, backup compresi.',
   'dm.packs.confirm': 'Aggiungere “{name}” {version}? Voci: {entries}.',
   'dm.packs.update': 'Sostituire la versione {before} di “{name}” con la {version}? Voci: {entries}.',
+  'dm.packs.authors': 'Di {names}',
+  'dm.packs.idle': 'Voci con un effetto che il programma non calcola ancora: {n}. Il testo dice cosa fanno, e lo applichi tu.',
   'dm.packs.toPlayers': 'I dispositivi dei giocatori ricevono l’intero file.',
   'dm.packs.dmOnly': 'Lo vedi solo tu: i dispositivi dei giocatori non lo ricevono.',
   'dm.packs.reopens': 'Il tavolo si riapre: i giocatori si ricollegano da soli.',

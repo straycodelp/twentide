@@ -1,6 +1,6 @@
 // What a found entry says beside its description: a spell's casting, an item's numbers, a species' traits. A pack of
 // format 1 writes much of this out in words, which are shown as they are.
-import type { Content, PackEntry } from '../content.ts';
+import { inLanguage, type Content, type PackEntry } from '../content.ts';
 import { LOCALES, type Locale, type MessageKey, type Translate, type Unit } from '../i18n/index.ts';
 
 export interface Say {
@@ -203,13 +203,13 @@ function otherLines(entry: PackEntry, data: Data, say: Say): Line[] {
   return lineList(say, [
     ['size', word(say.t, 'search.size', data['size'])],
     ['speed', speed === null ? textual(data['speed']) : say.distance(speed)],
-    ['prerequisite', entry.kind === 'feat' && (textual(entry.text[say.locale]?.prerequisite) ?? textual(entry.text.en?.prerequisite) ?? textual(data['prereq']))],
+    ['prerequisite', entry.kind === 'feat' && (textual(inLanguage(entry.text, say.locale, (text) => text['prerequisite'])) ?? textual(data['prereq']))],
   ]);
 }
 
 /** The traits a species has for certain: those written in it, then those it names. */
 function traitsOf(content: Content, entry: PackEntry, locale: Locale): EntryFacts['parts'] {
-  const own = entry.text[locale] ?? entry.text.en ?? entry.text.it ?? {};
+  const own = inLanguage(entry.text, locale, (text) => text) ?? {};
   const written = Object.keys(own).flatMap((key) => {
     const n = /^traits\.(\d+)\.name$/.exec(key)?.[1];
     return n === undefined ? [] : [{ name: own[key] ?? '', text: own[`traits.${n}.desc`] ?? '' }];
@@ -222,7 +222,7 @@ export function factsOf(content: Content, id: string, say: Say): EntryFacts {
   const entry = content.entry(id);
   if (entry === null) return { lines: [], parts: [], links: [] };
   const data: Data = entry.data ?? {};
-  const own = entry.text[say.locale] ?? entry.text.en ?? entry.text.it ?? {};
+  const own = inLanguage(entry.text, say.locale, (text) => text) ?? {};
   const desc = content.descOf(id, say.locale) || own['summary'] || '';
   const described = desc === '' ? [] : [{ name: null, text: desc }];
   const lines = linesOf(content, id, entry, data, own, say);

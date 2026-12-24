@@ -3,8 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { srdEngine, type Json, type Storage } from '@twentide/core';
-import { PACK_FILE_MAX, type PickedPack } from './bridge.ts';
-import { addingProblems, PackError, packBytes, packHashOfBytes, parseAnyPack, type AnyPack } from '@twentide/core/packs';
+import { PACK_FILE_MAX, type InLanguages, type PackAbout, type PickedPack } from './bridge.ts';
+import { addingProblems, idleEntries, PackError, packBytes, packHashOfBytes, parseAnyPack, type AnyPack } from '@twentide/core/packs';
 
 const ADDED_KEY = 'added-packs';
 
@@ -76,6 +76,21 @@ async function readLimited(path: string): Promise<Uint8Array> {
   }
 }
 
+/** What a pack says of itself; one of format 1 says nothing. */
+export const aboutOf = (pack: AnyPack): PackAbout =>
+  pack.format === 1 ? { authors: [], url: null, description: {} } : { authors: pack.authors ?? [], url: pack.url ?? null, description: pack.description ?? {} };
+
+/** The names of the entries with an effect that counts for nothing yet; `others` name those the pack extends. */
+export function idleNames(pack: AnyPack, others: readonly PackFile[]): InLanguages[] {
+  if (pack.format === 1) return [];
+  const all = [pack, ...others.map((f) => f.json as AnyPack)];
+  return idleEntries(pack).map((id) => {
+    const text = all.map((p) => p.entries[id]?.text).find((t) => t !== undefined) ?? {};
+    const names = Object.entries(text).flatMap(([lang, t]) => (t?.['name'] === undefined ? [] : [[lang, t['name']] as const]));
+    return names.length > 0 ? Object.fromEntries(names) : { en: id.slice(id.indexOf('/') + 1) };
+  });
+}
+
 const SHOWN_MISTAKES = 5;
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
@@ -90,16 +105,16 @@ function parseFile(bytes: Uint8Array): AnyPack {
 }
 
 /** Refuses a pack with a name that leads nowhere, or with what an entry already has. */
-function checkNames(pack: AnyPack, others: readonly PackFile[]): void {
+function checkNames(pack: AnyPack, others: readonly PackFile[], shown: number): void {
   const mistakes = pack.format === 2 ? addingProblems(pack, others.map((f) => parseAnyPack(f.json))) : [];
   let skipped;
   try {
     skipped = srdEngine.loadPacks([...others.map((f) => f.json), pack]).skipped.filter((s) => s.pack === pack.id);
   } catch (error) {
-    throw new AddPackError(mistakes.length > 0 ? 'mistakes' : 'unsupported', mistakes.slice(0, SHOWN_MISTAKES).join('; ') || message(error));
+    throw new AddPackError(mistakes.length > 0 ? 'mistakes' : 'unsupported', mistakes.slice(0, shown).join('; ') || message(error));
   }
   const all = mistakes.length > 0 ? mistakes : skipped.map((s) => `${s.entry}: ${s.problem === 'given' ? 'already has' : 'nothing is called'} ${s.what}`);
-  if (all.length > 0) throw new AddPackError('mistakes', all.slice(0, SHOWN_MISTAKES).join('; '));
+  if (all.length > 0) throw new AddPackError('mistakes', all.slice(0, shown).join('; '));
 }
 
 const OUR_BUILD = /^twentide\.(\d+)$/;
@@ -152,9 +167,9 @@ const idsOf = (pack: AnyPack): string[] => [...Object.keys(pack.entries), ...Obj
 
 /**
  * Reads and validates the file at `path` against the packs in effect. `builtIn` are the ids of the packs the program
- * brings, which no file may replace. Throws AddPackError.
+ * brings, which no file may replace; `shown` is how many mistakes to name. Throws AddPackError.
  */
-export async function checkPackFile(path: string, loaded: readonly PackFile[], builtIn: ReadonlySet<string>): Promise<CheckedPack> {
+export async function checkPackFile(path: string, loaded: readonly PackFile[], builtIn: ReadonlySet<string>, shown = SHOWN_MISTAKES): Promise<CheckedPack> {
   const pack = parseFile(await readLimited(path));
   if (builtIn.has(pack.id)) throw new AddPackError('builtIn', pack.id);
   const bytes = packBytes(pack);
@@ -172,7 +187,7 @@ export async function checkPackFile(path: string, loaded: readonly PackFile[], b
   const file: PackFile = { id: pack.id, visibility: pack.visibility, json: pack };
   const missing = unmet([...others, file]);
   if (missing.length > 0) throw new AddPackError('requires', missing.join(', '));
-  checkNames(pack, others);
+  checkNames(pack, others, shown);
   return { file, pack, bytes, hash, replaces: before?.version ?? null };
 }
 
