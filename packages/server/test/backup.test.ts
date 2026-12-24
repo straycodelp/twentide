@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { STATE_SCHEMA_VERSION } from '@twentide/core';
+import { STATE_SCHEMA_VERSION, type Json } from '@twentide/core';
 import {
   AutoBackup,
   backupBeforeUpdate,
@@ -70,6 +70,16 @@ describe('backups', () => {
     writeFileSync(junk, 'hello');
     await expect(inspectBackup(junk, unsealed)).rejects.toThrow(BackupError);
     await expect(inspectBackup(join(dir, 'missing'), unsealed)).rejects.toThrow(BackupError);
+  });
+
+  it.each([['too long', 'N'.repeat(101)], ['empty', ' '], ['not a text', { a: 1 }]])('refuses a campaign whose name is %s', async (_what, name) => {
+    const { storage } = await campaign(`Name ${_what}`);
+    const record = await readCampaign(storage);
+    await storage.put('campaign', { ...record, name } as unknown as Json);
+    const backup = join(dir, 'name.twentide-backup');
+    writeBackup(storage, backup);
+    storage.close();
+    await expect(inspectBackup(backup, unsealed)).rejects.toThrow(BackupError);
   });
 
   it('writes automatic backups only when something changed, and keeps the newest', async () => {

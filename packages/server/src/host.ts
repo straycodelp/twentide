@@ -6,6 +6,7 @@ import {
   createHandlers,
   createRulesCheck,
   createSheetDeriver,
+  DECIDE_TYPES,
   srdEngine,
   history as historyOf,
   matrixPermission,
@@ -36,6 +37,8 @@ import { NO_TERMS, refusedBy, type Terms } from './terms.ts';
 
 export const HISTORY_LIMIT = 200;
 const JOIN_VERSION = 1;
+/** A command of a type this program does not know: what it says is not repeated. */
+const UNKNOWN_COMMAND = 'unknown';
 
 export interface HostOptions {
   readonly storage: Storage
@@ -55,7 +58,7 @@ export interface HostOptions {
   readonly players?: (players: readonly PersonId[]) => void
   /** What the campaign may do, asked at each command. */
   readonly terms?: () => Terms
-  /** Told each command they do not allow. */
+  /** Told the type of each command they do not allow; `unknown` for one this program does not know. */
   readonly refused?: (command: string, code: DropCode) => void
 }
 
@@ -159,7 +162,7 @@ export class Host {
       const outcome = processCommand({ state, command, trust, presented: record.presented, handlers, permission: matrixPermission, rules, dice, history });
       const code = refusedBy(terms(), state, command, outcome);
       if (code === null) return outcome;
-      options.refused?.(command.type, code);
+      options.refused?.(DECIDE_TYPES.has(command.type) || Object.hasOwn(handlers, command.type) ? command.type : UNKNOWN_COMMAND, code);
       return { kind: 'drop', code };
     };
     const table = await Table.open({

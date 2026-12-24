@@ -1,6 +1,7 @@
 // Which player of a campaign an account is. It is learned from a device already admitted that is signed in, and lets
 // the account's other devices in; the campaign itself knows of no account.
 import type { DatabaseSync } from 'node:sqlite';
+import { MAX_NAME } from '@twentide/core';
 import { Statements } from './statements.ts';
 
 export const PLAYERS_SCHEMA = `
@@ -14,6 +15,9 @@ export const PLAYERS_SCHEMA = `
   ) WITHOUT ROWID;
   CREATE INDEX IF NOT EXISTS players_account ON players (account);
 `;
+
+/** A name a campaign gives, which a file from outside may have written, as the service keeps it. */
+export const shortName = (name: string): string => name.slice(0, MAX_NAME);
 
 /** The player an account is in a campaign, by the names the campaign gives them. */
 export interface Player {
@@ -41,7 +45,7 @@ export class Players {
    * it was unlinked from is not tied again until `relink`: at the next visit it would be.
    */
   tie(campaign: string, account: string, { person, name }: Player): boolean {
-    return this.#sql.run('INSERT INTO players (campaign, account, person, name) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET person = excluded.person, name = excluded.name, unlinked = 0 WHERE unlinked = 1 AND person <> excluded.person', campaign, account, person, name) > 0;
+    return this.#sql.run('INSERT INTO players (campaign, account, person, name) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET person = excluded.person, name = excluded.name, unlinked = 0 WHERE unlinked = 1 AND person <> excluded.person', campaign, account, person, shortName(name)) > 0;
   }
 
   /** The account is no longer that player; false when it was none. */

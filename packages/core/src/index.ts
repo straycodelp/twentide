@@ -115,7 +115,7 @@ export {
 } from './trust/trust.ts';
 export { ArgsError, type Args, type Author, type DropCode, type Handler, type HandlerResult, type Outcome, type PermissionCheck, type PipelineInput, type Resolution, type RulesCheck } from './pipeline/types.ts';
 export { decidedKey, DECISION_TYPES } from './log/decision.ts';
-export { MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, undoTarget, resolveCommand, scopesOf, type ResolveInput } from './pipeline/pipeline.ts';
+export { MAX_PENDING_LENGTH, MAX_PENDING_PER_DEVICE, processCommand, relatedKeys, undoTarget, resolveCommand, scopesOf, type ResolveInput } from './pipeline/pipeline.ts';
 export { DECIDE_TYPES, isUndoOf } from './pipeline/decide.ts';
 export { asRequest, cellFor, DEFAULT_PERMISSIONS, matrixPermission, requestsFor, requestsOf } from './permissions/matrix.ts';
 export { createHandlers } from './commands/index.ts';

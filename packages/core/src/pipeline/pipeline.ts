@@ -11,6 +11,8 @@ import { decide, DECIDE_TYPES } from './decide.ts';
 import { ArgsError, type Args, type Author, type DropCode, type Handler, type Outcome, type PipelineInput, type Resolution } from './types.ts';
 
 export const MAX_PENDING_PER_DEVICE = 100;
+/** How long the pending commands of a device may be as JSON before it waits: the state holds them whole. */
+export const MAX_PENDING_LENGTH = 1024 * 1024;
 /** The reason of an accepted fact that names a character who must save to keep concentrating, and the DC. */
 export const CONCENTRATION = 'concentration';
 /** The reason of an accepted fact that broke a rule the table does without. */
@@ -66,8 +68,9 @@ function deduplicate(input: PipelineInput): Outcome | null {
     return { kind: 'duplicate', fact: settled.at(-1) ?? original };
   }
   const device = keyId(command.id.dev);
-  const pending = Object.values(state.pending).filter((p) => keyId(p.command.id.dev) === device).length;
-  if (pending >= MAX_PENDING_PER_DEVICE) return { kind: 'drop', code: 'rateLimited' };
+  const pending = Object.values(state.pending).filter((p) => keyId(p.command.id.dev) === device);
+  const length = pending.reduce((sum, p) => sum + JSON.stringify(p.command).length, 0);
+  if (pending.length >= MAX_PENDING_PER_DEVICE || length >= MAX_PENDING_LENGTH) return { kind: 'drop', code: 'rateLimited' };
   return null;
 }
 
@@ -139,7 +142,7 @@ export type ResolveInput = Pick<PipelineInput, 'state' | 'handlers' | 'permissio
 
 /** As `evaluate`, for any command but a decision. Needs no trust or log. */
 export function resolveCommand(input: ResolveInput, command: Pick<Command, 'type' | 'v' | 'args'>, author: Author, { granted }: Granted): Resolution {
-  const handler = input.handlers[command.type];
+  const handler = Object.hasOwn(input.handlers, command.type) ? input.handlers[command.type] : undefined;
   if (!handler || command.v > handler.version) return { status: 'pending', reasons: [reason('version')], effects: [] };
   let args: Args = command.args;
   for (let v = command.v; v < handler.version; v++) args = handler.upgrade ? handler.upgrade(v, args) : args;

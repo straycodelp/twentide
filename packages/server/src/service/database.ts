@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { NewerDatabaseError } from '../storage.ts';
 import { Accounts, ACCOUNTS_SCHEMA, type Account } from './accounts.ts';
 import { Plans, PLANS_SCHEMA } from './plans.ts';
-import { Players, PLAYERS_SCHEMA } from './players.ts';
+import { Players, PLAYERS_SCHEMA, shortName } from './players.ts';
 import { SignIns, type SignInOptions } from './sign-in.ts';
 
 const SCHEMA_VERSION = 8;
@@ -124,7 +124,7 @@ export class ServiceDatabase {
   /** Records the campaign; who made it is its DM. */
   addCampaign(slug: string, name: string, created: Date, maker: Maker | null): void {
     this.#transaction(() => {
-      this.#db.prepare('INSERT INTO campaigns (slug, created, name) VALUES (?, ?, ?)').run(slug, created.toISOString(), name);
+      this.#db.prepare('INSERT INTO campaigns (slug, created, name) VALUES (?, ?, ?)').run(slug, created.toISOString(), shortName(name));
       if (!maker) return;
       this.accounts.addDm(slug, maker.account);
       this.#db.prepare('INSERT INTO creations (account, operation, campaign) VALUES (?, ?, ?)').run(maker.account, maker.operation, slug);
@@ -181,7 +181,8 @@ export class ServiceDatabase {
 
   /** Follows the name the campaign gives itself, which a restore may change. */
   nameCampaign(slug: string, name: string): void {
-    this.#db.prepare('UPDATE campaigns SET name = ? WHERE slug = ? AND name <> ?').run(name, slug, name);
+    const kept = shortName(name);
+    this.#db.prepare('UPDATE campaigns SET name = ? WHERE slug = ? AND name <> ?').run(kept, slug, kept);
   }
 
   /** The campaign that request made, if it did. */

@@ -3,7 +3,7 @@
 import { copyFileSync, existsSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { STATE_SCHEMA_VERSION, type Fact, type Json, type Storage } from '@twentide/core';
+import { MAX_NAME, STATE_SCHEMA_VERSION, type Fact, type Json, type Storage } from '@twentide/core';
 import { openKeys, readCampaign, renewCampaign, type CampaignRecord, type KeyMaking } from './campaign.ts';
 import { forgetSecret } from './join-secret.ts';
 import type { KeySealer } from './sealer.ts';
@@ -78,6 +78,8 @@ export async function inspectBackup(path: string, sealer: KeySealer): Promise<Ba
     const kept = database.prepare("SELECT value FROM kv WHERE key = 'campaign'").get() as { value: string } | undefined;
     if (!kept) throw new BackupError('there is no campaign in this file');
     const record = JSON.parse(kept.value) as CampaignRecord;
+    // Whoever lists campaigns shows it, outside the campaign.
+    if (typeof record.name !== 'string' || record.name.trim() === '' || record.name.length > MAX_NAME) throw new BackupError('the campaign in this file has no valid name');
     const keysOpen = await openKeys(record, sealer).then(() => true, () => false);
     const last = database.prepare('SELECT body FROM facts ORDER BY id DESC LIMIT 1').get() as { body: string } | undefined;
     const fact = last ? (JSON.parse(last.body) as Pick<Fact, 'time' | 'sv'>) : null;

@@ -25,6 +25,7 @@ import {
   type Handler,
   type Outcome,
   matrixPermission,
+  MAX_PENDING_LENGTH,
   type PipelineInput,
   type RequestsValue,
   type RevocationBody,
@@ -227,6 +228,16 @@ describe('deduplication', () => {
     const state = { ...base, pending } as unknown as CampaignState;
     expect(run(sign(alice, 'damage', { character: 'chr_a', amount: 1 }, { v: 2 }), state)).toEqual({ kind: 'drop', code: 'rateLimited' });
   });
+
+  it('a device whose pending commands are long is rate limited before a hundred of them, and no other device is', () => {
+    const history: Fact[] = [];
+    const long = 'x'.repeat(MAX_PENDING_LENGTH / 2);
+    const { state: one } = step(base, history, sign(alice, 'fly', { long }));
+    expect(run(sign(alice, 'damage', { character: 'chr_a', amount: 1 }, { v: 2 }), one, history)?.kind).toBe('record');
+    const { state: two } = step(one, history, sign(alice, 'fly', { long, again: 1 }));
+    expect(run(sign(alice, 'fly', {}), two, history)).toEqual({ kind: 'drop', code: 'rateLimited' });
+    expect(run(sign(bob, 'fly', {}), two, history)?.kind).toBe('record');
+  });
 });
 
 describe('version', () => {
@@ -234,6 +245,10 @@ describe('version', () => {
     for (const cmd of [sign(alice, 'damage', { character: 'chr_a', amount: 1 }, { v: 3 }), sign(alice, 'fly', {})]) {
       expect(recorded(run(cmd))).toEqual({ status: 'pending', reasons: [{ code: 'version' }], effects: [] });
     }
+  });
+
+  it('a type named as something every object has is one it does not know', () => {
+    for (const type of ['constructor', 'toString', '__proto__']) expect(recorded(run(sign(alice, type, {}))).status, type).toBe('pending');
   });
 
   it('an older version is upgraded in memory', () => {

@@ -61,6 +61,21 @@ const open = (storage: SqliteStorage) =>
 const listen = (host: Host): Promise<Listener> =>
   Listener.open({ appDir, onConnection: (connection) => void host.gateway.accept(connection) }, '127.0.0.1', 0);
 
+it('names a refused command only when it knows it: its type is what a device wrote', async () => {
+  const storage = new SqliteStorage(join(dir, 'refused.db'));
+  await createCampaign(storage, { name: 'Read only', random: systemRandom, now: new Date(), sealer: unsealed });
+  const refused: string[] = [];
+  const terms = { players: null, readOnly: 'lapsed' as const };
+  const host = await Host.open({ storage, clock: systemClock, random: systemRandom, packs, sealer: unsealed, code: 'test', terms: () => terms, refused: (command) => void refused.push(command) });
+  const dm = await openDm(host, { storage, clock: systemClock, random: systemRandom });
+  await until(() => dm.view !== null, 'the DM view');
+  for (const type of ['renameCampaign', 'undo', 'x\n2027-01-01 signIn account=sam@example.com', 'toString']) await outcome(dm, type, {});
+  expect(refused).toEqual(['renameCampaign', 'undo', 'unknown', 'unknown']);
+  await dm.close();
+  await host.stop();
+  storage.close();
+});
+
 describe('the program on the LAN', () => {
   it('creates a campaign, admits a phone joining by QR over WebSocket, and picks up again after a restart', async () => {
     const { mkdirSync } = await import('node:fs');
