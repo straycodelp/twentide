@@ -3,6 +3,8 @@ name: check
 on:
   push:
     branches: [main]
+    # Not for texts alone, but for the one a test reads.
+    paths: ['**', '!**/*.md', 'packs/FORMAT.md']
   pull_request:
   workflow_dispatch:
 
