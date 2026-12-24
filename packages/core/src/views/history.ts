@@ -15,6 +15,7 @@ const PLAYER_REASONS: ReadonlySet<string> = new Set([
   'permission', 'rules', 'version', 'conflict', 'invalidArgs', 'denied', 'withdrawn', 'capped', 'superseded',
   'alreadyUndone', 'notApplied', 'final', 'notPending', 'unknownContent', 'invalidHp', 'maxLevel', 'lastLevel',
   'noSuchClass', 'dead', 'noCombatant', 'notDue', 'alreadyHeld', 'notGranted', 'levelTooHigh', 'badCharacter',
+  'tooManyEffects',
 ]);
 /** The generic reason that stands for one a player may not read. */
 export const NOT_POSSIBLE = 'notPossible';

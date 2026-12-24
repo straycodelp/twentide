@@ -1,6 +1,6 @@
 // Active effects, concentration and the DM's overrides through the pipeline.
 import { describe, expect, it } from 'vitest';
-import { anchor, hasEnded } from '../src/commands/active.ts';
+import { anchor, hasEnded, MAX_EFFECTS } from '../src/commands/active.ts';
 import { srdEngine, toRules, type Combat } from '../src/index.ts';
 import { alice, bob, BOB, HERO, packs, withHero, type Session } from './session.ts';
 
@@ -53,6 +53,19 @@ function blessed(): Session {
   expect(fact.status).toBe('accepted');
   return s;
 }
+
+it('puts on a character as many effects as it may have, whoever adds them, until one ends', () => {
+  const s = party();
+  const add = (n: number, targets: readonly string[] = [HERO]) =>
+    s.dm('addEffect', { targets: Object.fromEntries(targets.map((c, i) => [c, `eff_many${n}x${i}`])), effect: effect(entry(MAGE_ARMOR), { lasts: 'removed' }), combat: null });
+  for (let n = 0; n < MAX_EFFECTS; n++) expect(add(n).status).toBe('accepted');
+  expect(add(999)).toMatchObject({ status: 'rejected', reasons: [{ code: 'tooManyEffects' }] });
+  expect(add(998, [CLERIC, HERO]).status).toBe('rejected');
+  expect(Object.keys(s.state.characters[CLERIC]?.effects ?? {})).toEqual([]);
+  expect(add(997, [CLERIC]).status).toBe('accepted');
+  s.dm('endEffect', { character: HERO, effect: 'eff_many0x0' });
+  expect(add(996).status).toBe('accepted');
+});
 
 describe('effects on the sheet', () => {
   it('counts Mage Armor while it lasts, and a long rest ends it', () => {

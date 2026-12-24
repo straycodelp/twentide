@@ -1,6 +1,7 @@
 // Using a feature and its modes over made-up entries.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { MAX_EFFECTS } from '../src/commands/active.ts';
 import { commandKey, createHandlers, createRulesCheck, srdEngine, overrideKeys, predict, sheetOf, toRules, type Command, type Fact } from '../src/index.ts';
 import { alice, ALICE, aliceView, bob, BOB, campaign, create, HERO, type Session } from './session.ts';
 
@@ -204,6 +205,12 @@ describe('several modes at once', () => {
     s.send(alice, 'endEffect', { character: HERO, effect: id });
     expect(use(s, TWINS, 'three')).toMatchObject(accepted);
     expect(on(s)).toHaveLength(2);
+  });
+
+  it('none on a character with as many effects as it may have', () => {
+    const s = table();
+    for (let n = 0; n < MAX_EFFECTS; n++) s.dm('addEffect', { targets: { [HERO]: `eff_many${n}` }, effect: { source: { kind: 'custom', name: 'Blessed', note: '', changes: [] }, cause: null, concentration: false, duration: null, lasts: 'removed' }, combat: null });
+    expect(use(s, TWINS, 'one').reasons).toEqual([{ code: 'tooManyEffects' }]);
   });
 
   it('modes of two features do not replace each other', () => {

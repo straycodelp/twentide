@@ -36,6 +36,8 @@ export interface ApiOptions {
   readonly clientOf: (request: IncomingMessage) => string
   /** Counts one more attempt of this client to sign in; false when it made too many. */
   readonly mayTry: (client: string) => boolean
+  /** Counts one more change asked for by this account; false when it asked for too many. */
+  readonly mayChange: (account: string) => boolean
   readonly create: (input: NewCampaign, maker: Maker) => Promise<Made>
   /** Makes a campaign from a backup the account sent. */
   readonly importBackup: (backup: string, maker: Maker) => Promise<Made>
@@ -59,12 +61,15 @@ class Refused extends Error {
   }
 }
 
+/** Never refused for asking too much: whoever finds a stranger in the account must be able to put them out. */
+const ALWAYS: ReadonlySet<string> = new Set(['sign-out', 'sessions/close']);
+
 interface Call {
   readonly body: Readonly<Record<string, unknown>>
   readonly client: string
   readonly device: string
   readonly setCookie: (cookie: string) => void
-  /** Who asks; refuses who is not signed in. */
+  /** Who asks; refuses who is not signed in, or changes too much. */
   readonly signedIn: () => Promise<SignedIn>
   /** Whose session the browser already has, if any. */
   readonly current: () => Promise<SignedIn | null>
@@ -151,7 +156,7 @@ export class Api {
       const call = Object.hasOwn(this.#calls, `${method} ${path}`) ? this.#calls[`${method} ${path}`] : undefined;
       if (!call) throw new Refused(404, 'notFound');
       if (method !== 'GET' && request.headers.origin !== this.#options.origin) throw new Refused(403, 'origin');
-      reply(200, (await call(await this.#read(request, response))) ?? {});
+      reply(200, (await call(await this.#read(request, response, method !== 'GET' && !ALWAYS.has(path)))) ?? {});
     } catch (error) {
       if (!(error instanceof Refused)) console.error(error);
       // What is left of a body too long is not waited for.
@@ -160,16 +165,18 @@ export class Api {
     }
   }
 
-  async #read(request: IncomingMessage, response: ServerResponse): Promise<Call> {
+  async #read(request: IncomingMessage, response: ServerResponse, counted: boolean): Promise<Call> {
+    const client = this.#options.clientOf(request);
     return {
       body: request.method === 'GET' ? {} : await readBody(request),
-      client: this.#options.clientOf(request),
+      client,
       device: request.headers['user-agent'] ?? '',
       setCookie: (cookie) => void response.setHeader('Set-Cookie', cookie),
       current: () => this.#options.signIns.signedIn(request.headers.cookie),
       signedIn: async () => {
         const found = await this.#options.signIns.signedIn(request.headers.cookie);
         if (!found) throw new Refused(401, 'signedOut');
+        if (counted && !this.#options.mayChange(found.account.id)) this.#limit(client);
         return found;
       },
     };

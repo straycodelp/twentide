@@ -1319,6 +1319,7 @@ export const en = {
   'reason.unknownContent': 'Not in the campaign’s content.',
   'reason.notConcentrating': 'The caster is not concentrating on that spell.',
   'reason.staleCombat': 'That fight is over: send it again.',
+  'reason.tooManyEffects': 'The character has too many active effects: end one first.',
   'reason.noEffect': 'That effect is not there.',
   'reason.notSpent': 'This die is not used up by a roll.',
   'reason.noSuchValue': 'The sheet has no such value.',

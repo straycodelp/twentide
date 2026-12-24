@@ -1306,6 +1306,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'reason.unknownContent': 'Non è nei contenuti della campagna.',
   'reason.notConcentrating': 'Chi lancia non è concentrato su quell’incantesimo.',
   'reason.staleCombat': 'Quella battaglia è finita: rimandalo.',
+  'reason.tooManyEffects': 'Il personaggio ha troppi effetti attivi: terminane uno prima.',
   'reason.noEffect': 'Quell’effetto non c’è.',
   'reason.notSpent': 'Questo dado non si consuma con un tiro.',
   'reason.noSuchValue': 'La scheda non ha quel valore.',

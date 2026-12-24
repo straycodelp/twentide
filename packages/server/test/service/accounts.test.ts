@@ -189,6 +189,30 @@ describe('a session', () => {
   });
 });
 
+it('forgets the address of who asked to sign in after a day, codes and links included', async () => {
+  await signIns.start(KIM, CLIENT);
+  await signIns.start(SAM, CLIENT);
+  later(24 * HOUR_MS + 1);
+  signIns.purge();
+  const beside = new DatabaseSync(path);
+  try {
+    for (const table of ['sign_ins', 'verifications']) expect(beside.prepare(`SELECT COUNT(*) AS kept FROM ${table}`).get(), table).toEqual({ kept: 0 });
+  } finally {
+    beside.close();
+  }
+});
+
+it('keeps short the names campaigns give of themselves and of their players', () => {
+  const long = 'N'.repeat(1000);
+  const { id } = accounts.invite(KIM);
+  database.addCampaign('one', long, new Date(), { account: id, operation: 'o' });
+  database.players.tie('one', accounts.invite(SAM).id, { person: 'p', name: long });
+  expect(database.campaignsOf(id)[0]?.name).toHaveLength(100);
+  expect(database.players.of('one', accounts.invite(SAM).id)?.name).toHaveLength(100);
+  database.nameCampaign('one', `M${long}`);
+  expect(database.campaignsOf(id)[0]?.name).toBe(`M${'N'.repeat(99)}`);
+});
+
 it('keeps the record of access for ninety days', async () => {
   const { account, session } = await enter();
   accounts.record({ action: 'signIn', account: account.id, session, client: CLIENT });

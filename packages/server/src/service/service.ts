@@ -1,6 +1,6 @@
 // Many campaigns behind one server. The service serves the app, knows which campaigns there are and passes each
 // connection on to the process of its campaign; it opens none of their data itself.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdtempSync, rmSync, statfsSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo, BlockList } from 'node:net';
@@ -36,6 +36,8 @@ const MB = 1024 * 1024;
 export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & CheckLimits & TransferLimits & {
   /** Attempts to sign in a minute from one address: emails asked for, codes and links tried. */
   readonly signInsPerMinute: number
+  /** Changes a minute that one account may ask for from its pages. */
+  readonly changesPerMinute: number
   /** Emails the service may send in a day: under what its email provider allows, so that a flood does not use it up. */
   readonly emailsPerDay: number
   /** How often what is open is checked again: a DM's session may be over or the role gone, the plan changed. */
@@ -57,6 +59,7 @@ export const SERVICE_LIMITS: ServiceLimits = {
   stopMs: 15_000,
   // About 200 MB each at the most.
   open: 12,
+  openPerAccount: 3,
   opening: 2,
   idleMs: 10 * 60_000,
   brokenMs: 2 * 60_000,
@@ -64,6 +67,7 @@ export const SERVICE_LIMITS: ServiceLimits = {
   clientConnections: 100,
   clientPerMinute: 200,
   signInsPerMinute: 20,
+  changesPerMinute: 60,
   emailsPerDay: 90,
   recheckMs: 60_000,
   diskFreeMb: 5 * 1024,
@@ -94,6 +98,8 @@ export interface ServiceOptions {
   readonly mailDeletion?: DeletionMailer
   /** Whether emails go out, for whoever watches the service; null when it is not known. */
   readonly mailWorks?: () => boolean | null
+  /** What whoever watches the service sends to be told of the emails and the disk; without it nobody is. */
+  readonly healthSecret?: string | null
   /** The built `worker.ts`. */
   readonly worker: string
   readonly limits?: Partial<ServiceLimits>
@@ -124,6 +130,18 @@ const CAMPAIGN_PAGE = /^\/c\/([^/]*)(\/.*)?$/;
 /** A connection the service lets through: to which campaign, as whom, and whose it is, which of a player may not be known. */
 type Admitted = { readonly slug: string } & ({ readonly as: 'dm', readonly who: SignedIn } | { readonly as: 'player', readonly who: SignedIn | null });
 
+const digest = (text: string): Buffer => createHash('sha256').update(text).digest();
+
+/** Counts what each one does, and says whether it is still within so many a minute. */
+function perMinute(clientPerMinute: number): (who: string) => boolean {
+  const counted = new Clients({ connections: Infinity, clientConnections: Infinity, clientPerMinute });
+  return (who) => {
+    const allowed = counted.enter(who, Date.now()) === null;
+    if (allowed) counted.leave(who);
+    return allowed;
+  };
+}
+
 export class Service {
   readonly #options: ServiceOptions;
   readonly #lock: Lock;
@@ -137,7 +155,6 @@ export class Service {
   readonly #connecting = new Set<Promise<void>>();
   readonly #clients: Clients;
   readonly #proxies: BlockList;
-  readonly #tries: Clients;
   readonly #signIns: SignIns;
   readonly #allowance: Allowance;
   /** The processes of the open campaigns, when each started and the terms it was last told. */
@@ -165,12 +182,11 @@ export class Service {
     this.#database = database;
     this.#sockets = mkdtempSync(join(tmpdir(), 'twentide-'));
     const limits = { ...SERVICE_LIMITS, ...options.limits };
-    this.#campaigns = new Campaigns((slug, create) => this.#startWorker(slug, create, limits), limits);
+    this.#campaigns = new Campaigns((slug, create) => this.#startWorker(slug, create, limits), limits, (slug) => database.makerOf(slug));
     this.#clients = new Clients(limits);
     this.#proxies = proxyList(options.proxies ?? []);
     this.#allowance = new Allowance({ database, dirOf: (slug) => this.#dirOf(slug), plan: options.plan ?? NO_LIMITS });
     this.#signIns = database.signIns({ origin: options.origin, secret: accountsSecret(options.keys), registration: options.registration ?? 'invite', emailsPerDay: limits.emailsPerDay });
-    this.#tries = new Clients({ connections: Infinity, clientConnections: Infinity, clientPerMinute: limits.signInsPerMinute });
     this.#api = new Api({
       database,
       signIns: this.#signIns,
@@ -178,11 +194,8 @@ export class Service {
       mailer: options.mailer,
       mailDeletion: options.mailDeletion ?? (async () => {}),
       clientOf: (request) => this.#clientOf(request),
-      mayTry: (client) => {
-        const allowed = this.#tries.enter(client, Date.now()) === null;
-        if (allowed) this.#tries.leave(client);
-        return allowed;
-      },
+      mayTry: perMinute(limits.signInsPerMinute),
+      mayChange: perMinute(limits.changesPerMinute),
       create: (input, maker) => this.#makeOnce(maker, () => this.create(input, maker)),
       importBackup: (backup, maker) => this.#makeOnce(maker, () => this.#imports.use(maker.account, backup, ({ path, name }) => this.create({ name, backup: path }, maker))),
       invitation: (slug, account) => this.#invitationFor(slug, account),
@@ -293,7 +306,7 @@ export class Service {
     this.#unrecorded.add(slug);
     try {
       mark(dir);
-      const { invitation, release } = await this.#campaigns.hold(slug, { create: input });
+      const { invitation, release } = await this.#campaigns.hold(slug, { create: input, maker: maker?.account ?? null });
       if (invitation === null) throw new Error('the campaign was made and is not open');
       this.#database.addCampaign(slug, input.name, new Date(), maker);
       this.#tellTerms(slug);
@@ -499,7 +512,7 @@ export class Service {
     const pathname = pathOf(request) ?? '';
     if (pathname === IMPORT_PATH) return this.#serve(this.#transfers.receive(request, response), request.socket);
     if (pathname.startsWith(API_PATH)) return void this.#api.answer(request, response, pathname.slice(API_PATH.length));
-    if (pathname === HEALTH_PATH) return this.#health(response);
+    if (pathname === HEALTH_PATH) return this.#health(request, response);
     if (pathname === '/') return void response.writeHead(302, { ...SECURITY_HEADERS, Location: ACCOUNT_PATH }).end();
     const file = Transfers.read(pathname);
     if (file) {
@@ -517,8 +530,11 @@ export class Service {
     }
   }
 
-  /** 503 when the service's data cannot be read. Emails and the disk are only said: whoever is signed in goes on. */
-  #health(response: ServerResponse): void {
+  /**
+   * 503 when the service's data cannot be read. Emails and the disk are only said, since whoever is signed in goes on,
+   * and to who has the secret alone: they tell a stranger when a flood has worked.
+   */
+  #health(request: IncomingMessage, response: ServerResponse): void {
     let data = true;
     try {
       this.#database.check();
@@ -526,12 +542,22 @@ export class Service {
       data = false;
       console.error('the service database cannot be read:', error);
     }
-    const works = this.#options.mailWorks?.() ?? null;
-    const mail = works === null ? 'unknown' : works ? 'ok' : 'failing';
-    response.writeHead(data ? 200 : 503, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify({ data: data ? 'ok' : 'failing', mail, disk: this.#disk() }));
+    const said = { data: data ? 'ok' : 'failing', ...(this.#isWatcher(request) && { mail: this.#mail(), disk: this.#disk() }) };
+    response.writeHead(data ? 200 : 503, { ...SECURITY_HEADERS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(said));
   }
 
-  /** Whether the disk of the data has room. How much is not said, since anybody may ask. */
+  /** Whoever asks sends the secret as `Authorization: Bearer <secret>`. */
+  #isWatcher({ headers: { authorization = '' } }: IncomingMessage): boolean {
+    const { healthSecret = null } = this.#options;
+    return healthSecret !== null && timingSafeEqual(digest(authorization), digest(`Bearer ${healthSecret}`));
+  }
+
+  #mail(): 'ok' | 'failing' | 'unknown' {
+    const works = this.#options.mailWorks?.() ?? null;
+    return works === null ? 'unknown' : works ? 'ok' : 'failing';
+  }
+
+  /** Whether the disk of the data has room. */
   #disk(): 'ok' | 'low' | 'unknown' {
     try {
       const { bavail, bsize } = statfsSync(this.#options.dir);

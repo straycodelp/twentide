@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, API_PATH } from '../../src/service/api.ts';
 import { SERVICE_LIMITS, ServiceDatabase, SESSION_COOKIE, NO_LIMITS, PlanRefused, DELETION_WAIT_MS, type DeletionMail, type PlanUse, type SignInMail } from '../../src/service/index.ts';
-import { ASKED_PER_DAY, ASKED_PER_HOUR, ASKED_PER_HOUR_BY_ALL, WRONG_PER_DAY } from '../../src/service/sign-in.ts';
+import { ASKED_PER_DAY, ASKED_PER_DAY_BY_ALL, ASKED_PER_HOUR, ASKED_PER_HOUR_BY_ALL, WRONG_PER_DAY } from '../../src/service/sign-in.ts';
 
 const ORIGIN = 'https://play.example';
 const OPERATION = 'A'.repeat(22);
@@ -23,6 +23,7 @@ let server: Server;
 let sent: SignInMail[];
 let deletions: DeletionMail[];
 let tries: number;
+let changes: number;
 let lost: Error | null;
 const closed = vi.fn();
 const create = vi.fn();
@@ -38,6 +39,7 @@ beforeEach(async () => {
   sent = [];
   deletions = [];
   tries = 1000;
+  changes = 1000;
   lost = null;
   closed.mockReset();
   deleteDue.mockReset();
@@ -47,7 +49,7 @@ beforeEach(async () => {
   const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => {
     if (lost) throw lost;
     sent.push(mail);
-  }, mailDeletion: async (mail) => void deletions.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, deleteDue, closed });
+  }, mailDeletion: async (mail) => void deletions.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, mayChange: () => changes-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, deleteDue, closed });
   server = createServer((request, response) => void api.answer(request, response, (request.url ?? '').slice(API_PATH.length)));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 });
@@ -342,6 +344,21 @@ describe('the limits on signing in', () => {
     expect((await signIn()).cookie).not.toBe('');
   });
 
+  it('let the clients an account never signed in from ask for one address some times a day, all together', async () => {
+    const { cookie } = await signIn();
+    expect(cookie).not.toBe('');
+    for (let i = 1; i < ASKED_PER_DAY_BY_ALL; i++) {
+      if (i % 10 === 0) later(HOUR_MS);
+      expect((await ask(`client ${i}`)).status).toBe(200);
+    }
+    later(HOUR_MS);
+    expect((await ask('another')).status).toBe(429);
+    // Where the owner signed in from before; and an address with no account answers as this one does to a stranger.
+    expect((await ask('203.0.113.7')).status).toBe(200);
+    later(24 * HOUR_MS);
+    expect((await ask('another')).status).toBe(200);
+  });
+
   it('do not let a stranger at one address keep the owner out', async () => {
     // For half a day the stranger asks and guesses all it may, and the owner still signs in every hour.
     for (let hour = 0; hour < 12; hour++) {
@@ -387,6 +404,19 @@ it('records wrong codes, and the limits a client met once an hour', async () => 
   vi.setSystemTime(Date.now() + HOUR_MS);
   await call('POST', 'sign-in', { email: SAM });
   expect(limits()).toBe(3);
+});
+
+it('lets an account change some things a minute, and always sign out or close a session', async () => {
+  const [first, second, third] = [await signIn(), await signIn(), await signIn()];
+  changes = 1;
+  expect((await call('POST', 'account/keep', {}, first)).status).toBe(200);
+  expect(await call('POST', 'account/keep', {}, first)).toMatchObject({ status: 429, body: { error: 'tooMany' } });
+  expect((await call('POST', 'campaigns', { operation: OPERATION, name: 'One', dmName: 'Sam' }, first)).status).toBe(429);
+  expect(create).not.toHaveBeenCalled();
+  expect((await call('GET', 'account', undefined, first)).status).toBe(200);
+  expect((await call('POST', 'sign-out', {}, second)).status).toBe(200);
+  expect((await call('POST', 'sessions/close', { others: true }, first)).status).toBe(200);
+  expect((await call('GET', 'account', undefined, third)).status).toBe(401);
 });
 
 it('records a campaign once, also when the same request comes again', async () => {

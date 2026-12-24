@@ -365,6 +365,11 @@ export class Accounts {
     ) as unknown as AccessEvent[];
   }
 
+  /** Whether the account of an address signed in from this client, as far as the record of access goes back. */
+  hasSignedInFrom(email: string, client: string): boolean {
+    return this.#sql.get("SELECT 1 FROM access x JOIN accounts a ON a.id = x.account WHERE a.email = ? AND x.client = ? AND x.action = 'signIn' LIMIT 1", email, client) !== undefined;
+  }
+
   /** The events of an account, the latest first. */
   accessOf(account: string): (Access & { readonly at: number })[] {
     return this.#sql.all('SELECT at, action, account, session, client, campaign FROM access WHERE account = ? ORDER BY id DESC', account) as unknown as (Access & { readonly at: number })[];

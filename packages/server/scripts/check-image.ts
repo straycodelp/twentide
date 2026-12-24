@@ -4,6 +4,7 @@
 // Everything it makes in Docker is named twentide-check, and is taken away at the end.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,6 +60,7 @@ const PROXY = `import { createServer, request } from 'node:http';
   }).listen(${TUNNEL_PORT});`;
 
 const AT = `http://${HOST}:${TUNNEL_PORT}`;
+const WATCHER = randomBytes(32).toString('base64url');
 const POST = `const post = (path, body, cookie = '') => fetch('${AT}/api/' + path, { method: 'POST', headers: { origin: 'https://${HOST}', 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.9', 'cf-connecting-ip': '203.0.113.9', cookie }, body: JSON.stringify(body) });`;
 
 function clean(): void {
@@ -87,8 +89,8 @@ function start(): string {
   const pair = once('backup-key');
   const publicKey = /age1[0-9a-z]+/.exec(pair)?.[0] ?? '';
   writeFileSync(join(folder, 'private.key'), pair);
-  docker('run', '--rm', '-v', `${folder}:/out`, '--user', 'root', '--entrypoint', 'sh', image ?? '', '-c', `install -d -m 700 /out/secrets && node ${PROGRAM} key > /out/secrets/service.keys && echo none > /out/secrets/tunnel.token && chown -R 1000:1000 /out/secrets`);
-  environment = { TWENTIDE_IMAGE: image ?? '', TWENTIDE_HOST: HOST, TWENTIDE_SECRETS: secrets, TWENTIDE_BACKUP_TO: publicKey, TWENTIDE_MAIL: 'console' };
+  docker('run', '--rm', '-v', `${folder}:/out`, '--user', 'root', '--entrypoint', 'sh', image ?? '', '-c', `install -d -m 700 /out/secrets && node ${PROGRAM} key > /out/secrets/service.keys && echo none > /out/secrets/tunnel.token && echo ${WATCHER} > /out/secrets/health.secret && chown -R 1000:1000 /out/secrets`);
+  environment = { TWENTIDE_IMAGE: image ?? '', TWENTIDE_HOST: HOST, TWENTIDE_SECRETS: secrets, TWENTIDE_BACKUP_TO: publicKey, TWENTIDE_MAIL: 'console', TWENTIDE_HEALTH_SECRET_FILE: '/secrets/health.secret' };
   checkTunnel();
   compose('up', '-d', '--wait', 'service');
   equal(docker('ps', '-q', '-f', `label=com.docker.compose.project=${NAME}`, '-f', 'publish=1-65535'), '', 'a port is published');
@@ -115,9 +117,10 @@ function makeCampaign(tunnel: string): string {
   return slug.split(' ')[0] ?? '';
 }
 
-/** The disk of the data is read from inside the container. */
+/** Told in full to who has the secret, and the disk of the data is read from inside the container. */
 function checkHealth(tunnel: string): void {
-  const said = client(`console.log(await (await fetch('${AT}/health')).text());`, tunnel);
+  equal(client(`console.log(await (await fetch('${AT}/health')).text());`, tunnel), '{"data":"ok"}');
+  const said = client(`console.log(await (await fetch('${AT}/health', { headers: { authorization: 'Bearer ${WATCHER}' } })).text());`, tunnel);
   match(said, /^{"data":"ok","mail":"unknown","disk":"(ok|low)"}$/);
   say(`health: ${said}`);
 }

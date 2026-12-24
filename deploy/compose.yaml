@@ -36,7 +36,7 @@ services:
     volumes:
       # A folder of the machine, of user 1000 alone, where something deletes the volumes not in use.
       - ${TWENTIDE_STORE:-data}:/data
-      # service.keys and smtp.password, readable by user 1000 alone.
+      # service.keys, smtp.password and health.secret, readable by user 1000 alone.
       - ${TWENTIDE_SECRETS:-./secrets}:/secrets:ro
     environment:
       TWENTIDE_ORIGIN: https://${TWENTIDE_HOST:?}
@@ -47,6 +47,7 @@ services:
       TWENTIDE_REGISTRATION: ${TWENTIDE_REGISTRATION:-invite}
       TWENTIDE_PLAN: ${TWENTIDE_PLAN:-}
       TWENTIDE_OPEN: ${TWENTIDE_OPEN:-12}
+      TWENTIDE_OPEN_PER_ACCOUNT: ${TWENTIDE_OPEN_PER_ACCOUNT:-}
       # Without it no backup of the service can be made.
       TWENTIDE_BACKUP_TO: ${TWENTIDE_BACKUP_TO:-}
       # smtp, or console: codes and links are then read with "docker compose logs".
@@ -54,6 +55,8 @@ services:
       TWENTIDE_EMAILS_PER_DAY: ${TWENTIDE_EMAILS_PER_DAY:-}
       # Under this many megabytes free, 5120 unless told, /health says that the disk is low.
       TWENTIDE_DISK_FREE_MB: ${TWENTIDE_DISK_FREE_MB:-}
+      # Such as /secrets/health.secret. Without it /health says of emails and the disk to nobody.
+      TWENTIDE_HEALTH_SECRET_FILE: ${TWENTIDE_HEALTH_SECRET_FILE:-}
       TWENTIDE_SMTP_HOST: ${TWENTIDE_SMTP_HOST:-}
       TWENTIDE_SMTP_PORT: ${TWENTIDE_SMTP_PORT:-587}
       TWENTIDE_SMTP_USER: ${TWENTIDE_SMTP_USER:-}

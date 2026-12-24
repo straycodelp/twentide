@@ -29,7 +29,7 @@ class Fake {
 }
 
 let started: Fake[] = [];
-function campaigns(limits: Partial<CampaignLimits> = {}, opens = true): Campaigns {
+function campaigns(limits: Partial<CampaignLimits> = {}, opens = true, makerOf: (slug: string) => string | null = () => null): Campaigns {
   return new Campaigns(
     (slug) => {
       const fake = new Fake(slug);
@@ -37,7 +37,8 @@ function campaigns(limits: Partial<CampaignLimits> = {}, opens = true): Campaign
       if (opens) fake.open();
       return fake as unknown as WorkerProcess;
     },
-    { open: 10, opening: 10, idleMs: 1000, brokenMs: 5000, ...limits },
+    { open: 10, openPerAccount: 10, opening: 10, idleMs: 1000, brokenMs: 5000, ...limits },
+    makerOf,
   );
 }
 const slugs = (): string[] => started.map((f) => f.socket);
@@ -57,7 +58,8 @@ it('gives a campaign that does not open to its DM alone, and keeps it a while fo
       fake.open();
       return fake as unknown as WorkerProcess;
     },
-    { open: 10, opening: 10, idleMs: 1000, brokenMs: 5000 },
+    { open: 10, openPerAccount: 10, opening: 10, idleMs: 1000, brokenMs: 5000 },
+    () => null,
   );
   await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
   await settle();
@@ -117,6 +119,33 @@ describe('the open campaigns', () => {
     await expect(all.hold('y')).rejects.toMatchObject({ refusal: 'full' });
   });
 
+  it('are some for each account, which makes room among its own', async () => {
+    const all = campaigns({ openPerAccount: 2 }, true, (slug) => (slug.startsWith('-') ? null : (slug[0] ?? null)));
+    const other = await all.hold('b1');
+    other.release();
+    const first = await all.hold('a1');
+    await all.hold('a2');
+    await expect(all.hold('a3')).rejects.toMatchObject({ refusal: 'full' });
+    // One being made is not recorded yet: who asks for it is told.
+    await expect(all.hold('new', { create: { name: 'New', dmName: 'Sam' }, maker: 'a' })).rejects.toMatchObject({ refusal: 'full' });
+    await all.hold('a1');
+    first.release();
+    await expect(all.hold('a3')).rejects.toMatchObject({ refusal: 'full' });
+    // Those of nobody are not counted, and the others have their own.
+    for (const slug of ['-1', '-2', '-3', 'b2']) await all.hold(slug);
+    expect([...all.running.keys()]).toEqual(['b1', 'a1', 'a2', '-1', '-2', '-3', 'b2']);
+  });
+
+  it('make room for an account by closing its own unused one, not that of another unused for longer', async () => {
+    const all = campaigns({ openPerAccount: 2 }, true, (slug) => slug[0] ?? null);
+    (await all.hold('b1')).release();
+    await vi.advanceTimersByTimeAsync(10);
+    (await all.hold('a1')).release();
+    await all.hold('a2');
+    await all.hold('new', { create: { name: 'New', dmName: 'Sam' }, maker: 'a' });
+    expect([...all.running.keys()]).toEqual(['b1', 'a2', 'new']);
+  });
+
   it('open a few at a time', async () => {
     const all = campaigns({ opening: 1 }, false);
     const both = [all.hold('x'), all.hold('y')];
@@ -161,7 +190,8 @@ describe('the open campaigns', () => {
         fake.open();
         return fake as unknown as WorkerProcess;
       },
-      { open: 1, opening: 1, idleMs: 1000, brokenMs: 5000 },
+      { open: 1, openPerAccount: 1, opening: 1, idleMs: 1000, brokenMs: 5000 },
+      () => null,
     );
     await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
     expect(all.running.size).toBe(0);

@@ -34,6 +34,10 @@ export interface ServiceConfig {
   readonly smtp: SmtpSettings | null
   /** Campaigns open at once; null for the program's own number. */
   readonly open: number | null
+  /** Of these, those made by one account; null for the program's own number. */
+  readonly openPerAccount: number | null
+  /** The file of what whoever watches the service sends to know how it is; null tells nobody more than that it answers. */
+  readonly healthSecretFile: string | null
   /** Emails that may go out in a day; null for the program's own number. */
   readonly emailsPerDay: number | null
   /** The free space, in megabytes, under which the disk is said to be low; null for the program's own number. */
@@ -111,6 +115,8 @@ function readCount(env: Env, name: string, max: number): number | null {
   return Number(text);
 }
 
+const readPath = (text: string | undefined): string | null => (text?.trim() ? resolve(text.trim()) : null);
+
 function readBackupTo(text: string | undefined): string | null {
   if (!text) return null;
   if (!/^age1[0-9a-z]+$/.test(text)) throw new Error('TWENTIDE_BACKUP_TO is not a public key such as age1...');
@@ -142,6 +148,8 @@ export function readConfig(env: Env): ServiceConfig {
     plan: readPlan(env['TWENTIDE_PLAN'], registration),
     smtp: readSmtp(env, origin),
     open: readCount(env, 'TWENTIDE_OPEN', MAX_OPEN),
+    openPerAccount: readCount(env, 'TWENTIDE_OPEN_PER_ACCOUNT', MAX_OPEN),
+    healthSecretFile: readPath(env['TWENTIDE_HEALTH_SECRET_FILE']),
     emailsPerDay: readCount(env, 'TWENTIDE_EMAILS_PER_DAY', MAX_EMAILS),
     diskFreeMb: readCount(env, 'TWENTIDE_DISK_FREE_MB', MAX_DISK_FREE_MB),
     backupTo: readBackupTo(env['TWENTIDE_BACKUP_TO']?.trim()),

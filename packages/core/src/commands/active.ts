@@ -23,6 +23,8 @@ import { optionRules } from './modes.ts';
 import { itemInstanceId } from './inventory.ts';
 
 export const MAX_TARGETS = 20;
+/** Active effects on one character: each is read at every change of its sheet. */
+export const MAX_EFFECTS = 200;
 const MAX_CHANGES = 20;
 const MAX_ROUNDS = 14_400;
 const MAX_MODIFIER = 100;
@@ -149,6 +151,8 @@ function visible(packs: RulesPacks, players: PlayerPacks, by: Author, id: string
   return by.isDm || !players || players.has(live.slice(0, live.indexOf(':'))) ? live : null;
 }
 
+const isFull = (c: Character): boolean => Object.keys(c.effects).length >= MAX_EFFECTS;
+
 export interface Placed {
   readonly targets: Readonly<Record<string, string>>
   readonly duration: ActiveEffect['duration']
@@ -188,6 +192,7 @@ export function placed(
     const target = own(state.characters, character);
     if (!target) return 'noCharacter';
     if (own(target.effects, id)) return 'exists';
+    if (isFull(target)) return 'tooManyEffects';
     effects.push(put(['characters', character, 'effects', id], character === causer.id ? value : { ...value, ...given }, undefined));
   }
   return effects;
@@ -276,6 +281,7 @@ export function activeHandlers(engine: RulesEngine, packs: RulesPacks, players?:
       const c = own(state.characters, character);
       if (!c) return refuse('noCharacter');
       if (own(c.effects, id)) return refuse('exists');
+      if (isFull(c)) return refuse('tooManyEffects');
       effects.push(put(['characters', character, 'effects', id], character === causer?.id ? value : { ...value, ...given }, undefined));
     }
     return { effects, broken };

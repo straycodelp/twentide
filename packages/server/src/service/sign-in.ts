@@ -21,6 +21,11 @@ export const OPERATOR_LINK_MS = DAY_MS;
 export const ASKED_PER_HOUR = 5;
 /** and all the clients together: enough for the owner after a stranger has asked all it may. */
 export const ASKED_PER_HOUR_BY_ALL = 15;
+/**
+ * Emails asked for one address in a day, past which only a client its account signed in from may ask for more: a stranger
+ * does not use up those of the whole service on it, nor keep its owner out of where they usually are.
+ */
+export const ASKED_PER_DAY_BY_ALL = 20;
 /** Emails one client may ask for in a day, whatever the addresses: a part of those of the whole service. */
 export const ASKED_PER_DAY = 30;
 /** Wrong codes an address takes in a day, whoever types them: past them only the link signs in. */
@@ -228,6 +233,7 @@ export class SignIns {
       count('email = ? AND client = ? AND created > ?', email, client, hour) < ASKED_PER_HOUR &&
       count('email = ? AND created > ?', email, hour) < ASKED_PER_HOUR_BY_ALL &&
       count('client = ? AND created > ?', client, day) < ASKED_PER_DAY &&
+      (count('email = ? AND created > ?', email, day) < ASKED_PER_DAY_BY_ALL || this.#accounts.hasSignedInFrom(email, client)) &&
       (count('mailed = 1 AND created > ?', day) < this.#options.emailsPerDay || this.#usedUp(now))
     );
   }
@@ -252,11 +258,12 @@ export class SignIns {
     }
   }
 
-  /** Forgets, at most once an hour, the requests no limit counts any more. */
+  /** Forgets, at most once an hour, the requests no limit counts any more, and the codes and links that are over. */
   purge(now = Date.now()): void {
     if (now - this.#purged < HOUR_MS) return;
     this.#purged = now;
     this.#sql.run('DELETE FROM sign_ins WHERE created <= ?', now - DAY_MS);
+    this.#sql.run('DELETE FROM verifications WHERE expiresAt <= ?', new Date(now).toISOString());
   }
 }
 

@@ -5,6 +5,8 @@ import type { WorkerProcess } from './worker-process.ts';
 export interface CampaignLimits {
   /** Campaigns open at once, those opening and closing included. */
   readonly open: number
+  /** Of these, those made by one account: the others keep room for theirs. */
+  readonly openPerAccount: number
   /** Campaigns that may be opening at once: each keeps a processor busy for seconds. */
   readonly opening: number
   /** How long a campaign stays open with nobody connected. */
@@ -39,7 +41,16 @@ export interface Hold {
   release(): void
 }
 
+/** `maker`: the account a campaign being made is for, which is not recorded yet. */
+interface HoldOptions {
+  readonly create?: NewCampaign | null
+  readonly asDm?: boolean
+  readonly maker?: string | null
+}
+
 interface Entry {
+  /** The account it counts for; null for none. */
+  readonly maker: string | null
   worker: WorkerProcess | null
   ready: Promise<void>
   uses: number
@@ -61,18 +72,26 @@ function use(entry: Entry): Entry {
   return entry;
 }
 
+function longestIdle(entries: readonly Entry[]): Entry | undefined {
+  return entries
+    .filter((e) => e.closing !== null || e.idle !== null)
+    .toSorted((a, b) => (a.closing ? 0 : (a.idle?.since ?? 0)) - (b.closing ? 0 : (b.idle?.since ?? 0)))[0];
+}
+
 export class Campaigns {
   readonly #start: (slug: string, create: NewCampaign | null) => WorkerProcess;
   readonly #limits: CampaignLimits;
+  readonly #makerOf: (slug: string) => string | null;
   readonly #entries = new Map<string, Entry>();
   readonly #failures = new Map<string, Failures>();
   #opening = 0;
   readonly #waiting: (() => void)[] = [];
   #stopping = false;
 
-  constructor(start: (slug: string, create: NewCampaign | null) => WorkerProcess, limits: CampaignLimits) {
+  constructor(start: (slug: string, create: NewCampaign | null) => WorkerProcess, limits: CampaignLimits, makerOf: (slug: string) => string | null) {
     this.#start = start;
     this.#limits = limits;
+    this.#makerOf = makerOf;
   }
 
   /** The processes running, by campaign. */
@@ -84,10 +103,10 @@ export class Campaigns {
    * Opens the campaign unless it is open, and keeps it so until released. Throws CampaignRefused. Its DM (`asDm`) is
    * also given one that does not open, to repair it, and does not wait for it to be tried again.
    */
-  async hold(slug: string, { create = null, asDm = false }: { readonly create?: NewCampaign | null, readonly asDm?: boolean } = {}): Promise<Hold> {
+  async hold(slug: string, { create = null, asDm = false, maker = this.#makerOf(slug) }: HoldOptions = {}): Promise<Hold> {
     // Players do not keep one that does not open: each try would put off its end.
     if (!asDm && this.#entries.get(slug)?.idle && this.#entries.get(slug)?.worker?.invitation === null) throw new CampaignRefused('failing');
-    const entry = await this.#take(slug, create, asDm);
+    const entry = await this.#take(slug, create, asDm, maker);
     if (asDm) entry.dm = true;
     let held = true;
     const release = (): void => {
@@ -120,7 +139,7 @@ export class Campaigns {
   }
 
   /** The open campaign, or a new one, counted as in use at once: nothing can close it in between. */
-  async #take(slug: string, create: NewCampaign | null, asDm: boolean): Promise<Entry> {
+  async #take(slug: string, create: NewCampaign | null, asDm: boolean, maker: string | null): Promise<Entry> {
     for (;;) {
       if (this.#stopping) throw new CampaignRefused('stopping');
       const found = this.#entries.get(slug);
@@ -130,21 +149,18 @@ export class Campaigns {
         continue;
       }
       if (!asDm && (this.#failures.get(slug)?.until ?? 0) > Date.now()) throw new CampaignRefused('failing');
-      if (this.#entries.size < this.#limits.open) return use(this.#add(slug, create));
-      const idle = this.#longestIdle();
+      const open = [...this.#entries.values()];
+      const own = maker === null ? [] : open.filter((e) => e.maker === maker);
+      const ownFull = own.length >= this.#limits.openPerAccount;
+      if (!ownFull && open.length < this.#limits.open) return use(this.#add(slug, create, maker));
+      const idle = longestIdle(ownFull ? own : open);
       if (!idle) throw new CampaignRefused('full');
       await this.#close(idle);
     }
   }
 
-  #longestIdle(): Entry | undefined {
-    return [...this.#entries.values()]
-      .filter((e) => e.closing !== null || e.idle !== null)
-      .toSorted((a, b) => (a.closing ? 0 : (a.idle?.since ?? 0)) - (b.closing ? 0 : (b.idle?.since ?? 0)))[0];
-  }
-
-  #add(slug: string, create: NewCampaign | null): Entry {
-    const entry: Entry = { worker: null, ready: Promise.resolve(), uses: 0, dm: false, idle: null, closing: null };
+  #add(slug: string, create: NewCampaign | null, maker: string | null): Entry {
+    const entry: Entry = { maker, worker: null, ready: Promise.resolve(), uses: 0, dm: false, idle: null, closing: null };
     entry.ready = this.#open(slug, entry, create);
     entry.ready.catch(() => {});
     this.#entries.set(slug, entry);

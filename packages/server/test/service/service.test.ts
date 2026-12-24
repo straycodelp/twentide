@@ -20,6 +20,7 @@ const dir = join(root, 'data');
 const appDir = join(root, 'app');
 const mails: SignInSecrets[] = [];
 let mailWorks: boolean | null = null;
+const WATCHER = randomBytes(32).toString('base64url');
 const options: ServiceOptions = {
   dir,
   keys: parseServiceKeys(randomBytes(32).toString('base64url')),
@@ -31,6 +32,7 @@ const options: ServiceOptions = {
   worker,
   mailer: async (mail) => void mails.push(mail),
   mailWorks: () => mailWorks,
+  healthSecret: WATCHER,
   limits: { pingMs: 200, hangMs: 2000, clientConnections: 3 },
 };
 const dirOf = (slug: string): string => join(dir, 'campaigns', slug);
@@ -74,8 +76,8 @@ async function dial(slug: string, headers: Record<string, string> = {}, on = por
 }
 
 /** What the service answers to whoever watches it. */
-async function health(on: number): Promise<unknown[]> {
-  const response = await fetch(`http://127.0.0.1:${on}/health`);
+async function health(on: number, authorization = `Bearer ${WATCHER}`): Promise<unknown[]> {
+  const response = await fetch(`http://127.0.0.1:${on}/health`, { headers: { authorization } });
   return [response.status, await response.json()];
 }
 
@@ -138,6 +140,19 @@ describe('the service', () => {
     mailWorks = false;
     expect(await health(port)).toEqual([200, expect.objectContaining({ data: 'ok', mail: 'failing' })]);
     mailWorks = null;
+  });
+
+  it('says to anybody else only that it is there', async () => {
+    for (const said of ['', 'Bearer', 'Bearer ', WATCHER, `Bearer ${WATCHER}x`, `Bearer ${WATCHER.slice(1)}`]) expect(await health(port, said), said).toEqual([200, { data: 'ok' }]);
+    const small = join(root, 'no-secret');
+    mkdirSync(small);
+    const other = Service.open({ ...options, dir: small, healthSecret: null });
+    try {
+      const on = await other.listen('127.0.0.1', 0);
+      for (const said of ['', 'Bearer ', 'Bearer null', 'Bearer undefined']) expect(await health(on, said), said).toEqual([200, { data: 'ok' }]);
+    } finally {
+      await other.stop();
+    }
   });
 
   it.each([[0, 'ok'], [Number.MAX_SAFE_INTEGER, 'low']])('with %i MB wanted free says that the disk is %s, and goes on', async (diskFreeMb, disk) => {

@@ -62,6 +62,14 @@ const toConsole: Post = {
   works: () => null,
 };
 
+/** As long as nobody can guess: whoever asks may try for ever. */
+const HEALTH_SECRET_MIN = 32;
+function readHealthSecret(path: string): string {
+  const secret = readSecret('the secret of /health', path).trim();
+  if (secret.length < HEALTH_SECRET_MIN || /\s/.test(secret)) throw new Error(`the secret of /health is not one line of at least ${HEALTH_SECRET_MIN} characters`);
+  return secret;
+}
+
 const postOf = (smtp: SmtpSettings | null): Post => (smtp ? smtpPost(smtp, readSecret('the password of the email server', smtp.passwordFile).trim()) : toConsole);
 
 /** The operator's commands on accounts. */
@@ -135,7 +143,7 @@ async function restore(privateKeyFile: string | undefined): Promise<void> {
 
 async function run(): Promise<void> {
   errorsInLines();
-  const { dir, keyFile, origin, address, port, proxies, clientHeader, registration, plan, smtp, open, emailsPerDay, diskFreeMb, backupTo } = readConfig(process.env);
+  const { dir, keyFile, origin, address, port, proxies, clientHeader, registration, plan, smtp, open, openPerAccount, healthSecretFile, emailsPerDay, diskFreeMb, backupTo } = readConfig(process.env);
   if (!existsSync(join(APP_DIR, 'index.html'))) throw new Error('the app is not built: npm run build -w @twentide/app');
   const keys = parseServiceKeys(readKeyFile(keyFile));
   mkdirSync(dir, { recursive: true });
@@ -154,8 +162,9 @@ async function run(): Promise<void> {
     mailer: post.send,
     mailDeletion: post.sendDeletion,
     mailWorks: post.works,
+    healthSecret: healthSecretFile === null ? null : readHealthSecret(healthSecretFile),
     worker: join(here, 'worker.mjs'),
-    limits: { ...(open !== null && { open }), ...(emailsPerDay !== null && { emailsPerDay }), ...(diskFreeMb !== null && { diskFreeMb }) },
+    limits: { ...(open !== null && { open }), ...(openPerAccount !== null && { openPerAccount }), ...(emailsPerDay !== null && { emailsPerDay }), ...(diskFreeMb !== null && { diskFreeMb }) },
   });
   let stopping = false;
   const stop = (): void => {
