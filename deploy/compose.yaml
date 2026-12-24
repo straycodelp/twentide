@@ -52,6 +52,8 @@ services:
       # smtp, or console: codes and links are then read with "docker compose logs".
       TWENTIDE_MAIL: ${TWENTIDE_MAIL:-smtp}
       TWENTIDE_EMAILS_PER_DAY: ${TWENTIDE_EMAILS_PER_DAY:-}
+      # Under this many megabytes free, 5120 unless told, /health says that the disk is low.
+      TWENTIDE_DISK_FREE_MB: ${TWENTIDE_DISK_FREE_MB:-}
       TWENTIDE_SMTP_HOST: ${TWENTIDE_SMTP_HOST:-}
       TWENTIDE_SMTP_PORT: ${TWENTIDE_SMTP_PORT:-587}
       TWENTIDE_SMTP_USER: ${TWENTIDE_SMTP_USER:-}

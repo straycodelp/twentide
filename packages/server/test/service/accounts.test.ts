@@ -301,3 +301,17 @@ describe('the database', () => {
     after.close();
   });
 });
+
+it('says once a day, to whoever runs the service, that the emails of the day are used up', async () => {
+  const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const few = database.signIns({ ...optionsOf('invite'), emailsPerDay: 1 });
+  expect(await few.start(SAM, CLIENT)).not.toBeNull();
+  expect(said).not.toHaveBeenCalled();
+  expect(await few.start(SAM, CLIENT)).toBeNull();
+  expect(await few.start(KIM, '203.0.113.8')).toBeNull();
+  expect(said.mock.calls).toEqual([[expect.stringMatching(/^the emails of the day are used up \(1\)/)]]);
+  later(25 * HOUR_MS);
+  expect(await few.start(SAM, CLIENT)).not.toBeNull();
+  expect(await few.start(SAM, CLIENT)).toBeNull();
+  expect(said).toHaveBeenCalledTimes(2);
+});

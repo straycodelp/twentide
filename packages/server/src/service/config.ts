@@ -11,6 +11,7 @@ const MAX_PORT = 65_535;
 /** More would need more memory than one machine for a few tables has. */
 const MAX_OPEN = 1000;
 const MAX_EMAILS = 1_000_000;
+const MAX_DISK_FREE_MB = 9_999_999;
 const DEFAULT_SMTP_PORT = '587';
 const DEFAULT_LISTEN = '127.0.0.1:8788';
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -35,6 +36,8 @@ export interface ServiceConfig {
   readonly open: number | null
   /** Emails that may go out in a day; null for the program's own number. */
   readonly emailsPerDay: number | null
+  /** The free space, in megabytes, under which the disk is said to be low; null for the program's own number. */
+  readonly diskFreeMb: number | null
   /** Whose key opens the backups of the service, `age1...`; null makes none. */
   readonly backupTo: string | null
 }
@@ -140,6 +143,7 @@ export function readConfig(env: Env): ServiceConfig {
     smtp: readSmtp(env, origin),
     open: readCount(env, 'TWENTIDE_OPEN', MAX_OPEN),
     emailsPerDay: readCount(env, 'TWENTIDE_EMAILS_PER_DAY', MAX_EMAILS),
+    diskFreeMb: readCount(env, 'TWENTIDE_DISK_FREE_MB', MAX_DISK_FREE_MB),
     backupTo: readBackupTo(env['TWENTIDE_BACKUP_TO']?.trim()),
   };
 }

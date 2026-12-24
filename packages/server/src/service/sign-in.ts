@@ -132,6 +132,8 @@ export class SignIns {
   /** The last work on the secrets of each address. */
   readonly #turns = new Map<string, Promise<unknown>>();
   #purged = 0;
+  /** When it was last said that the emails of the day are used up. */
+  #saidUsedUp = -Infinity;
 
   constructor(db: DatabaseSync, accounts: Accounts, options: SignInOptions) {
     this.#db = db;
@@ -230,8 +232,17 @@ export class SignIns {
       count('email = ? AND client = ? AND created > ?', email, client, hour) < ASKED_PER_HOUR &&
       count('email = ? AND created > ?', email, hour) < ASKED_PER_HOUR_BY_ALL &&
       count('client = ? AND created > ?', client, day) < ASKED_PER_DAY &&
-      count('mailed = 1 AND created > ?', day) < this.#options.emailsPerDay
+      (count('mailed = 1 AND created > ?', day) < this.#options.emailsPerDay || this.#usedUp(now))
     );
+  }
+
+  /** Nobody can ask for an email until some of the last day are older: whoever runs the service is told, once a day. */
+  #usedUp(now: number): false {
+    if (now - this.#saidUsedUp >= DAY_MS) {
+      this.#saidUsedUp = now;
+      console.error(`the emails of the day are used up (${this.#options.emailsPerDay}): nobody is sent one to sign in for now`);
+    }
+    return false;
   }
 
   /** One at a time for each address, in the order asked: a wrong code takes the right one away while it is checked. */
