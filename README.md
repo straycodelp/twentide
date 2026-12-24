@@ -7,6 +7,8 @@ table that is not all in one place, the same program [runs on a server of your o
 It is not a virtual tabletop: there are no maps or tokens. It is for a table that keeps its dice and miniatures, and wants the sheets,
 the spells and the order of a fight to take care of themselves.
 
+<img src=".github/images/fight.webp" width="800" alt="The DM's screen during a fight, in its second round: nine combatants in order of initiative, each with armor class and hit points. It is Vex's turn, Kara is poisoned, and a bugbear is marked as hidden.">
+
 - **Sheets that explain themselves.** Every number is computed from the 2024 rules and says where it comes from. The DM can correct any
   of them by hand.
 - **The DM decides.** What players may do is set by kind of action: allowed, to be approved, or denied. The DM sees the history and can
@@ -14,7 +16,16 @@ the spells and the order of a fight to take care of themselves.
 - **Players see only what they may.** Hidden monsters and other players' private data never reach their phones.
 - **Play:** hit points, spell slots, features and their uses, conditions, effects with a duration, concentration, inventory,
   encounters prepared in advance, initiative and turns.
-- **Content:** the whole SRD 5.2.1 in English and Italian, and your own content as [packs](packs/FORMAT.md).
+- **Content:** the whole SRD 5.2.1 in English and Italian, and your own content as [packs](packs/FORMAT.md): files you write, in any
+  language, and add to a campaign. `npm run check-pack` names the mistakes in one before you add it.
+
+On the players' phones:
+
+<p>
+  <img src=".github/images/sheet.webp" width="260" alt="Vex's sheet on a phone: an elf wizard of level 5 with 28 of 37 hit points, armor class, initiative, speed and passive Perception, and buttons for damage, healing and rests. A banner says it is Vex's turn.">
+  <img src=".github/images/turn.webp" width="260" alt="The same fight on Vex's phone: the party shows armor class and hit points, the goblins only their names, and the hidden bugbear is not there.">
+  <img src=".github/images/explain.webp" width="260" alt="What Vex's Arcana bonus is made of: Intelligence +5, proficiency +3, expertise +3, total +11. Below it, the player can ask the DM to correct it.">
+</p>
 
 **It is in development.** It has had no release yet, and the files it saves can still change. The program for the DM runs on Windows,
 the server on Linux. A spell's range and duration are found by searching for it, not yet on the sheet. A monster in a fight has hit
