@@ -1,5 +1,5 @@
 // Makes every choice a character still has, through the commands the sheet's own dialogs send, so a demo has nothing
-// left to choose. Shared by `demo.ts` and `survey.ts`.
+// left to choose.
 import type { Page } from '@playwright/test';
 import type { ChoiceSheet } from '../packages/core/src/index.ts';
 import type { DeskBridge } from '../packages/desktop/src/bridge.ts';

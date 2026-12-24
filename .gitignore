@@ -32,5 +32,9 @@ packages/desktop/e2e/.out
 packages/desktop/e2e/shots
 test-results
 
+# What a service run from this folder is told and kept by
+deploy/.env
+deploy/secrets/
+
 # Official SRD PDFs and the reports of the check against them
 packs/srd/.pdf/

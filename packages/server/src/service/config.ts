@@ -10,6 +10,7 @@ import type { Registration } from './sign-in.ts';
 const MAX_PORT = 65_535;
 /** More would need more memory than one machine for a few tables has. */
 const MAX_OPEN = 1000;
+const MAX_EMAILS = 1_000_000;
 const DEFAULT_SMTP_PORT = '587';
 const DEFAULT_LISTEN = '127.0.0.1:8788';
 const LOCAL = new Set(['localhost', '127.0.0.1', '[::1]']);
@@ -32,6 +33,8 @@ export interface ServiceConfig {
   readonly smtp: SmtpSettings | null
   /** Campaigns open at once; null for the program's own number. */
   readonly open: number | null
+  /** Emails that may go out in a day; null for the program's own number. */
+  readonly emailsPerDay: number | null
   /** Whose key opens the backups of the service, `age1...`; null makes none. */
   readonly backupTo: string | null
 }
@@ -98,9 +101,10 @@ function readSmtp(env: Env, origin: string): SmtpSettings | null {
   return { host: required(env, 'TWENTIDE_SMTP_HOST'), port: Number(port), user: required(env, 'TWENTIDE_SMTP_USER'), passwordFile: resolve(required(env, 'TWENTIDE_SMTP_PASSWORD_FILE')), from };
 }
 
-function readOpen(text: string | undefined): number | null {
+function readCount(env: Env, name: string, max: number): number | null {
+  const text = env[name]?.trim();
   if (!text) return null;
-  if (!/^\d{1,4}$/.test(text) || Number(text) < 1 || Number(text) > MAX_OPEN) throw new Error(`TWENTIDE_OPEN is not a number from 1 to ${MAX_OPEN}`);
+  if (!/^\d{1,7}$/.test(text) || Number(text) < 1 || Number(text) > max) throw new Error(`${name} is not a number from 1 to ${max}`);
   return Number(text);
 }
 
@@ -134,7 +138,8 @@ export function readConfig(env: Env): ServiceConfig {
     registration,
     plan: readPlan(env['TWENTIDE_PLAN'], registration),
     smtp: readSmtp(env, origin),
-    open: readOpen(env['TWENTIDE_OPEN']?.trim()),
+    open: readCount(env, 'TWENTIDE_OPEN', MAX_OPEN),
+    emailsPerDay: readCount(env, 'TWENTIDE_EMAILS_PER_DAY', MAX_EMAILS),
     backupTo: readBackupTo(env['TWENTIDE_BACKUP_TO']?.trim()),
   };
 }

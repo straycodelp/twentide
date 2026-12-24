@@ -1,12 +1,11 @@
-# The service behind a Cloudflare Tunnel, which connects from here to Cloudflare: no port is published. In the tunnel's
-# settings the public hostname goes to http://service:8788.
-#   docker compose --env-file <file> up -d --wait
+# The service, behind a proxy on this machine that has the certificate of its address. With Caddy it is two lines:
+#   play.example.com {
+#     reverse_proxy 127.0.0.1:8788
+#   }
+# What it is told is in .env, beside this file: at least TWENTIDE_IMAGE, TWENTIDE_HOST and how emails go out.
+#   docker compose up -d --wait
+# With compose.cloudflare.yaml it is reached through a Cloudflare Tunnel instead, and no port is published.
 name: twentide
-
-# About 50 MB each, by size. The record of who came in is in the data.
-x-logging: &logging
-  driver: json-file
-  options: { max-size: 10m, max-file: "5" }
 
 services:
   service:
@@ -21,12 +20,15 @@ services:
     mem_limit: 4g
     # No swap: a campaign that takes too much ends, and does not slow the machine.
     memswap_limit: 4g
-    cpus: 1.5
+    # No more than the machine has.
+    cpus: ${TWENTIDE_CPUS:-1.5}
     # Threads count: about a dozen for each open campaign.
     pids_limit: 512
     stop_grace_period: 30s
     # Local sockets, and what SQLite writes while it shrinks a database.
     tmpfs: ["/tmp:size=512m,mode=1777"]
+    # For the proxy alone: what is published here is in clear.
+    ports: ["${TWENTIDE_AT:-127.0.0.1:8788}:8788"]
     volumes:
       # A folder of the machine, of user 1000 alone, where something deletes the volumes not in use.
       - ${TWENTIDE_STORE:-data}:/data
@@ -34,14 +36,18 @@ services:
       - ${TWENTIDE_SECRETS:-./secrets}:/secrets:ro
     environment:
       TWENTIDE_ORIGIN: https://${TWENTIDE_HOST:?}
-      # The tunnel alone is believed on who connects, and in the header that Cloudflare writes.
-      TWENTIDE_PROXIES: 172.31.250.2
-      TWENTIDE_CLIENT_HEADER: cf-connecting-ip
-      TWENTIDE_REGISTRATION: invite
+      # Who is believed on who connects: this machine, as the container sees it.
+      TWENTIDE_PROXIES: ${TWENTIDE_PROXIES:-172.31.250.1}
+      TWENTIDE_CLIENT_HEADER: ${TWENTIDE_CLIENT_HEADER:-x-forwarded-for}
+      # invite, or open: then TWENTIDE_PLAN says what an account may do.
+      TWENTIDE_REGISTRATION: ${TWENTIDE_REGISTRATION:-invite}
       TWENTIDE_PLAN: ${TWENTIDE_PLAN:-}
       TWENTIDE_OPEN: ${TWENTIDE_OPEN:-12}
-      TWENTIDE_BACKUP_TO: ${TWENTIDE_BACKUP_TO:?}
+      # Without it no backup of the service can be made.
+      TWENTIDE_BACKUP_TO: ${TWENTIDE_BACKUP_TO:-}
+      # smtp, or console: codes and links are then read with "docker compose logs".
       TWENTIDE_MAIL: ${TWENTIDE_MAIL:-smtp}
+      TWENTIDE_EMAILS_PER_DAY: ${TWENTIDE_EMAILS_PER_DAY:-}
       TWENTIDE_SMTP_HOST: ${TWENTIDE_SMTP_HOST:-}
       TWENTIDE_SMTP_PORT: ${TWENTIDE_SMTP_PORT:-587}
       TWENTIDE_SMTP_USER: ${TWENTIDE_SMTP_USER:-}
@@ -50,32 +56,10 @@ services:
     networks:
       edge:
         ipv4_address: 172.31.250.3
-    logging: *logging
-
-  tunnel:
-    image: cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
-    command: tunnel --no-autoupdate --metrics 127.0.0.1:2000 run --token-file /tunnel.token
-    restart: unless-stopped
-    depends_on: [service]
-    user: "1000:1000"
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
-    memswap_limit: 256m
-    cpus: 0.5
-    pids_limit: 128
-    volumes:
-      - ${TWENTIDE_SECRETS:-./secrets}/tunnel.token:/tunnel.token:ro
-    healthcheck:
-      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:2000", "ready"]
-      interval: 30s
-      timeout: 5s
-      start_period: 30s
-    networks:
-      edge:
-        ipv4_address: 172.31.250.2
-    logging: *logging
+    # About 50 MB, by size. The record of who came in is in the data.
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
 
 volumes:
   data:

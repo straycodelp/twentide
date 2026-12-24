@@ -1,5 +1,5 @@
-// Tries an image of the service as it will run: with deploy/compose.yaml, from two machines, behind what stands for the
-// tunnel: a proxy at its address that writes the header Cloudflare writes.
+// Tries an image of the service as it will run, with the files of deploy/: from two machines, behind what stands for the
+// tunnel, a proxy at its address that writes the header Cloudflare writes; then behind a proxy of this machine.
 //   node scripts/check-image.ts <image>
 // Everything it makes in Docker is named twentide-check, and is taken away at the end.
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
@@ -14,6 +14,8 @@ const NAME = 'twentide-check';
 const HOST = 'play.example';
 const TUNNEL_AT = '172.31.250.2';
 const TUNNEL_PORT = 8080;
+const ALONE_PORT = 18_788;
+const VISITOR = '198.51.100.7';
 const DEPLOY = join(import.meta.dirname, '../../../deploy');
 const PROGRAM = '/app/packages/server/dist/service.mjs';
 const FILES = [
@@ -31,9 +33,12 @@ const tidy = (...args: string[]): void => void spawnSync('docker', args, { stdio
 const once = (...args: string[]): string => docker('run', '--rm', image, ...args);
 const say = (text: string): void => void process.stdout.write(`${text}\n`);
 
+const ALONE = ['compose', '-p', NAME, '-f', join(DEPLOY, 'compose.yaml')];
+const TUNNELLED = [...ALONE, '-f', join(DEPLOY, 'compose.cloudflare.yaml')];
+let files = TUNNELLED;
 let environment: Record<string, string> = {};
 const compose = (...args: string[]): string =>
-  execFileSync('docker', ['compose', '-p', NAME, '-f', join(DEPLOY, 'compose.yaml'), ...args], { encoding: 'utf8', env: { ...process.env, ...environment }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  execFileSync('docker', [...files, ...args], { encoding: 'utf8', env: { ...process.env, ...environment }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const operator = (...args: string[]): string => compose('exec', '-T', 'service', 'node', PROGRAM, ...args);
 
 /** Runs `script` on a machine of its own that reaches the service through the tunnel, and returns what it prints. */
@@ -61,16 +66,16 @@ function clean(): void {
 }
 
 function checkFiles(): void {
-  const files = docker('run', '--rm', '--entrypoint', 'find', image ?? '', '/app', '-type', 'f').split('\n');
-  deepEqual(files.filter((file) => !FILES.some((known) => known.test(file))), [], 'files that do not belong in the image');
-  for (const known of FILES) ok(files.some((file) => known.test(file)), `the image has no ${known.source}`);
+  const found = docker('run', '--rm', '--entrypoint', 'find', image ?? '', '/app', '-type', 'f').split('\n');
+  deepEqual(found.filter((file) => !FILES.some((known) => known.test(file))), [], 'files that do not belong in the image');
+  for (const known of FILES) ok(found.some((file) => known.test(file)), `the image has no ${known.source}`);
   equal(docker('image', 'inspect', image ?? '', '--format', '{{.Config.User}}'), 'node');
-  say(`files: ${files.length}, each expected`);
+  say(`files: ${found.length}, each expected`);
 }
 
 /** The real one starts as it is told to, reads its token and refuses this one, which is none. */
 function checkTunnel(): void {
-  const { stderr } = spawnSync('docker', ['compose', '-p', NAME, '-f', join(DEPLOY, 'compose.yaml'), 'run', '--rm', '--no-deps', 'tunnel'], { encoding: 'utf8', env: { ...process.env, ...environment } });
+  const { stderr } = spawnSync('docker', [...TUNNELLED, 'run', '--rm', '--no-deps', 'tunnel'], { encoding: 'utf8', env: { ...process.env, ...environment } });
   match(stderr, /Provided Tunnel token is not valid/);
   say('the tunnel reads its token');
 }
@@ -172,6 +177,23 @@ function checkStop(): void {
   say(`stopped in ${((Date.now() - from) / 1000).toFixed(1)} s`);
 }
 
+/** Without the tunnel: on a port of this machine alone, whose proxy says who connects. */
+async function checkAlone(): Promise<void> {
+  tidy('rm', '-f', `${NAME}-tunnel`);
+  compose('down');
+  files = ALONE;
+  environment = { ...environment, TWENTIDE_AT: `127.0.0.1:${ALONE_PORT}`, TWENTIDE_BACKUP_TO: '', TWENTIDE_EMAILS_PER_DAY: '7' };
+  compose('up', '-d', '--wait');
+  const response = await fetch(`http://127.0.0.1:${ALONE_PORT}/api/sign-in/code`, {
+    method: 'POST',
+    headers: { origin: `https://${HOST}`, 'content-type': 'application/json', 'x-forwarded-for': VISITOR, 'cf-connecting-ip': '203.0.113.9' },
+    body: JSON.stringify({ request: 'x', code: 'x' }),
+  });
+  ok(response.status < 500, `the service answered ${response.status}`);
+  match(operator('log', 'action=wrongCode'), new RegExp(`from=${VISITOR.replaceAll('.', '\\.')}\\b`));
+  say('without the tunnel: reached on this machine, with the visitor its proxy names');
+}
+
 clean();
 try {
   checkFiles();
@@ -182,6 +204,7 @@ try {
   checkBackup(slug);
   checkFetch();
   checkStop();
+  await checkAlone();
 } catch (error) {
   process.stderr.write(spawnSync('docker', ['logs', '--tail', '20', `${NAME}-tunnel`], { encoding: 'utf8' }).stderr);
   process.stderr.write(spawnSync('docker', ['logs', '--tail', '20', `${NAME}-service-1`], { encoding: 'utf8' }).stderr);

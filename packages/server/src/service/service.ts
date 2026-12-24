@@ -35,7 +35,7 @@ const MB = 1024 * 1024;
 export type ServiceLimits = WorkerLimits & CampaignLimits & ClientLimits & CheckLimits & TransferLimits & {
   /** Attempts to sign in a minute from one address: emails asked for, codes and links tried. */
   readonly signInsPerMinute: number
-  /** Emails the service may send in a day. Those of the provider are counted by the month: 3,000. */
+  /** Emails the service may send in a day: under what its email provider allows, so that a flood does not use it up. */
   readonly emailsPerDay: number
   /** How often what is open is checked again: a DM's session may be over or the role gone, the plan changed. */
   readonly recheckMs: number

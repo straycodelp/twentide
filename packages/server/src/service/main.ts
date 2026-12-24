@@ -64,7 +64,7 @@ const postOf = (smtp: SmtpSettings | null): Post => (smtp ? smtpPost(smtp, readS
 
 /** The operator's commands on accounts. */
 async function onAccounts(command: 'invite' | 'link' | 'plan' | 'log', address: string | undefined, words: readonly string[]): Promise<void> {
-  const { dir, keyFile, origin, registration, plan } = readConfig(process.env);
+  const { dir, keyFile, origin, registration, plan, emailsPerDay } = readConfig(process.env);
   const every = command === 'log' || (command === 'plan' && address === undefined);
   const email = command === 'log' ? null : readEmail(address);
   if (email === null && !every) throw new Error(`"${address ?? ''}" is not an email address`);
@@ -79,7 +79,7 @@ async function onAccounts(command: 'invite' | 'link' | 'plan' | 'log', address: 
     if (email === null) return;
     const record = (action: 'invite' | 'operatorLink'): void => database.accounts.record({ action, account: database.accounts.invite(email).id, session: null, client: null });
     if (command === 'link') {
-      const signIns = database.signIns({ origin, registration, secret: accountsSecret(parseServiceKeys(readKeyFile(keyFile))), emailsPerDay: SERVICE_LIMITS.emailsPerDay });
+      const signIns = database.signIns({ origin, registration, secret: accountsSecret(parseServiceKeys(readKeyFile(keyFile))), emailsPerDay: emailsPerDay ?? SERVICE_LIMITS.emailsPerDay });
       const link = signInLink(origin, await signIns.operatorLink(email));
       record('operatorLink');
       return say(link);
@@ -132,7 +132,7 @@ async function restore(privateKeyFile: string | undefined): Promise<void> {
 
 async function run(): Promise<void> {
   errorsInLines();
-  const { dir, keyFile, origin, address, port, proxies, clientHeader, registration, plan, smtp, open, backupTo } = readConfig(process.env);
+  const { dir, keyFile, origin, address, port, proxies, clientHeader, registration, plan, smtp, open, emailsPerDay, backupTo } = readConfig(process.env);
   if (!existsSync(join(APP_DIR, 'index.html'))) throw new Error('the app is not built: npm run build -w @twentide/app');
   const keys = parseServiceKeys(readKeyFile(keyFile));
   mkdirSync(dir, { recursive: true });
@@ -151,7 +151,7 @@ async function run(): Promise<void> {
     mailer: post.send,
     mailWorks: post.works,
     worker: join(here, 'worker.mjs'),
-    limits: open === null ? {} : { open },
+    limits: { ...(open !== null && { open }), ...(emailsPerDay !== null && { emailsPerDay }) },
   });
   let stopping = false;
   const stop = (): void => {
