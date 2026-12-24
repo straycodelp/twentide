@@ -370,7 +370,7 @@ export function CombatPanel(props: Props) {
   const rollMany = (): void => toRoll.forEach((f) => send('setInitiative', { combat: fight.id, combatant: f.id, roll: rollArgs(f, bonuses[f.id]) }));
   return (
     <div className="fight flex flex-col gap-4">
-      {fight.name && <p className="fight-name m-0 font-serif text-xl font-semibold break-words text-muted-foreground">{fight.name}</p>}
+      {fight.name && <p className="fight-name m-0 font-serif text-xl font-semibold wrap-break-word text-muted-foreground">{fight.name}</p>}
       <div className="fight-head flex flex-wrap items-center justify-between gap-3">
         {rolling ? (
           <h2 className="m-0 font-serif text-3xl leading-tight font-semibold">{t('fight.rolling')}</h2>
@@ -380,7 +380,7 @@ export function CombatPanel(props: Props) {
               <span className="font-sans text-xs font-normal text-muted-foreground">{t('fight.roundLabel')}</span>{' '}
               <span className="font-serif text-2xl leading-tight font-semibold tabular-nums">{fight.round}</span>
             </h2>
-            <p className="m-0 min-w-0 font-serif text-xl leading-tight font-semibold break-words">{t('fight.turnOf', { name: current?.name ?? t('fight.someone') })}</p>
+            <p className="m-0 min-w-0 font-serif text-xl leading-tight font-semibold wrap-break-word">{t('fight.turnOf', { name: current?.name ?? t('fight.someone') })}</p>
           </div>
         )}
         {isDm && (

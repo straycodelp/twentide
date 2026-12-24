@@ -23,7 +23,7 @@ export function CampaignCard({ name, dm = false, about, disabled = false, onOpen
             aria-label={t('web.campaigns.openOf', { name })}
             disabled={disabled}
             onClick={onOpen}
-            className="min-h-0 border-0 bg-transparent p-0 text-left font-[inherit] break-words text-foreground after:absolute after:inset-0 after:rounded-lg"
+            className="min-h-0 border-0 bg-transparent p-0 text-left font-[inherit] wrap-break-word text-foreground after:absolute after:inset-0 after:rounded-lg"
           >
             {name}
           </button>
@@ -33,7 +33,7 @@ export function CampaignCard({ name, dm = false, about, disabled = false, onOpen
         </Badge>
       </div>
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-        <p className="m-0 min-w-0 text-sm break-words text-muted-foreground">{about}</p>
+        <p className="m-0 min-w-0 text-sm wrap-break-word text-muted-foreground">{about}</p>
         {children && <div className="relative flex flex-wrap gap-2">{children}</div>}
       </div>
     </li>

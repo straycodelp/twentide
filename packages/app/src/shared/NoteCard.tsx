@@ -17,8 +17,8 @@ export function NoteCard({ note, children }: {
   return (
     <Panel className="note flex flex-col gap-2 p-5">
       <p className="m-0 text-sm text-muted-foreground">{dayText(note.date, locale)}</p>
-      <h3 className="m-0 font-serif text-2xl font-semibold break-words">{note.title}</h3>
-      {note.text !== '' && <p className={cn('m-0 max-w-prose leading-relaxed break-words whitespace-pre-wrap', long && !whole && 'line-clamp-6')}>{note.text}</p>}
+      <h3 className="m-0 font-serif text-2xl font-semibold wrap-break-word">{note.title}</h3>
+      {note.text !== '' && <p className={cn('m-0 max-w-prose leading-relaxed wrap-break-word whitespace-pre-wrap', long && !whole && 'line-clamp-6')}>{note.text}</p>}
       {long && (
         <Btn size="sm" variant="ghost" className="-ml-3 self-start" aria-expanded={whole} onClick={() => setWhole(!whole)}>
           {t(whole ? 'journal.less' : 'journal.whole')}

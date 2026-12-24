@@ -37,7 +37,7 @@ export function History({ view, session }: { readonly view: PlayerView, readonly
               <li key={keyOf(e)} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-3 last:border-b-0">
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">{commandLabel(t, e.type)}</span>
-                  <span className="block text-sm break-words text-muted-foreground">{entryText(t, content, view, e, locale)}</span>
+                  <span className="block text-sm wrap-break-word text-muted-foreground">{entryText(t, content, view, e, locale)}</span>
                   <span className="block text-sm text-muted-foreground tabular-nums">{[view.members[e.author]?.name, timeText(e.time, locale)].filter(Boolean).join(' · ')}</span>
                 </span>
                 {e.status !== 'accepted' && <Badge tone={e.status === 'rejected' ? 'error' : 'pending'}>{t(`status.${e.status}`)}</Badge>}

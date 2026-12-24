@@ -45,7 +45,7 @@ function Card({ encounter, live, busy, run, onEdit, onLaunch, onFight }: {
   return (
     <Panel className="encounter flex flex-col gap-3 p-5">
       <div className="flex items-start justify-between gap-2">
-        <h3 className="m-0 min-w-0 font-serif text-2xl font-semibold break-words">{encounter.name}</h3>
+        <h3 className="m-0 min-w-0 font-serif text-2xl font-semibold wrap-break-word">{encounter.name}</h3>
         {live ? <Badge tone="success">{t('enc.live')}</Badge> : encounter.concluded && <Badge>{t('enc.concluded')}</Badge>}
       </div>
       {encounter.monsters.length === 0 ? (

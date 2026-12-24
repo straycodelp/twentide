@@ -27,7 +27,7 @@ export function DeleteAccount({ email, campaigns, onChanged }: Pick<Account, 'em
           details={
             <>
               {names !== '' && <Warning>{t('web.delete.campaigns', { names })}</Warning>}
-              <label className="m-0 flex flex-col gap-1 break-words">
+              <label className="m-0 flex flex-col gap-1 wrap-break-word">
                 {t('web.delete.type', { email })}
                 {/* The button that confirms waits for this, and cannot take the focus. */}
                 <input ref={(input) => input?.setAttribute('autofocus', '')} type="email" autoComplete="off" value={typed} onChange={(e) => setTyped(e.target.value)} />

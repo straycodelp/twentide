@@ -179,7 +179,7 @@ function Result({ entry, open, onToggle, onSee }: { readonly entry: Indexed | Ow
         </span>
         {!isOwn(entry) && <Badge>{t(`search.kind.${entry.kind}` as MessageKey)}</Badge>}
       </button>
-      {open && !leaves && (isOwn(entry) ? <p className="m-0 border-t border-border p-3 text-sm leading-relaxed break-words whitespace-pre-wrap">{entry.body || t('search.noText')}</p> : <Found id={entry.id} onSee={onSee} />)}
+      {open && !leaves && (isOwn(entry) ? <p className="m-0 border-t border-border p-3 text-sm leading-relaxed wrap-break-word whitespace-pre-wrap">{entry.body || t('search.noText')}</p> : <Found id={entry.id} onSee={onSee} />)}
     </li>
   );
 }

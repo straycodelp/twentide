@@ -32,8 +32,8 @@ export function Sessions({ sessions, onChanged }: { readonly sessions: readonly 
           {sessions.map((s) => (
             <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3 last:border-b-0 last:pb-0">
               <span className="min-w-0">
-                <span className="block font-medium break-words">{nameOf(s)}</span>
-                <span className="block text-sm break-words text-muted-foreground">
+                <span className="block font-medium wrap-break-word">{nameOf(s)}</span>
+                <span className="block text-sm wrap-break-word text-muted-foreground">
                   {t(s.from === null ? 'web.sessions.signedIn' : 'web.sessions.signedInFrom', { date: new Date(s.created).toLocaleString(locale), address: s.from ?? '' })}
                 </span>
                 <span className="block text-sm text-muted-foreground">{t('web.sessions.used', { date: new Date(s.used).toLocaleString(locale) })}</span>

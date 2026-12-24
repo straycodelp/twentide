@@ -27,7 +27,7 @@ function Row({ character, missing, picked, onPick }: { readonly character: Carri
       {missing.length > 0 && (
         <Warning>
           {t('dm.import.missing')}
-          <span className="block text-sm break-words opacity-80">{missing.join(', ')}</span>
+          <span className="block text-sm wrap-break-word opacity-80">{missing.join(', ')}</span>
         </Warning>
       )}
     </li>
