@@ -20,8 +20,9 @@ export const MAX_RETRY_MS = 60_000;
 /** A process that lived this long did not fail at opening: the count of failures starts again. */
 const STEADY_MS = 60_000;
 
-/** `failing`: it did not open, or its process ended, a moment ago. `full`: no room for one more. */
-export type Refusal = 'failing' | 'full' | 'stopping';
+/** `failing`: it did not open, or its process ended, a moment ago. `full`: no room for one more. `tooManyOpen`: the others of its account hold all
+ * the places it has. */
+export type Refusal = 'failing' | 'full' | 'tooManyOpen' | 'stopping';
 
 export class CampaignRefused extends Error {
   override readonly name = 'CampaignRefused';
@@ -150,13 +151,23 @@ export class Campaigns {
       }
       if (!asDm && (this.#failures.get(slug)?.until ?? 0) > Date.now()) throw new CampaignRefused('failing');
       const open = [...this.#entries.values()];
-      const own = maker === null ? [] : open.filter((e) => e.maker === maker);
+      const own = this.#ownOf(maker);
       const ownFull = own.length >= this.#limits.openPerAccount;
       if (!ownFull && open.length < this.#limits.open) return use(this.#add(slug, create, maker));
       const idle = longestIdle(ownFull ? own : open);
-      if (!idle) throw new CampaignRefused('full');
+      if (!idle) throw new CampaignRefused(ownFull ? 'tooManyOpen' : 'full');
       await this.#close(idle);
     }
+  }
+
+  /** Whether it is closed, and would not open now since the others of its account are in use. */
+  isCrowdedOut(slug: string): boolean {
+    const own = this.#ownOf(this.#makerOf(slug));
+    return !this.#entries.has(slug) && own.length >= this.#limits.openPerAccount && !longestIdle(own);
+  }
+
+  #ownOf(maker: string | null): Entry[] {
+    return maker === null ? [] : [...this.#entries.values()].filter((e) => e.maker === maker);
   }
 
   #add(slug: string, create: NewCampaign | null, maker: string | null): Entry {

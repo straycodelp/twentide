@@ -47,6 +47,8 @@ export interface ApiOptions {
   readonly planUse: (account: string) => PlanUse
   /** Deletes what is due by now; resolves once it is gone. */
   readonly deleteDue: () => Promise<void>
+  /** Whether the campaign would not open now, since the others of its account are in use. */
+  readonly isCrowdedOut: (slug: string) => boolean
   /** The session is over: what it holds open must end. */
   readonly closed: (session: string) => void
 }
@@ -254,7 +256,7 @@ export class Api {
     const { database } = this.#options;
     return {
       email: account.email,
-      campaigns: database.campaignsOf(account.id),
+      campaigns: database.campaignsOf(account.id).map((c) => ({ ...c, crowdedOut: this.#options.isCrowdedOut(c.slug) })),
       playing: database.players.campaignsOf(account.id),
       unlinked: database.players.unlinkedFrom(account.id),
       plan: this.#planOf(account.id),

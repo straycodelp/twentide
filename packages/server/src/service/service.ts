@@ -204,6 +204,7 @@ export class Service {
         this.#deleteDue();
         return this.#clearDeleted();
       },
+      isCrowdedOut: (slug) => this.#campaigns.isCrowdedOut(slug),
       closed: (session) => this.#endDms((dm) => dm.session === session),
     });
     this.#imports = new Imports({ folder: join(options.dir, 'imports'), worker: options.worker, keys: options.keys, packs: options.packs, code: options.code, limits });

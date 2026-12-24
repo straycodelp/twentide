@@ -8,6 +8,8 @@ export interface Campaign {
   readonly created: string
   /** A new device of a player's account enters without asking the DM. */
   readonly admitsKnown: boolean
+  /** It would not open now: the others of its account that are in use take every place. */
+  readonly crowdedOut: boolean
   /** When it is to be deleted; null when it is not. */
   readonly deletion: number | null
 }
@@ -70,7 +72,7 @@ export class ApiError extends Error {
 }
 
 /** The refusals a page has words for; the rest is a failure. */
-const KNOWN = ['email', 'tooMany', 'wrong', 'signedOut', 'full', 'campaigns', 'space', 'lapsed', 'name', 'dmName', 'backup'] as const;
+const KNOWN = ['email', 'tooMany', 'wrong', 'signedOut', 'full', 'tooManyOpen', 'campaigns', 'space', 'lapsed', 'name', 'dmName', 'backup'] as const;
 export type Problem = (typeof KNOWN)[number] | 'failed' | 'unreachable';
 
 export function problemOf(failure: unknown): Problem {

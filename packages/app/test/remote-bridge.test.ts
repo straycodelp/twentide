@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { DATABASE_FILE, ServiceDatabase, SESSION_COOKIE } from '../../server/src/service/index.ts';
-import { RemoteBridge, type RemoteSocket, type Standing } from '../src/dm/remote-bridge.ts';
+import { RemoteBridge, type RemoteSocket, type RemoteStatus, type Standing } from '../src/dm/remote-bridge.ts';
 import { newCharacter, newOperation, online, ORIGIN, settled, TestService, type Device, type Dm } from './service-dm.ts';
 
 let running: TestService;
@@ -237,6 +237,18 @@ describe('a connection that is refused', () => {
       await new Promise((done) => setTimeout(done, 30));
       expect(made()).toBe(1);
     }
+  });
+
+  it('is tried again, and says so all along, while the others of the account hold every place', async () => {
+    const seen: RemoteStatus[] = [];
+    let standing: Standing = 'crowdedOut';
+    const { bridge, made } = refused(async () => standing);
+    bridge.onStatus((status) => void seen.push(status));
+    await vi.waitFor(() => expect(made()).toBeGreaterThan(3));
+    expect(seen).toEqual(['offline', 'crowdedOut']);
+    standing = 'dm';
+    await vi.waitFor(() => expect(bridge.status).toBe('offline'));
+    bridge.stop();
   });
 
   it('is tried again when the server does not say who this is', async () => {

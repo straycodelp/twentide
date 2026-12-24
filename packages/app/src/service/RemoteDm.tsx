@@ -17,7 +17,9 @@ const connect = (): WebSocket => new WebSocket(new URL('dm', tableUrl(location.h
 async function standingAt(slug: string): Promise<Standing> {
   const account = await getAccount();
   if (!account) return 'signedOut';
-  return account.campaigns.some((c) => c.slug === slug) ? 'dm' : 'notYours';
+  const campaign = account.campaigns.find((c) => c.slug === slug);
+  if (!campaign) return 'notYours';
+  return campaign.crowdedOut ? 'crowdedOut' : 'dm';
 }
 
 function useBridge(slug: string, open: boolean): { readonly bridge: RemoteBridge | null, readonly status: RemoteStatus } {
@@ -65,9 +67,9 @@ export function RemoteDm({ slug }: { readonly slug: string }) {
   if (!bridge || !server) return <Status>{t('web.dm.connecting')}</Status>;
   return (
     <>
-      {status === 'offline' && (
+      {(status === 'offline' || status === 'crowdedOut') && (
         <p className="connection sticky top-0 z-30 m-0 border-b border-pending/50 bg-popover px-4 py-2 text-center text-sm shadow-md shadow-black/20" role="status">
-          {t('web.dm.offline')}
+          {t(status === 'offline' ? 'web.dm.offline' : 'web.dm.crowdedOut')}
         </p>
       )}
       <DmApp bridge={bridge} server={server} />

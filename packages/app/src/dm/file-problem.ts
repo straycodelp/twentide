@@ -1,7 +1,7 @@
 // What went wrong with a file, in words: a server names the problem, the PC program says it itself.
 import { useI18n } from '../i18n/index.ts';
 
-const KNOWN = ['tooBig', 'tooHeavy', 'notBackup', 'busy', 'signedOut', 'full', 'campaigns', 'space', 'lapsed', 'unreachable'] as const;
+const KNOWN = ['tooBig', 'tooHeavy', 'notBackup', 'busy', 'signedOut', 'full', 'tooManyOpen', 'campaigns', 'space', 'lapsed', 'unreachable'] as const;
 export type FileProblem = (typeof KNOWN)[number] | 'failed';
 
 export class FileRefused extends Error {

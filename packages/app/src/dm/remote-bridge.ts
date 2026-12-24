@@ -14,10 +14,11 @@ const MAX_SENDS = 5;
 /** The codes of a connection closed over what it was sent: not a call, and too big. */
 const NOT_TAKEN: ReadonlySet<number> = new Set([1008, 1009]);
 
-/** `signedOut`: the session is over, and only signing in again helps. `notYours`: the account is not the DM of the campaign any more. */
-export type RemoteStatus = 'connecting' | 'online' | 'offline' | 'signedOut' | 'notYours';
+/** `signedOut`: the session is over, and only signing in again helps. `notYours`: the account is not the DM of the campaign any more.
+ * `crowdedOut`: as many campaigns of the account as may be open are in use; it is tried again until one is not. */
+export type RemoteStatus = 'connecting' | 'online' | 'offline' | 'crowdedOut' | 'signedOut' | 'notYours';
 /** Who this browser is to the campaign, as the service says. */
-export type Standing = 'dm' | 'signedOut' | 'notYours';
+export type Standing = 'dm' | 'crowdedOut' | 'signedOut' | 'notYours';
 
 /** What this needs of a browser's WebSocket. */
 export type RemoteSocket = Pick<WebSocket, 'send' | 'close' | 'addEventListener'>;
@@ -208,10 +209,12 @@ export class RemoteBridge implements DeskBridge {
     if (this.#socket !== socket) return;
     this.#socket = null;
     clearTimeout(this.#silence);
-    this.#tell('offline');
+    // Said until it is known again: each try would change what the DM reads.
+    if (this.#status !== 'crowdedOut') this.#tell('offline');
     const standing = opened ? 'dm' : await this.#standing();
     if (this.#stopped) return;
-    if (standing !== 'dm') return this.#end(standing);
+    if (standing === 'signedOut' || standing === 'notYours') return this.#end(standing);
+    this.#tell(standing === 'dm' ? 'offline' : standing);
     this.#timer = setTimeout(() => this.#connect(), this.#delay);
     this.#delay = Math.min(RETRY_MAX_MS, this.#delay * 2);
   }

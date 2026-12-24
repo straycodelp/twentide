@@ -125,12 +125,13 @@ describe('the open campaigns', () => {
     other.release();
     const first = await all.hold('a1');
     await all.hold('a2');
-    await expect(all.hold('a3')).rejects.toMatchObject({ refusal: 'full' });
+    await expect(all.hold('a3')).rejects.toMatchObject({ refusal: 'tooManyOpen' });
+    expect(['a1', 'a3', 'b2', '-1'].map((slug) => all.isCrowdedOut(slug))).toEqual([false, true, false, false]);
     // One being made is not recorded yet: who asks for it is told.
-    await expect(all.hold('new', { create: { name: 'New', dmName: 'Sam' }, maker: 'a' })).rejects.toMatchObject({ refusal: 'full' });
+    await expect(all.hold('new', { create: { name: 'New', dmName: 'Sam' }, maker: 'a' })).rejects.toMatchObject({ refusal: 'tooManyOpen' });
     await all.hold('a1');
     first.release();
-    await expect(all.hold('a3')).rejects.toMatchObject({ refusal: 'full' });
+    await expect(all.hold('a3')).rejects.toMatchObject({ refusal: 'tooManyOpen' });
     // Those of nobody are not counted, and the others have their own.
     for (const slug of ['-1', '-2', '-3', 'b2']) await all.hold(slug);
     expect([...all.running.keys()]).toEqual(['b1', 'a1', 'a2', '-1', '-2', '-3', 'b2']);
@@ -142,6 +143,8 @@ describe('the open campaigns', () => {
     await vi.advanceTimersByTimeAsync(10);
     (await all.hold('a1')).release();
     await all.hold('a2');
+    // The unused one gives its place.
+    expect(all.isCrowdedOut('a3')).toBe(false);
     await all.hold('new', { create: { name: 'New', dmName: 'Sam' }, maker: 'a' });
     expect([...all.running.keys()]).toEqual(['b1', 'a2', 'new']);
   });

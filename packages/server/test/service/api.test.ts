@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, API_PATH } from '../../src/service/api.ts';
+import { CampaignRefused } from '../../src/service/campaigns.ts';
 import { SERVICE_LIMITS, ServiceDatabase, SESSION_COOKIE, NO_LIMITS, PlanRefused, DELETION_WAIT_MS, type DeletionMail, type PlanUse, type SignInMail } from '../../src/service/index.ts';
 import { ASKED_PER_DAY, ASKED_PER_DAY_BY_ALL, ASKED_PER_HOUR, ASKED_PER_HOUR_BY_ALL, WRONG_PER_DAY } from '../../src/service/sign-in.ts';
 
@@ -49,7 +50,7 @@ beforeEach(async () => {
   const api = new Api({ database, signIns, origin: ORIGIN, mailer: async (mail) => {
     if (lost) throw lost;
     sent.push(mail);
-  }, mailDeletion: async (mail) => void deletions.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, mayChange: () => changes-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, deleteDue, closed });
+  }, mailDeletion: async (mail) => void deletions.push(mail), clientOf: ({ headers }) => String(headers[CLIENT] ?? '203.0.113.7'), mayTry: () => tries-- > 0, mayChange: () => changes-- > 0, create, importBackup: async () => ({ slug: 'imported', again: false }), invitation, planUse, deleteDue, isCrowdedOut: (slug) => slug === 'waits', closed });
   server = createServer((request, response) => void api.answer(request, response, (request.url ?? '').slice(API_PATH.length)));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
 });
@@ -417,6 +418,16 @@ it('lets an account change some things a minute, and always sign out or close a 
   expect((await call('POST', 'sign-out', {}, second)).status).toBe(200);
   expect((await call('POST', 'sessions/close', { others: true }, first)).status).toBe(200);
   expect((await call('GET', 'account', undefined, third)).status).toBe(401);
+});
+
+it('says which campaigns cannot open for the others of their account, and why one is not made', async () => {
+  const session = await signIn();
+  const account = database.accounts.find(SAM)?.id ?? '';
+  for (const slug of ['opens', 'waits']) database.addCampaign(slug, slug, new Date(), { account, operation: slug });
+  const { campaigns } = (await call('GET', 'account', undefined, session)).body as { campaigns: { slug: string, crowdedOut: boolean }[] };
+  expect(Object.fromEntries(campaigns.map((c) => [c.slug, c.crowdedOut]))).toEqual({ opens: false, waits: true });
+  create.mockRejectedValue(new CampaignRefused('tooManyOpen'));
+  expect(await call('POST', 'campaigns', { operation: OPERATION, name: 'One', dmName: 'Sam' }, session)).toMatchObject({ status: 503, body: { error: 'tooManyOpen' } });
 });
 
 it('records a campaign once, also when the same request comes again', async () => {

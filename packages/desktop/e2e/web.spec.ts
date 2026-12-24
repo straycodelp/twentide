@@ -217,7 +217,7 @@ test('web: a plan says what it gives, stops at its limits, and once it has ended
   }).toPass();
 
   await page.goto(new URL('/campaigns', table).href);
-  await expect(page.getByText(either('This account has as many campaigns as it may.', 'Questo account ha già il numero massimo di campagne.'))).toBeVisible();
+  await expect(page.getByText(/^(This account has as many campaigns as it may|Questo account ha già il numero massimo di campagne)\. /)).toBeVisible();
   await expect(page.getByText(either('New campaign', 'Nuova campagna'))).toHaveCount(0);
   await shot('web-plan');
   await page.goto(new URL('/account', table).href);
@@ -235,4 +235,28 @@ test('web: a plan says what it gives, stops at its limits, and once it has ended
   await page.getByRole('tab', { name: either('Backups', 'Backup') }).click();
   await expect(page.getByRole('button', { name: either('Save a backup…', 'Salva un backup…') })).toBeVisible();
   await expect(page.getByText(either('Restore', 'Ripristino'))).toHaveCount(0);
+});
+
+test('web: a campaign that the others of the account leave no place for says so, and opens once one is closed', async ({ program }) => {
+  const { page, shot } = program;
+  const slugs = await page.evaluate(async () => {
+    const made: string[] = [];
+    for (const operation of ['A', 'B', 'C', 'D']) {
+      const response = await fetch('/api/campaigns', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation: operation.repeat(22), name: operation, dmName: 'Sam' }) });
+      made.push(((await response.json()) as { slug: string }).slug);
+    }
+    return made;
+  });
+  const at = (slug = ''): string => new URL(`/c/${slug}/?dm`, page.url()).href;
+  const [last, first, ...others] = slugs;
+  for (const slug of others) await expect((await openPlayer(program, at(slug), 'persist:dm')).locator('.shell')).toBeVisible();
+  await page.goto(at(first));
+  await expect(page.locator('.shell')).toBeVisible();
+  // In a window of its own: a refused connection is an error in the console.
+  const crowded = await openPlayer(program, at(last), 'persist:dm');
+  await expect(crowded.getByRole('status').filter({ hasText: /^(As many campaigns of this account|Sono già in uso tutte le campagne)/ })).toBeVisible();
+  await shot('web-crowded-out', crowded);
+  await page.goto(new URL('/campaigns', page.url()).href);
+  await expect(crowded.locator('.shell')).toBeVisible({ timeout: 20_000 });
+  await expect(crowded.locator('.connection')).toHaveCount(0);
 });
