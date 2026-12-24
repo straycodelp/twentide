@@ -67,7 +67,7 @@ The program reads the content of the file, not its name. By convention it is `<i
 
 **Ids** are `pack:kind/slug`, such as `srd52:spell/fireball`: the id of the pack, the entry's `kind`, and a slug of lowercase
 letters, digits and hyphens. Those of the SRD are in [`srd/ids.snapshot.txt`](srd/ids.snapshot.txt), and
-[its pack](srd/srd52-5.2.1-twentide.16.twentide.json) has an example of nearly everything: look for an entry like yours.
+[its pack](srd/srd52-5.2.1-twentide.17.twentide.json) has an example of nearly everything: look for an entry like yours.
 
 **Unknown fields are errors**, everywhere but in the keys of `text`.
 

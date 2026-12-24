@@ -11,6 +11,6 @@ export const SRD_OPTIONS: SrdOptions = {
   notice:
     'The material was modified: it was converted to structured data, and some texts were split or corrected. ' +
     'The structured data is derived from 5e-bits/5e-srd-api (MIT License) through Heroquill by Mystikal91 ' +
-    '(MIT License); names, prices and weights of mounts and vehicles come from open5e. The Italian texts come from the Italian locale of Heroquill, which its documentation ' +
+    '(MIT License); names, prices and weights of mounts and vehicles come from open5e (MIT License, Copyright (c) 2018 Ean Moody). The Italian texts come from the Italian locale of Heroquill, which its documentation ' +
     'describes as the official translations of the SRD, under the same license.',
 };

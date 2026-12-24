@@ -28,7 +28,7 @@ const otherLicences = (): Plugin => ({
       const { version, license } = JSON.parse(read('package.json')) as { version: string; license: string };
       appendFileSync(new URL(`dist/${LICENCES}`, import.meta.url), `\n## ${name} - ${version} (${license})\n\n${read('LICENSE').trim()}\n`);
     }
-    for (const [name, file] of [['srd-rules-engine', 'LICENSE'], ['5e-database', 'licenses/5e-database.txt']] as const) {
+    for (const [name, file] of [['srd-rules-engine', 'LICENSE'], ['5e-database', 'licenses/5e-database.txt'], ['open5e-api', 'licenses/open5e.txt']] as const) {
       const text = readFileSync(new URL(`../../vendor/srd-rules-engine/${file}`, import.meta.url), 'utf8');
       appendFileSync(new URL(`dist/${LICENCES}`, import.meta.url), `\n## ${name} (MIT)\n\n${text.trim()}\n`);
     }
