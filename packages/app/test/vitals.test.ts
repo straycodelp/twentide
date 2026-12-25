@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Character, CharacterSummary, DerivedSheet } from '@twentide/core';
-import { characterVitals, summaryVitals } from '../src/shared/vitals.ts';
+import { characterVitals, effectNames, summaryVitals } from '../src/shared/vitals.ts';
 
-const character = (hp: object) => ({ hp: { damage: 0, temp: 0, bonusMax: 0, ...hp }, deathSaves: { successes: 0, failures: 0 }, conditions: { 'srd52:condition/prone': {} } }) as unknown as Character;
+const character = (hp: object) => ({ hp: { damage: 0, temp: 0, bonusMax: 0, ...hp }, deathSaves: { successes: 0, failures: 0 }, conditions: { 'srd52:condition/prone': {} }, effects: {} }) as unknown as Character;
 const sheet = { hitPoints: { max: 30 }, armorClass: 17 } as unknown as DerivedSheet;
 
 describe('the numbers of a character in the order', () => {
   it('counts the hit points left of the maximum with its bonus, and the temporary ones apart', () => {
-    expect(characterVitals(character({ damage: 12, temp: 5, bonusMax: 10 }), sheet)).toEqual({ ac: 17, hp: { left: 28, max: 40, temp: 5 }, conditions: ['srd52:condition/prone'] });
+    expect(characterVitals(character({ damage: 12, temp: 5, bonusMax: 10 }), sheet)).toEqual({ ac: 17, hp: { left: 28, max: 40, temp: 5 }, conditions: ['srd52:condition/prone'], effects: [] });
   });
 
   it('never goes below zero', () => {
@@ -23,7 +23,14 @@ describe('the numbers of a character in the order', () => {
   });
 
   it('keeps the conditions when the sheet cannot be derived', () => {
-    expect(characterVitals(character({}), null)).toEqual({ conditions: ['srd52:condition/prone'] });
+    expect(characterVitals(character({}), null)).toEqual({ conditions: ['srd52:condition/prone'], effects: [] });
+  });
+
+  it('names the effects, of a character known whole and of another player, each once', () => {
+    const effects = { a: { source: { kind: 'entry', entry: 'srd52:spell/bless' } }, b: { source: { kind: 'entry', entry: 'srd52:spell/bless' } }, c: { source: { kind: 'custom', name: 'Hexed' } } };
+    const sources = characterVitals({ ...character({}), effects } as unknown as Character, sheet).effects ?? [];
+    expect(summaryVitals({ effects: sources } as unknown as CharacterSummary).effects).toEqual(sources);
+    expect(effectNames(sources, () => 'Bless')).toEqual(['Bless', 'Hexed']);
   });
 
   it('shows of another player only what the summary holds', () => {

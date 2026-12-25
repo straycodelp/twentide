@@ -2,6 +2,7 @@ import { Sparkle, Sparkles } from 'lucide-react';
 import { experienceOf, levelsDue, type Character, type DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
+import { effectNames, effectSources } from '../shared/vitals.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, Bar } from '../ui/kit.tsx';
 import { Emblem } from '../ui/mark.tsx';
@@ -44,8 +45,8 @@ export function PartyCard({ character, sheet, player, experience = false, onOpen
   const left = sheet ? slotsLeft(character, sheet) : null;
   const conditions = Object.keys(character.conditions);
   const concentration = character.concentration ? nameOf(character.concentration.spell, locale) : null;
-  // What else is on the character: forms of a feature, spells held by someone else, rulings; each name once.
-  const on = [...new Set(Object.values(character.effects).map((e) => (e.source.kind === 'custom' ? e.source.name : nameOf(e.source.entry, locale))))].filter((name) => name !== concentration);
+  // The spell it concentrates on has a line of its own.
+  const on = effectNames(effectSources(character.effects), (id) => nameOf(id, locale)).filter((name) => name !== concentration);
   const due = experience && levelsDue(character) > 0;
   const line = [character.classes.map((c) => `${nameOf(c.class, locale)} ${c.levels}`).join(' / '), experience ? t('xp.total', { total: experienceOf(character) }) : null, player].filter(Boolean).join(' · ');
   return (

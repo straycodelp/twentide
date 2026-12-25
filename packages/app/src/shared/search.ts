@@ -3,7 +3,7 @@
 import { inLanguage, type Content } from '../content.ts';
 import { LOCALES, type Locale } from '../i18n/index.ts';
 
-export const GROUPS = ['rule', 'spell', 'class', 'feature', 'feat', 'origin', 'item'] as const;
+export const GROUPS = ['rule', 'spell', 'class', 'feature', 'feat', 'origin', 'item', 'monster'] as const;
 export type Group = (typeof GROUPS)[number];
 /** What the campaign itself has to find, listed before the content. */
 export const OWN_GROUPS = ['character', 'journal'] as const;
@@ -18,11 +18,12 @@ export const KINDS: Readonly<Record<Group, readonly string[]>> = {
   feat: ['feat'],
   origin: ['species', 'subspecies', 'background'],
   item: ['item'],
+  // A player is offered none: see the content's `idsOfKind`.
+  monster: ['monster'],
 };
 
 /** The kinds never searched, each with why. */
 export const UNSEARCHED: Readonly<Record<string, string>> = {
-  monster: 'there is no screen yet to read a stat block on',
   proficiency: 'only a name, which a skill or an item already has',
   reserve: 'a counter of points, told by the feature that fills it',
   sound: 'nothing to read',

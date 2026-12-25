@@ -75,7 +75,7 @@ export interface Content {
   readonly entry: (id: string) => PackEntry | null
   /** The entry's description in `locale`, else in another language; empty when it has none. */
   readonly descOf: (id: string, locale: Locale) => string
-  /** The entries offered in pickers; a player is never offered a DM-only one. */
+  /** The entries offered in pickers; a player is never offered a DM-only one, nor any monster. */
   readonly idsOfKind: (kind: string) => string[]
   readonly parentOf: (id: string) => string | null
   /** The class and level that give a class feature; null for anything else. */
@@ -133,7 +133,9 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
       return (entry && inLanguage(entry.text, locale, (text) => text.desc)) ?? '';
     },
     idsOfKind: (kind) =>
-      Object.keys(entries).filter((id) => entries[id]?.kind === kind && !(options.player === true && entries[id]?.visibility === 'dm')),
+      options.player === true && kind === 'monster'
+        ? []
+        : Object.keys(entries).filter((id) => entries[id]?.kind === kind && !(options.player === true && entries[id]?.visibility === 'dm')),
     parentOf: (id) => entryOf(id)?.parent ?? null,
     featureOrigin: (id) => {
       const entry = entryOf(id);

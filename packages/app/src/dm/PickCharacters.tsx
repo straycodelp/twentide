@@ -15,6 +15,7 @@ export function PickCharacters({ characters, picked, toggle }: ReturnType<typeof
   return (
     <fieldset className="m-0 border-0 p-0">
       <legend className="mb-1 p-0 font-serif text-lg font-semibold text-foreground">{t('fight.who')}</legend>
+      {characters.length === 0 && <p className="m-0 text-muted-foreground">{t('fight.noCharacters')}</p>}
       {characters.map((c) => (
         <label key={c.id} className="m-0 flex min-h-11 flex-row items-center gap-2 text-base text-foreground">
           <input type="checkbox" className="size-5 min-h-0 accent-primary" checked={picked.includes(c.id)} onChange={(e) => toggle(c.id, e.target.checked)} />

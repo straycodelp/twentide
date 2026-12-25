@@ -1,9 +1,10 @@
 // The initiative order and its turns, as the DM and the players see it.
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
-import { bandOf, type Arms, type Band, type CharacterId, type CombatantId, type Initiative, type Life, type Reveal } from '@twentide/core';
-import { ChevronRight, Eye, EyeOff, GripVertical, Trash2 } from 'lucide-react';
+import { bandOf, type Arms, type Band, type CharacterId, type CharacterSummary, type CombatantId, type Initiative, type Life, type Reveal } from '@twentide/core';
+import { BookOpen, ChevronRight, Eye, EyeOff, GripVertical, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
+import { effectNames } from './vitals.ts';
 import { motionOff } from '../theme/appearance.tsx';
 import { cn } from '../ui/cn.ts';
 import { Badge, Btn, IconBtn, Panel } from '../ui/kit.tsx';
@@ -33,6 +34,8 @@ export interface Fighter {
   readonly down?: boolean | undefined
   /** A monster's from `name` up; a character's as far as the viewer may see it. */
   readonly conditions?: readonly string[] | undefined
+  /** A character's spells and other effects, as far as the viewer may see them. */
+  readonly effects?: CharacterSummary['effects']
   /** Armor class and hit points left of the maximum, null where not known: a monster's are the DM's only. */
   readonly ac?: number | null | undefined
   readonly hp?: { readonly left: number, readonly max: number, readonly temp?: number } | null | undefined
@@ -70,6 +73,8 @@ interface Props {
   readonly onPickAll?: ((combatants: readonly CombatantId[]) => void) | undefined
   /** The DM's: more tools at the end of a row. */
   readonly rowTools?: ((fighter: Fighter) => ReactNode) | undefined
+  /** The DM's: opens a monster's stat block from its name. */
+  readonly onRead?: ((combatant: CombatantId) => void) | undefined
   /** The DM's, where the campaign counts experience points: ending the fight then proposes the share of its monsters. */
   readonly removed?: AskRemoved | undefined
 }
@@ -141,7 +146,7 @@ const LIFE_TONE = { dying: 'error', stable: 'success', dead: 'error' } as const;
 function Vitals({ fighter }: { readonly fighter: Fighter }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
-  const { ac, hp, life, band, down, conditions } = fighter;
+  const { ac, hp, life, band, down, conditions, effects } = fighter;
   const shown = band ?? (down === true ? 'down' : undefined);
   return (
     <span className="vitals flex flex-wrap items-center gap-1.5 text-sm">
@@ -155,6 +160,7 @@ function Vitals({ fighter }: { readonly fighter: Fighter }) {
           {nameOf(id, locale)}
         </Badge>
       ))}
+      {effects && effectNames(effects, (entry) => nameOf(entry, locale)).map((name) => <Badge key={name}>{name}</Badge>)}
     </span>
   );
 }
@@ -189,7 +195,7 @@ interface OrderProps extends Props {
 /** One row: the cells in the order of the columns. */
 function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, readonly active: boolean, readonly held: boolean, readonly grid: Grid, readonly props: OrderProps, readonly grip: ReactNode }) {
   const { t } = useI18n();
-  const { fight, isDm, send, disabled, picked, onPick, rowTools, bonuses, onBonus } = props;
+  const { fight, isDm, send, disabled, picked, onPick, rowTools, onRead, bonuses, onBonus } = props;
   const canRoll = fight.turn === null && f.initiative === null && (isDm || f.mine);
   return (
     <li
@@ -215,7 +221,14 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
       )}
       <span className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
         {f.arms && <Mark arms={f.arms} />}
-        {f.name}
+        {onRead && f.character === null ? (
+          <button type="button" className="read inline-flex min-h-11 items-center gap-1.5 border-0 bg-transparent p-0 text-left font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-4" aria-label={t('stat.open', { name: f.name })} onClick={() => onRead(f.id)}>
+            {f.name}
+            <BookOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        ) : (
+          f.name
+        )}
         {f.reveal === 'hidden' && <Badge tone="pending">{t('fight.hidden')}</Badge>}
         <Vitals fighter={f} />
       </span>

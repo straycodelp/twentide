@@ -8,6 +8,7 @@ import { Badge, Btn, EmptyState, IconBtn, Overlay, Segmented } from '../ui/kit.t
 import { useContent } from './content-context.ts';
 import { factsOf } from './entry-facts.ts';
 import { RichText } from './RichText.tsx';
+import { StatBlock } from './StatBlock.tsx';
 import { groupsOf, indexOf, isOwn, search, searchGroups, type Filter, type Indexed, type Own } from './search.ts';
 
 const SHOWN_AT_ONCE = 40;
@@ -187,6 +188,13 @@ function Result({ entry, open, onToggle, onSee }: { readonly entry: Indexed | Ow
 function Found({ id, onSee }: { readonly id: string, readonly onSee: (id: string) => void }) {
   const { t, locale, unit, distance } = useI18n();
   const content = useContent();
+  if (content.entry(id)?.kind === 'monster') {
+    return (
+      <div className="border-t border-border p-3 text-sm">
+        <StatBlock id={id} />
+      </div>
+    );
+  }
   const { lines, parts, links } = factsOf(content, id, { t, locale, unit, distance });
   return (
     <div className="flex flex-col gap-3 border-t border-border px-3 py-3 text-sm">

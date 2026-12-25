@@ -1,5 +1,5 @@
 // A player joins from a phone and plays a fight beside the DM.
-import { campaignWithCharacter, either, expect, openPlayer, openSection, openTargets, test } from './app.ts';
+import { campaignWithCharacter, deskState, deskSubmit, either, expect, openPlayer, openSection, openTargets, test } from './app.ts';
 
 test('player: joins, is given a character, and plays their turn', async ({ program }) => {
   const { page: dm } = program;
@@ -73,9 +73,12 @@ test('player: joins, is given a character, and plays their turn', async ({ progr
   await openSection(dm, /Battaglia|Combat/);
   await dm.getByLabel(either('A character', 'Un personaggio')).selectOption({ label: 'Brin' });
   await dm.getByRole('button', { name: either('Add', 'Aggiungi') }).click();
+  // Bless on both: the player reads it on their own character and on the other one.
+  const ids = Object.keys((await deskState(dm)).characters);
+  await deskSubmit(dm, 'addEffect', { targets: Object.fromEntries(ids.map((id, i) => [id, `eff_${String(i).repeat(22)}`])), effect: { source: { kind: 'entry', entry: 'srd52:spell/bless' }, cause: null, concentration: false, duration: null, lasts: 'removed' }, combat: null });
   await openSection(player, /Battaglia|Combat/);
   for (const [page, who] of [[dm, 'dm'], [player, 'player']] as const) {
-    for (const name of ['Vex', 'Brin']) await expect(page.locator('.fighter', { hasText: name })).toContainText(/(AC|CA) \d+.*\d+\/\d+ (HP|PF)/);
+    for (const name of ['Vex', 'Brin']) await expect(page.locator('.fighter', { hasText: name })).toContainText(/(AC|CA) \d+.*\d+\/\d+ (HP|PF).*(Bless|Benedizione)/);
     await program.shot(`order-numbers-${who}`, page);
   }
 });

@@ -6,6 +6,7 @@ import { combatantId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { EntryPicker } from '../shared/EntryPicker.tsx';
+import { ReadStatBlock } from '../shared/ReadStatBlock.tsx';
 import { Btn, Stepper } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 import { numberedNames } from './numbering.ts';
@@ -105,6 +106,7 @@ export function AddMonster({ view, combat, run }: { readonly view: DmView, reado
         {t('fight.fromBook')}
       </label>
       {fromBook && <EntryPicker key={added} label={t('fight.searchMonster')} kinds={['monster']} value={entry} onChange={pick} />}
+      {fromBook && entry !== '' && <ReadStatBlock id={entry} />}
       <div className="flex flex-wrap items-end gap-3">
         <NumberField label={t('fight.ac')} value={ac} onChange={setAc} min={0} max={MAX_NUMBER} />
         <NumberField label={t('fight.hp')} value={hp} onChange={setHp} min={1} max={MAX_NUMBER * 100} />

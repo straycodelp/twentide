@@ -21,7 +21,8 @@ const SCREENS = [
 ] as const;
 
 /** The default theme keeps the plain names; the others are walked at the two ends of the widths. */
-const THEMES = ['tide', 'heraldic', 'table', 'ember', 'harbour'] as const;
+// Two are walked: the default and the one that differs most from it. `ALL_THEMES=1` walks every theme.
+const THEMES = process.env['ALL_THEMES'] ? (['tide', 'heraldic', 'table', 'ember', 'harbour'] as const) : (['tide', 'heraldic'] as const);
 
 /** The pointer stays where it clicked: parked in a corner, no control is shot in its hover state. */
 const parkPointer = (page: Page) => page.mouse.move(0, 0);

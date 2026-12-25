@@ -34,19 +34,19 @@ type Value = string | null | undefined | false;
 
 const KG_PER_POUND = 0.5;
 
-const record = (value: unknown): Data | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Data) : null);
-const textual = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
-const numeric = (value: unknown): number | null => (typeof value === 'number' ? value : null);
-const listed = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+export const record = (value: unknown): Data | null => (typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Data) : null);
+export const textual = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+export const numeric = (value: unknown): number | null => (typeof value === 'number' ? value : null);
+export const listed = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
 /** A word of the rules' own vocabulary, or the words a pack wrote instead. */
-const word = (t: Translate, group: string, value: unknown): string | null => {
+export const word = (t: Translate, group: string, value: unknown): string | null => {
   const raw = textual(value);
   if (raw === null) return null;
   const key = `${group}.${raw}`;
   return key in LOCALES.en ? t(key as MessageKey) : raw;
 };
 /** The name of an SRD entry a slug stands for; other words stay as written. */
-const named = (content: Content, kind: string, value: unknown, locale: Locale): string | null => {
+export const named = (content: Content, kind: string, value: unknown, locale: Locale): string | null => {
   const raw = textual(value);
   if (raw === null) return null;
   const id = raw.includes(':') ? raw : `srd52:${kind}/${raw}`;

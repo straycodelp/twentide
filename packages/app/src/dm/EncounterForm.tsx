@@ -6,6 +6,7 @@ import { encounterId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { EntryPicker } from '../shared/EntryPicker.tsx';
+import { ReadStatBlock } from '../shared/ReadStatBlock.tsx';
 import { Btn, IconBtn, Stepper } from '../ui/kit.tsx';
 import { typedNumber } from './AddMonster.tsx';
 import type { Run } from './desk.ts';
@@ -83,6 +84,7 @@ function AddMonster({ disabled, onAdd }: { readonly disabled: boolean, readonly 
       <div className={LABEL}>
         {t('fight.fromBook')}
         <EntryPicker key={added} label={t('fight.searchMonster')} kinds={['monster']} value={entry} onChange={setEntry} />
+        {entry !== '' && <ReadStatBlock id={entry} />}
       </div>
       <label className={LABEL}>
         {t('fight.monsterName')}

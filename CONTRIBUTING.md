@@ -16,7 +16,7 @@ Bug reports and ideas are welcome as issues. Before a large change, open an issu
 | `npm run web` | runs the service on this machine, with the codes to sign in written in the console |
 | `npm run check` | types, lint and tests: it must pass |
 | `npm test -- <part of a file name>` | only some tests |
-| `npm run shots` | end-to-end tests, with screenshots. Like the demo, it opens windows |
+| `npm run shots` | end-to-end tests, with screenshots. Like the demo, it opens windows; with `BACKGROUND=1` they are moved out of sight |
 | `npm run upgrade -- <commit>` | builds the program of that commit, then checks that its campaign opens in this one |
 
 `npm start` and `npm run dev` keep their campaigns apart from those of the installed program, in `Twentide-dev` beside its data folder.

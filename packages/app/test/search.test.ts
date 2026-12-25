@@ -92,11 +92,12 @@ describe('search', () => {
     expect(decided.toSorted()).toEqual([...new Set([...DATA_KINDS, ...TEXT_KINDS])].toSorted());
   });
 
-  it('never holds monsters, nor for a player what is for the DM alone', () => {
-    expect(index.some((found) => found.id.includes(':monster/'))).toBe(false);
+  it('holds monsters for the DM, and for a player neither them nor what is for the DM alone', () => {
+    expect(ids('goblin guerriero')[0]).toBe('srd52:monster/goblin-warrior');
     expect(ids('hidden crown')).toContain('lore:item/crown');
     const player = indexOf(loadContent([srd, lore], { player: true }), 'it');
     expect(search(player, 'hidden crown', 'all')).toEqual([]);
+    expect(player.some((found) => found.group === 'monster')).toBe(false);
   });
 });
 

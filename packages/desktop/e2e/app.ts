@@ -27,25 +27,35 @@ export interface Program {
 /** Starts the program on `data`: a data folder of its own is a PC of its own, since the keys at rest are sealed with it. */
 export async function launch(data: string, port = '0', program = DESKTOP): Promise<ElectronApplication> {
   const env = { ...process.env, TWENTIDE_PORT: port } as Record<string, string>;
-  const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`], cwd: program, env });
+  const app = await electron.launch({ executablePath: electronPath as unknown as string, args: ['.', `--user-data-dir=${data}`, ...(BACKGROUND ? STILL_DRAWN : [])], cwd: program, env });
   await keepAside(app);
   return app;
 }
+
+/** `BACKGROUND=1`: windows are moved past the last screen as they open, out of sight. */
+const BACKGROUND = Boolean(process.env['BACKGROUND']);
+/** A window nobody sees is still drawn, so that it can be clicked and photographed. */
+const STILL_DRAWN = ['--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding'];
 
 /**
  * Leaves the screen and the keyboard to whoever is working: windows never take the focus, and open on a second screen
  * where there is one. The specs type and click through the debugger, which needs neither.
  */
 const keepAside = (app: ElectronApplication): Promise<void> =>
-  app.evaluate(({ app: program, BrowserWindow, screen }) => {
+  app.evaluate(({ app: program, BrowserWindow, screen }, hidden) => {
     const aside = (window: Electron.BrowserWindow): void => {
       window.setFocusable(false);
+      if (hidden) {
+        window.setSkipTaskbar(true);
+        window.setPosition(Math.max(...screen.getAllDisplays().map((display) => display.bounds.x + display.bounds.width)) + 100, 0);
+        return;
+      }
       const other = screen.getAllDisplays().find((display) => display.id !== screen.getPrimaryDisplay().id);
       if (other) window.setPosition(other.workArea.x, other.workArea.y);
     };
     for (const window of BrowserWindow.getAllWindows()) aside(window);
     program.on('browser-window-created', (_event, window) => aside(window));
-  });
+  }, BACKGROUND);
 
 /** Where the DM's screens are: the program's window, or a browser at a service, as wide as a desktop or a phone. */
 export type DmScreens = 'program' | 'browser' | 'phone';
