@@ -81,6 +81,8 @@ export class ServiceDatabase {
   readonly players: Players;
   readonly plans: Plans;
   readonly #db: DatabaseSync;
+  /** What was deleted may still be in the files. True at first: a process that ended may have left some. */
+  #traces = true;
 
   constructor(path: string) {
     this.#db = new DatabaseSync(path, { timeout: BUSY_MS });
@@ -141,6 +143,7 @@ export class ServiceDatabase {
    * anything is written: their folders are the caller's to take away.
    */
   removeAccount(account: Account, mark: (slug: string) => void): string[] {
+    this.#traces = true;
     return this.#transaction(() => {
       const campaigns = this.goingWith(account.id);
       for (const slug of campaigns) this.#remove(slug, mark);
@@ -171,7 +174,19 @@ export class ServiceDatabase {
 
   /** Deletes the campaign; `mark` as for an account. */
   removeCampaign(slug: string, mark: (slug: string) => void): void {
+    this.#traces = true;
     this.#transaction(() => this.#remove(slug, mark));
+  }
+
+  /**
+   * Takes what was deleted out of the files too: SQLite leaves it in the free pages and in the log until it writes
+   * over them. False when another process was reading the database: to be tried again.
+   */
+  clearTraces(): boolean {
+    if (!this.#traces) return true;
+    this.#db.exec('VACUUM');
+    this.#traces = this.#db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.['busy'] !== 0;
+    return !this.#traces;
   }
 
   #remove(slug: string, mark: (slug: string) => void): void {

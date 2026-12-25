@@ -206,6 +206,7 @@ export class Service {
       planUse: (account) => this.#allowance.use(account),
       deleteDue: () => {
         this.#deleteDue();
+        this.#clearTraces();
         return this.#clearDeleted();
       },
       isCrowdedOut: (slug) => this.#campaigns.isCrowdedOut(slug),
@@ -344,6 +345,15 @@ export class Service {
     } catch (error) {
       // Tried again at the next check.
       console.error('what was to be deleted was not:', error);
+    }
+  }
+
+  /** What was not cleared is tried again at the next check. */
+  #clearTraces(): void {
+    try {
+      if (!this.#database.clearTraces()) console.error('what was deleted is still in the files of the service database, which another process is reading');
+    } catch (error) {
+      console.error('what was deleted is still in the files of the service database:', error);
     }
   }
 
@@ -593,6 +603,7 @@ export class Service {
 
   #recheckOpen(): void {
     this.#deleteDue();
+    this.#clearTraces();
     void this.#remind();
     this.#recheckDms();
     void this.#clearDeleted();

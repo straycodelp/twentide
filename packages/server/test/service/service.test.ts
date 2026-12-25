@@ -1,7 +1,7 @@
 // Many campaigns behind one address, each in a process of its own, over real HTTP and WebSocket.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -294,6 +294,7 @@ describe('the service', () => {
     let deleting = open();
     const beside = new ServiceDatabase(join(data, 'service.db'));
     const folder = (slug: string): string => join(data, 'campaigns', slug);
+    const inFiles = (text: string): boolean => ['service.db', 'service.db-wal'].map((name) => join(data, name)).some((file) => existsSync(file) && readFileSync(file).includes(text));
     try {
       const { accounts } = beside;
       const [sam, kim, lee] = ['sam', 'kim', 'lee'].map((name) => accounts.invite(`${name}@example.com`)) as [Account, Account, Account];
@@ -310,6 +311,7 @@ describe('the service', () => {
       await expect(dial(his.slug, {}, on)).rejects.toThrow('HTTP 404');
       expect(accounts.find('sam@example.com')).toBeNull();
       expect(accounts.events({ since: 0, action: 'deleteAccount' })).toMatchObject([{ email: null, detail: 'campaigns=1' }]);
+      await vi.waitFor(() => expect(inFiles('sam@example.com')).toBe(false), { timeout: 10_000 });
 
       const old = await make(kim, 'old');
       beside.askDeletion(old.slug, Date.now());
@@ -323,6 +325,7 @@ describe('the service', () => {
       expect(() => operator.remove('nobody@example.com', ['yes'])).toThrow('no account');
       expect(accounts.find('kim@example.com')).not.toBeNull();
       operator.remove('kim@example.com', ['yes']);
+      expect(inFiles('kim@example.com')).toBe(false);
       await vi.waitFor(() => expect(existsSync(folder(hers.slug))).toBe(false), { timeout: 10_000 });
 
       await answered(other);

@@ -62,7 +62,18 @@ export class Operator {
     if (words.join(' ') !== 'yes') throw new Error(`"${words.join(' ')}": to delete it, delete ${email} yes`);
     const { length } = database.removeAccount(account, (slug) => mark(join(dir, CAMPAIGNS_DIR, slug)));
     database.accounts.record({ action: 'deleteAccount', account: account.id, session: null, client: null, detail: `campaigns=${length}` });
-    return `${email} is deleted, campaigns: ${length}. Their files go within a minute, or when the service starts.`;
+    const said = `${email} is deleted, campaigns: ${length}. Their files go within a minute, or when the service starts.`;
+    return this.#clearTraces() ? said : `${said} The address stays in the files of the service database until the service is restarted.`;
+  }
+
+  /** False when what was deleted is still in the files. The account is deleted all the same. */
+  #clearTraces(): boolean {
+    try {
+      return this.#options.database.clearTraces();
+    } catch (error) {
+      console.error(error);
+      return false;
+    }
   }
 
   /** What happened, as `words` ask for it, a line each. */

@@ -1,6 +1,6 @@
 // Accounts, signing in and sessions, on a database on disk and a clock of the test's. The limits are in api.test.ts.
 import { DatabaseSync } from 'node:sqlite';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getMigrations } from 'better-auth/db/migration';
@@ -292,6 +292,27 @@ describe('the database', () => {
     expect(accounts.events({ since: 0, action: 'invite' })).toMatchObject([{ email: null }]);
     opened.close();
   });
+
+  it('leaves nothing of what it deleted in its files, also when another process was reading them', () => {
+    const path = join(dir, 'traces.db');
+    const opened = new ServiceDatabase(path);
+    const found = (text: string): boolean => [path, `${path}-wal`].some((file) => existsSync(file) && readFileSync(file).includes(text));
+    const gone = opened.accounts.invite('gone@example.com');
+    opened.accounts.invite(SAM);
+    opened.addCampaign('gone', 'The Forgotten Keep', new Date(), { account: gone.id, operation: 'one' });
+    expect([found('gone@example.com'), found('The Forgotten Keep')]).toEqual([true, true]);
+
+    const reader = new DatabaseSync(path, { readOnly: true });
+    reader.exec('BEGIN');
+    reader.prepare('SELECT COUNT(*) FROM accounts').get();
+    opened.removeAccount(gone, () => {});
+    expect(opened.clearTraces()).toBe(false);
+    reader.exec('COMMIT');
+    reader.close();
+    expect(opened.clearTraces()).toBe(true);
+    expect([found('gone@example.com'), found('The Forgotten Keep'), found(SAM)]).toEqual([false, false, true]);
+    opened.close();
+  }, 20_000);
 
   it('reminds an account once, in the last days before it goes', () => {
     const opened = new ServiceDatabase(join(dir, 'reminded.db'));
