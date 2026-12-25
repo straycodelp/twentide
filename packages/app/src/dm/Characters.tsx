@@ -75,9 +75,9 @@ export function Characters({ view, run, picked, onPick: setPicked }: {
   readonly picked: string | null
   readonly onPick: (id: string | null) => void
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { derive } = useContent();
-  const everyone = Object.values(view.state.characters);
+  const everyone = Object.values(view.state.characters).toSorted((a, b) => a.name.localeCompare(b.name, locale));
   const characters = everyone.filter((c) => !c.archived);
   const archived = everyone.filter((c) => c.archived);
   const [creating, setCreating] = useState(false);

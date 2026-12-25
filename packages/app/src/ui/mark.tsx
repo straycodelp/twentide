@@ -25,10 +25,12 @@ interface FieldProps {
   readonly className: string
   /** The share of the arms still in colour, from the top; the rest is faded. All of it when absent. */
   readonly kept?: number | undefined
+  /** Fills a box of other proportions than the outline's, instead of being fitted inside it. */
+  readonly stretched?: boolean | undefined
 }
 
 /** The arms inside an outline. */
-function Field({ arms, outline, height, className, kept }: FieldProps) {
+function Field({ arms, outline, height, className, kept, stretched }: FieldProps) {
   const { t } = useI18n();
   const clip = useId();
   const level = useId();
@@ -42,7 +44,7 @@ function Field({ arms, outline, height, className, kept }: FieldProps) {
     </>
   );
   return (
-    <svg viewBox={`0 0 24 ${height}`} className={className} role="img" aria-label={t('arms.described', { colour: t(`colour.${arms.colour}`), second: t(`colour.${arms.second}`), pattern: t(`pattern.${arms.pattern}`) })}>
+    <svg viewBox={`0 0 24 ${height}`} preserveAspectRatio={stretched ? 'none' : undefined} className={className} role="img" aria-label={t('arms.described', { colour: t(`colour.${arms.colour}`), second: t(`colour.${arms.second}`), pattern: t(`pattern.${arms.pattern}`) })}>
       <clipPath id={clip}>
         <path d={outline} />
       </clipPath>
@@ -85,5 +87,5 @@ export function Emblem({ arms, at, kept }: { readonly arms: Arms, readonly at: k
   const { appearance } = useAppearance();
   const size = EMBLEMS[at];
   if (drawingsOf(appearance).head === 'mark') return <Mark arms={arms} className={size.mark} kept={kept} />;
-  return <Field arms={arms} outline={BANNER} height={34} className={cn('shrink-0', size.banner, size.hang)} kept={kept} />;
+  return <Field arms={arms} outline={BANNER} height={34} className={cn('shrink-0', size.banner, size.hang)} kept={kept} stretched={at === 'row'} />;
 }
