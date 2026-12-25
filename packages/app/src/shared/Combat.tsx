@@ -13,6 +13,7 @@ import { useReorder, type Step } from '../ui/useReorder.ts';
 import { BeginFight } from './BeginFight.tsx';
 import { EndFight, type AskRemoved } from './EndFight.tsx';
 import type { Lingering } from './lingering.ts';
+import { PlayerRow } from './PlayerRow.tsx';
 import type { Send } from './Play.tsx';
 import { NUMBER_FIELD } from '../ui/field.ts';
 
@@ -77,6 +78,8 @@ interface Props {
   readonly onRead?: ((combatant: CombatantId) => void) | undefined
   /** The DM's, where the campaign counts experience points: ending the fight then proposes the share of its monsters. */
   readonly removed?: AskRemoved | undefined
+  /** A player's: their row on their turn, opened on what they can do; null when it cannot be told. */
+  readonly turnPanel?: ((fighter: Fighter) => ReactNode) | undefined
 }
 
 /** Whose turn it is, for a notice; null when it is nobody's the viewer plays. */
@@ -197,6 +200,44 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
   const { t } = useI18n();
   const { fight, isDm, send, disabled, picked, onPick, rowTools, onRead, bonuses, onBonus } = props;
   const canRoll = fight.turn === null && f.initiative === null && (isDm || f.mine);
+  const opened = active && !isDm && f.mine ? props.turnPanel?.(f) : null;
+  if (opened) {
+    return (
+      <li className="fighter opened active border-b border-border last:border-b-0" aria-current="step">
+        {opened}
+      </li>
+    );
+  }
+  if (!isDm) {
+    const rolling = fight.turn === null;
+    return (
+      <PlayerRow
+        fighter={f}
+        active={active}
+        colour={active ? turnColour(f.arms, 'var(--card)') : undefined}
+        initiative={
+          rolling && f.mine ? (
+            // Over the button that opens the states, which covers the row.
+            <span className="relative z-1 shrink-0">
+              <InitiativeField key={`${f.id}:${f.initiative ?? ''}`} fight={fight} fighter={f} send={send} disabled={disabled} />
+            </span>
+          ) : (
+            <span className={cn('shrink-0 text-right font-serif text-[1.375rem] font-semibold tabular-nums', rolling ? 'w-20' : 'w-7')}>
+              <span className="sr-only">{t('fight.initiative')} </span>
+              {f.initiative ?? '—'}
+            </span>
+          )
+        }
+        roll={
+          canRoll && (
+            <Btn size="sm" variant="outline" className="relative z-1" aria-label={t('fight.rollOf', { name: f.name })} disabled={disabled} onClick={() => send('setInitiative', { combat: fight.id, combatant: f.id, roll: rollArgs(f, undefined) })}>
+              {t('fight.roll')}
+            </Btn>
+          )
+        }
+      />
+    );
+  }
   return (
     <li
       data-held={held || undefined}
@@ -214,11 +255,7 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
           onChange={(e) => onPick(f.id, e.target.checked)}
         />
       )}
-      {isDm || f.mine ? (
-        <InitiativeField key={`${f.id}:${f.initiative ?? ''}`} fight={fight} fighter={f} send={send} disabled={disabled} />
-      ) : (
-        <span className="w-20 text-center font-serif text-2xl font-semibold tabular-nums">{f.initiative ?? '—'}</span>
-      )}
+      <InitiativeField key={`${f.id}:${f.initiative ?? ''}`} fight={fight} fighter={f} send={send} disabled={disabled} />
       <span className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
         {f.arms && <Mark arms={f.arms} />}
         {onRead && f.character === null ? (
@@ -270,6 +307,13 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
 
 const WRITING = 'input:not([type=checkbox]), select, textarea, dialog *';
 
+/** Who plays after the turn, in the order the viewer sees; null when there is no other. */
+function after(fight: Fight): Fighter | null {
+  const at = fight.fighters.findIndex((f) => f.id === fight.turn);
+  const next = fight.fighters[(at + 1) % fight.fighters.length];
+  return at < 0 || !next || next.id === fight.turn ? null : next;
+}
+
 /** Brings the row of the turn in sight as the turn passes, unless the person is writing somewhere on the page. */
 function useFollowTurn(turn: Fight['turn']): void {
   const last = useRef(turn);
@@ -277,7 +321,9 @@ function useFollowTurn(turn: Fight['turn']): void {
     if (last.current === turn) return;
     last.current = turn;
     if (document.activeElement?.matches(WRITING)) return;
-    document.querySelector('.fighter.active')?.scrollIntoView({ block: 'nearest', behavior: motionOff() ? 'instant' : 'smooth' });
+    const row = document.querySelector('.fighter.active');
+    // A row opened on what can be done is read from its top.
+    row?.scrollIntoView({ block: row.classList.contains('opened') ? 'start' : 'nearest', behavior: motionOff() ? 'instant' : 'smooth' });
   }, [turn]);
 }
 
@@ -370,6 +416,7 @@ export function CombatPanel(props: Props) {
   const [bonuses, setBonuses] = useState<Readonly<Record<string, string>>>({});
   const current = fight.fighters.find((f) => f.id === fight.turn);
   const mine = isDm ? null : myTurn(fight);
+  const next = mine ? after(fight) : null;
   const rolling = fight.turn === null;
   const grid: Grid = {
     sortable: isDm && onMove !== undefined,
@@ -382,11 +429,17 @@ export function CombatPanel(props: Props) {
   const toRoll = fight.fighters.filter((f) => (picked && picked.size > 0 ? picked.has(f.id) : f.initiative === null));
   const rollMany = (): void => toRoll.forEach((f) => send('setInitiative', { combat: fight.id, combatant: f.id, roll: rollArgs(f, bonuses[f.id]) }));
   return (
-    <div className="fight flex flex-col gap-4">
+    <div className={cn('fight flex flex-col gap-4', !isDm && 'w-full max-w-3xl')}>
       {fight.name && <p className="fight-name m-0 font-serif text-xl font-semibold wrap-break-word text-muted-foreground">{fight.name}</p>}
       <div className="fight-head flex flex-wrap items-center justify-between gap-3">
         {rolling ? (
           <h2 className="m-0 font-serif text-3xl leading-tight font-semibold">{t('fight.rolling')}</h2>
+        ) : !isDm ? (
+          // One line whoever plays, so that the order stays where it is as the turn passes. One's own turn is said by the row that opens.
+          <div className="flex min-w-0 flex-1 items-baseline justify-between gap-4">
+            <h2 className="m-0 shrink-0 font-serif text-xl font-semibold">{t('fight.round', { n: fight.round })}</h2>
+            {!mine && <p className="m-0 min-w-0 truncate text-sm text-muted-foreground">{t('fight.turnOf', { name: current?.name ?? t('fight.someone') })}</p>}
+          </div>
         ) : (
           <div className="flex min-w-0 flex-1 basis-52 items-center gap-4">
             <h2 className="m-0 flex min-h-14 min-w-20 flex-col items-center justify-center rounded-md border border-border bg-card px-4 py-1">
@@ -414,24 +467,24 @@ export function CombatPanel(props: Props) {
           </div>
         )}
       </div>
-      {mine && (
-        <div className="your-turn flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 p-4" style={turnColour(mine.arms)}>
-          <strong className="font-serif text-lg">{t('fight.yourTurn', { name: mine.name })}</strong>
-          <Btn variant="primary" disabled={disabled} onClick={() => send('endMyTurn', { combat: fight.id, from: mine.id })}>
-            {t('fight.endMyTurn')}
-          </Btn>
-        </div>
-      )}
       <Panel className="@container">
         {fight.fighters.length === 0 ? (
           <p className="m-0 p-4 text-muted-foreground">{t('fight.empty')}</p>
         ) : (
           <>
-            <Head grid={grid} fight={fight} picked={picked} onPickAll={onPickAll} />
+            {isDm && <Head grid={grid} fight={fight} picked={picked} onPickAll={onPickAll} />}
             <Order {...props} grid={grid} bonuses={bonuses} onBonus={(id, b) => setBonuses((now) => ({ ...now, [id]: b }))} />
           </>
         )}
       </Panel>
+      {mine && (
+        <div className="turn-foot flex items-center justify-between gap-3 border-border bg-card">
+          <span className="min-w-0 font-semibold wrap-break-word">{next && t('turn.then', { name: next.name })}</span>
+          <Btn variant="primary" disabled={disabled} onClick={() => send('endMyTurn', { combat: fight.id, from: mine.id })}>
+            {t('fight.endMyTurn')}
+          </Btn>
+        </div>
+      )}
     </div>
   );
 }

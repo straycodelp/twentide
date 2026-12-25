@@ -2805,6 +2805,11 @@ srd52:property/reach
 srd52:property/thrown
 srd52:property/two-handed
 srd52:property/versatile
+srd52:rule/dash
+srd52:rule/disengage
+srd52:rule/dodge
+srd52:rule/help
+srd52:rule/hide
 srd52:school/abjuration
 srd52:school/conjuration
 srd52:school/divination

@@ -78,9 +78,23 @@ test('player: joins, is given a character, and plays their turn', async ({ progr
   await deskSubmit(dm, 'addEffect', { targets: Object.fromEntries(ids.map((id, i) => [id, `eff_${String(i).repeat(22)}`])), effect: { source: { kind: 'entry', entry: 'srd52:spell/bless' }, cause: null, concentration: false, duration: null, lasts: 'removed' }, combat: null });
   await openSection(player, /Battaglia|Combat/);
   for (const [page, who] of [[dm, 'dm'], [player, 'player']] as const) {
-    for (const name of ['Vex', 'Brin']) await expect(page.locator('.fighter', { hasText: name })).toContainText(/(AC|CA) \d+.*\d+\/\d+ (HP|PF).*(Bless|Benedizione)/);
+    const numbers = /(AC|CA) \d+.*\d+\/\d+ (HP|PF).*(Bless|Benedizione)/;
+    // On their own turn the player's row is opened, and says the hit points first.
+    const own = who === 'dm' ? numbers : /\d+\/\d+ (HP|PF).*\d+(AC|CA).*(Bless|Benedizione)/;
+    await expect(page.locator('.fighter', { hasText: 'Vex' })).toContainText(own);
+    await expect(page.locator('.fighter', { hasText: 'Brin' })).toContainText(who === 'dm' ? numbers : /(AC|CA) \d+.*\d+\/\d+ (HP|PF)/);
     await program.shot(`order-numbers-${who}`, page);
   }
+
+  // A player's rows show signs: a tap anywhere on the row, here at its far end, says them in full.
+  const row = player.locator('.fighter', { hasText: 'Brin' });
+  const states = row.getByRole('button', { name: /^Brin: (Bless|Benedizione)$/ });
+  const { x, y, width, height } = (await row.boundingBox())!;
+  await player.mouse.click(x + width - 8, y + height / 2);
+  await expect(player.getByRole('dialog')).toContainText(/Bless|Benedizione/);
+  await player.keyboard.press('Escape');
+  await expect(player.getByRole('dialog')).toHaveCount(0);
+  await expect(states).toBeFocused();
 });
 
 test('player: sees the band of a monster and when it is down', async ({ program }) => {

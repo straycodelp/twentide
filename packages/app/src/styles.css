@@ -153,8 +153,15 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 /* What acts on the rows ticked, where it does not fit beside the order: above the menu of a phone and the notices. */
 .fight-foot { position: sticky; bottom: calc(var(--page-bottom) + var(--toast-room, 0px)); z-index: 8; }
+/* The end of one's own turn: a band on the menu of a phone, under a wide order. */
+.turn-foot { position: sticky; bottom: calc(var(--page-bottom) + var(--toast-room, 0px)); z-index: 8; padding: 0.5rem 0.5rem 0.5rem 0.9rem; border-width: 1px; border-style: solid; border-radius: 0.5rem; }
+@media (max-width: 52rem) {
+  .turn-foot { position: fixed; inset: auto 0 0; padding: 0.5rem 0.75rem calc(4.2rem + env(safe-area-inset-bottom) + var(--toast-room, 0px)); border-width: 1px 0 0; border-radius: 0; }
+  .fight:has(.turn-foot) { padding-bottom: 3.5rem; }
+}
 /* Where a turn is brought to: clear of what stays at the top, with those who come next in sight under it. */
 .fighter { scroll-margin: calc(var(--page-top) + 8rem) 0 30vh; }
+.fighter.opened { scroll-margin-top: calc(var(--page-top) + 3.5rem); }
 
 /* The sheet: a header, tabs, a body. */
 .sheet-head { display: block; }

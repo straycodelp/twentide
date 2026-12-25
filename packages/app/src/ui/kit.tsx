@@ -1,6 +1,6 @@
 // The parts every screen is made of. They take their colours, type and shapes from the theme in use.
 import { AlertTriangle, ChevronLeft, ChevronRight, Minus, Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { useI18n } from '../i18n/index.ts';
 import { drawingsOf, motionOff, useAppearance } from '../theme/appearance.tsx';
 import { cn } from './cn.ts';
@@ -181,11 +181,11 @@ function TabScroll({ side, list }: { readonly side: 'start' | 'end', readonly li
 }
 
 /** Things that run out: spell slots, uses. A filled shape is left, an empty one is spent; those left come first. */
-export function Pips({ max, used, onToggle, label, size = 'md' }: { readonly max: number, readonly used: number, readonly onToggle?: (index: number) => void, readonly label: string, readonly size?: 'sm' | 'md' }) {
+export function Pips({ max, used, onToggle, label, size = 'md', plain }: { readonly max: number, readonly used: number, readonly onToggle?: (index: number) => void, readonly label: string, readonly size?: 'sm' | 'md', /** In the colour of the text, on a filled surface. */ readonly plain?: boolean }) {
   const { t } = useI18n();
   const shape = SHAPES[drawingsOf(useAppearance().appearance).slot];
   return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('ui.pips', { label, left: max - used, max })}>
+    <div className={cn('flex flex-wrap items-center', plain ? 'gap-0' : 'gap-1')} role="group" aria-label={t('ui.pips', { label, left: max - used, max })}>
       {Array.from({ length: max }, (_, i) => {
         const spent = i >= max - used;
         return (
@@ -195,9 +195,9 @@ export function Pips({ max, used, onToggle, label, size = 'md' }: { readonly max
             disabled={!onToggle}
             onClick={() => onToggle?.(i)}
             aria-label={t(spent ? 'ui.pipUsed' : 'ui.pipFree', { label, n: i + 1 })}
-            className={cn('flex items-center justify-center border-0 bg-transparent p-0 disabled:pointer-events-none', size === 'md' ? 'size-11' : 'size-7')}
+            className={cn('flex items-center justify-center border-0 bg-transparent p-0 disabled:pointer-events-none', plain ? 'h-7 w-[1.125rem] min-h-0 disabled:opacity-100' : size === 'md' ? 'size-11' : 'size-7')}
           >
-            <svg viewBox="0 0 24 24" className={cn('transition-colors', size === 'md' ? 'size-5' : 'size-4', spent ? 'fill-hole stroke-muted-foreground' : 'fill-peg stroke-peg')} aria-hidden="true">
+            <svg viewBox="0 0 24 24" className={cn('transition-colors', size === 'md' ? 'size-5' : 'size-4', plain ? (spent ? 'fill-transparent stroke-current' : 'fill-current stroke-current') : spent ? 'fill-hole stroke-muted-foreground' : 'fill-peg stroke-peg')} aria-hidden="true">
               <path d={shape} strokeWidth="2" />
             </svg>
           </button>
@@ -272,11 +272,12 @@ const FILL = { error: 'bg-error', pending: 'bg-pending', success: 'bg-success' }
  * Hit points, drawn as the theme says: a bar or a row of pegs. Green, then amber, then red as they fall;
  * temporary points show as a lighter end.
  */
-export function Bar({ value, max, temp = 0, className }: { readonly value: number, readonly max: number, readonly temp?: number, readonly className?: string }) {
+export function Bar({ value, max, temp = 0, className, plain }: { readonly value: number, readonly max: number, readonly temp?: number, readonly className?: string, /** In the colour of the text, on a filled surface; temporary points are then not drawn. */ readonly plain?: boolean }) {
   const drawing = drawingsOf(useAppearance().appearance).hitPoints;
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  const tone = FILL[pct < 35 ? 'error' : pct < 65 ? 'pending' : 'success'];
-  const extra = temp > 0 ? Math.min(30, (temp / Math.max(1, max)) * 100) : 0;
+  const tone = plain ? 'bg-current' : FILL[pct < 35 ? 'error' : pct < 65 ? 'pending' : 'success'];
+  const empty = plain ? 'bg-current opacity-30' : 'bg-hole';
+  const extra = temp > 0 && !plain ? Math.min(30, (temp / Math.max(1, max)) * 100) : 0;
   if (drawing === 'pegs') {
     // A peg stays lit while any of its share is left.
     const full = Math.ceil((pct / 100) * PEGS);
@@ -284,13 +285,13 @@ export function Bar({ value, max, temp = 0, className }: { readonly value: numbe
     return (
       <div className={cn('flex h-2.5 w-full gap-0.5', className)} aria-hidden="true">
         {Array.from({ length: PEGS }, (_, i) => (
-          <span key={i} className={cn('h-full flex-1 rounded-full', i >= PEGS - extras ? 'bg-extra' : i < full ? tone : 'bg-hole')} />
+          <span key={i} className={cn('h-full flex-1 rounded-full', i >= PEGS - extras ? 'bg-extra' : i < full ? tone : empty)} />
         ))}
       </div>
     );
   }
   return (
-    <div className={cn('relative h-2.5 w-full overflow-hidden rounded-full bg-sunken ring-1 ring-border', className)} aria-hidden="true">
+    <div className={cn('relative h-2.5 w-full overflow-hidden rounded-full', plain ? 'bg-current/30' : 'bg-sunken ring-1 ring-border', className)} aria-hidden="true">
       <div className={cn('h-full rounded-full transition-all', tone)} style={{ width: `${pct}%` }} />
       {extra > 0 && <div className="absolute inset-y-0 right-0 bg-extra" style={{ width: `${extra}%` }} />}
     </div>
@@ -325,7 +326,8 @@ function Dialog({ onClose, title, children, reading }: OverlayProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const typed = useRef(false);
   const [leaving, setLeaving] = useState(false);
-  useEffect(() => {
+  // Closed while still in the page, which is what lets the browser give the focus back.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog || dialog.open) return undefined;
     dialog.showModal();

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { packBytes, PackError, packHash, parseContentPack } from '@twentide/core/packs';
+import { ACTION_ENTRIES } from '../src/actions.ts';
 import { convertSrd, type SrdSource } from '../src/convert.ts';
 import { loadSource, PACK_FILE, SNAPSHOT_FILE } from '../src/load.ts';
 import { SRD_OPTIONS } from '../src/options.ts';
@@ -11,8 +12,9 @@ const source = loadSource();
 const built = convertSrd(source, SRD_OPTIONS);
 const committedText = readFileSync(PACK_FILE, 'utf8');
 const committed = parseContentPack(JSON.parse(committedText));
-/** The weapons with a bonus are entries of ours: the source has one for all of them. */
-const isOurs = (id: string): boolean => /^srd52:item\/.+-[123]$/.test(id) && committed.entries[id]?.data?.['copyOf'] !== undefined;
+/** The source has one weapon for all the bonuses, and none of the actions anyone takes: those entries are ours. */
+const isBonus = (id: string): boolean => /^srd52:item\/.+-[123]$/.test(id) && committed.entries[id]?.data?.['copyOf'] !== undefined;
+const isOurs = (id: string): boolean => isBonus(id) || id in ACTION_ENTRIES;
 
 describe('the committed pack', () => {
   it('is exactly what the build makes from the pinned data (rerun `npm run build -w @twentide/srd` if not)', () => {
@@ -61,7 +63,8 @@ describe('nothing is lost from the source', () => {
     const ids = Object.keys(committed.entries);
     expect(ids.filter((id) => !isOurs(id)).toSorted()).toEqual(sourceEntries.map((e) => e.id).toSorted());
     expect(sourceEntries.length).toBe(1769);
-    expect(ids.filter(isOurs)).toHaveLength(38 * 3);
+    expect(ids.filter(isBonus)).toHaveLength(38 * 3);
+    expect(Object.keys(ACTION_ENTRIES).filter((id) => ids.includes(id))).toHaveLength(5);
   });
 
   it('keeps every text key of both languages, each in exactly one entry', () => {

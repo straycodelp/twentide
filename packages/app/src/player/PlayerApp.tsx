@@ -1,5 +1,5 @@
 import { Inbox } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { commandKey, type Character, type CharacterSummary, type DerivedSheet, type PlayerView } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { SaveDialog } from '../shared/Concentration.tsx';
@@ -15,6 +15,7 @@ import type { Party } from '../shared/EffectsPanel.tsx';
 import { Shell } from '../shared/Shell.tsx';
 import { classLine, Sheet } from '../shared/Sheet.tsx';
 import { Stash } from '../shared/Stash.tsx';
+import { TurnPanel } from '../shared/TurnPanel.tsx';
 import { characterVitals, summaryVitals } from '../shared/vitals.ts';
 import { characterResults, journalResults } from '../shared/own-search.ts';
 import { useTitle } from '../shared/useTitle.ts';
@@ -309,6 +310,13 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     { id: 'history' as const, label: t('history.title') },
     { id: 'settings' as const, label: t('common.settings') },
   ];
+  /** The row of the turn of one of this phone's characters, opened; nothing without the character's sheet. */
+  const turnPanel = (fighter: Fighter): ReactNode => {
+    const character = mine.find((c) => c.id === fighter.character);
+    const sheet = character && content.derive(character);
+    if (!fight || !character || !sheet) return null;
+    return <TurnPanel key={character.id} name={character.name} arms={character.arms} initiative={fighter.initiative} character={character} sheet={sheet} send={send} disabled={!online} party={party} combat={fight.id} />;
+  };
   return (
     <DueSavesContext.Provider value={askDue}>
     <Shell
@@ -330,7 +338,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
         )
       }
     >
-      {section === 'fight' && fight && <CombatPanel fight={fight} isDm={false} send={send} disabled={!online} />}
+      {section === 'fight' && fight && <CombatPanel fight={fight} isDm={false} send={send} disabled={!online} turnPanel={turnPanel} />}
       {section === 'fight' && !fight && <Status>{t('fight.over')}</Status>}
       {section === 'mine' && (
         <section>

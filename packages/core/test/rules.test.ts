@@ -67,7 +67,7 @@ describe('RulesEngine over the engine', () => {
   });
 
   it('loads every entry of the SRD pack, monsters included', () => {
-    expect(srdEngine.loadPacks(rawPacks).ids.size).toBe(1883);
+    expect(srdEngine.loadPacks(rawPacks).ids.size).toBe(1888);
   });
 
   it('refuses a malformed pack', () => {

@@ -30,6 +30,10 @@ describe.each(modes)('%s', (_name, palette) => {
     expect(contrast(palette[front] as string, palette[back] as string)).toBeGreaterThanOrEqual(3);
   });
 
+  it('text in the card colour reads on every colour of a character', () => {
+    for (const name of COLOURS) expect(contrast(palette.card, palette.arms[name]), name).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('every colour of a character stands out from the card, and is told from the others', () => {
     for (const name of COLOURS) expect(contrast(palette.arms[name], palette.card), name).toBeGreaterThanOrEqual(3);
     const shades = Object.values(palette.arms);

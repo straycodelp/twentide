@@ -2,7 +2,7 @@
 
 The System Reference Document 5.2.1 as a [content pack](../FORMAT.md),
 in English and Italian: spells, classes, species, feats, items, monsters (DM-only) and the reference entries the
-rules engine needs. 1,883 entries, 114 of them weapons with a bonus (`Longsword +1`), which the document describes once for every weapon.
+rules engine needs. 1,888 entries, 114 of them weapons with a bonus (`Longsword +1`), which the document describes once for every weapon.
 
 | File | What |
 |---|---|
@@ -10,6 +10,7 @@ rules engine needs. 1,883 entries, 114 of them weapons with a bonus (`Longsword 
 | `ids.snapshot.txt` | every published id and the key of every monster's action; an id must stay an entry or become an alias, a key never changes |
 | `src/convert.ts` | pure conversion from the engine's data and texts |
 | `src/ours.ts` | what only our play reads, added to the vendor's entries |
+| `src/actions.ts` | the actions anyone takes in a fight (Dash, Disengage…), from the official PDFs |
 | `src/magic-items.ts` | the numbers of the magic items, read from their text, and the +1, +2 and +3 version of every weapon |
 | `scripts/build.ts` | `npm run build -w @twentide/srd`: rewrites the pack from `vendor/srd-rules-engine` |
 | `scripts/check-pdf.ts` | `npm run check:pdf -w @twentide/srd`: compares the pack with the official PDFs ([below](#checking-against-the-official-pdfs)) |

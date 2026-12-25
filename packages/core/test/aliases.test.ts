@@ -107,7 +107,7 @@ describe('a pack the engine does not compute loads beside the SRD', () => {
     expect(packs.ids.has('homebrew:rule/grappling-strike')).toBe(true);
     expect(packs.ids.has('homebrew:feat/moss-step')).toBe(true);
     expect(packs.ids.has('srd52:spell/jump')).toBe(true);
-    expect(packs.ids.size).toBe(1883 + 2);
+    expect(packs.ids.size).toBe(1888 + 2);
     expect(packs.resolve('homebrew:spell/old-jump')).toBe('srd52:spell/jump');
   });
 
@@ -118,7 +118,7 @@ describe('a pack the engine does not compute loads beside the SRD', () => {
   });
 
   it('the SRD alone is unchanged by loading another pack', () => {
-    expect(srdEngine.loadPacks([srdPack]).ids.size).toBe(1883);
+    expect(srdEngine.loadPacks([srdPack]).ids.size).toBe(1888);
   });
 });
 

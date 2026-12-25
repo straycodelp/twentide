@@ -14,6 +14,7 @@ import { SpellFeatures, useSpellFeatures } from './SpellFeatures.tsx';
 import { PayWays, slotWays, type Way } from './PayWays.tsx';
 import type { Send } from './Play.tsx';
 import { RichText } from './RichText.tsx';
+import { rollOf, RollText } from './RollText.tsx';
 
 const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'] as const;
 const MAX_COINS = 1_000_000;
@@ -40,7 +41,8 @@ interface Props extends CastContext {
 
 export function CastSpell({ character, sheet, spell, caster, counter, send, disabled, party, combat, onDone }: Props) {
   const { t, locale } = useI18n();
-  const { nameOf, descOf, spell: factsOf, duration: durationOf } = useContent();
+  const content = useContent();
+  const { nameOf, descOf, spell: factsOf, duration: durationOf } = content;
   const facts = factsOf(spell);
   const proposed = durationOf(spell);
   const beside = useSpellFeatures(character, sheet);
@@ -59,6 +61,7 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
   const spend = Object.fromEntries(COINS.map((c) => [c, whole(coins[c], 0, MAX_COINS, 0)]));
   const spendsCoins = COINS.some((c) => (spend[c] ?? 0) > 0);
   const use = way?.pay && 'use' in way.pay ? String(way.pay['use']) : null;
+  const slot = way?.pay && 'slot' in way.pay ? Number(way.pay['slot']) : way?.pay && 'pact' in way.pay ? (sheet.pactSlots?.level ?? facts.level) : facts.level;
   const valid = way !== undefined && !beside.short(use) && (rounds.trim() === '' || duration !== null) && COINS.every((c) => spend[c] !== null) && (!withEffect || targets.length > 0);
 
   const cast = (): void => {
@@ -78,6 +81,8 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
   };
 
   const text = descOf(spell, locale);
+  // Where the pack gives no numbers to roll, the text is what says it: it starts open.
+  const untold = rollOf(content, character, sheet, spell, slot) === null;
   const endsConcentration = facts.concentration && concentrate && character.concentration !== null && character.concentration.spell !== spell;
   return (
     <Overlay open onClose={onDone} title={t('cast.title', { spell: nameOf(spell, locale) })}>
@@ -87,6 +92,7 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
         ) : (
           <PayWays name={spell} title={t('cast.pay')} ways={ways} picked={way?.key} onPick={setPick} />
         )}
+        <RollText character={character} sheet={sheet} spell={spell} slot={slot} />
         <SpellFeatures character={character} beside={beside} />
         {beside.short(use) && <Warning>{t('use.short')}</Warning>}
         {facts.concentration && <Switch checked={concentrate} onChange={setConcentrate} label={t('cast.concentrate')} />}
@@ -106,7 +112,7 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
           </div>
         </details>
         {text && (
-          <details className="rounded-md border border-border p-3">
+          <details className="rounded-md border border-border p-3" open={untold}>
             <summary className="cursor-pointer text-sm font-medium">{t('cast.text')}</summary>
             <RichText text={text} className="mt-2 text-sm text-muted-foreground" />
           </details>
@@ -120,7 +126,7 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
 }
 
 /** What can pay for the spell now: nothing for one given at will, a slot of its level or higher, a Pact slot, a use of a feature, a ritual. */
-function waysToCast(
+export function waysToCast(
   character: Character,
   sheet: DerivedSheet,
   spell: string,

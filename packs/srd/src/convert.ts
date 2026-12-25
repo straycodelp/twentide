@@ -4,6 +4,7 @@
 import { LANGS, parseContentPack, type ContentPack, type Lang } from '@twentide/core/packs';
 import { fromEngine, type Draft } from './from-engine.ts';
 import { withMagicItems } from './magic-items.ts';
+import { ACTION_ENTRIES } from './actions.ts';
 import { withOurs } from './ours.ts';
 
 export interface SrdEntry {
@@ -91,6 +92,12 @@ export function convertSrd(source: SrdSource, options: SrdOptions): ContentPack 
       );
       entries[entry.id] = withOurs(entry.id, fromEngine(entry, text));
     }
+  }
+
+  for (const [id, draft] of Object.entries(ACTION_ENTRIES)) {
+    if (id in entries) throw new Error(`${id} appears twice`);
+    // A rule is text only: the format gives it no data.
+    entries[id] = draft as Draft;
   }
 
   return parseContentPack({
