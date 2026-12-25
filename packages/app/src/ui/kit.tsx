@@ -272,10 +272,20 @@ const FILL = { error: 'bg-error', pending: 'bg-pending', success: 'bg-success' }
  * Hit points, drawn as the theme says: a bar or a row of pegs. Green, then amber, then red as they fall;
  * temporary points show as a lighter end.
  */
-export function Bar({ value, max, temp = 0, className, plain }: { readonly value: number, readonly max: number, readonly temp?: number, readonly className?: string, /** In the colour of the text, on a filled surface; temporary points are then not drawn. */ readonly plain?: boolean }) {
+export function Bar({ value, max, temp = 0, className, plain, half }: {
+  readonly value: number
+  readonly max: number
+  readonly temp?: number
+  readonly className?: string
+  /** In the colour of the text, on a filled surface; temporary points are then not drawn. */
+  readonly plain?: boolean
+  /** One change of colour, at half or less: where a word beside the bar says Bloodied. */
+  readonly half?: boolean
+}) {
   const drawing = drawingsOf(useAppearance().appearance).hitPoints;
   const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  const tone = plain ? 'bg-current' : FILL[pct < 35 ? 'error' : pct < 65 ? 'pending' : 'success'];
+  const level = half ? (pct <= 50 ? 'pending' : 'success') : pct < 35 ? 'error' : pct < 65 ? 'pending' : 'success';
+  const tone = plain ? 'bg-current' : FILL[level];
   const empty = plain ? 'bg-current opacity-30' : 'bg-hole';
   const extra = temp > 0 && !plain ? Math.min(30, (temp / Math.max(1, max)) * 100) : 0;
   if (drawing === 'pegs') {

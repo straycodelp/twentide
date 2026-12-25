@@ -23,31 +23,51 @@ interface FieldProps {
   /** The outline's width and height: the pattern is drawn on 24 by 24 and stretched to it. */
   readonly height: number
   readonly className: string
+  /** The share of the arms still in colour, from the top; the rest is faded. All of it when absent. */
+  readonly kept?: number | undefined
 }
 
 /** The arms inside an outline. */
-function Field({ arms, outline, height, className }: FieldProps) {
+function Field({ arms, outline, height, className, kept }: FieldProps) {
   const { t } = useI18n();
   const clip = useId();
+  const level = useId();
+  const faded = kept !== undefined && kept < 1;
+  const colours = (
+    <>
+      <rect width="24" height={height} fill={`var(--arms-${arms.colour})`} />
+      <g fill={`var(--arms-${arms.second})`} transform={`scale(1 ${height / 24})`}>
+        {PATTERN_SHAPES[arms.pattern]}
+      </g>
+    </>
+  );
   return (
     <svg viewBox={`0 0 24 ${height}`} className={className} role="img" aria-label={t('arms.described', { colour: t(`colour.${arms.colour}`), second: t(`colour.${arms.second}`), pattern: t(`pattern.${arms.pattern}`) })}>
       <clipPath id={clip}>
         <path d={outline} />
       </clipPath>
       <g clipPath={`url(#${clip})`}>
-        <rect width="24" height={height} fill={`var(--arms-${arms.colour})`} />
-        <g fill={`var(--arms-${arms.second})`} transform={`scale(1 ${height / 24})`}>
-          {PATTERN_SHAPES[arms.pattern]}
-        </g>
+        {faded ? (
+          <>
+            <rect width="24" height={height} fill="var(--hole)" />
+            <g opacity="0.28">{colours}</g>
+            <clipPath id={level}>
+              <rect width="24" height={height * Math.max(0, kept)} />
+            </clipPath>
+            <g clipPath={`url(#${level})`}>{colours}</g>
+          </>
+        ) : (
+          colours
+        )}
       </g>
       <path d={outline} fill="none" stroke="var(--muted-foreground)" strokeWidth="1" />
     </svg>
   );
 }
 
-export function Mark({ arms, className }: { readonly arms: Arms, readonly className?: string | undefined }) {
+export function Mark({ arms, className, kept }: { readonly arms: Arms, readonly className?: string | undefined, readonly kept?: number | undefined }) {
   const { appearance } = useAppearance();
-  return <Field arms={arms} outline={SHAPES[drawingsOf(appearance).mark]} height={24} className={cn('size-7 shrink-0', className)} />;
+  return <Field arms={arms} outline={SHAPES[drawingsOf(appearance).mark]} height={24} className={cn('size-7 shrink-0', className)} kept={kept} />;
 }
 
 const BANNER = 'M0 0H24V34L12 27L0 34Z';
@@ -57,11 +77,13 @@ const EMBLEMS = {
   head: { mark: 'size-12', banner: 'h-17 w-12', hang: '-mt-5 self-start' },
   card: { mark: 'size-10', banner: 'h-14 w-10', hang: '-mt-4 self-start' },
   preview: { mark: 'size-14', banner: 'h-17 w-12', hang: '' },
+  // A row of the DM's characters: it follows the room of the list, wide or narrow.
+  row: { mark: 'size-9 @xl:size-14', banner: 'h-14 w-8.5 @xl:h-28 @xl:w-17 [&>path]:[vector-effect:non-scaling-stroke]', hang: 'self-start' },
 } as const;
 
-export function Emblem({ arms, at }: { readonly arms: Arms, readonly at: keyof typeof EMBLEMS }) {
+export function Emblem({ arms, at, kept }: { readonly arms: Arms, readonly at: keyof typeof EMBLEMS, readonly kept?: number | undefined }) {
   const { appearance } = useAppearance();
   const size = EMBLEMS[at];
-  if (drawingsOf(appearance).head === 'mark') return <Mark arms={arms} className={size.mark} />;
-  return <Field arms={arms} outline={BANNER} height={34} className={cn('shrink-0', size.banner, size.hang)} />;
+  if (drawingsOf(appearance).head === 'mark') return <Mark arms={arms} className={size.mark} kept={kept} />;
+  return <Field arms={arms} outline={BANNER} height={34} className={cn('shrink-0', size.banner, size.hang)} kept={kept} />;
 }

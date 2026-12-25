@@ -16,7 +16,7 @@ import { GiveExperience } from './GiveExperience.tsx';
 import { ImportCharacters } from './ImportCharacters.tsx';
 import { NewCharacter } from './NewCharacter.tsx';
 import { OwnerSelect } from './OwnerSelect.tsx';
-import { PartyCard } from './PartyCard.tsx';
+import { Roster } from './Roster.tsx';
 
 /** Who plays the character: what the DM manages and a player does not. */
 function Manage({ character, state, run, onArchived }: { readonly character: Character, readonly state: CampaignState, readonly run: Run, readonly onArchived: () => void }) {
@@ -67,7 +67,7 @@ function Archived({ characters, run, onOpen }: { readonly characters: readonly C
   );
 }
 
-/** The party as cards; the chosen character opens as its sheet. */
+/** The party as a roster; the chosen character opens as its sheet. */
 export function Characters({ view, run, picked, onPick: setPicked }: {
   readonly view: DmView
   readonly run: Run
@@ -139,11 +139,7 @@ export function Characters({ view, run, picked, onPick: setPicked }: {
       {characters.length === 0 ? (
         <EmptyState icon={<Users className="size-8" />} title={t('dm.chars.empty')} text={t('dm.chars.emptyHint')} />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {characters.map((c) => (
-            <PartyCard key={c.id} character={c} sheet={sheetOf(c)} player={playerOf(c)} experience={experience} onOpen={() => setPicked(c.id)} />
-          ))}
-        </div>
+        <Roster rows={characters.map((c) => ({ character: c, sheet: sheetOf(c), player: playerOf(c) }))} experience={experience} onOpen={setPicked} />
       )}
       <Stash stash={view.state.stash} party={characters.map((c) => ({ id: c.id, name: c.name }))} send={send} isDm />
       {archived.length > 0 && <Archived characters={archived} run={run} onOpen={setPicked} />}
