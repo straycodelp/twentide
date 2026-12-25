@@ -1,4 +1,5 @@
-// The open campaigns: each in its process, opened for whoever connects and closed when nobody has for a while.
+// The open campaigns: each in its process, opened for whoever connects and closed when nobody has been there for a while.
+// Anybody with the address may connect: only its DM, or a device it admitted, keeps a campaign open.
 import type { NewCampaign } from './messages.ts';
 import type { WorkerProcess } from './worker-process.ts';
 
@@ -9,7 +10,9 @@ export interface CampaignLimits {
   readonly openPerAccount: number
   /** Campaigns that may be opening at once: each keeps a processor busy for seconds. */
   readonly opening: number
-  /** How long a campaign stays open with nobody connected. */
+  /** How long who connects has to be admitted, from when the campaign opens, before it may give its place to another. */
+  readonly joinMs: number
+  /** How long a campaign stays open with nobody there. */
   readonly idleMs: number
   /** How long one that does not open is kept once its DM left: they may come back to what they were repairing. */
   readonly brokenMs: number
@@ -21,7 +24,7 @@ export const MAX_RETRY_MS = 60_000;
 const STEADY_MS = 60_000;
 
 /** `failing`: it did not open, or its process ended, a moment ago. `full`: no room for one more. `tooManyOpen`: the others of its account hold all
- * the places it has. */
+ * the places it has, for its DM each with a DM there. */
 export type Refusal = 'failing' | 'full' | 'tooManyOpen' | 'stopping';
 
 export class CampaignRefused extends Error {
@@ -39,6 +42,8 @@ export interface Hold {
   readonly socket: string
   /** Null when the campaign did not open. */
   readonly invitation: string | null
+  /** The device on the connection was admitted: from now on the campaign is in use. Its DM is there from the start. */
+  admitted(): void
   release(): void
 }
 
@@ -54,7 +59,13 @@ interface Entry {
   readonly maker: string | null
   worker: WorkerProcess | null
   ready: Promise<void>
+  readonly started: number
+  /** Connections, whoever is on them. */
   uses: number
+  /** Of these, the ones of its DM and of the devices admitted: with none it is not in use. */
+  present: number
+  /** Of these, the ones of its DM. */
+  dms: number
   /** Its DM has been here. */
   dm: boolean
   idle: { readonly since: number, readonly timer: ReturnType<typeof setTimeout> } | null
@@ -66,18 +77,18 @@ interface Failures {
   readonly until: number
 }
 
-function use(entry: Entry): Entry {
-  entry.uses++;
+function stopIdle(entry: Entry): void {
   if (entry.idle) clearTimeout(entry.idle.timer);
   entry.idle = null;
-  return entry;
 }
 
-function longestIdle(entries: readonly Entry[]): Entry | undefined {
-  return entries
-    .filter((e) => e.closing !== null || e.idle !== null)
-    .toSorted((a, b) => (a.closing ? 0 : (a.idle?.since ?? 0)) - (b.closing ? 0 : (b.idle?.since ?? 0)))[0];
+/** Someone who may be there now is: until they leave the campaign is in use. */
+function arrive(entry: Entry): void {
+  entry.present++;
+  stopIdle(entry);
 }
+
+const idleSince = (entry: Entry): number => entry.idle?.since ?? entry.started;
 
 export class Campaigns {
   readonly #start: (slug: string, create: NewCampaign | null) => WorkerProcess;
@@ -107,20 +118,31 @@ export class Campaigns {
   async hold(slug: string, { create = null, asDm = false, maker = this.#makerOf(slug) }: HoldOptions = {}): Promise<Hold> {
     // Players do not keep one that does not open: each try would put off its end.
     if (!asDm && this.#entries.get(slug)?.idle && this.#entries.get(slug)?.worker?.invitation === null) throw new CampaignRefused('failing');
-    const entry = await this.#take(slug, create, asDm, maker);
+    // Who makes a campaign is its DM.
+    const isDm = asDm || create !== null;
+    const entry = await this.#take(slug, create, { asDm, isDm }, maker);
     if (asDm) entry.dm = true;
     let held = true;
+    let present = isDm;
+    const admitted = (): void => {
+      if (!held || present) return;
+      present = true;
+      arrive(entry);
+    };
     const release = (): void => {
       if (!held) return;
       held = false;
       entry.uses--;
-      if (entry.uses === 0) this.#rest(slug, entry);
+      if (isDm) entry.dms--;
+      if (present) entry.present--;
+      this.#rest(slug, entry);
     };
     try {
       await entry.ready;
       const { socket = '', invitation = null } = entry.worker ?? {};
       if (invitation === null && !asDm) throw new CampaignRefused('failing');
-      return { socket, invitation, release };
+      this.#rest(slug, entry);
+      return { socket, invitation, admitted, release };
     } catch (error) {
       release();
       throw error instanceof CampaignRefused ? error : new CampaignRefused('failing', { cause: error });
@@ -139,8 +161,16 @@ export class Campaigns {
     await Promise.all([...this.#entries.values()].map((entry) => this.#close(entry)));
   }
 
-  /** The open campaign, or a new one, counted as in use at once: nothing can close it in between. */
-  async #take(slug: string, create: NewCampaign | null, asDm: boolean, maker: string | null): Promise<Entry> {
+  /** The open campaign, or a new one, with the connection counted at once: nothing changes in between. */
+  async #take(slug: string, create: NewCampaign | null, { asDm, isDm }: { readonly asDm: boolean, readonly isDm: boolean }, maker: string | null): Promise<Entry> {
+    const use = (entry: Entry): Entry => {
+      entry.uses++;
+      if (isDm) {
+        entry.dms++;
+        arrive(entry);
+      }
+      return entry;
+    };
     for (;;) {
       if (this.#stopping) throw new CampaignRefused('stopping');
       const found = this.#entries.get(slug);
@@ -154,16 +184,28 @@ export class Campaigns {
       const own = this.#ownOf(maker);
       const ownFull = own.length >= this.#limits.openPerAccount;
       if (!ownFull && open.length < this.#limits.open) return use(this.#add(slug, create, maker));
-      const idle = longestIdle(ownFull ? own : open);
-      if (!idle) throw new CampaignRefused(ownFull ? 'tooManyOpen' : 'full');
-      await this.#close(idle);
+      const yields = ownFull ? this.#yields(own, isDm) : this.#yields(open, false);
+      if (!yields) throw new CampaignRefused(ownFull ? 'tooManyOpen' : 'full');
+      await this.#close(yields);
     }
   }
 
-  /** Whether it is closed, and would not open now since the others of its account are in use. */
+  /**
+   * Which of `entries` gives its place: one with nobody there, the longest so. `toDm`: to the DM of all of them, before
+   * whom one with players and no DM gives it too.
+   */
+  #yields(entries: readonly Entry[], toDm: boolean): Entry | undefined {
+    const now = Date.now();
+    const mayYield = (e: Entry): boolean => e.closing !== null || (toDm ? e.dms === 0 : e.present === 0 && (e.uses === 0 || now - e.started >= this.#limits.joinMs));
+    // One already closing costs nobody anything more; one with players there comes last.
+    const cost = (e: Entry): number => (e.closing ? 0 : e.present === 0 ? 1 : 2);
+    return entries.filter(mayYield).toSorted((a, b) => cost(a) - cost(b) || idleSince(a) - idleSince(b))[0];
+  }
+
+  /** Whether it is closed, and would not open now for its DM, who is in the others of its account. */
   isCrowdedOut(slug: string): boolean {
     const own = this.#ownOf(this.#makerOf(slug));
-    return !this.#entries.has(slug) && own.length >= this.#limits.openPerAccount && !longestIdle(own);
+    return !this.#entries.has(slug) && own.length >= this.#limits.openPerAccount && !this.#yields(own, true);
   }
 
   #ownOf(maker: string | null): Entry[] {
@@ -171,7 +213,7 @@ export class Campaigns {
   }
 
   #add(slug: string, create: NewCampaign | null, maker: string | null): Entry {
-    const entry: Entry = { maker, worker: null, ready: Promise.resolve(), uses: 0, dm: false, idle: null, closing: null };
+    const entry: Entry = { maker, worker: null, ready: Promise.resolve(), started: Date.now(), uses: 0, present: 0, dms: 0, dm: false, idle: null, closing: null };
     entry.ready = this.#open(slug, entry, create);
     entry.ready.catch(() => {});
     this.#entries.set(slug, entry);
@@ -190,7 +232,7 @@ export class Campaigns {
       entry.worker = worker;
       void worker.gone.then((asked) => {
         this.#entries.delete(slug);
-        if (entry.idle) clearTimeout(entry.idle.timer);
+        stopIdle(entry);
         if (asked && worker.invitation !== null) this.#failures.delete(slug);
         else this.#failed(slug, started);
       });
@@ -224,8 +266,10 @@ export class Campaigns {
     this.#failures.set(slug, { count, until: now + Math.min(MAX_RETRY_MS, 1000 * 2 ** (count - 1)) });
   }
 
+  /** Counts from now how long the campaign has nobody there, if so it is. */
   #rest(slug: string, entry: Entry): void {
-    if (entry.closing || this.#entries.get(slug) !== entry) return;
+    if (entry.present > 0 || entry.closing || this.#entries.get(slug) !== entry) return;
+    stopIdle(entry);
     const broken = entry.worker?.invitation === null;
     // One that did not open is of use to its DM alone: whoever comes next has it tried again.
     if (broken && !entry.dm) return void this.#close(entry);
@@ -233,8 +277,7 @@ export class Campaigns {
   }
 
   #close(entry: Entry): Promise<void> {
-    if (entry.idle) clearTimeout(entry.idle.timer);
-    entry.idle = null;
+    stopIdle(entry);
     // One still waiting for its turn to open sees `closing` and gives up.
     entry.closing ??= entry.worker ? entry.worker.stop() : entry.ready.then(() => {}, () => {});
     return entry.closing;

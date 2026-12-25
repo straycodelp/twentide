@@ -41,6 +41,7 @@ import {
   until,
 } from './room.ts';
 import { MAX_SILENT } from '../src/gateway.ts';
+import { factsOf } from '../../core/test/facts.ts';
 
 let room: Room | null = null;
 afterEach(async () => {
@@ -335,7 +336,7 @@ describe('a table on the LAN', () => {
     await before.accepted(oldDm, 'createCharacter', character(HERO, 'Vex'));
     await before.accepted(oldDm, 'createCharacter', character(BOBS, 'Mar'));
     await before.accepted(oldDm, 'applyDamage', { character: HERO, amount: 3 });
-    const log = await before.storage.readFacts(null);
+    const log = await factsOf(before.storage);
     await before.close();
 
     // The same log as the first build wrote it: characters without the fields of format 2.

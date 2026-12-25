@@ -13,10 +13,10 @@ export interface RemovedMonster {
 }
 
 /** Those taken out of the fight `combat` and not back in it, in the order they left. One whose arrival was undone never was in it. */
-export function removedMonsters(facts: readonly Fact[], combat: string): RemovedMonster[] {
+export async function removedMonsters(facts: AsyncIterable<Fact> | Iterable<Fact>, combat: string): Promise<RemovedMonster[]> {
   const removed = new Map<CombatantId, RemovedMonster>();
   let current: string | null = null;
-  for (const fact of facts) {
+  for await (const fact of facts) {
     if (fact.status !== 'accepted') continue;
     const undoes = fact.resolves !== undefined && isUndoOf(fact, fact.resolves);
     for (const e of fact.effects) {

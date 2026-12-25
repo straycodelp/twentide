@@ -1,6 +1,6 @@
 // Which campaigns are open, with processes that only pretend.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Campaigns, type CampaignLimits, type WorkerProcess } from '../../src/service/index.ts';
+import { Campaigns, type CampaignLimits, type Hold, type WorkerProcess } from '../../src/service/index.ts';
 
 class Fake {
   readonly socket: string;
@@ -37,11 +37,17 @@ function campaigns(limits: Partial<CampaignLimits> = {}, opens = true, makerOf: 
       if (opens) fake.open();
       return fake as unknown as WorkerProcess;
     },
-    { open: 10, openPerAccount: 10, opening: 10, idleMs: 1000, brokenMs: 5000, ...limits },
+    { open: 10, openPerAccount: 10, opening: 10, joinMs: 100, idleMs: 1000, brokenMs: 5000, ...limits },
     makerOf,
   );
 }
 const slugs = (): string[] => started.map((f) => f.socket);
+/** A connection whose device is admitted. */
+async function enter(all: Campaigns, slug: string): Promise<Hold> {
+  const hold = await all.hold(slug);
+  hold.admitted();
+  return hold;
+}
 const settle = (): Promise<unknown> => vi.advanceTimersByTimeAsync(0);
 
 beforeEach(() => {
@@ -58,7 +64,7 @@ it('gives a campaign that does not open to its DM alone, and keeps it a while fo
       fake.open();
       return fake as unknown as WorkerProcess;
     },
-    { open: 10, openPerAccount: 10, opening: 10, idleMs: 1000, brokenMs: 5000 },
+    { open: 10, openPerAccount: 10, opening: 10, joinMs: 100, idleMs: 1000, brokenMs: 5000 },
     () => null,
   );
   await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });
@@ -88,7 +94,7 @@ it('gives a campaign that does not open to its DM alone, and keeps it a while fo
 describe('the open campaigns', () => {
   it('are opened once for everybody, and closed when nobody has been there for a while', async () => {
     const all = campaigns();
-    const [a, b] = await Promise.all([all.hold('x'), all.hold('x')]);
+    const [a, b] = await Promise.all([enter(all, 'x'), enter(all, 'x')]);
     expect([a.socket, a.invitation, slugs()]).toEqual(['x', 'link x', ['x']]);
     a.release();
     a.release();
@@ -105,48 +111,96 @@ describe('the open campaigns', () => {
     expect(slugs()).toEqual(['x', 'x']);
   });
 
+  it('are not kept open by a connection whose device is not admitted', async () => {
+    const all = campaigns();
+    const silent = await all.hold('x');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(all.running.size).toBe(0);
+    // It ends with its campaign, and says so after.
+    silent.admitted();
+    silent.release();
+    const admitted = await all.hold('x');
+    await vi.advanceTimersByTimeAsync(500);
+    admitted.admitted();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(all.running.size).toBe(1);
+    admitted.release();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(all.running.size).toBe(0);
+  });
+
   it('make room by closing the one unused for longest, never one in use', async () => {
     const all = campaigns({ open: 2 });
-    const x = await all.hold('x');
-    const y = await all.hold('y');
+    const x = await enter(all, 'x');
+    const y = await enter(all, 'y');
+    await vi.advanceTimersByTimeAsync(500);
     await expect(all.hold('z')).rejects.toMatchObject({ refusal: 'full' });
     y.release();
     await vi.advanceTimersByTimeAsync(10);
     x.release();
+    await enter(all, 'z');
+    expect([...all.running.keys()]).toEqual(['x', 'z']);
+    await enter(all, 'x');
+    await expect(all.hold('y')).rejects.toMatchObject({ refusal: 'full' });
+  });
+
+  it('make room by closing one where nobody is admitted, once they had the time to be', async () => {
+    const all = campaigns({ open: 2 });
+    await enter(all, 'x');
+    await all.hold('y');
+    await expect(all.hold('z')).rejects.toMatchObject({ refusal: 'full' });
+    await vi.advanceTimersByTimeAsync(100);
     await all.hold('z');
     expect([...all.running.keys()]).toEqual(['x', 'z']);
-    await all.hold('x');
-    await expect(all.hold('y')).rejects.toMatchObject({ refusal: 'full' });
   });
 
   it('are some for each account, which makes room among its own', async () => {
     const all = campaigns({ openPerAccount: 2 }, true, (slug) => (slug.startsWith('-') ? null : (slug[0] ?? null)));
-    const other = await all.hold('b1');
-    other.release();
-    const first = await all.hold('a1');
-    await all.hold('a2');
+    (await enter(all, 'b1')).release();
+    const first = await enter(all, 'a1');
+    await enter(all, 'a2');
     await expect(all.hold('a3')).rejects.toMatchObject({ refusal: 'tooManyOpen' });
-    expect(['a1', 'a3', 'b2', '-1'].map((slug) => all.isCrowdedOut(slug))).toEqual([false, true, false, false]);
-    // One being made is not recorded yet: who asks for it is told.
-    await expect(all.hold('new', { create: { name: 'New', dmName: 'Sam' }, maker: 'a' })).rejects.toMatchObject({ refusal: 'tooManyOpen' });
-    await all.hold('a1');
+    await enter(all, 'a1');
     first.release();
     await expect(all.hold('a3')).rejects.toMatchObject({ refusal: 'tooManyOpen' });
     // Those of nobody are not counted, and the others have their own.
-    for (const slug of ['-1', '-2', '-3', 'b2']) await all.hold(slug);
+    for (const slug of ['-1', '-2', '-3', 'b2']) await enter(all, slug);
     expect([...all.running.keys()]).toEqual(['b1', 'a1', 'a2', '-1', '-2', '-3', 'b2']);
   });
 
   it('make room for an account by closing its own unused one, not that of another unused for longer', async () => {
     const all = campaigns({ openPerAccount: 2 }, true, (slug) => slug[0] ?? null);
-    (await all.hold('b1')).release();
+    (await enter(all, 'b1')).release();
     await vi.advanceTimersByTimeAsync(10);
-    (await all.hold('a1')).release();
-    await all.hold('a2');
+    (await enter(all, 'a1')).release();
+    await enter(all, 'a2');
     // The unused one gives its place.
     expect(all.isCrowdedOut('a3')).toBe(false);
     await all.hold('new', { create: { name: 'New', dmName: 'Sam' }, maker: 'a' });
     expect([...all.running.keys()]).toEqual(['b1', 'a2', 'new']);
+  });
+
+  it('of an account go to its DM over strangers, then over players with no DM, never over another with its DM', async () => {
+    const all = campaigns({ openPerAccount: 3 }, true, (slug) => slug[0] ?? null);
+    await enter(all, 'a1');
+    await all.hold('a2');
+    await all.hold('a2');
+    await all.hold('b1');
+    const third = await all.hold('a3', { asDm: true });
+    // The strangers are on it since a moment ago, and it goes before the one with a player.
+    await all.hold('a4', { asDm: true });
+    expect([...all.running.keys()]).toEqual(['a1', 'b1', 'a3', 'a4']);
+    await all.hold('new', { create: { name: 'New', dmName: 'Sam' }, maker: 'a' });
+    expect([...all.running.keys()]).toEqual(['b1', 'a3', 'a4', 'new']);
+    expect(['a3', 'a5', 'b2'].map((slug) => all.isCrowdedOut(slug))).toEqual([false, true, false]);
+    await expect(all.hold('a5', { asDm: true })).rejects.toMatchObject({ refusal: 'tooManyOpen' });
+    await enter(all, 'a3');
+    third.release();
+    // Its player is still there, and its DM is not.
+    expect(all.isCrowdedOut('a5')).toBe(false);
+    await expect(all.hold('a5')).rejects.toMatchObject({ refusal: 'tooManyOpen' });
+    await all.hold('a5', { asDm: true });
+    expect([...all.running.keys()]).toEqual(['b1', 'a4', 'new', 'a5']);
   });
 
   it('open a few at a time', async () => {
@@ -193,7 +247,7 @@ describe('the open campaigns', () => {
         fake.open();
         return fake as unknown as WorkerProcess;
       },
-      { open: 1, openPerAccount: 1, opening: 1, idleMs: 1000, brokenMs: 5000 },
+      { open: 1, openPerAccount: 1, opening: 1, joinMs: 100, idleMs: 1000, brokenMs: 5000 },
       () => null,
     );
     await expect(all.hold('x')).rejects.toMatchObject({ refusal: 'failing' });

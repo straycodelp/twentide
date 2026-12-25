@@ -11,7 +11,7 @@ import { pageHandler, pathOf, refuseUpgrade, DM_PATH, SECURITY_HEADERS, TABLE_PA
 import type { Access, SignedIn } from './accounts.ts';
 import { Allowance } from './allowance.ts';
 import { ACCOUNT_PAGE, Api, API_PATH, type Made } from './api.ts';
-import { CampaignRefused, Campaigns, type CampaignLimits } from './campaigns.ts';
+import { CampaignRefused, Campaigns, type CampaignLimits, type Hold } from './campaigns.ts';
 import { NO_LIMITS, PlanRefused, type Plan, type PlanLimit } from './plans.ts';
 import type { Player } from './players.ts';
 import { clientAddress, clientOf, Clients, proxyList, type ClientHeader, type ClientLimits } from './clients.ts';
@@ -61,6 +61,8 @@ export const SERVICE_LIMITS: ServiceLimits = {
   open: 12,
   openPerAccount: 3,
   opening: 2,
+  // As long as a device has to say who it is.
+  joinMs: 30_000,
   idleMs: 10 * 60_000,
   brokenMs: 2 * 60_000,
   connections: 2000,
@@ -170,6 +172,8 @@ export class Service {
   readonly #dms = new Map<Duplex, { readonly slug: string, readonly dm: SignedIn }>();
   /** Who is behind each of them, by the name its campaign knows it by. */
   readonly #known = new Map<string, Omit<Access, 'action'>>();
+  /** What keeps its campaign open for each connection, by the same name. */
+  readonly #holds = new Map<string, Hold>();
   readonly #transfers: Transfers;
   readonly #imports: Imports;
   readonly #recheck: ReturnType<typeof setInterval>;
@@ -483,6 +487,7 @@ export class Service {
       if (told.t === 'name') return this.#database.nameCampaign(slug, told.name);
       if (told.t === 'players') return this.#database.players.keep(slug, told.players);
       if (told.t === 'noted') return this.#noted(slug, told);
+      if (told.t === 'admitted') return this.#holds.get(told.by)?.admitted();
       const who = this.#known.get(told.by);
       if (who?.campaign !== slug) return;
       if (told.t === 'player') this.#playing(slug, who, told);
@@ -705,6 +710,7 @@ export class Service {
     };
     const connection = randomBytes(SLUG_BYTES).toString('hex');
     if (who) this.#known.set(connection, who);
+    this.#holds.set(connection, hold);
     try {
       if (socket.destroyed) return;
       record('openCampaign');
@@ -712,6 +718,7 @@ export class Service {
       await forwardUpgrade(request, socket, head, hold.socket, dm ? DM_PATH : TABLE_PATH, { connection, person });
       record('leaveCampaign');
     } finally {
+      this.#holds.delete(connection);
       hold.release();
       setTimeout(() => this.#known.delete(connection), REMEMBERED_MS).unref();
     }

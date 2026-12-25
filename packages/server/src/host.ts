@@ -8,7 +8,7 @@ import {
   createSheetDeriver,
   DECIDE_TYPES,
   srdEngine,
-  history as historyOf,
+  historyPage,
   matrixPermission,
   MemoryTransport,
   openTrust,
@@ -198,9 +198,9 @@ export class Host {
     });
     // The DM's history: the last entries of the whole log.
     const readHistory = async (): Promise<HistoryEntry[]> => {
-      const facts = await storage.readFacts(null);
       const viewer = { person: '', isDm: true, session: 'open' as const };
-      return historyOf(table.state, facts, viewer, { categoryOf: (type) => handlers[type]?.category }).slice(-HISTORY_LIMIT);
+      const { entries } = await historyPage(table.state, table.log, { before: null, at: table.at, limit: HISTORY_LIMIT }, viewer, { categoryOf: (type) => handlers[type]?.category });
+      return [...entries];
     };
     const invitations: Invitations = {
       secret,
@@ -282,20 +282,19 @@ export class Host {
   }
 
   /** The players' devices that may enter. */
-  async devices(): Promise<MemberDevice[]> {
-    const facts = await this.#storage.readFacts(null);
-    return memberDevices(this.table.state, facts, (id) => this.gateway.isConnected(id));
+  devices(): Promise<MemberDevice[]> {
+    return memberDevices(this.table.state, this.#storage.facts(null), (id) => this.gateway.isConnected(id));
   }
 
   /** Whether the DM revoked a device of `person`. */
-  async distrusts(person: PersonId): Promise<boolean> {
-    return revokedByDm(this.table.state, await this.#storage.readFacts(null), person);
+  distrusts(person: PersonId): Promise<boolean> {
+    return revokedByDm(this.table.state, this.#storage.facts(null), person);
   }
 
   /** The monsters taken out of the order of the fight that is on, from the whole log. */
   async removedMonsters(): Promise<RemovedMonster[]> {
     const fight = this.table.state.combat;
-    return fight === null ? [] : removedMonsters(await this.#storage.readFacts(null), fight.id);
+    return fight === null ? [] : removedMonsters(this.#storage.facts(null), fight.id);
   }
 
   /** A connection to the table inside this process, for the program's own window: no network in between. */

@@ -5,6 +5,7 @@ import {
   emptyState,
   replay,
   SNAPSHOT_EVERY,
+  SNAPSHOT_LENGTH,
   snapshotDue,
   StateError,
   stateHash,
@@ -167,11 +168,12 @@ describe('replay', () => {
 });
 
 describe('snapshots', () => {
-  it('are due at epochStart, at epochEnd and every 500 facts', () => {
-    expect(snapshotDue(START, 0)).toBe(true);
-    expect(snapshotDue({ ...fact({ seq: 9 }), system: { type: 'epochEnd' } }, 3)).toBe(true);
-    expect(snapshotDue(fact({ seq: 9 }), SNAPSHOT_EVERY - 1)).toBe(false);
-    expect(snapshotDue(fact({ seq: 9 }), SNAPSHOT_EVERY)).toBe(true);
+  it('are due at epochStart, at epochEnd, every 500 facts and sooner when these are long', () => {
+    expect(snapshotDue(START, 0, 0)).toBe(true);
+    expect(snapshotDue({ ...fact({ seq: 9 }), system: { type: 'epochEnd' } }, 3, 0)).toBe(true);
+    expect(snapshotDue(fact({ seq: 9 }), SNAPSHOT_EVERY - 1, SNAPSHOT_LENGTH - 1)).toBe(false);
+    expect(snapshotDue(fact({ seq: 9 }), SNAPSHOT_EVERY, 0)).toBe(true);
+    expect(snapshotDue(fact({ seq: 9 }), 1, SNAPSHOT_LENGTH)).toBe(true);
   });
 
   it('carry the state, its hash and the code version', () => {
@@ -253,7 +255,7 @@ function randomLog(seed: number, length: number): { facts: Fact[]; snapshots: Sn
     facts.push(made);
     state = applyFact(state, made);
     since++;
-    if (snapshotDue(made, since)) {
+    if (snapshotDue(made, since, 0)) {
       snapshots.push(takeSnapshot({ epoch: made.epoch, seq: made.seq }, state, 'test'));
       since = 0;
     }

@@ -86,6 +86,8 @@ export type DropCode =
   /** Another command of this device already has this id: a broken or hostile signer. */
   | 'idReused'
   | 'rateLimited'
+  /** Longer than a player's command may be. */
+  | 'tooLong'
   /** Whoever runs the table lets the campaign be read only. */
   | 'readOnly'
   /** Whoever runs the table lets the campaign have no more players. */

@@ -71,34 +71,34 @@ describe('ending a fight with its experience', () => {
 });
 
 describe('the monsters taken out of the order', () => {
-  it('are remembered with what they were, and whether they were down: null when nobody knows', () => {
+  it('are remembered with what they were, and whether they were down: null when nobody knows', async () => {
     const s = fight();
     expect(s.dm('damageTargets', { combat: FIGHT, targets: [{ target: { combatant: ONE }, amount: 12 }] }).status).toBe('accepted');
     for (const id of [ONE, TWO, CHIEF, SEF]) remove(s, id);
-    expect(removed(s)).toEqual([
+    expect(await removed(s)).toEqual([
       { id: ONE, name: 'Goblin 1', monster: GOBLIN, down: true },
       { id: TWO, name: 'Goblin 2', monster: GOBLIN, down: false },
       { id: CHIEF, name: 'Chief', monster: GOBLIN, down: null },
     ]);
   });
 
-  it('are not those back in the order, nor one whose arrival was undone', () => {
+  it('are not those back in the order, nor one whose arrival was undone', async () => {
     const s = fight();
     undo(s, remove(s, ONE));
     undo(s, s.dm('addCombatant', { combat: FIGHT, combatants: [monster('cbt_late0001', 'Late')], initiative: null }));
-    expect(removed(s)).toEqual([]);
+    expect(await removed(s)).toEqual([]);
   });
 
-  it('are still known after the end is undone, and never those of another fight', () => {
+  it('are still known after the end is undone, and never those of another fight', async () => {
     const s = fight();
     remove(s, ONE);
     undo(s, end(s));
     remove(s, TWO);
-    expect(removed(s).map((m) => m.id)).toEqual([ONE, TWO]);
+    expect((await removed(s)).map((m) => m.id)).toEqual([ONE, TWO]);
     s.dm('endCombat', { combat: FIGHT });
     s.dm('startCombat', { combat: 'cmb_fight002', combatants: [monster('cbt_other001', 'Other')] });
     s.dm('removeCombatant', { combat: 'cmb_fight002', combatant: 'cbt_other001' });
-    expect(removed(s).map((m) => m.id)).toEqual([ONE, TWO]);
-    expect(removedMonsters(s.facts, 'cmb_fight002').map((m) => m.id)).toEqual(['cbt_other001']);
+    expect((await removed(s)).map((m) => m.id)).toEqual([ONE, TWO]);
+    expect((await removedMonsters(s.facts, 'cmb_fight002')).map((m) => m.id)).toEqual(['cbt_other001']);
   });
 });

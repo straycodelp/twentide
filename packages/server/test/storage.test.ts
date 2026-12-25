@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { describeStorage } from '../../core/test/storage-contract.ts';
 import { SqliteStorage } from '../src/storage.ts';
+import { factsOf } from '../../core/test/facts.ts';
 
 describeStorage('SQLite storage', async () => new SqliteStorage(':memory:'));
 
@@ -48,7 +49,7 @@ describe('SQLite storage on disk', () => {
     await new Promise((done) => child.once('exit', done));
 
     const reopened = new SqliteStorage(path);
-    const facts = await reopened.readFacts(null);
+    const facts = await factsOf(reopened);
     reopened.close();
     expect(facts.length).toBeGreaterThanOrEqual(acknowledged);
     expect(facts.map((f) => f.seq)).toEqual(facts.map((_, i) => i + 1));

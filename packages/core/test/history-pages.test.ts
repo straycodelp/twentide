@@ -15,6 +15,7 @@ import {
   type PlayerView,
   type Viewer,
 } from '../src/index.ts';
+import { logOf } from './facts.ts';
 import { ALICE, alice, aliceView, BOB, bob, handlers, HERO, withHero, type Session } from './session.ts';
 
 const options = { categoryOf: (type: string) => handlers[type]?.category };
@@ -84,7 +85,7 @@ describe('what a player keeps of the history', () => {
 });
 
 describe('pages', () => {
-  it('go back from the oldest entry known to the first, with none missing or twice', () => {
+  it('go back from the oldest entry known to the first, with none missing or twice', async () => {
     const s = withHero();
     for (let i = 0; i < HISTORY_PAGE * 2; i++) s.send(i % 2 ? alice : bob, 'setInspiration', { character: HERO, value: 1 });
     for (let i = 0; i < HISTORY_PAGE * 2; i++) s.dm('applyDamage', { character: HERO, amount: 1 });
@@ -92,15 +93,28 @@ describe('pages', () => {
     let known = inOrder(recentHistory(s.state, s.facts, ALICES, options));
     expect(known).toHaveLength(HISTORY_PAGE);
     for (let more = true; more; ) {
-      const page = historyPage(s.state, s.facts, known[0]?.at ?? null, ALICES, options);
+      const page = await historyPage(s.state, logOf(s.facts), { before: known[0]?.at ?? null, at: null }, ALICES, options);
       known = [...page.entries, ...known];
       more = page.more;
     }
     expect(known).toEqual(all);
   });
 
-  it('a point not in the log has none before it', () => {
+  it('a point not in the log has none before it', async () => {
     const s = withHero();
-    expect(historyPage(s.state, s.facts, { epoch: 'ep_other', seq: 1 }, ALICES, options)).toEqual({ entries: [], more: false });
+    expect(await historyPage(s.state, logOf(s.facts), { before: { epoch: 'ep_other', seq: 1 }, at: null }, ALICES, options)).toEqual({ entries: [], more: false });
+  });
+
+  it('hold what came later only as it changes the entries before, and tell the DM what a decision was about', async () => {
+    const s = withHero();
+    const hit = s.dm('applyDamage', { character: HERO, amount: 1 });
+    const { state } = s;
+    const at = { epoch: hit.epoch, seq: hit.seq };
+    s.dm('undo', { command: key(hit) });
+    const before = await historyPage(state, logOf(s.facts), { before: null, at }, DM, options);
+    expect(before.entries.at(-1)).toMatchObject({ type: 'applyDamage', undoable: false });
+    const [undo] = (await historyPage(s.state, logOf(s.facts), { before: null, at: null, limit: 1 }, DM, options)).entries;
+    expect(undo).toEqual(last(s, DM));
+    expect(undo?.summary).toMatchObject({ of: 'applyDamage', amount: 1 });
   });
 });

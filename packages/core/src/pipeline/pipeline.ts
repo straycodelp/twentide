@@ -4,15 +4,21 @@ import { commandKey, verifyCommand } from '../log/command.ts';
 import type { Command, CommandKey, Effect, Reason, RuleId } from '../log/types.ts';
 import { decidedKey, DECISION_TYPES } from '../log/decision.ts';
 import type { ActiveEffect, CampaignState, Category, CharacterId, PermissionValue, PersonId, Scope } from '../state/types.ts';
+import { MAX_CARRIED_LENGTH } from '../commands/carried.ts';
 import { asRequest, requestsOf } from '../permissions/matrix.ts';
 import { keyId } from '../trust/keys.ts';
 import { canActAsDm, revocableByDevice } from '../trust/trust.ts';
 import { decide, DECIDE_TYPES } from './decide.ts';
 import { ArgsError, type Args, type Author, type DropCode, type Handler, type Outcome, type PipelineInput, type Resolution } from './types.ts';
 
-export const MAX_PENDING_PER_DEVICE = 100;
-/** How long the pending commands of a device may be as JSON before it waits: the state holds them whole. */
+/** Commands one person may have pending, from all their devices, */
+export const MAX_PENDING = 100;
+/** and how long these may be as JSON: the state holds them whole. */
 export const MAX_PENDING_LENGTH = 1024 * 1024;
+/** How long a player's command may be as JSON, which the log keeps also when it is refused: the longest text, escaped, fits. */
+export const MAX_COMMAND_LENGTH = 64 * 1024;
+/** The same of one that brings a character from a file, with room for what is around it. */
+export const MAX_IMPORT_LENGTH = MAX_CARRIED_LENGTH + 20 * 1024;
 /** The reason of an accepted fact that names a character who must save to keep concentrating, and the DC. */
 export const CONCENTRATION = 'concentration';
 /** The reason of an accepted fact that broke a rule the table does without. */
@@ -56,22 +62,31 @@ export function authorOf(input: PipelineInput, command: Command): Author | DropC
   return { person, isDm };
 }
 
+/** What was already recorded for `command`, or that its id was used for another. */
 function deduplicate(input: PipelineInput): Outcome | null {
-  const { command, state } = input;
+  const { command } = input;
   const key = commandKey(command);
   const facts = input.history(key);
   const original = facts.find((f) => f.command && commandKey(f.command) === key);
-  if (original?.command) {
-    if (canonicalJson(original.command as unknown as Json) !== canonicalJson(command as unknown as Json)) return { kind: 'drop', code: 'idReused' };
-    // Answered with the fact that settled it: its own, or the last decision on it; an undo later changes neither.
-    const settled = facts.filter((f) => f.command && (commandKey(f.command) === key || (DECISION_TYPES.has(f.command.type) && decidedKey(f.command) === key)));
-    return { kind: 'duplicate', fact: settled.at(-1) ?? original };
-  }
-  const device = keyId(command.id.dev);
-  const pending = Object.values(state.pending).filter((p) => keyId(p.command.id.dev) === device);
-  const length = pending.reduce((sum, p) => sum + JSON.stringify(p.command).length, 0);
-  if (pending.length >= MAX_PENDING_PER_DEVICE || length >= MAX_PENDING_LENGTH) return { kind: 'drop', code: 'rateLimited' };
-  return null;
+  if (!original?.command) return null;
+  if (canonicalJson(original.command as unknown as Json) !== canonicalJson(command as unknown as Json)) return { kind: 'drop', code: 'idReused' };
+  // Answered with the fact that settled it: its own, or the last decision on it; an undo later changes neither.
+  const settled = facts.filter((f) => f.command && (commandKey(f.command) === key || (DECISION_TYPES.has(f.command.type) && decidedKey(f.command) === key)));
+  return { kind: 'duplicate', fact: settled.at(-1) ?? original };
+}
+
+const lengthOf = (command: Command): number => JSON.stringify(command).length;
+
+/** Why `command` is too much to take from its author now; null when it is not. */
+function refusedForSize({ state, trust }: PipelineInput, command: Command, author: Author): DropCode | null {
+  const length = lengthOf(command);
+  if (!author.isDm && length > (command.type === 'importCharacter' ? MAX_IMPORT_LENGTH : MAX_COMMAND_LENGTH)) return 'tooLong';
+  // It is never pending, and it is how to make room.
+  if (command.type === 'withdraw') return null;
+  const personOf = (dev: string): PersonId => state.devices[keyId(dev) ?? '']?.person ?? trust.genesis.body.dm;
+  const pending = Object.values(state.pending).filter((p) => personOf(p.command.id.dev) === author.person);
+  const total = pending.reduce((sum, p) => sum + lengthOf(p.command), length);
+  return pending.length >= MAX_PENDING || total > MAX_PENDING_LENGTH ? 'rateLimited' : null;
 }
 
 /** The character whose play an active effect is: its cause, unless it was written by hand. */
@@ -188,6 +203,8 @@ export function processCommand(input: PipelineInput): Outcome {
   if (typeof author === 'string') return { kind: 'drop', code: author };
   const deduplicated = deduplicate(input);
   if (deduplicated) return deduplicated;
+  const tooMuch = refusedForSize(input, command, author);
+  if (tooMuch !== null) return { kind: 'drop', code: tooMuch };
   const device = command.args['device'];
   if (command.type === 'revokeDevice' && typeof device === 'string' && !revocableByDevice(input.trust, device, input.presented)) {
     return { kind: 'record', resolution: rejected([reason('holdsGrant')]) };

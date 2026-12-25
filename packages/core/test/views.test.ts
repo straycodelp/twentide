@@ -35,6 +35,7 @@ import {
 } from '../src/index.ts';
 import { nonceOf } from './nonce.ts';
 import { ALICE, HERO, withHero } from './session.ts';
+import { logOf } from './facts.ts';
 
 const SECRET = 'SECRET';
 const devicePub = (n: number): string => toBase64Url(signingKeyFromSeed(new Uint8Array(32).fill(n)).publicKey);
@@ -320,7 +321,7 @@ function randomFact(state: CampaignState, dice: Dice, seq: number): Fact {
 const json = (value: unknown): string => canonicalJson(value as Json);
 
 describe('nothing a player receives holds what they may not see (property)', () => {
-  it.each(Array.from({ length: 20 }, (_, i) => i + 1))('random campaign %i: views, patches, history, results, close', (seed) => {
+  it.each(Array.from({ length: 20 }, (_, i) => i + 1))('random campaign %i: views, patches, history, results, close', async (seed) => {
     const dice = createDice(new Uint8Array(32).fill(seed));
     let state = campaign();
     const facts: Fact[] = [];
@@ -337,7 +338,7 @@ describe('nothing a player receives holds what they may not see (property)', () 
         expect(applyViewPatch(previous, ops)).toEqual(next);
         sent.push(ops);
       } else sent.push(next);
-      sent.push(history(state, [fact], PLAYER, { categoryOf }), recentHistory(state, facts, PLAYER, { categoryOf }), historyPage(state, facts, null, PLAYER, { categoryOf }));
+      sent.push(history(state, [fact], PLAYER, { categoryOf }), recentHistory(state, facts, PLAYER, { categoryOf }), await historyPage(state, logOf(facts), { before: null, at: null }, PLAYER, { categoryOf }));
       if (fact.command?.id.dev === DEVICES.p1) sent.push(resultFor(fact, PLAYER));
       previous = next;
     }

@@ -20,6 +20,7 @@ import {
   unsealed,
   writeBackup,
 } from '../src/index.ts';
+import { factsOf } from '../../core/test/facts.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'twentide-backup-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -48,7 +49,7 @@ describe('backups', () => {
     expect(await inspectBackup(backup, unsealed)).toMatchObject({ name: 'Restore me', lastChange: new Date(1_000).toISOString() });
     (await prepareRestore(backup, path, null))();
     const restored = new SqliteStorage(path);
-    expect((await restored.readFacts(null)).map((f) => f.seq)).toEqual([1]);
+    expect((await factsOf(restored)).map((f) => f.seq)).toEqual([1]);
     expect((await readCampaign(restored))?.name).toBe('Restore me');
     restored.close();
   });

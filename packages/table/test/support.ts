@@ -122,6 +122,14 @@ export function delayed(ports: Ports, seed: number): Ports {
       get(object, property) {
         const value = Reflect.get(object, property) as unknown;
         if (typeof value !== 'function') return value;
+        if (property === 'facts') {
+          return async function* (...args: unknown[]) {
+            for await (const fact of (value as (...a: unknown[]) => AsyncIterable<unknown>).apply(object, args)) {
+              await wait();
+              yield fact;
+            }
+          };
+        }
         return async (...args: unknown[]) => {
           await wait();
           const result = (await (value as (...a: unknown[]) => unknown).apply(object, args)) as unknown;

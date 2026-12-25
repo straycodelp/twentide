@@ -39,6 +39,7 @@ import {
   tableKey,
   type Ports,
 } from './support.ts';
+import { factsOf } from '../../core/test/facts.ts';
 
 const connect = async (transport: MemoryTransport): Promise<[Connection, Connection]> => {
   const client = await transport.connect();
@@ -58,7 +59,7 @@ describe('opening, submitting, closing', () => {
     await table.submit(command(1, { by: 2 }));
     await table.submit(command(2, { by: 3 }));
     await table.close();
-    const log = await ports.storage.readFacts(null);
+    const log = await factsOf(ports.storage);
     expect(log.map((f) => f.system?.type ?? f.command?.id.nonce)).toEqual(['epochStart', nonceOf(1), nonceOf(2), 'epochEnd']);
     // The test commands are unsigned, so verification stops at the first one.
     expect(verifyEpoch(log, { prev: GENESIS_HASH })).toMatchObject({ ok: false, at: 1, reason: 'command' });
@@ -71,7 +72,7 @@ describe('opening, submitting, closing', () => {
     const ports = memoryPorts();
     const table = await openTable(ports);
     await table.submit({ ...command(1), type: 'closeTable' });
-    const log = await ports.storage.readFacts(null);
+    const log = await factsOf(ports.storage);
     expect(log.map((f) => f.system?.type ?? f.command?.type)).toEqual(['epochStart', 'closeTable', 'epochEnd']);
     await expect(table.submit(command(2))).rejects.toMatchObject({ code: 'closed' });
   });
@@ -88,7 +89,7 @@ describe('opening, submitting, closing', () => {
     const table = await openTable(ports, { processor: bad });
     await expect(table.submit(command(1))).rejects.toThrow();
     await table.submit(command(2));
-    expect((await ports.storage.readFacts(null)).length).toBe(2);
+    expect((await factsOf(ports.storage)).length).toBe(2);
     expect(table.stopped).toBe(false);
   });
 });
@@ -99,14 +100,14 @@ describe('outcomes', () => {
     const table = await openTable(ports);
     const first = recorded(await table.submit(command(1)));
     expect(await table.submit(command(1))).toEqual({ kind: 'duplicate', fact: first });
-    expect((await ports.storage.readFacts(null)).length).toBe(2);
+    expect((await factsOf(ports.storage)).length).toBe(2);
   });
 
   it('a dropped command is not logged', async () => {
     const ports = memoryPorts();
     const table = await openTable(ports, { processor: () => ({ kind: 'drop', code: 'revoked' }) });
     expect(await table.submit(command(1))).toEqual({ kind: 'drop', code: 'revoked' });
-    expect((await ports.storage.readFacts(null)).length).toBe(1);
+    expect((await factsOf(ports.storage)).length).toBe(1);
   });
 
   it('reads ahead the history of a decision and of the command it names, and nothing else', async () => {
@@ -145,7 +146,7 @@ describe('recovery', () => {
     const after = await openTable(ports);
     expect(after.state).toEqual(before.state);
     const fact = recorded(await after.submit(command(2)));
-    expect(fact).toMatchObject({ seq: 3, epoch: (await ports.storage.readFacts(null))[0]?.epoch });
+    expect(fact).toMatchObject({ seq: 3, epoch: (await factsOf(ports.storage))[0]?.epoch });
   });
 
   it('after a closed epoch it starts a new one whose parent is the last fact', async () => {
@@ -153,7 +154,7 @@ describe('recovery', () => {
     const first = await openTable(ports);
     await first.close();
     await openTable(ports);
-    const log = await ports.storage.readFacts(null);
+    const log = await factsOf(ports.storage);
     const start = log.at(-1) as Fact;
     expect(start).toMatchObject({ seq: 1, system: { type: 'epochStart', parent: { epoch: log[0]?.epoch, seq: 2 } } });
     expect(start.epoch).not.toBe(log[0]?.epoch);
@@ -163,7 +164,7 @@ describe('recovery', () => {
     const ports = memoryPorts();
     await openTable(ports);
     await openTable(ports, { key: signingKeyFromSeed(new Uint8Array(32).fill(4)) });
-    const log = await ports.storage.readFacts(null);
+    const log = await factsOf(ports.storage);
     expect(log.map((f) => [f.seq, f.system?.type])).toEqual([
       [1, 'epochStart'],
       [1, 'epochStart'],
@@ -206,10 +207,10 @@ describe('a log of an older format', () => {
     const { state } = replay(logStart('cmp_1'), [old(1, []), born]);
     await ports.storage.append(born, { at: { epoch: 'E0', seq: 2 }, state, hash: 'h', code: 'an older program', sv: 1 });
     const read: unknown[] = [];
-    const readFacts = ports.storage.readFacts.bind(ports.storage);
-    ports.storage.readFacts = (after) => {
+    const facts = ports.storage.facts.bind(ports.storage);
+    ports.storage.facts = (after) => {
       read.push(after);
-      return readFacts(after);
+      return facts(after) as AsyncGenerator<Fact>;
     };
     const table = await openTable(ports);
     expect(table.state.characters['chr_a']).toMatchObject({ name: 'Ada', spells: {}, effects: {} });
@@ -361,7 +362,7 @@ const session = async (ports: Ports): Promise<{ log: readonly Fact[]; hash: stri
   await Promise.all(Array.from({ length: 30 }, (_, i) => table.submit(command(i + 1, { by: i }, `device-${i % 3}`))));
   await table.close();
   while (await client.receive());
-  return { log: await ports.storage.readFacts(null), hash: stateHash(table.state) };
+  return { log: await factsOf(ports.storage), hash: stateHash(table.state) };
 };
 
 describe('determinism', () => {
@@ -377,7 +378,7 @@ describe('epochs and leases', () => {
   it('epochStart carries a lease the table signed for its own epoch, the engine, the packs and the protocol', async () => {
     const ports = memoryPorts();
     const table = await openTable(ports);
-    const [first] = await ports.storage.readFacts(null);
+    const [first] = await factsOf(ports.storage);
     const start = epochStartOf(first as Fact);
     expect(start).toMatchObject({ parent: null, table: toBase64Url(tableKey.publicKey), engine: 'test-engine', packs: {}, protocol: [1, 1] });
     expect(verifySigned(start?.lease as Lease)).toBe(true);
@@ -421,7 +422,8 @@ function dying(inner: MemoryStorage, limit: number): Storage {
   let appended = 0;
   return {
     append: (fact, snapshot) => (++appended > limit ? Promise.reject(new Error('killed')) : inner.append(fact, snapshot)),
-    readFacts: (after) => inner.readFacts(after),
+    facts: (after) => inner.facts(after),
+    recentFacts: (limit) => inner.recentFacts(limit),
     lastFact: () => inner.lastFact(),
     epochStart: (epoch) => inner.epochStart(epoch),
     commandFacts: (key) => inner.commandFacts(key),
@@ -451,7 +453,7 @@ describe('killed between any two facts', () => {
       for (const c of commands) await table.submit(c);
       expect(table.state.world['count']).toBe(total);
       await table.close();
-      const log = await storage.readFacts(null);
+      const log = await factsOf(storage);
       const keys = log.filter((f) => f.kind === 'command').map((f) => `${f.command?.id.dev}/${f.command?.id.nonce}`);
       expect(new Set(keys).size).toBe(commands.length);
       expect(keys).toHaveLength(commands.length);

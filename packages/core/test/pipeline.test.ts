@@ -25,7 +25,11 @@ import {
   type Handler,
   type Outcome,
   matrixPermission,
+  MAX_CARRIED_LENGTH,
+  MAX_COMMAND_LENGTH,
+  MAX_IMPORT_LENGTH,
   MAX_PENDING_LENGTH,
+  MAX_TEXT,
   type PipelineInput,
   type RequestsValue,
   type RevocationBody,
@@ -229,14 +233,45 @@ describe('deduplication', () => {
     expect(run(sign(alice, 'damage', { character: 'chr_a', amount: 1 }, { v: 2 }), state)).toEqual({ kind: 'drop', code: 'rateLimited' });
   });
 
-  it('a device whose pending commands are long is rate limited before a hundred of them, and no other device is', () => {
+  it('a person whose pending commands would be too long with one more is rate limited, on every device of theirs, and nobody else is', () => {
+    const second = key(8);
+    const state = { ...base, devices: { ...base.devices, [keyId(pub(second)) as string]: { person: 'p1' } } };
     const history: Fact[] = [];
-    const long = 'x'.repeat(MAX_PENDING_LENGTH / 2);
-    const { state: one } = step(base, history, sign(alice, 'fly', { long }));
-    expect(run(sign(alice, 'damage', { character: 'chr_a', amount: 1 }, { v: 2 }), one, history)?.kind).toBe('record');
-    const { state: two } = step(one, history, sign(alice, 'fly', { long, again: 1 }));
-    expect(run(sign(alice, 'fly', {}), two, history)).toEqual({ kind: 'drop', code: 'rateLimited' });
-    expect(run(sign(bob, 'fly', {}), two, history)?.kind).toBe('record');
+    let now = state;
+    const long = 'x'.repeat(MAX_COMMAND_LENGTH - 1000);
+    const room = Math.floor(MAX_PENDING_LENGTH / JSON.stringify(sign(alice, 'fly', { long, n: 10 })).length);
+    for (let n = 0; n < room; n++) ({ state: now } = step(now, history, sign(n % 2 ? alice : second, 'fly', { long, n: 10 + n })));
+    for (const device of [alice, second]) expect(run(sign(device, 'fly', { long }), now, history)).toEqual({ kind: 'drop', code: 'rateLimited' });
+    expect(run(sign(bob, 'fly', { long }), now, history).kind).toBe('record');
+  });
+
+  it('withdrawing makes room at either limit', () => {
+    const entry = (n: number, args: Record<string, unknown>) => sign(alice, 'fly', args, { id: { dev: pub(alice), nonce: nonceOf(100_000 + n) } });
+    for (const commands of [Array.from({ length: 100 }, (_, i) => entry(i, {})), [entry(0, { long: 'x'.repeat(MAX_PENDING_LENGTH) })]]) {
+      const pending = Object.fromEntries(commands.map((command) => [commandKey(command), { command, why: ['version'], at: { epoch: 'E1', seq: 1 } }]));
+      const state = { ...base, pending } as unknown as CampaignState;
+      expect(run(sign(alice, 'fly', {}), state)).toEqual({ kind: 'drop', code: 'rateLimited' });
+      expect(recorded(run(sign(alice, 'withdraw', { command: commandKey(commands[0] as Command) }), state))).toMatchObject({ reasons: [{ code: 'withdrawn' }] });
+    }
+  });
+
+  it('a player’s command has a length it may not pass, longer for a character from a file; the DM’s has none', () => {
+    const long = (length: number) => ({ long: 'x'.repeat(length) });
+    expect(run(sign(alice, 'fly', long(MAX_COMMAND_LENGTH)))).toEqual({ kind: 'drop', code: 'tooLong' });
+    expect(run(sign(alice, 'withdraw', long(MAX_COMMAND_LENGTH)))).toEqual({ kind: 'drop', code: 'tooLong' });
+    expect(run(sign(alice, 'importCharacter', long(MAX_CARRIED_LENGTH))).kind).toBe('record');
+    expect(run(sign(alice, 'importCharacter', long(MAX_IMPORT_LENGTH)))).toEqual({ kind: 'drop', code: 'tooLong' });
+    expect(run(sign(dmDevice, 'note', { id: 'n1', text: 'x', ...long(MAX_COMMAND_LENGTH) })).kind).toBe('record');
+  });
+
+  it('the longest text a player may write is not too long', () => {
+    expect(run(sign(alice, 'fly', { text: '"'.repeat(MAX_TEXT) })).kind).toBe('record');
+  });
+
+  it('a long command recorded before is still answered from the log', () => {
+    const command = sign(alice, 'fly', { long: 'x'.repeat(MAX_COMMAND_LENGTH) });
+    const fact = { epoch: 'E1', seq: 1, command, status: 'rejected', effects: [] } as unknown as Fact;
+    expect(run(command, base, [fact])).toEqual({ kind: 'duplicate', fact });
   });
 });
 

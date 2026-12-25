@@ -46,6 +46,8 @@ export type FromWorker =
   | { readonly t: 'name', readonly name: string }
   /** Who the players are, at every opening and when one comes or goes. */
   | { readonly t: 'players', readonly players: readonly string[] }
+  /** The device on the connection `by` may enter. */
+  | { readonly t: 'admitted', readonly by: string }
   /** An admitted device of this player is on the connection `by`. */
   | { readonly t: 'player', readonly by: string, readonly person: string, readonly name: string }
   /** `by`: the connection it was asked on, as the service named it. */

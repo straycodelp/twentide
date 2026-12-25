@@ -22,10 +22,12 @@ export const ASKED_PER_HOUR = 5;
 /** and all the clients together: enough for the owner after a stranger has asked all it may. */
 export const ASKED_PER_HOUR_BY_ALL = 15;
 /**
- * Emails asked for one address in a day, past which only a client its account signed in from may ask for more: a stranger
- * does not use up those of the whole service on it, nor keep its owner out of where they usually are.
+ * Emails asked for one address in a day, past which a client its account never signed in from may ask for few: a stranger
+ * does not use up those of the whole service on it,
  */
 export const ASKED_PER_DAY_BY_ALL = 20;
+/** and these are how many each client then has in the day for that address: its owner may be somewhere new. */
+export const ASKED_PER_DAY_PAST_ALL = 2;
 /** Emails one client may ask for in a day, whatever the addresses: a part of those of the whole service. */
 export const ASKED_PER_DAY = 30;
 /** Wrong codes an address takes in a day, whoever types them: past them only the link signs in. */
@@ -233,7 +235,9 @@ export class SignIns {
       count('email = ? AND client = ? AND created > ?', email, client, hour) < ASKED_PER_HOUR &&
       count('email = ? AND created > ?', email, hour) < ASKED_PER_HOUR_BY_ALL &&
       count('client = ? AND created > ?', client, day) < ASKED_PER_DAY &&
-      (count('email = ? AND created > ?', email, day) < ASKED_PER_DAY_BY_ALL || this.#accounts.hasSignedInFrom(email, client)) &&
+      (count('email = ? AND created > ?', email, day) < ASKED_PER_DAY_BY_ALL ||
+        this.#accounts.hasSignedInFrom(email, client) ||
+        count('email = ? AND client = ? AND created > ?', email, client, day) < ASKED_PER_DAY_PAST_ALL) &&
       (count('mailed = 1 AND created > ?', day) < this.#options.emailsPerDay || this.#usedUp(now))
     );
   }

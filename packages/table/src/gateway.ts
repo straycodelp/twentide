@@ -83,10 +83,12 @@ export const WAITING_TIMEOUT_MS = 10 * 60_000;
 export const PAUSE_TIMEOUT_MS = 1000;
 /** Commands one device may hand to the table per second, before they reach its queue. */
 export const DEVICE_INPUT_PER_SECOND = 60;
-/** Requests for older history one device may make per second: each reads the whole log. */
+/** Requests for older history one device may make per second: each reads the whole log, one at a time. */
 export const HISTORY_PER_SECOND = 2;
 /** Facts of the open session the views' history is made from. */
 export const RECENT_FACTS = 300;
+/** How long as JSON these may be all together: they are kept whole. */
+export const RECENT_LENGTH = 4 * 1024 * 1024;
 /** Handshake ephemerals remembered per member device, to tell a replayed `Hello` from a new one. */
 const EPHEMERALS_KEPT = 64;
 const EPHEMERAL_BYTES = 32;
@@ -157,6 +159,8 @@ export interface Vouched {
    * one that is not admitted waits for the DM like any other. Absent when nobody knows whose it is.
    */
   readonly admit?: (device: Key) => Promise<void>
+  /** The device on the connection may enter: whatever came before, anybody could have sent. */
+  readonly admitted?: () => void
   /** A device of this player is on the connection, now admitted. */
   readonly joined: (person: PersonId, name: string) => void
 }
@@ -170,6 +174,27 @@ const deviceOf = (state: CampaignState, id: string | null): DeviceEntry | undefi
 /** A device admitted, not revoked, and of someone still in the campaign. */
 const isMemberDevice = (entry: DeviceEntry | undefined, state: CampaignState): boolean =>
   entry !== undefined && !entry.revoked && Object.hasOwn(state.members, entry.person);
+
+const lengthOf = (fact: Fact): number => JSON.stringify(fact).length;
+
+/** A fact as the views' history keeps it, with its length. */
+interface Recent {
+  readonly fact: Fact
+  readonly length: number
+}
+
+/** The last of `facts` that may be kept. */
+function lastOf(facts: readonly Recent[]): readonly Recent[] {
+  const last = facts.slice(-RECENT_FACTS);
+  let length = last.reduce((sum, f) => sum + f.length, 0);
+  let from = 0;
+  for (const f of last) {
+    if (length <= RECENT_LENGTH) break;
+    length -= f.length;
+    from++;
+  }
+  return from === 0 ? last : last.slice(from);
+}
 
 const message = (body: Record<string, unknown>): TableMessage => ({ p: PROTOCOL_VERSION, ...body }) as TableMessage;
 
@@ -233,7 +258,7 @@ export class Gateway {
   readonly #input = new RateLimiter(DEVICE_INPUT_PER_SECOND);
   readonly #historyAsked = new RateLimiter(HISTORY_PER_SECOND);
   /** The last facts of the open session, oldest first. */
-  #recent: readonly Fact[] = [];
+  #recent: readonly Recent[] = [];
 
   private constructor(options: GatewayOptions) {
     this.#options = options;
@@ -249,9 +274,9 @@ export class Gateway {
       },
     );
     // In the table's queue: a fact recorded since `watch` is in the log it reads.
-    await options.table.readLog((_state, log) => {
-      const epoch = log.at(-1)?.epoch;
-      gateway.#recent = log.filter((f) => f.epoch === epoch).slice(-RECENT_FACTS);
+    await options.table.readRecent({ count: RECENT_FACTS, length: RECENT_LENGTH }, (facts) => {
+      const epoch = facts.at(-1)?.epoch;
+      gateway.#recent = facts.filter((f) => f.epoch === epoch).map((fact) => ({ fact, length: lengthOf(fact) }));
     });
     return gateway;
   }
@@ -488,6 +513,7 @@ export class Gateway {
   }
 
   #tellJoined({ id, vouched }: Session, state: CampaignState): void {
+    vouched?.admitted?.();
     const person = deviceOf(state, id)?.person;
     const member = person === undefined ? undefined : state.members[person];
     if (person !== undefined && member?.role === 'player') vouched?.joined(person, member.name);
@@ -628,13 +654,12 @@ export class Gateway {
   async #sendHistory(session: Session, before: LogPoint | null): Promise<void> {
     if (!session.admitted) return session.send({ t: 'error', code: 'waiting', history: true });
     if (!this.#historyAsked.allow(session.id, await this.#options.clock.now())) return session.send({ t: 'error', code: 'rateLimited', history: true });
-    await this.#options.table.readLog((state, log) => {
-      if (!this.#allowed(session, state)) {
-        this.#drop(session);
-        return;
-      }
-      session.send({ t: 'history', before, ...historyPage(state, log, before, this.#viewerOf(session, state), this.#options) });
-    });
+    const { table } = this.#options;
+    const [state, at] = await table.read((now) => [now, table.at] as const);
+    const page = await historyPage(state, table.log, { before, at }, this.#viewerOf(session, state), this.#options);
+    // It may have been revoked while the log was read.
+    if (this.#allowed(session, table.state)) session.send({ t: 'history', before, ...page });
+    else this.#drop(session);
   }
 
   #viewerOf(session: Session, state: CampaignState, closing = false): Viewer {
@@ -647,7 +672,7 @@ export class Gateway {
     const viewer = this.#viewerOf(session, state, closing);
     const ctx = { at: table.at, time: 0, derived: viewer.isDm ? this.#derived : this.#seen, playerPacks };
     // The DM's program reads the history from the log.
-    return view(state, viewer, viewer.isDm ? ctx : { ...ctx, history: recentHistory(state, this.#recent, viewer, this.#options) });
+    return view(state, viewer, viewer.isDm ? ctx : { ...ctx, history: recentHistory(state, this.#recent.map((r) => r.fact), viewer, this.#options) });
   }
 
   /** Whether a session may see the campaign now: the DM, or a member's device still admitted. */
@@ -691,7 +716,7 @@ export class Gateway {
 
   /** Inside the table's queue: every session gets what changed for it. */
   #onFact(fact: Fact, state: CampaignState): void {
-    this.#recent = [...this.#recent.filter((f) => f.epoch === fact.epoch), fact].slice(-RECENT_FACTS);
+    this.#recent = lastOf([...this.#recent.filter((f) => f.fact.epoch === fact.epoch), { fact, length: lengthOf(fact) }]);
     try {
       this.#deriveFrom(state);
     } catch {

@@ -7,6 +7,8 @@ import { STATE_SCHEMA_VERSION } from './migrations.ts';
 import type { CampaignState } from './types.ts';
 
 export const SNAPSHOT_EVERY = 500;
+/** How long as JSON the facts after a snapshot may be: opening reads them all. */
+export const SNAPSHOT_LENGTH = 4 * 1024 * 1024;
 
 export interface Snapshot {
   readonly at: LogPoint
@@ -22,10 +24,10 @@ export function stateHash(state: CampaignState): string {
   return toBase64Url(hashJson(DOMAINS.stateHash, state));
 }
 
-/** Whether a snapshot is taken after `fact`, `since` facts after the last one. */
-export function snapshotDue(fact: Fact, since: number): boolean {
+/** Whether a snapshot is taken after `fact`, `since` facts after the last one, which are `length` long as JSON. */
+export function snapshotDue(fact: Fact, since: number, length: number): boolean {
   const boundary = fact.system?.type === 'epochStart' || fact.system?.type === 'epochEnd';
-  return boundary || since >= SNAPSHOT_EVERY;
+  return boundary || since >= SNAPSHOT_EVERY || length >= SNAPSHOT_LENGTH;
 }
 
 export function takeSnapshot(at: LogPoint, state: CampaignState, code: string): Snapshot {

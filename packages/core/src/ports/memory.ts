@@ -28,14 +28,25 @@ export class MemoryStorage implements Storage {
     this.#snapshot = taken;
   }
 
-  async readFacts(after: LogPoint | null): Promise<Fact[]> {
+  async *facts(after: LogPoint | null): AsyncGenerator<Fact> {
     let start = 0;
     if (after) {
       const index = this.#points.get(`${after.epoch}:${after.seq}`);
       if (index === undefined) throw new Error(`no fact at ${after.epoch}:${after.seq}`);
       start = index + 1;
     }
-    return this.#facts.slice(start).map((text) => JSON.parse(text) as Fact);
+    for (let i = start; i < this.#facts.length; i++) yield JSON.parse(this.#facts[i] as string) as Fact;
+  }
+
+  async recentFacts({ count, length }: { readonly count: number, readonly length: number }): Promise<Fact[]> {
+    const texts: string[] = [];
+    let left = length;
+    for (const text of this.#facts.toReversed().slice(0, count)) {
+      left -= text.length;
+      if (left < 0) break;
+      texts.unshift(text);
+    }
+    return texts.map((text) => JSON.parse(text) as Fact);
   }
 
   async lastFact(): Promise<Fact | null> {

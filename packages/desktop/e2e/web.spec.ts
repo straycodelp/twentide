@@ -254,7 +254,7 @@ test('web: a campaign that the others of the account leave no place for says so,
   await expect(page.locator('.shell')).toBeVisible();
   // In a window of its own: a refused connection is an error in the console.
   const crowded = await openPlayer(program, at(last), 'persist:dm');
-  await expect(crowded.getByRole('status').filter({ hasText: /^(As many campaigns of this account|Sono già in uso tutte le campagne)/ })).toBeVisible();
+  await expect(crowded.getByRole('status').filter({ hasText: /^(You already have open|Hai già aperte)/ })).toBeVisible();
   await shot('web-crowded-out', crowded);
   await page.goto(new URL('/campaigns', page.url()).href);
   await expect(crowded.locator('.shell')).toBeVisible({ timeout: 20_000 });

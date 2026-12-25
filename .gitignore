@@ -36,6 +36,7 @@ test-results
 deploy/.env
 deploy/secrets/
 deploy/*.key
+deploy/*.secret
 deploy/*.tar.age
 
 # Official SRD PDFs and the reports of the check against them

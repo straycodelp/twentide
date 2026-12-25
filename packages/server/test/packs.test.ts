@@ -8,6 +8,7 @@ import { packBytes, packHashOfBytes, parseAnyPack } from '@twentide/core/packs';
 import { createCampaign, Host, openDm, SqliteStorage, startCampaign, systemClock, systemRandom, unsealed, type PackFile, type PackProblem } from '../src/index.ts';
 import { packReport } from '../src/check-pack.ts';
 import { aboutOf, addedPacks, checkPackFile, idleNames, keepPack, satisfies } from '../src/packs.ts';
+import { factsOf } from '../../core/test/facts.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const builtIn: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
@@ -112,7 +113,7 @@ describe('a pack from a file', () => {
     expect(host.files.map((f) => f.id)).toEqual(['srd52', 'table']);
     const dm = await openDm(host, { storage: first.storage, clock: systemClock, random: systemRandom });
     await until(() => campaignPacks(dm)['table'] === checked.hash, 'the pinned pack');
-    const start = await first.storage.readFacts(null);
+    const start = await factsOf(first.storage);
     expect(start.findLast((f) => f.system?.type === 'epochStart')?.system).toMatchObject({ packs: { table: checked.hash } });
 
     await expect(host.checkPack(write(homebrew()))).rejects.toMatchObject({ problem: 'same' });

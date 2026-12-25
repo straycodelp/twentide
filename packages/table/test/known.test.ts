@@ -30,6 +30,21 @@ describe('a connection of a known player', () => {
     expect(joined.mock.calls).toEqual([[ALICE, 'Alice']]);
   });
 
+  it('is told of as admitted only once it is, whoever it is of', async () => {
+    const { room: r, dm } = await campaign();
+    const admitted = vi.fn();
+    const phone = r.client(alice, { secret: SECRET });
+    await joinVouched(r, phone, { admitted, joined: vi.fn() });
+    await until(() => r.gateway.waiting.length === 1, 'the waiting list');
+    expect(admitted).not.toHaveBeenCalled();
+    await r.accepted(dm, 'admitDevice', { device: pub(alice), person: ALICE });
+    await until(() => phone.view !== null, 'the view');
+    expect(admitted).toHaveBeenCalledTimes(1);
+    const again = vi.fn();
+    await joinVouched(r, r.client(dmKey), { admitted: again, joined: vi.fn() });
+    await until(() => again.mock.calls.length === 1, 'the DM admitted');
+  });
+
   it('still asks for the invitation', async () => {
     const { room: r } = await campaign();
     const letIn = vi.fn();

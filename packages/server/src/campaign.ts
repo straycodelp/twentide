@@ -19,6 +19,7 @@ import {
   type Json,
   type Presented,
   type Random,
+  type Replayed,
   type Rotation,
   type SignedGrant,
   type SigningKeyPair,
@@ -122,7 +123,8 @@ export async function renewCampaign(storage: SqliteStorage, making: KeyMaking): 
   if (!old) throw new Error('no campaign in this storage');
   const { genesis, rotations, presented } = old;
   const record: CampaignRecord = { ...(await newRecord(old.name, making)), earlier: [...(old.earlier ?? []), { genesis, rotations, presented }] };
-  replay(logStart(record.id), await storage.readFacts(null));
+  let state: Replayed = logStart(record.id);
+  for await (const fact of storage.facts(null)) state = replay(state, [fact]);
   storage.dropSnapshot();
   await forgetDm(storage);
   await storage.put(RECORD_KEY, record as unknown as Json);

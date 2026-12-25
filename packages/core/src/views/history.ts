@@ -1,7 +1,7 @@
 // History and command results, filtered per viewer.
 import { commandKey } from '../log/command.ts';
 import { decidedKey } from '../log/decision.ts';
-import type { Fact, Reason } from '../log/types.ts';
+import type { Command, CommandKey, Fact, Reason } from '../log/types.ts';
 import { DECIDE_TYPES, FINAL_TYPES, isUndoOf } from '../pipeline/decide.ts';
 import { CONCENTRATION, HOUSE_RULE } from '../pipeline/pipeline.ts';
 import type { ConcentrationSave } from '../pipeline/types.ts';
@@ -78,24 +78,20 @@ export interface ViewHistoryOptions {
   readonly categoryOf: (type: string) => Category | 'campaign' | undefined
 }
 
-/** The names of the monsters that came into a fight, from the facts that put them there. */
-export function monsterNames(facts: readonly Fact[]): ReadonlyMap<string, string> {
-  const names = new Map<string, string>();
+/** Notes in `names` the monsters that `fact` puts in a fight. */
+function noteMonsters(names: Map<string, string>, fact: Fact): void {
   const note = (id: string, value: unknown): void => {
     const c = value as { kind?: unknown, name?: unknown } | null;
     if (c !== null && typeof c === 'object' && c.kind === 'monster' && typeof c.name === 'string') names.set(id, c.name);
   };
-  for (const fact of facts) {
-    if (fact.status !== 'accepted') continue;
-    for (const e of fact.effects) {
-      if (e.op === 'put' && e.path[0] === 'combat' && e.path[1] === 'combatants' && e.path.length === 3 && e.path[2] !== undefined) note(e.path[2], e.value);
-      else if (e.op === 'set' && e.path.length === 1 && e.path[0] === 'combat') {
-        const combatants = (e.value as { combatants?: Record<string, unknown> } | null)?.combatants ?? {};
-        for (const [id, c] of Object.entries(combatants)) note(id, c);
-      }
+  if (fact.status !== 'accepted') return;
+  for (const e of fact.effects) {
+    if (e.op === 'put' && e.path[0] === 'combat' && e.path[1] === 'combatants' && e.path.length === 3 && e.path[2] !== undefined) note(e.path[2], e.value);
+    else if (e.op === 'set' && e.path.length === 1 && e.path[0] === 'combat') {
+      const combatants = (e.value as { combatants?: Record<string, unknown> } | null)?.combatants ?? {};
+      for (const [id, c] of Object.entries(combatants)) note(id, c);
     }
   }
-  return names;
 }
 
 /** The targets a command on several creatures names, as it was sent; for the end of a fight, who it gives experience. */
@@ -200,34 +196,104 @@ function targetOf(command: Fact['command']): string | null {
   return typeof target === 'string' ? target : null;
 }
 
+/** An entry, with what is needed of its command once the facts after it are read. */
+interface Read {
+  readonly entry: HistoryEntry
+  /** Absent for what the table did by itself. */
+  readonly command?: {
+    readonly key: CommandKey
+    /** What an undo of it names: an approval is undone as the request it approved. */
+    readonly undoneAs: CommandKey
+    /** The command it decides or undoes. */
+    readonly about: CommandKey | null
+  }
+}
+
 /**
- * The entries of `facts` that `viewer` may see, oldest first. An entry that can be undone names the command to
- * undo; for a decision or an undo the DM also reads what it was about, as `of` and that command's arguments.
+ * The history that `viewer` may see, from the facts of the log given one by one, oldest first. It keeps the last `limit`
+ * entries, and of the other facts only what later changes how an entry reads.
  */
+export class HistoryReader {
+  readonly #state: CampaignState;
+  readonly #viewer: Viewer;
+  readonly #options: ViewHistoryOptions;
+  readonly #limit: number;
+  #read: Read[] = [];
+  #more = false;
+  readonly #undone = new Set<CommandKey>();
+  /** A request shows how it was decided; the decision fact records that status. */
+  readonly #decided = new Map<CommandKey, Fact['status']>();
+  readonly #names = new Map<string, string>();
+
+  constructor(state: CampaignState, viewer: Viewer, options: ViewHistoryOptions, limit = Infinity) {
+    this.#state = state;
+    this.#viewer = viewer;
+    this.#options = options;
+    this.#limit = limit;
+  }
+
+  /** Whether there are entries before those kept. */
+  get more(): boolean {
+    return this.#more;
+  }
+
+  /** `listed`: whether it may have an entry, besides changing those before it. */
+  read(fact: Fact, listed = true): void {
+    if (fact.resolves !== undefined && isUndoOf(fact, fact.resolves)) this.#undone.add(fact.resolves);
+    if (fact.resolves !== undefined && decidedKey(fact.command) === fact.resolves) this.#decided.set(fact.resolves, fact.status);
+    if (this.#viewer.isDm) noteMonsters(this.#names, fact);
+    const entry = listed ? historyEntry(this.#state, fact, this.#viewer, this.#options) : null;
+    if (!entry) return;
+    const { command } = fact;
+    this.#read.push({ entry, ...(command && { command: { key: commandKey(command), undoneAs: decidedKey(command) ?? commandKey(command), about: targetOf(command) } }) });
+    if (this.#read.length > this.#limit) {
+      this.#read.shift();
+      this.#more = true;
+    }
+  }
+
+  /** The commands `entries` asks for. */
+  get about(): CommandKey[] {
+    return this.#viewer.isDm ? [...new Set(this.#read.flatMap(({ command }) => command?.about ?? []))] : [];
+  }
+
+  /**
+   * The entries, oldest first. One that can be undone names the command to undo; for a decision or an undo the DM also
+   * reads what it was about, as `of` and that command's arguments.
+   */
+  entries(commandOf: (key: CommandKey) => Command | undefined): HistoryEntry[] {
+    return this.#read.map(({ entry: found, command }) => {
+      const entry = this.#named(found);
+      if (!command) return entry;
+      const target = this.#viewer.isDm && command.about !== null ? commandOf(command.about) : undefined;
+      const summary = target ? { ...scalars(target.args), of: target.type } : entry.summary;
+      const undone = this.#undone.has(command.undoneAs);
+      const undoable = entry.undoable && !undone;
+      // Damage taken back asks for no save.
+      const { saves, ...rest } = entry;
+      const due = saves && !undone ? { saves } : {};
+      const status = entry.status === 'pending' ? (this.#decided.get(command.key) ?? 'pending') : entry.status;
+      return { ...rest, ...due, summary, status, undoable, ...(undoable ? { command: command.undoneAs } : {}) };
+    });
+  }
+
+  #named(entry: HistoryEntry): HistoryEntry {
+    const nameOf = (t: HistoryTarget): string | undefined => ('combatant' in t.target ? this.#names.get(t.target.combatant) : undefined);
+    if (!entry.targets?.some((t) => nameOf(t) !== undefined)) return entry;
+    return {
+      ...entry,
+      targets: entry.targets.map((t) => {
+        const name = nameOf(t);
+        return name === undefined ? t : { ...t, name };
+      }),
+    };
+  }
+}
+
+/** The entries of `facts` that `viewer` may see, oldest first. */
 export function history(state: CampaignState, facts: readonly Fact[], viewer: Viewer, options: ViewHistoryOptions): HistoryEntry[] {
+  const reader = new HistoryReader(state, viewer, options);
+  for (const fact of facts) reader.read(fact);
   const commands = new Map(facts.flatMap((f) => (f.command ? [[commandKey(f.command), f.command] as const] : [])));
-  const undone = new Set(facts.flatMap((f) => (f.resolves !== undefined && isUndoOf(f, f.resolves) ? [f.resolves] : [])));
-  // A request shows how it was decided; the decision fact records that status.
-  const decided = new Map(facts.flatMap((f) => (f.resolves !== undefined && decidedKey(f.command) === f.resolves ? [[f.resolves, f.status] as const] : [])));
-  const names = viewer.isDm ? monsterNames(facts) : new Map<string, string>();
-  const named = (entry: HistoryEntry): HistoryEntry => {
-    if (!entry.targets?.some((t) => 'combatant' in t.target && names.has(t.target.combatant))) return entry;
-    return { ...entry, targets: entry.targets.map((t) => ('combatant' in t.target && names.has(t.target.combatant) ? { ...t, name: names.get(t.target.combatant) as string } : t)) };
-  };
-  return facts.flatMap((fact) => {
-    const found = historyEntry(state, fact, viewer, options);
-    const entry = found && named(found);
-    if (!entry || !fact.command) return entry ? [entry] : [];
-    const about = targetOf(fact.command);
-    const target = viewer.isDm && about !== null ? commands.get(about) : undefined;
-    const summary = target ? { ...scalars(target.args), of: target.type } : entry.summary;
-    // An approval is undone as the request it approved.
-    const key = decidedKey(fact.command) ?? commandKey(fact.command);
-    const undoable = entry.undoable && !undone.has(key);
-    // Damage taken back asks for no save.
-    const { saves, ...rest } = entry;
-    const due = saves && !undone.has(key) ? { saves } : {};
-    const status = entry.status === 'pending' ? (decided.get(commandKey(fact.command)) ?? 'pending') : entry.status;
-    return [{ ...rest, ...due, summary, status, undoable, ...(undoable ? { command: key } : {}) }];
-  });
+  return reader.entries((key) => commands.get(key));
 }

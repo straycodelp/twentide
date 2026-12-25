@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { emptyState, takeSnapshot, type Command, type Fact, type Storage } from '../src/index.ts';
 import { nonceOf } from './nonce.ts';
+import { factsOf } from './facts.ts';
 
 const withoutSystem = ({ system: _system, ...rest }: Fact): Fact => rest;
 
@@ -33,8 +34,8 @@ export function describeStorage(name: string, make: () => Promise<Storage>): voi
       const storage = await make();
       expect(await storage.lastFact()).toBeNull();
       for (const f of [fact(1), fact(2), fact(1, 'E2')]) await storage.append(f);
-      expect(await storage.readFacts(null)).toEqual([fact(1), fact(2), fact(1, 'E2')]);
-      expect(await storage.readFacts({ epoch: 'E1', seq: 2 })).toEqual([fact(1, 'E2')]);
+      expect(await factsOf(storage)).toEqual([fact(1), fact(2), fact(1, 'E2')]);
+      expect(await factsOf(storage, { epoch: 'E1', seq: 2 })).toEqual([fact(1, 'E2')]);
       expect(await storage.lastFact()).toEqual(fact(1, 'E2'));
     });
 
@@ -50,8 +51,31 @@ export function describeStorage(name: string, make: () => Promise<Storage>): voi
     it('refuses a point it does not have and a second fact at the same point', async () => {
       const storage = await make();
       await storage.append(fact(1));
-      await expect(storage.readFacts({ epoch: 'E1', seq: 9 })).rejects.toThrow();
+      await expect(factsOf(storage, { epoch: 'E1', seq: 9 })).rejects.toThrow();
       await expect(storage.append(fact(1))).rejects.toThrow();
+    });
+
+    it('reads the last facts, as many as fit', async () => {
+      const storage = await make();
+      const length = JSON.stringify(fact(1)).length;
+      expect(await storage.recentFacts({ count: 2, length })).toEqual([]);
+      for (const f of [fact(1), fact(2), fact(3)]) await storage.append(f);
+      expect(await storage.recentFacts({ count: 2, length: 9 * length })).toEqual([fact(2), fact(3)]);
+      expect(await storage.recentFacts({ count: 9, length: 9 * length })).toEqual([fact(1), fact(2), fact(3)]);
+      expect(await storage.recentFacts({ count: 9, length })).toEqual([fact(3)]);
+      expect(await storage.recentFacts({ count: 9, length: length - 1 })).toEqual([]);
+    });
+
+    it('goes on reading while others write, and reaches what they wrote', async () => {
+      const storage = await make();
+      const long = (seq: number): Fact => ({ ...fact(seq), reasons: [{ code: 'x'.repeat(700_000) }] });
+      for (const seq of [1, 2, 3]) await storage.append(long(seq));
+      const read: number[] = [];
+      for await (const { seq } of storage.facts(null)) {
+        if (seq === 1) await storage.append(long(4));
+        read.push(seq);
+      }
+      expect(read).toEqual([1, 2, 3, 4]);
     });
 
     it('finds the first fact of an epoch', async () => {
@@ -66,7 +90,7 @@ export function describeStorage(name: string, make: () => Promise<Storage>): voi
       await storage.append(fact(1));
       await expect(storage.append(fact(1), takeSnapshot({ epoch: 'E1', seq: 1 }, emptyState('cmp_1'), 'v'))).rejects.toThrow();
       expect(await storage.readSnapshot()).toBeNull();
-      expect(await storage.readFacts(null)).toEqual([fact(1)]);
+      expect(await factsOf(storage)).toEqual([fact(1)]);
     });
 
     it('keeps the latest snapshot written with a fact', async () => {

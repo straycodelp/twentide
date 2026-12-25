@@ -138,6 +138,7 @@ async function open(message: OpenCampaign, { changed = () => {} }: CampaignHooks
       const by = String(headers[CONNECTION_HEADER] ?? '');
       const known = headers[PERSON_HEADER];
       reach.accept(connection, {
+        admitted: () => void tell({ t: 'admitted', by }),
         joined: (person, name) => void tell({ t: 'player', by, person, name }),
         ...(typeof known === 'string' && { admit: (device: string) => admit(device, known, by) }),
       });

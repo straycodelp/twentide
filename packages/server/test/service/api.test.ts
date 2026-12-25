@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Api, API_PATH } from '../../src/service/api.ts';
 import { CampaignRefused } from '../../src/service/campaigns.ts';
 import { SERVICE_LIMITS, ServiceDatabase, SESSION_COOKIE, NO_LIMITS, PlanRefused, DELETION_WAIT_MS, type DeletionMail, type PlanUse, type SignInMail } from '../../src/service/index.ts';
-import { ASKED_PER_DAY, ASKED_PER_DAY_BY_ALL, ASKED_PER_HOUR, ASKED_PER_HOUR_BY_ALL, WRONG_PER_DAY } from '../../src/service/sign-in.ts';
+import { ASKED_PER_DAY, ASKED_PER_DAY_BY_ALL, ASKED_PER_DAY_PAST_ALL, ASKED_PER_HOUR, ASKED_PER_HOUR_BY_ALL, WRONG_PER_DAY } from '../../src/service/sign-in.ts';
 
 const ORIGIN = 'https://play.example';
 const OPERATION = 'A'.repeat(22);
@@ -353,7 +353,14 @@ describe('the limits on signing in', () => {
       expect((await ask(`client ${i}`)).status).toBe(200);
     }
     later(HOUR_MS);
-    expect((await ask('another')).status).toBe(429);
+    // A client that never signed in there still gets a few: its owner may be elsewhere.
+    for (const client of ['another', 'one more']) {
+      const answers: number[] = [];
+      for (let i = 0; i <= ASKED_PER_DAY_PAST_ALL; i++) answers.push((await ask(client)).status);
+      expect(answers).toEqual([...Array.from({ length: ASKED_PER_DAY_PAST_ALL }, () => 200), 429]);
+    }
+    expect((await ask('client 1')).status).toBe(200);
+    expect((await ask('client 1')).status).toBe(429);
     // Where the owner signed in from before; and an address with no account answers as this one does to a stranger.
     expect((await ask('203.0.113.7')).status).toBe(200);
     later(24 * HOUR_MS);

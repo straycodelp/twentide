@@ -1,9 +1,12 @@
 // Storage over SQLite through `node:sqlite`. One database file per campaign; WAL with full sync, so an
 // append is durable when it resolves.
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { setImmediate as othersTurn } from 'node:timers/promises';
 import { canonicalJson, commandKey, type CommandKey, type EpochId, type Fact, type Json, type LogPoint, type Snapshot, type Storage } from '@twentide/core';
 
 export const SCHEMA_VERSION = 1;
+/** How much of the log is read before others get their turn, in characters. */
+const PIECE_LENGTH = 1024 * 1024;
 
 /** The database was written by a newer program: nothing is wrong with it. */
 export class NewerDatabaseError extends Error {
@@ -51,6 +54,7 @@ interface Statements {
   readonly putSnapshot: StatementSync
   readonly factId: StatementSync
   readonly factsAfter: StatementSync
+  readonly factsBefore: StatementSync
   readonly lastFact: StatementSync
   readonly epochStart: StatementSync
   readonly commandFacts: StatementSync
@@ -83,7 +87,8 @@ export class SqliteStorage implements Storage {
         insertCommand: p('INSERT OR IGNORE INTO command_facts (command, fact) VALUES (?, ?)'),
         putSnapshot: p('INSERT INTO snapshot (id, body) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET body = excluded.body'),
         factId: p('SELECT id FROM facts WHERE epoch = ? AND seq = ?'),
-        factsAfter: p('SELECT body FROM facts WHERE id > ? ORDER BY id'),
+        factsAfter: p('SELECT id, body FROM facts WHERE id > ? ORDER BY id'),
+        factsBefore: p('SELECT body FROM facts ORDER BY id DESC LIMIT ?'),
         lastFact: p('SELECT body FROM facts ORDER BY id DESC LIMIT 1'),
         epochStart: p('SELECT body FROM facts WHERE epoch = ? AND seq = 1'),
         commandFacts: p('SELECT f.body FROM command_facts c JOIN facts f ON f.id = c.fact WHERE c.command = ? ORDER BY f.id'),
@@ -115,14 +120,46 @@ export class SqliteStorage implements Storage {
     }
   }
 
-  async readFacts(after: LogPoint | null): Promise<Fact[]> {
+  async *facts(after: LogPoint | null): AsyncGenerator<Fact> {
     let from = 0;
     if (after) {
       const row = this.#sql.factId.get(after.epoch, after.seq) as { id: number } | undefined;
       if (!row) throw new Error(`no fact at ${after.epoch}:${after.seq}`);
       from = row.id;
     }
-    return this.#sql.factsAfter.all(from).map((row) => parse<Fact>(row));
+    for (;;) {
+      const piece = this.#pieceAfter(from);
+      const last = piece.at(-1);
+      if (!last) return;
+      for (const { body } of piece) yield JSON.parse(body) as Fact;
+      from = last.id;
+      await othersTurn();
+    }
+  }
+
+  /** The next facts, as they are written: at least one, when there is any. */
+  #pieceAfter(id: number): { readonly id: number, readonly body: string }[] {
+    const piece: { readonly id: number, readonly body: string }[] = [];
+    let length = 0;
+    for (const row of this.#sql.factsAfter.iterate(id)) {
+      const { id: at, body } = row as { id: number, body: string };
+      piece.push({ id: at, body });
+      length += body.length;
+      if (length >= PIECE_LENGTH) break;
+    }
+    return piece;
+  }
+
+  async recentFacts({ count, length }: { readonly count: number, readonly length: number }): Promise<Fact[]> {
+    const facts: Fact[] = [];
+    let left = length;
+    for (const row of this.#sql.factsBefore.iterate(count)) {
+      const { body } = row as { body: string };
+      left -= body.length;
+      if (left < 0) break;
+      facts.unshift(JSON.parse(body) as Fact);
+    }
+    return facts;
   }
 
   async lastFact(): Promise<Fact | null> {

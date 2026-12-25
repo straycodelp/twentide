@@ -12,6 +12,7 @@ import {
 } from '@twentide/core';
 import { MAX_HALF_OPEN, type GatewayOptions } from '../src/index.ts';
 import { admit, ALICE, alice, campaign as open, key, next, presented, rawHello, rawJoin, Room, SECRET, stranger, until } from './room.ts';
+import { factsOf } from '../../core/test/facts.ts';
 
 let room: Room | null = null;
 afterEach(async () => {
@@ -178,7 +179,7 @@ describe('a campaign after an update that changes a pack', () => {
     // Another opening of the program draws other random numbers: the new epoch has an id of its own.
     room = await Room.open(presented, serving(newer), storage, { srd52: NEWER }, 3);
     expect(room.table.state.campaign.packs).toEqual({ srd52: NEWER });
-    const [end, start] = (await storage.readFacts(null)).slice(-2);
+    const [end, start] = (await factsOf(storage)).slice(-2);
     expect(end).toMatchObject({ epoch, system: { type: 'epochEnd' } });
     expect(start).toMatchObject({ seq: 1, system: { type: 'epochStart', packs: { srd52: NEWER } } });
     expect(start?.effects).toEqual([{ op: 'set', path: ['campaign', 'packs'], value: { srd52: NEWER }, prev: { srd52: OLDER } }]);
@@ -197,7 +198,7 @@ describe('a campaign after an update that changes a pack', () => {
     await before.room.close();
     room = await Room.open(presented, serving(older), storage, { srd52: OLDER });
     expect(room.table.at?.epoch).toBe(epoch);
-    expect((await storage.readFacts(null)).filter((f) => f.system?.type === 'epochStart')).toHaveLength(1);
+    expect((await factsOf(storage)).filter((f) => f.system?.type === 'epochStart')).toHaveLength(1);
   });
 });
 

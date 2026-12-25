@@ -36,6 +36,7 @@ import {
   type Connection,
   type Fact,
   type Lease,
+  type Log,
   type LogPoint,
   type Outcome,
   type PipelineInput,
@@ -101,18 +102,31 @@ export interface TableOptions {
 
 interface Recovered extends Replayed {
   readonly last: Fact | null
-  /** Facts applied since the snapshot. */
-  readonly since: number
+  readonly since: Since
 }
+
+/** The facts applied since the last snapshot. */
+interface Since {
+  readonly count: number
+  /** How long they are as JSON. */
+  readonly length: number
+}
+
+const NONE: Since = { count: 0, length: 0 };
+const withOne = ({ count, length }: Since, fact: Fact): Since => ({ count: count + 1, length: length + JSON.stringify(fact).length });
 
 async function recover({ ports, campaign }: TableOptions): Promise<Recovered> {
   const snapshot = await ports.storage.readSnapshot();
   // Replay runs no handler and no engine, so a snapshot depends on its format alone; one that names none is ignored.
   const usable = typeof snapshot?.sv === 'number' && snapshot.sv <= STATE_SCHEMA_VERSION ? snapshot : null;
-  const facts = await ports.storage.readFacts(usable?.at ?? null);
-  const end = replay(usable ?? logStart(campaign), facts);
+  let end: Replayed = usable ?? logStart(campaign);
+  let since = NONE;
+  for await (const fact of ports.storage.facts(usable?.at ?? null)) {
+    end = replay(end, [fact]);
+    since = withOne(since, fact);
+  }
   // The next fact is written in today's format, so the state is converted now.
-  return { at: end.at, state: migrateState(end.state, end.sv), sv: STATE_SCHEMA_VERSION, last: await ports.storage.lastFact(), since: facts.length };
+  return { at: end.at, state: migrateState(end.state, end.sv), sv: STATE_SCHEMA_VERSION, last: await ports.storage.lastFact(), since };
 }
 
 /** Ed25519 signatures are deterministic: signing the same fact again gives the same one only with the same key. */
@@ -140,7 +154,7 @@ export class Table {
   readonly #convertedFacts = new Map<string, Fact>();
   #state: CampaignState;
   #last: Fact | null;
-  #since: number;
+  #since: Since;
   #epoch = '';
   #lease: Lease | null = null;
   #closed = false;
@@ -226,17 +240,17 @@ export class Table {
   /** `facts` of the command `key`, with those an undo of it would invert in today's format. Replays the log once for each. */
   async #converted(facts: readonly Fact[], key: CommandKey): Promise<readonly Fact[]> {
     if (!facts.some(isOld) || facts.some((f) => isUndoOf(f, key))) return facts;
-    const log = await this.#options.ports.storage.readFacts(null);
-    return facts.map((fact) => {
-      if (!isOld(fact)) return fact;
-      const point = pointKey(fact);
-      const known = this.#convertedFacts.get(point);
-      if (known) return known;
-      const before = log.slice(0, log.findIndex((f) => pointKey(f) === point));
-      const converted = convertFact(replay(logStart(this.#options.campaign), before), fact);
-      this.#convertedFacts.set(point, converted);
-      return converted;
-    });
+    const wanted = new Set(facts.filter((f) => isOld(f) && !this.#convertedFacts.has(pointKey(f))).map(pointKey));
+    if (wanted.size > 0) {
+      let before: Replayed = logStart(this.#options.campaign);
+      for await (const fact of this.log.facts(null)) {
+        const point = pointKey(fact);
+        if (wanted.delete(point)) this.#convertedFacts.set(point, convertFact(before, fact));
+        if (wanted.size === 0) break;
+        before = replay(before, [fact]);
+      }
+    }
+    return facts.map((fact) => this.#convertedFacts.get(pointKey(fact)) ?? fact);
   }
 
   /**
@@ -256,12 +270,14 @@ export class Table {
     return this.#queue.run(async () => task(this.#state));
   }
 
-  /** As `read`, with every fact of the log too. */
-  readLog<T>(task: (state: CampaignState, log: readonly Fact[]) => T): Promise<T> {
-    return this.#queue.run(async () => {
-      const log = await this.#options.ports.storage.readFacts(null);
-      return task(this.#state, log);
-    });
+  /** Runs `task` inside the serial queue with the last facts, oldest first, within `limit`. */
+  readRecent(limit: Parameters<Storage['recentFacts']>[0], task: (facts: readonly Fact[]) => void): Promise<void> {
+    return this.#queue.run(async () => task(await this.#options.ports.storage.recentFacts(limit)));
+  }
+
+  /** What was recorded. Reading the whole of it is long: outside the serial queue, the table goes on in the meantime. */
+  get log(): Log {
+    return this.#options.ports.storage;
   }
 
   get closed(): boolean {
@@ -348,12 +364,13 @@ export class Table {
     );
     // Applying first means a resolution the state cannot take is refused before anything is written.
     const next = applyFact(this.#state, fact);
-    const due = snapshotDue(fact, this.#since + 1);
+    const since = withOne(this.#since, fact);
+    const due = snapshotDue(fact, since.count, since.length);
     const snapshot = due ? takeSnapshot({ epoch: fact.epoch, seq: fact.seq }, next, this.#options.code) : undefined;
     await this.#write(fact, snapshot);
     this.#state = next;
     this.#last = fact;
-    this.#since = due ? 0 : this.#since + 1;
+    this.#since = due ? NONE : since;
     if (this.#connections.size > 0) {
       const message = this.#options.render.update(next, fact);
       for (const queue of this.#connections) queue.push(message);

@@ -6,8 +6,13 @@ import type { Snapshot } from '../state/snapshot.ts';
 export interface Storage {
   /** Stores the fact, and the snapshot when one is given, in one transaction; durable when it resolves. */
   append(fact: Fact, snapshot?: Snapshot): Promise<void>
-  /** The facts appended after `after` (all of them when null), in the order they were appended. */
-  readFacts(after: LogPoint | null): Promise<Fact[]>
+  /**
+   * The facts appended after `after` (all of them when null), in the order they were appended. Read a piece at a time:
+   * a log may be longer than the memory, and others get their turn between two pieces.
+   */
+  facts(after: LogPoint | null): AsyncIterable<Fact>
+  /** The last facts, oldest first: at most `count`, and `length` as JSON all together. */
+  recentFacts(limit: { readonly count: number, readonly length: number }): Promise<Fact[]>
   lastFact(): Promise<Fact | null>
   /** The `epochStart` fact of `epoch`, or null. */
   epochStart(epoch: EpochId): Promise<Fact | null>
@@ -19,6 +24,9 @@ export interface Storage {
   getPack(hash: string): Promise<Uint8Array | null>
   putPack(hash: string, bytes: Uint8Array): Promise<void>
 }
+
+/** What a reader of the whole log needs of the storage. */
+export type Log = Pick<Storage, 'facts' | 'commandFacts'>;
 
 export interface Clock {
   /** Milliseconds since 1970. */

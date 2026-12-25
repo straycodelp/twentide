@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterAll, describe, expect, it } from 'vitest';
 import { commandKey, keyId, newClientState, signingKeyFromSeed, TableClient, toBase64Url, type CampaignState, type Command, type OutboxEntry } from '@twentide/core';
 import { createCampaign, Host, inspectBackup, openDm, prepareRestore, readCampaign, SqliteStorage, startCampaign, systemClock, systemRandom, writeBackup, type KeySealer, type PackFile } from '../src/index.ts';
+import { factsOf } from '../../core/test/facts.ts';
 
 const srd = JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8')) as { id: string, visibility: string };
 const packs: PackFile[] = [{ id: srd.id, visibility: srd.visibility, json: srd }];
@@ -82,7 +83,7 @@ async function played(name: string) {
   const renamed = await outcome(dm, 'setSetting', { key: 'conflictWinner', value: 'dm' });
   const backup = join(dir, `${name}.twentide-backup`);
   writeBackup(open, backup);
-  const before = { state: stateOf(dm), record: host.record, facts: await open.readFacts(null) };
+  const before = { state: stateOf(dm), record: host.record, facts: await factsOf(open) };
   await phone.close();
   await stop();
   return { backup, before, setting: renamed.command as Command };
@@ -118,7 +119,7 @@ describe('a backup restored on another PC', () => {
     expect(host.record.earlier).toEqual([{ genesis: before.record.genesis, rotations: [], presented: before.record.presented }]);
 
     // The facts of the old table are kept to the letter, and the new epoch is linked to the last of them.
-    const facts = await storage.readFacts(null);
+    const facts = await factsOf(storage);
     expect(facts.slice(0, before.facts.length)).toEqual(before.facts);
     expect(facts[before.facts.length]?.system).toMatchObject({ type: 'epochStart', parent: { epoch: before.facts.at(-1)?.epoch, seq: before.facts.at(-1)?.seq } });
     await stop();
