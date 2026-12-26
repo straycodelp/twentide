@@ -180,7 +180,7 @@ function DmTools({ fight, fighter, send, disabled, extra }: { readonly fight: Fi
           {hidden ? <EyeOff className="size-5 text-pending" /> : <Eye className="size-5" />}
         </IconBtn>
       )}
-      <IconBtn label={t('fight.remove', { name: fighter.name })} disabled={disabled} onClick={() => send('removeCombatant', at)}>
+      <IconBtn className="text-muted-foreground" label={t('fight.remove', { name: fighter.name })} disabled={disabled} onClick={() => send('removeCombatant', at)}>
         <Trash2 className="size-5" aria-hidden />
       </IconBtn>
     </span>

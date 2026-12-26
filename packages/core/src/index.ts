@@ -133,7 +133,7 @@ export { missingContent } from './commands/import.ts';
 export { CHARACTER_FIELDS, type CorrectField, type FieldRepair } from './commands/correct.ts';
 export { createRulesCheck, createSheetDeriver, sheetOf, toRules } from './rules/check.ts';
 export { EXPERIENCE_BY_LEVEL, experienceFloor, experienceOf, levelsDue, MAX_EXPERIENCE, nextLevelAt } from './rules/experience.ts';
-export { isOverrideKey, overrideKeys, overrideRange, PROFICIENCY_LEVELS } from './rules/overrides.ts';
+export { isOverrideKey, overrideKeys, overrideRange, PROFICIENCY_LEVELS, valueOf } from './rules/overrides.ts';
 export type { Band, CharacterSummary, CombatView, CommandResult, DmView, HistoryEntry, HistoryTarget, Life, MonsterView, PendingView, PlayerView, PlayerVisibleSettings, View, ViewContext, Viewer } from './views/types.ts';
 export { authorPerson, bandOf, lifeOf, outsideView, view, visibilityNow } from './views/view.ts';
 export { seenState } from './views/seen.ts';

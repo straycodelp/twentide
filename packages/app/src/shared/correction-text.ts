@@ -9,7 +9,7 @@ type Args = Readonly<Record<string, unknown>>;
 const CORRECT_FIELDS = new Set(['hpRoll', 'subclass', 'bonusMax', 'tempHp', 'deathSaves', 'hitDiceUsed', 'resourceUsed', 'itemQuantity', 'itemCharges', 'inspiration', 'experience']);
 
 /** The stored value `correct` sets, telling apart those that share a field. */
-function fieldLabel(t: Translate, nameOf: Content['nameOf'], field: string, args: Args, locale: 'en' | 'it'): string {
+export function fieldLabel(t: Translate, nameOf: Content['nameOf'], field: string, args: Args, locale: 'en' | 'it'): string {
   if (field === 'deathSaves') return t(args['which'] === 'failures' ? 'play.deathFailures' : 'play.deathSuccesses');
   const label = t(`correct.field.${field}` as MessageKey);
   return typeof args['resource'] === 'string' ? `${label}: ${nameOf(args['resource'], locale)}` : label;

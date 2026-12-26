@@ -161,8 +161,9 @@ export function Players({ bridge, snapshot, state, run, refuse, listenOn, trustN
             <KnownDevices server={server} />
           </div>
         ) : <JoinPanel joinUrls={snapshot.joinUrls} listenOn={listenOn} />}
-        <div className="flex flex-col gap-4">
-          <Panel>
+        {/* On a narrow window the two panels are items of the grid, so that who waits can go above the invitation. */}
+        <div className="flex flex-col gap-4 max-lg:contents">
+          <Panel className={snapshot.waiting.length > 0 ? 'max-lg:order-first' : ''}>
             <PanelHeader title={t('dm.waiting.title')} action={snapshot.waiting.length > 0 ? <Badge tone="pending">{snapshot.waiting.length}</Badge> : undefined} />
             {snapshot.waiting.length === 0 ? (
               <p className="m-0 p-4 text-muted-foreground">{t('dm.waiting.empty')}</p>

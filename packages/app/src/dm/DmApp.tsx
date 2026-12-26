@@ -17,6 +17,7 @@ import { Toasts } from '../ui/toasts.tsx';
 import { AllCampaigns, SignedIn } from '../service/AccountRows.tsx';
 import { useTitle } from '../shared/useTitle.ts';
 import { HistoryList, Requests } from './Activity.tsx';
+import { BackupOffer } from './BackupOffer.tsx';
 import { Restore } from './Backups.tsx';
 import { MovedCampaign } from './MovedCampaign.tsx';
 import { CampaignSettings } from './CampaignSettings.tsx';
@@ -24,6 +25,7 @@ import { Characters } from './Characters.tsx';
 import { Encounters } from './Encounters.tsx';
 import { Journal } from './Journal.tsx';
 import { useDesk } from './desk.ts';
+import { useRequestNotices } from './useRequestNotices.ts';
 import type { ServerDesk } from './ServerDesk.ts';
 import { FightTab } from './Fight.tsx';
 import { Players } from './JoinPanel.tsx';
@@ -38,7 +40,7 @@ const RANK: Readonly<Partial<Record<Tab, number>>> = { fight: 0, characters: 1, 
 /** The tab that starts each group of the menu. */
 const GROUPS: Readonly<Partial<Record<Tab, MessageKey>>> = { join: 'nav.session', characters: 'nav.prepare', journal: 'nav.world', campaign: 'nav.settings' };
 
-function NewCampaign({ bridge, onRestored }: { readonly bridge: DeskBridge, readonly onRestored: () => void }) {
+function NewCampaign({ bridge }: { readonly bridge: DeskBridge }) {
   const { t } = useI18n();
   const [name, setName] = useState('');
   const [dmName, setDmName] = useState('');
@@ -72,7 +74,7 @@ function NewCampaign({ bridge, onRestored }: { readonly bridge: DeskBridge, read
         {t('dm.new.create')}
       </Btn>
       <div className="border-t border-border pt-4">
-        <Restore bridge={bridge} onRestored={onRestored} />
+        <Restore bridge={bridge} />
       </div>
     </Gate>
   );
@@ -99,7 +101,6 @@ function useProgramContent(bridge: DeskBridge, packs: string | null): { readonly
 export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonly server?: ServerDesk }) {
   const { t, locale } = useI18n();
   const { snapshot, run, toasts, push, dismiss } = useDesk(bridge);
-  const [restored, setRestored] = useState(false);
   const [tab, setTab] = useState<Tab>('join');
   const [visit, setVisit] = useState(0);
   const [looked, setLooked] = useState(NOTHING_LOOKED);
@@ -135,16 +136,9 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
   useEffect(() => void bridge.setLocale(locale), [bridge, locale]);
   // The folder of automatic backups belongs to the PC, not to the campaign: a restore here leaves it unset.
   const backupsOff = !server && snapshot?.campaign != null && snapshot.backup.folder === null;
-  useEffect(() => {
-    if (!restored || !backupsOff) return;
-    setRestored(false);
-    push({ id: 'backups-off', text: t('dm.backup.offAfterRestore'), tone: 'pending', stays: true, action: { label: t('dm.backup.choose'), run: () => void bridge.chooseBackupFolder().catch((failure: unknown) => console.warn(failure)) } });
-  }, [restored, backupsOff, push, t, bridge]);
-  useEffect(() => {
-    if (!backupsOff) dismiss('backups-off');
-  }, [backupsOff, dismiss]);
-
   const state = snapshot?.view?.kind === 'dm' ? snapshot.view.state : null;
+  useRequestNotices({ state, content, onRequests: tab === 'requests', run, push, dismiss });
+  const hasCharacter = state !== null && Object.keys(state.characters).length > 0;
   const own = useMemo(
     () => (state === null || content === null ? [] : [...characterResults(content, Object.values(state.characters).filter((c) => !c.archived), locale), ...journalResults(notesOf(state), locale)]),
     [state, content, locale],
@@ -152,8 +146,8 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
 
   if (!snapshot) return <Status>{t('common.loading')}</Status>;
   // A server makes a campaign with its table: one that has none lost its data.
-  if (snapshot.phase === 'new' && !server) return <NewCampaign bridge={bridge} onRestored={() => setRestored(true)} />;
-  if (snapshot.moved) return <MovedCampaign bridge={bridge} moved={snapshot.moved} onRestored={() => setRestored(true)} />;
+  if (snapshot.phase === 'new' && !server) return <NewCampaign bridge={bridge} />;
+  if (snapshot.moved) return <MovedCampaign bridge={bridge} moved={snapshot.moved} />;
   if (snapshot.phase === 'newer') {
     return (
       <Gate title={t('dm.newer.title')}>
@@ -172,7 +166,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
         <Btn variant="primary" onClick={() => void bridge.retry().catch((failure: unknown) => console.warn(failure))}>
           {t('dm.failed.retry')}
         </Btn>
-        <Restore bridge={bridge} server={server !== undefined} onRestored={() => setRestored(true)} />
+        <Restore bridge={bridge} server={server !== undefined} />
       </Gate>
     );
   }
@@ -181,7 +175,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
       <Gate title={t('dm.damaged.title')}>
         <LanguagePicker />
         <p>{t(server ? 'web.dm.damagedBody' : 'dm.damaged.body')}</p>
-        <Restore bridge={bridge} server={server !== undefined} onRestored={() => setRestored(true)} />
+        <Restore bridge={bridge} server={server !== undefined} />
       </Gate>
     );
   }
@@ -211,6 +205,7 @@ export function DmApp({ bridge, server }: { readonly bridge: DeskBridge, readonl
         }}
       >
         {snapshot.readOnly && <Warning className="mb-4">{t(`web.dm.readOnly.${snapshot.readOnly}`)}</Warning>}
+        {backupsOff && hasCharacter && campaign !== undefined && <BackupOffer key={campaign} bridge={bridge} campaign={campaign} />}
         <Fragment key={visit}>
           {tab === 'join' && <Players bridge={bridge} snapshot={snapshot} state={view.state} run={run} refuse={(key) => void bridge.refuse(key)} listenOn={(address) => void bridge.listenOn(address)} trustNetwork={() => void bridge.trustNetwork()} server={server} />}
           {tab === 'characters' && <Characters view={view} run={run} picked={character} onPick={setCharacter} />}

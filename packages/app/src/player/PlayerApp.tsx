@@ -8,6 +8,7 @@ import { AccountLink } from './AccountLink.tsx';
 import { DueSavesContext } from '../shared/due-saves.ts';
 import { about } from '../shared/history-text.ts';
 import { commandLabel, droppedText, NOTIFIED, reasonText, type Names } from '../shared/outcome.ts';
+import { requestText, type RequestText } from '../shared/request-text.ts';
 import { CombatPanel, myTurn, type Fight, type Fighter } from '../shared/Combat.tsx';
 import { HealOther, PlayControls, type Send } from '../shared/Play.tsx';
 import { Settings } from '../shared/Settings.tsx';
@@ -403,7 +404,7 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
         </section>
       )}
       {section === 'journal' && <Journal journal={view.journal} />}
-      {section === 'requests' && <Requests session={session} names={namesOf(view)} />}
+      {section === 'requests' && <Requests session={session} view={view} />}
       {section === 'history' && <History view={view} session={session} />}
       {section === 'settings' && <Settings>{folderOf(location.href) !== '/' && <AccountLink />}</Settings>}
     </Shell>
@@ -463,6 +464,7 @@ function useOutcomes(session: PlayerSession, view: PlayerView, push: (toast: Toa
   const { t, locale } = useI18n();
   const content = useContent();
   const names = namesOf(view);
+  const asked = useAskedText(view);
   const seen = useRef<ReadonlyMap<string, Outcome> | null>(null);
   const outbox = session.client.state.outbox;
   useEffect(() => {
@@ -480,19 +482,33 @@ function useOutcomes(session: PlayerSession, view: PlayerView, push: (toast: Toa
         continue;
       }
       const reason = e.result?.reasons?.[0]?.code;
+      const { title, detail } = asked(e.command, status === 'pending');
+      const why = status === 'rejected' && reason ? reasonText(t, reason, e.result?.reasons?.[0]?.params, names) : (droppedText(t, e.dropped) ?? t(`status.${status}`));
       push({
         id: e.command.id.nonce,
         tone: status === 'pending' ? 'pending' : 'error',
-        text: commandLabel(t, e.command.type),
-        detail: status === 'rejected' && reason ? reasonText(t, reason, e.result?.reasons?.[0]?.params, names) : (droppedText(t, e.dropped) ?? t(`status.${status}`)),
+        text: title ?? commandLabel(t, e.command.type),
+        detail: [detail, why].filter(Boolean).join(' · '),
       });
     }
   });
 }
 
+/** What one of this phone's commands asks; `open` while the table has not decided it. */
+function useAskedText(view: PlayerView): (command: Sent['command'], open: boolean) => RequestText {
+  const { t, locale } = useI18n();
+  const content = useContent();
+  return (command, open) => {
+    const c = typeof command.args['character'] === 'string' ? view.characters[command.args['character']] : undefined;
+    return requestText(t, content, view, command, locale, { open, character: c && isWhole(c) ? c : undefined });
+  };
+}
+
 /** The last commands of this phone and what became of them. */
-function Requests({ session, names }: { readonly session: PlayerSession, readonly names: Names }) {
+function Requests({ session, view }: { readonly session: PlayerSession, readonly view: PlayerView }) {
   const { t } = useI18n();
+  const names = namesOf(view);
+  const asked = useAskedText(view);
   const entries = session.client.state.outbox.slice(-SHOWN_REQUESTS).toReversed();
   return (
     <section className="flex flex-col gap-4">
@@ -504,11 +520,13 @@ function Requests({ session, names }: { readonly session: PlayerSession, readonl
           <ul className="m-0 list-none p-0">
             {entries.map((e) => {
               const status = statusOf(e);
+              const { title, detail } = asked(e.command, status === 'sent' || status === 'pending');
               return (
                 <li key={e.command.id.nonce} className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 last:border-b-0">
                   <span className="min-w-0 flex-1">
-                    <span className="block font-medium">{commandLabel(t, e.command.type)}</span>
-                    {e.result?.reasons?.map((r) => (
+                    <span className="block font-medium wrap-break-word">{title ?? commandLabel(t, e.command.type)}</span>
+                    {detail && <span className="block text-sm wrap-break-word text-muted-foreground">{detail}</span>}
+                    {status === 'rejected' && e.result?.reasons?.map((r) => (
                       <span className="block text-sm text-muted-foreground" key={r.code}>
                         {reasonText(t, r.code, r.params, names)}
                       </span>

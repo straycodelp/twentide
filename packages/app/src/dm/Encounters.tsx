@@ -68,7 +68,7 @@ function Card({ encounter, live, busy, run, onEdit, onLaunch, onFight }: {
             {t('enc.goToFight')}
           </Btn>
         ) : (
-          <Btn variant={encounter.concluded ? 'outline' : 'primary'} disabled={busy} onClick={onLaunch}>
+          <Btn variant={encounter.concluded || busy ? 'outline' : 'primary'} disabled={busy} onClick={onLaunch}>
             <Rocket className="size-4" aria-hidden /> {t(encounter.concluded ? 'enc.relaunch' : 'enc.launch')}
           </Btn>
         )}

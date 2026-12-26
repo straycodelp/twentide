@@ -54,6 +54,13 @@ test('repair: a player asks to correct, and it waits for the DM', async ({ progr
   const player = await openPlayer(program, url ?? '');
   await player.getByLabel(/Il tuo nome|Your name/).fill('Alice');
   await player.getByRole('button', { name: /Chiedi di entrare|Ask to join/ }).click();
+  // On a narrow window who waits is above the invitation.
+  await expect(dm.getByRole('button', { name: /Ammetti|Admit/ })).toBeVisible();
+  const size = dm.viewportSize();
+  await dm.setViewportSize({ width: 390, height: 844 });
+  expect((await dm.getByRole('button', { name: /Ammetti|Admit/ }).boundingBox())?.y).toBeLessThan((await dm.locator('img.qr').boundingBox())?.y ?? 0);
+  await program.shot('repair-waiting-narrow');
+  if (size) await dm.setViewportSize(size);
   await dm.getByRole('button', { name: /Ammetti|Admit/ }).click();
   await dm.locator('.menu-item', { hasText: /Personaggi|Characters/ }).click();
   await dm.locator('button', { hasText: 'Vex' }).first().click();
@@ -70,7 +77,19 @@ test('repair: a player asks to correct, and it waits for the DM', async ({ progr
   await expect(player.locator('.sheet-head .asked-mark')).toHaveCount(1);
   await program.shot('repair-waiting', player);
 
+  // The DM is told where they are, in words that stand alone, and can approve from there.
+  const notice = dm.locator('.toast', { hasText: /30 → 40/ });
+  await expect(notice).toBeVisible();
+  await program.shot('repair-notice');
   await openSection(dm, /Richieste|Requests/);
-  await expect(dm.getByText(/40/).first()).toBeVisible();
+  await expect(dm.getByRole('heading', { name: /30 → 40/ })).toBeVisible();
+  await expect(notice).toHaveCount(0);
   await program.shot('repair-request');
+
+  await openSection(dm, /Personaggi|Characters/);
+  await player.locator('.sheet-head .explain-button').filter({ hasText: /^(Initiative|Iniziativa)/ }).first().click();
+  await player.getByRole('dialog').getByLabel(either('Corrected value', 'Valore corretto')).fill('9');
+  await player.getByRole('dialog').getByRole('button', { name: /^(Ask to correct|Chiedi di correggere) / }).click();
+  await dm.locator('.toast', { hasText: /→ 9/ }).getByRole('button', { name: either('Approve', 'Approva') }).click();
+  await expect(player.locator('.sheet-head .asked-mark')).toHaveCount(1);
 });

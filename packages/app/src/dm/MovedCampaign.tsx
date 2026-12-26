@@ -12,10 +12,9 @@ import { useFileProblem } from './file-problem.ts';
 interface Props {
   readonly bridge: DeskBridge
   readonly moved: NonNullable<DeskSnapshot['moved']>
-  readonly onRestored: () => void
 }
 
-export function MovedCampaign({ bridge, moved, onRestored }: Props) {
+export function MovedCampaign({ bridge, moved }: Props) {
   const { t, locale } = useI18n();
   const problemOf = useFileProblem();
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +27,7 @@ export function MovedCampaign({ bridge, moved, onRestored }: Props) {
       <LanguagePicker />
       <p>{t('dm.moved.body', { name: moved.name, date: new Date(moved.at).toLocaleString(locale) })}</p>
       {error && <Warning className="text-left">{error}</Warning>}
-      <Restore bridge={bridge} onRestored={onRestored} />
+      <Restore bridge={bridge} />
       <Btn variant="outline" onClick={() => attempt(() => bridge.backupNow())}>
         {t('dm.moved.saveAgain')}
       </Btn>

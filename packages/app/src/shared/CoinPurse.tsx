@@ -2,8 +2,9 @@
 import { useState } from 'react';
 import type { Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
+import { cn } from '../ui/cn.ts';
 import { Btn } from '../ui/kit.tsx';
-import { GiveDialog, useRecipients, type Recipient } from './GiveDialog.tsx';
+import { GiveDialog, STASH, useRecipients, type Recipient } from './GiveDialog.tsx';
 import { typed, type Send } from './Play.tsx';
 import { FIELD } from '../ui/field.ts';
 
@@ -23,9 +24,11 @@ interface Props {
 
 export function CoinPurse({ holder, whose, coins, party, send, disabled }: Props) {
   const { t } = useI18n();
+  // Five zeros say nothing of an empty stash; a character's purse always shows what it holds.
+  const empty = holder === STASH && COINS.every((coin) => coins[coin] === 0);
   return (
     <>
-      <div className="grid grid-cols-5 gap-2">
+      <div className={cn('grid grid-cols-5 gap-2', empty && 'hidden')}>
         {COINS.map((coin) => (
           <div key={coin} className={`flex flex-col items-center rounded-lg border bg-sunken py-2 ${coin === 'gp' ? 'border-primary/50' : 'border-border'}`}>
             <span className="font-serif text-2xl font-semibold tabular-nums">{coins[coin]}</span>

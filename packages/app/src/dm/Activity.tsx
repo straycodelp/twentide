@@ -5,13 +5,14 @@ import type { DeskBridge } from '@twentide/server/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { useContent } from '../shared/content-context.ts';
-import { about, entryText } from '../shared/history-text.ts';
+import { entryText } from '../shared/history-text.ts';
+import { requestText } from '../shared/request-text.ts';
 import { commandLabel, ruleText } from '../shared/outcome.ts';
 import { Badge, Btn, EmptyState, PageHeader, Panel } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 
 /** The name of the person whose device signed the command. */
-function authorName(state: CampaignState, pending: Pending): string | null {
+export function authorName(state: CampaignState, pending: Pending): string | null {
   const id = keyId(pending.command.id.dev);
   const person = id !== null && Object.hasOwn(state.devices, id) ? state.devices[id]?.person : undefined;
   return person ? (state.members[person]?.name ?? null) : null;
@@ -28,12 +29,15 @@ export function Requests({ state, run }: { readonly state: CampaignState, readon
         <EmptyState icon={<Inbox className="size-8" aria-hidden />} title={t('dm.requests.empty')} text={t('dm.requests.emptyHint')} />
       ) : (
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
-          {pending.map(([key, p]) => (
+          {pending.map(([key, p]) => {
+            const character = typeof p.command.args['character'] === 'string' ? state.characters[p.command.args['character']] : undefined;
+            const asked = requestText(t, content, state, p.command, locale, { open: true, character });
+            return (
             <li key={key}>
               <Panel className="flex flex-wrap items-center gap-3 p-4">
                 <div className="min-w-0 flex-1">
-                  <h3 className="m-0 font-serif text-xl font-semibold">{commandLabel(t, p.command.type)}</h3>
-                  <p className="m-0 mt-1">{about(t, content, state, p.command.args, locale)}</p>
+                  <h3 className="m-0 font-serif text-xl font-semibold wrap-break-word">{asked.title ?? commandLabel(t, p.command.type)}</h3>
+                  <p className="m-0 mt-1">{asked.detail}</p>
                   {p.exceptions?.map((rule) => (
                     <p key={rule} className="m-0 mt-1 text-sm">
                       {ruleText(t, rule)}
@@ -49,7 +53,8 @@ export function Requests({ state, run }: { readonly state: CampaignState, readon
                 </Btn>
               </Panel>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>
