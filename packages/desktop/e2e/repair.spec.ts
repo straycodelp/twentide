@@ -61,11 +61,10 @@ test('repair: a player asks to correct, and it waits for the DM', async ({ progr
   expect((await dm.getByRole('button', { name: /Ammetti|Admit/ }).boundingBox())?.y).toBeLessThan((await dm.locator('img.qr').boundingBox())?.y ?? 0);
   await program.shot('repair-waiting-narrow');
   if (size) await dm.setViewportSize(size);
+  // The character is given as the player is admitted.
+  await dm.getByLabel(/^(Personaggio|Character)/).selectOption({ label: 'Vex' });
   await dm.getByRole('button', { name: /Ammetti|Admit/ }).click();
   await dm.locator('.menu-item', { hasText: /Personaggi|Characters/ }).click();
-  await dm.locator('button', { hasText: 'Vex' }).first().click();
-  await dm.getByRole('tab', { name: /Dettagli|Details/ }).click();
-  await dm.getByLabel(/Giocato da|Played by/).selectOption({ label: 'Alice' });
   await expect(player.locator('.sheet-head')).toContainText('Vex');
 
   await player.locator('.sheet-head .explain-button').filter({ hasText: /^(Speed|Velocità)/ }).first().click();

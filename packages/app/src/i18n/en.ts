@@ -921,6 +921,7 @@ export const en = {
   'dm.waiting.code': 'Code {code}',
   'dm.waiting.newPlayer': 'New player',
   'dm.waiting.playerName': 'Player name',
+  'dm.waiting.character': 'Character',
   'dm.waiting.admit': 'Admit',
   'dm.waiting.refuse': 'Refuse',
   'dm.waiting.compare': 'Admit only if the code is the same on the phone.',

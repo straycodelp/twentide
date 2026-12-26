@@ -62,6 +62,11 @@ function Request({ request, state, run, refuse }: {
   const players = Object.entries(state.members).filter(([, m]) => m.role === 'player');
   const [person, setPerson] = useState(() => likelyPlayer(state, request.name) ?? NEW);
   const [name, setName] = useState(request.name);
+  const [character, setCharacter] = useState('');
+  // Those nobody plays; taking one from another player is done in the list of members.
+  const free = Object.values(state.characters).filter((c) => !c.archived && c.owner === null);
+  // The one picked may have been given to somebody else meanwhile.
+  const chosen = free.some((c) => c.id === character) ? character : '';
   const [busy, setBusy] = useState(false);
   const admit = async (): Promise<void> => {
     setBusy(true);
@@ -70,6 +75,8 @@ function Request({ request, state, run, refuse }: {
       id = personId();
       if (!(await run('addMember', { person: id, name: name.trim() }))) return setBusy(false);
     }
+    // Before admitting, so that the phone opens on the character. A refusal is said, and the player enters all the same.
+    if (chosen) await run('assignCharacter', { character: chosen, person: id });
     if (!(await run('admitDevice', { device: request.key, person: id }))) setBusy(false);
   };
   return (
@@ -95,6 +102,19 @@ function Request({ request, state, run, refuse }: {
           <label className={LABEL}>
             {t('dm.waiting.playerName')}
             <input className={FIELD} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
+          </label>
+        )}
+        {free.length > 0 && (
+          <label className={LABEL}>
+            {t('dm.waiting.character')}
+            <select className={FIELD} value={chosen} onChange={(e) => setCharacter(e.target.value)}>
+              <option value="">{t('common.none')}</option>
+              {free.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
           </label>
         )}
         <Btn variant="success" disabled={busy || (person === NEW && !name.trim())} onClick={() => void admit()}>

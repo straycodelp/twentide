@@ -915,6 +915,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'dm.waiting.code': 'Codice {code}',
   'dm.waiting.newPlayer': 'Nuovo giocatore',
   'dm.waiting.playerName': 'Nome del giocatore',
+  'dm.waiting.character': 'Personaggio',
   'dm.waiting.admit': 'Ammetti',
   'dm.waiting.refuse': 'Rifiuta',
   'dm.waiting.compare': 'Ammetti solo se il codice è lo stesso sul telefono.',
