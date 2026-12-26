@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from 'react';
 import type { AttackSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
-import { Btn, Overlay } from '../ui/kit.tsx';
+import { Btn } from '../ui/kit.tsx';
 import { ACTIVATIONS, type Activation } from './activation.ts';
 import { Attack } from './Attack.tsx';
 import { CastSpell } from './CastSpell.tsx';
@@ -71,11 +71,7 @@ export function ActionsTab({ character, sheet, force, send, disabled, party, com
   return (
     <>
       {ACTIVATIONS.map(group)}
-      {send && casting !== null && (
-        <Overlay open onClose={() => setCasting(null)} title={nameOf(casting, locale)}>
-          <CastSpell key={casting} character={character} sheet={sheet} spell={casting} caster={casterOf(sheet, casting)} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />
-        </Overlay>
-      )}
+      {send && casting !== null && <CastSpell key={casting} character={character} sheet={sheet} spell={casting} caster={casterOf(sheet, casting)} send={send} disabled={disabled} party={party} combat={combat} onDone={() => setCasting(null)} />}
     </>
   );
 }

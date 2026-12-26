@@ -108,6 +108,15 @@ test('casting: a paladin casts the smite a feature gives, with its free use and 
   await program.shot('casting-from-feature');
   await panel.getByRole('radio', { name: /slot/i }).first().check();
   await expect(panel.getByRole('button', { name: either('Cast', 'Lancia') })).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+
+  // From what a turn allows: one panel, with nothing over or under it.
+  await page.getByRole('tab', { name: either('Actions', 'Azioni') }).click();
+  await smite.click();
+  await expect(panel).toBeVisible();
+  await expect(page.locator('dialog[open]')).toHaveCount(1);
+  await program.shot('casting-from-actions');
 });
 
 test('casting: a feature whose use casts several spells asks which', async ({ program }) => {
