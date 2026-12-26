@@ -5,23 +5,18 @@ import { bandOf, experienceOf, levelsDue, lifeOf, type Character, type DerivedSh
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { armorMakeup } from '../shared/armor-makeup.ts';
 import { useContent } from '../shared/content-context.ts';
+import { slotsLeft } from '../shared/slots-left.ts';
+import { conditionSign, takesOut } from '../shared/state-signs.ts';
 import { effectNames, effectSources } from '../shared/vitals.ts';
 import { cn } from '../ui/cn.ts';
-import { Bar } from '../ui/kit.tsx';
+import { BAND_TEXT, LIFE_TONE } from '../ui/health.ts';
+import { Badge, Bar } from '../ui/kit.tsx';
 import { Emblem } from '../ui/mark.tsx';
 
 const MAX_DEATH_SAVES = 3;
 
 /** Emblem, name, hit points, armor class, passive Perception, slots: the header and every row share them. */
 const COLUMNS = '@xl:grid-cols-[4.25rem_1.25fr_1.5fr_1.35fr_0.8fr_0.8fr] @xl:gap-x-3 @4xl:gap-x-5';
-
-/** The slots a character has left, all levels and Pact Magic together; null when it has none. */
-function slotsLeft(character: Character, sheet: DerivedSheet): number | null {
-  const levels = sheet.spellSlots.reduce((sum, total, i) => sum + Math.max(0, total - (character.slots.used[String(i + 1)] ?? 0)), 0);
-  const pact = sheet.pactSlots ? Math.max(0, sheet.pactSlots.count - character.slots.pactUsed) : 0;
-  const total = sheet.spellSlots.reduce((sum, n) => sum + n, 0) + (sheet.pactSlots?.count ?? 0);
-  return total === 0 ? null : levels + pact;
-}
 
 export interface RosterEntry {
   readonly character: Character
@@ -62,19 +57,20 @@ function States({ character, max, experience }: { readonly character: Character,
   const on = effectNames(effectSources(character.effects), (id) => nameOf(id, locale)).filter((name) => name !== concentration);
   const { successes, failures } = character.deathSaves;
   const saves = successes + failures === 0 ? '' : ` · ${Math.min(MAX_DEATH_SAVES, successes)}✓ ${Math.min(MAX_DEATH_SAVES, failures)}✗`;
+  const conditions = Object.keys(character.conditions).map((id) => ({ id, sign: conditionSign(id) })).toSorted((a, b) => Number(takesOut(b.sign)) - Number(takesOut(a.sign)));
   const words: readonly { readonly key: string, readonly text: ReactNode, readonly tone?: string }[] = [
-    ...(life ? [{ key: 'life', text: life === 'dying' ? `${t('death.dying')}${saves}` : t(`death.${life}`), tone: 'text-error' }] : []),
-    ...(bloodied ? [{ key: 'band', text: t('fight.band.bloodied'), tone: 'text-pending' }] : []),
+    ...(life ? [{ key: 'life', text: <Badge tone={LIFE_TONE[life]}>{life === 'dying' ? `${t('death.dying')}${saves}` : t(`death.${life}`)}</Badge> }] : []),
+    ...(bloodied ? [{ key: 'band', text: t('fight.band.bloodied'), tone: BAND_TEXT.bloodied }] : []),
     ...(experience && levelsDue(character) > 0 ? [{ key: 'level', text: t('level.due'), tone: 'text-pending' }] : []),
     ...(character.inspiration > 0 ? [{ key: 'inspiration', text: <><Sparkle className="mr-1 inline size-3.5 fill-primary text-primary" aria-hidden />{t('inspiration.box')}</> }] : []),
     ...(concentration ? [{ key: 'concentration', text: t('party.concentrating', { name: concentration }) }] : []),
     ...on.map((name) => ({ key: `effect ${name}`, text: name })),
-    ...Object.keys(character.conditions).map((id) => ({ key: id, text: nameOf(id, locale), tone: 'text-pending' })),
+    ...conditions.map(({ id, sign }) => ({ key: id, text: nameOf(id, locale), tone: sign.tone })),
     ...(character.exhaustion > 0 ? [{ key: 'exhaustion', text: t('party.exhaustion', { n: character.exhaustion }), tone: 'text-error' }] : []),
   ];
   if (words.length === 0) return null;
   return (
-    <span className="col-start-2 flex flex-wrap content-start gap-x-3.5 gap-y-1 pt-1 text-sm font-semibold @xl:col-end-[-1] @xl:row-start-2">
+    <span className="col-start-2 flex flex-wrap content-start items-center gap-x-3.5 gap-y-1 pt-1 text-sm font-semibold @xl:col-end-[-1] @xl:row-start-2">
       {words.map((w) => (
         <span key={w.key} className={w.tone}>{w.text}</span>
       ))}
@@ -92,7 +88,7 @@ function Row({ character, sheet, player, experience, onOpen }: RowProps) {
   const { nameOf } = useContent();
   const max = sheet ? sheet.hitPoints.max + character.hp.bonusMax : null;
   const current = max === null ? null : Math.max(0, max - character.hp.damage);
-  const left = sheet ? slotsLeft(character, sheet) : null;
+  const left = sheet ? slotsLeft(character.slots, sheet) : null;
   const classes = character.classes.map((c) => `${nameOf(c.class, locale)} ${c.levels}`).join(' / ');
   return (
     <button
@@ -100,8 +96,8 @@ function Row({ character, sheet, player, experience, onOpen }: RowProps) {
       onClick={onOpen}
       className={cn('grid w-full grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[auto_1fr] items-start gap-x-3 rounded-none border-0 border-b border-border bg-transparent p-0 pb-3 text-left font-normal text-foreground transition-colors hover:bg-card', COLUMNS)}
     >
-      <span className="row-span-2 flex">
-        <Emblem arms={character.arms} at="row" kept={current === null || !max ? undefined : current / max} />
+      <span className="row-span-2 flex" aria-hidden>
+        <Emblem arms={character.arms} at="row" />
       </span>
       <span className="col-start-2 row-start-1 block min-w-0 pt-3">
         <span className="block font-serif text-2xl leading-tight font-semibold [overflow-wrap:anywhere]">
@@ -117,14 +113,14 @@ function Row({ character, sheet, player, experience, onOpen }: RowProps) {
       </span>
       <span className="col-start-3 row-span-2 row-start-1 flex flex-col items-end pt-3 @xl:contents">
         {current !== null && max !== null && (
-          <span className="block tabular-nums @xl:col-start-3 @xl:row-start-1 @xl:pt-3">
+          <span className="block text-right tabular-nums @xl:col-start-3 @xl:text-left @xl:row-start-1 @xl:pt-3">
             <span className="sr-only">{t('sheet.hp')}: </span>
-            <span className="font-serif text-2xl leading-none font-bold @xl:text-3xl">{current}</span>
+            <span className={cn('font-serif text-2xl leading-none font-bold @xl:text-3xl', BAND_TEXT[bandOf(current, max)])}>{current}</span>
             <span className="font-serif text-lg font-semibold text-muted-foreground">/{max}</span>
-            {character.hp.temp > 0 && <span className="block text-right text-sm font-semibold text-extra @xl:ml-2 @xl:inline">{t('party.temp', { n: character.hp.temp })}</span>}
+            {character.hp.temp > 0 && <span className="block text-sm font-semibold text-muted-foreground @xl:ml-2 @xl:inline">{t('party.temp', { n: character.hp.temp })}</span>}
             {/* Around the bar, not on it: a theme's bar lays itself out its own way. */}
             <span className="mt-2 hidden @xl:block">
-              <Bar value={current} max={max} temp={character.hp.temp} half className="h-2" />
+              <Bar value={current} max={max} temp={character.hp.temp} className="h-2" />
             </span>
           </span>
         )}
@@ -141,14 +137,19 @@ function Row({ character, sheet, player, experience, onOpen }: RowProps) {
               <Label>{t('party.perceptionShort')}</Label>
               <span className="font-serif font-semibold tabular-nums @xl:text-3xl @xl:leading-none">{sheet.passivePerception}</span>
             </span>
-            <span className="hidden @xl:col-start-6 @xl:row-start-1 @xl:block @xl:pt-3">
-              <span className="sr-only">{t('party.slots')}: </span>
-              {left === null ? (
-                <span className="text-sm text-muted-foreground">{t('party.noSlots')}</span>
-              ) : (
-                <span className="font-serif text-3xl leading-none font-semibold tabular-nums">{left}</span>
-              )}
-            </span>
+            {left === null ? (
+              <span className="hidden text-muted-foreground @xl:col-start-6 @xl:row-start-1 @xl:block @xl:pt-3">
+                <span aria-hidden>—</span>
+                <span className="sr-only">{t('party.noSlots')}</span>
+              </span>
+            ) : (
+              <span className="block text-right @xl:col-start-6 @xl:row-start-1 @xl:pt-3 @xl:text-left">
+                <Label>{t('party.slotsShort')}</Label>
+                <span className="font-serif font-semibold tabular-nums @xl:text-3xl @xl:leading-none">{left.left}</span>
+                <span className="font-serif text-sm font-semibold text-muted-foreground tabular-nums @xl:text-lg">/{left.total}</span>
+                {left.highest !== null && <span className="hidden text-sm text-muted-foreground @xl:mt-1 @xl:block">{t('party.slotsUpTo', { level: left.highest })}</span>}
+              </span>
+            )}
           </>
         )}
       </span>

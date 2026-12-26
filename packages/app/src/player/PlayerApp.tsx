@@ -1,6 +1,6 @@
 import { Inbox } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { commandKey, type Character, type CharacterSummary, type DerivedSheet, type PlayerView } from '@twentide/core';
+import { bandOf, commandKey, type Character, type CharacterSummary, type DerivedSheet, type PlayerView } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { SaveDialog } from '../shared/Concentration.tsx';
 import { ContentContext, useContent } from '../shared/content-context.ts';
@@ -18,10 +18,12 @@ import { Stash } from '../shared/Stash.tsx';
 import { TurnPanel } from '../shared/TurnPanel.tsx';
 import { characterVitals, summaryVitals } from '../shared/vitals.ts';
 import { characterResults, journalResults } from '../shared/own-search.ts';
+import { conditionTone } from '../shared/state-signs.ts';
 import { useTitle } from '../shared/useTitle.ts';
 import { NOTHING_LOOKED, SearchWindow } from '../shared/SearchWindow.tsx';
 import { Badge, Bar, Btn, EmptyState, PageHeader, Panel, Segmented, type Tone } from '../ui/kit.tsx';
 import { Gate, Status } from '../ui/gate.tsx';
+import { BAND_TEXT, LIFE_TONE } from '../ui/health.ts';
 import { Emblem } from '../ui/mark.tsx';
 import { Toasts, type Toast } from '../ui/toasts.tsx';
 import { useToasts } from '../ui/useToasts.ts';
@@ -365,20 +367,24 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
                 {c.hp && (
                   <div className="flex flex-col gap-1">
                     <span className="flex justify-between text-sm font-semibold">
-                      {t('party.hp', { current: c.hp.current, max: c.hp.max })}
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span className={BAND_TEXT[bandOf(c.hp.current, c.hp.max)]}>{t('party.hp', { current: c.hp.current, max: c.hp.max })}</span>
+                        {c.hp.temp > 0 && <span className="text-muted-foreground">{t('party.temp', { n: c.hp.temp })}</span>}
+                        {c.life && <Badge tone={LIFE_TONE[c.life]}>{t(`death.${c.life}`)}</Badge>}
+                      </span>
                       {c.ac !== undefined && (
                         <span className="text-muted-foreground">
                           {t('sheet.ac')} {c.ac}
                         </span>
                       )}
                     </span>
-                    <Bar value={c.hp.current} max={c.hp.max} />
+                    <Bar value={c.hp.current} max={c.hp.max} temp={c.hp.temp} />
                   </div>
                 )}
                 {(c.conditions?.length ?? 0) + (c.effects?.length ?? 0) > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {c.conditions?.map((id) => (
-                      <Badge key={id} tone="pending">
+                      <Badge key={id} tone={conditionTone(id)}>
                         {nameOf(id, locale)}
                       </Badge>
                     ))}

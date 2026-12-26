@@ -7,6 +7,8 @@ import { useContent } from './content-context.ts';
 import { effectNames } from './vitals.ts';
 import { motionOff } from '../theme/appearance.tsx';
 import { cn } from '../ui/cn.ts';
+import { BAND_TONE, LIFE_TONE } from '../ui/health.ts';
+import { conditionTone } from './state-signs.ts';
 import { Badge, Btn, IconBtn, Panel } from '../ui/kit.tsx';
 import { Mark } from '../ui/mark.tsx';
 import { useReorder, type Step } from '../ui/useReorder.ts';
@@ -142,9 +144,6 @@ function InitiativeField({ fight, fighter, send, disabled }: { readonly fight: F
   );
 }
 
-const BAND_TONE = { unhurt: 'success', hurt: 'neutral', bloodied: 'pending', down: 'error' } as const;
-const LIFE_TONE = { dying: 'error', stable: 'success', dead: 'error' } as const;
-
 /** What the viewer sees of a combatant's state: the numbers the viewer may see, a monster's band or down, and the conditions. */
 function Vitals({ fighter }: { readonly fighter: Fighter }) {
   const { t, locale } = useI18n();
@@ -155,11 +154,12 @@ function Vitals({ fighter }: { readonly fighter: Fighter }) {
     <span className="vitals flex flex-wrap items-center gap-1.5 text-sm">
       {ac !== undefined && ac !== null && <Badge>{t('fight.acShort', { n: ac })}</Badge>}
       {hp && <Badge tone={BAND_TONE[bandOf(hp.left, hp.max)]}>{t('fight.hpShort', { left: hp.left, max: hp.max })}</Badge>}
+      {hp && bandOf(hp.left, hp.max) === 'bloodied' && <Badge tone={BAND_TONE.bloodied}>{t('fight.band.bloodied')}</Badge>}
       {life && <Badge tone={LIFE_TONE[life]}>{t(`death.${life}`)}</Badge>}
       {hp?.temp !== undefined && hp.temp > 0 && <Badge>{t('party.temp', { n: hp.temp })}</Badge>}
       {!hp && shown && <Badge tone={BAND_TONE[shown]}>{t(`fight.band.${shown}`)}</Badge>}
       {(conditions ?? []).map((id) => (
-        <Badge key={id} tone="accent">
+        <Badge key={id} tone={conditionTone(id)}>
           {nameOf(id, locale)}
         </Badge>
       ))}

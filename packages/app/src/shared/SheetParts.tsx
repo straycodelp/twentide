@@ -11,6 +11,7 @@ import { useContent } from './content-context.ts';
 import { ABILITIES, ScoresEdit } from './EditCharacter.tsx';
 import { Explain } from './Explain.tsx';
 import { slugText } from './outcome.ts';
+import { conditionTone } from './state-signs.ts';
 import type { Send } from './Play.tsx';
 import { Reminders } from './Reminders.tsx';
 import { RichText } from './RichText.tsx';
@@ -285,11 +286,11 @@ export function State({ character, down }: { readonly character: Character, read
   if (!down && failures < 3 && character.exhaustion === 0 && conditions.length === 0) return null;
   return (
     <div className="flex flex-wrap gap-2">
-      {failures >= 3 ? <Badge tone="error">{t('play.dead')}</Badge> : null}
-      {down && failures < 3 && <Badge tone="error">{t('play.down', { successes: String(successes), failures: String(failures) })}</Badge>}
+      {failures >= 3 ? <Badge tone="down">{t('play.dead')}</Badge> : null}
+      {down && failures < 3 && <Badge tone={successes >= 3 ? 'success' : 'down'}>{t('play.down', { successes: String(successes), failures: String(failures) })}</Badge>}
       {character.exhaustion > 0 && <Badge tone="error">{t('play.exhaustion', { level: String(character.exhaustion) })}</Badge>}
       {conditions.map((id) => (
-        <Badge tone="pending" key={id}>
+        <Badge tone={conditionTone(id)} key={id}>
           {nameOf(id, locale)}
         </Badge>
       ))}

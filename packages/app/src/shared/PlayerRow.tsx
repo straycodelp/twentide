@@ -3,19 +3,20 @@ import type { CSSProperties, ReactNode } from 'react';
 import { bandOf } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
+import { BAND_TEXT } from '../ui/health.ts';
 import { Mark } from '../ui/mark.tsx';
 import type { Fighter } from './Combat.tsx';
 import { NameAndStates } from './StateSigns.tsx';
 
-const BAND_TEXT = { unhurt: 'text-muted-foreground', hurt: 'text-muted-foreground', bloodied: 'text-pending', down: 'text-error' } as const;
-
 /** What stands for numbers a player is not given: how a monster looks, and temporary hit points. */
 function Words({ fighter: { hp, band, down } }: { readonly fighter: Fighter }) {
   const { t } = useI18n();
-  const shown = band ?? (down === true ? 'down' : undefined);
+  // Beside numbers only Bloodied is written: the rules act on it.
+  const own = hp && bandOf(hp.left, hp.max) === 'bloodied' ? 'bloodied' : undefined;
+  const shown = hp ? own : (band ?? (down === true ? 'down' : undefined));
   return (
     <>
-      {!hp && shown && <span className={cn('text-[0.8125rem] font-semibold', BAND_TEXT[shown])}>{t(`fight.band.${shown}`)}</span>}
+      {shown && <span className={cn('text-[0.8125rem] font-semibold', BAND_TEXT[shown])}>{t(`fight.band.${shown}`)}</span>}
       {hp?.temp !== undefined && hp.temp > 0 && <span className="text-[0.8125rem] font-semibold text-muted-foreground">{t('party.temp', { n: hp.temp })}</span>}
     </>
   );

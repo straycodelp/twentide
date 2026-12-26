@@ -12,7 +12,7 @@ const text: readonly (readonly [keyof Palette, keyof Palette])[] = [
   ['muted', 'background'], ['muted', 'card'], ['muted', 'raise'],
   ['accentInk', 'accent'],
   ['signalInk', 'bad'], ['signalInk', 'ok'],
-  ['bad', 'card'], ['ok', 'card'], ['pending', 'card'], ['bad', 'background'], ['ok', 'background'],
+  ['bad', 'card'], ['ok', 'card'], ['pending', 'card'], ['bad', 'background'], ['ok', 'background'], ['pending', 'background'], ['card', 'ink'],
 ];
 
 const drawn: readonly (readonly [keyof Palette, keyof Palette])[] = [

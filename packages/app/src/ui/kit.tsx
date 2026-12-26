@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes
 import { useI18n } from '../i18n/index.ts';
 import { drawingsOf, motionOff, useAppearance } from '../theme/appearance.tsx';
 import { cn } from './cn.ts';
+import { barParts, pegsOf } from './health.ts';
 import { SHAPES } from './shapes.ts';
 import { useTabLine } from './useTabLine.ts';
 
@@ -41,7 +42,7 @@ export function SectionTitle({ children, action }: { readonly children: ReactNod
   );
 }
 
-export type Tone = 'neutral' | 'accent' | 'success' | 'pending' | 'error';
+export type Tone = 'neutral' | 'accent' | 'success' | 'pending' | 'error' | 'down';
 
 const TONES: Readonly<Record<Tone, string>> = {
   neutral: 'border-border bg-secondary text-foreground',
@@ -49,6 +50,7 @@ const TONES: Readonly<Record<Tone, string>> = {
   success: 'border-success/40 bg-success/15 text-foreground',
   pending: 'border-pending/50 bg-pending/15 text-foreground',
   error: 'border-error/50 bg-error/15 text-foreground',
+  down: 'border-foreground bg-foreground text-card',
 };
 
 /** The look of a badge, for what has to be a badge and a button at once. */
@@ -266,44 +268,40 @@ export function EmptyState({ icon, title, text, action }: { readonly icon: React
 }
 
 const PEGS = 20;
-const FILL = { error: 'bg-error', pending: 'bg-pending', success: 'bg-success' } as const;
+
+const BAND_FILL = { unhurt: 'bg-success', hurt: 'bg-pending', bloodied: 'bg-error', down: 'bg-black' } as const;
 
 /**
- * Hit points, drawn as the theme says: a bar or a row of pegs. Green, then amber, then red as they fall;
- * temporary points show as a lighter end.
+ * Hit points, drawn as the theme says: a bar or a row of pegs, in the colour of their band. At 0 the whole of it is
+ * black. Temporary points follow the others.
  */
-export function Bar({ value, max, temp = 0, className, plain, half }: {
+export function Bar({ value, max, temp = 0, className, plain }: {
   readonly value: number
   readonly max: number
   readonly temp?: number
   readonly className?: string
   /** In the colour of the text, on a filled surface; temporary points are then not drawn. */
   readonly plain?: boolean
-  /** One change of colour, at half or less: where a word beside the bar says Bloodied. */
-  readonly half?: boolean
 }) {
   const drawing = drawingsOf(useAppearance().appearance).hitPoints;
-  const pct = max > 0 ? Math.max(0, Math.min(100, (value / max) * 100)) : 0;
-  const level = half ? (pct <= 50 ? 'pending' : 'success') : pct < 35 ? 'error' : pct < 65 ? 'pending' : 'success';
-  const tone = plain ? 'bg-current' : FILL[level];
-  const empty = plain ? 'bg-current opacity-30' : 'bg-hole';
-  const extra = temp > 0 && !plain ? Math.min(30, (temp / Math.max(1, max)) * 100) : 0;
+  const parts = barParts(value, max, plain ? 0 : temp);
+  const tone = plain ? 'bg-current' : BAND_FILL[parts.band];
+  const down = parts.band === 'down' && !plain;
   if (drawing === 'pegs') {
-    // A peg stays lit while any of its share is left.
-    const full = Math.ceil((pct / 100) * PEGS);
-    const extras = Math.ceil((extra / 100) * PEGS);
+    const empty = plain ? 'bg-current opacity-30' : down ? 'bg-black ring-1 ring-border' : 'bg-hole';
+    const lit = pegsOf(parts, PEGS);
     return (
       <div className={cn('flex h-2.5 w-full gap-0.5', className)} aria-hidden="true">
         {Array.from({ length: PEGS }, (_, i) => (
-          <span key={i} className={cn('h-full flex-1 rounded-full', i >= PEGS - extras ? 'bg-extra' : i < full ? tone : empty)} />
+          <span key={i} className={cn('h-full flex-1 rounded-full', i < lit.left ? tone : i < lit.left + lit.temp ? 'bg-extra' : empty)} />
         ))}
       </div>
     );
   }
   return (
-    <div className={cn('relative h-2.5 w-full overflow-hidden rounded-full', plain ? 'bg-current/30' : 'bg-sunken ring-1 ring-border', className)} aria-hidden="true">
-      <div className={cn('h-full rounded-full transition-all', tone)} style={{ width: `${pct}%` }} />
-      {extra > 0 && <div className="absolute inset-y-0 right-0 bg-extra" style={{ width: `${extra}%` }} />}
+    <div className={cn('flex h-2.5 w-full overflow-hidden rounded-full', plain ? 'bg-current/30' : down ? 'bg-black ring-1 ring-border' : 'bg-sunken ring-1 ring-border', className)} aria-hidden="true">
+      <div className={cn('h-full shrink-0 rounded-full transition-all', parts.left > 0 && 'min-w-1', parts.temp > 0 && 'rounded-r-none', tone)} style={{ width: `${parts.left}%` }} />
+      {parts.temp > 0 && <div className="h-full bg-extra" style={{ width: `${parts.temp}%` }} />}
     </div>
   );
 }

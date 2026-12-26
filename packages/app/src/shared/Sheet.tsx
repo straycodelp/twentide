@@ -1,7 +1,7 @@
 // A character as a sheet: a header that stays, and tabs below it. The DM (or a player on their own sheet) turns on
 // editing, and the values themselves become inputs.
 import { useState, type ReactNode } from 'react';
-import type { Character, DerivedSheet } from '@twentide/core';
+import { bandOf, type Character, type DerivedSheet } from '@twentide/core';
 import type { Content } from '../content.ts';
 import { useI18n } from '../i18n/index.ts';
 import { AskedContext, type Asked } from './asked-context.ts';
@@ -28,6 +28,7 @@ import { LevelControl } from './choices/LevelControl.tsx';
 import { ExperienceLine } from './ExperienceLine.tsx';
 import { Bar, Btn, Panel, Tabs } from '../ui/kit.tsx';
 import { cn } from '../ui/cn.ts';
+import { BAND_TEXT } from '../ui/health.ts';
 import { useWide } from '../ui/useWide.ts';
 
 export function classLine(content: Content, classes: readonly { readonly class: string, readonly levels: number, readonly subclass?: string | null }[], locale: 'en' | 'it'): string {
@@ -249,7 +250,7 @@ function Header({ character, sheet, send, disabled, isDm, edit, force, experienc
                   {character.hp.temp > 0 && <span className="rounded bg-secondary px-1.5 text-xs text-foreground">{t('party.temp', { n: character.hp.temp })}</span>}
                 </span>
                 <span className="flex items-baseline gap-1 font-serif tabular-nums">
-                  <span className={cn('text-4xl leading-none font-semibold', current === 0 && 'text-error')}>{current}</span>
+                  <span className={cn('text-4xl leading-none font-semibold', BAND_TEXT[bandOf(current, max)])}>{current}</span>
                   <span className="text-lg text-muted-foreground">/ {max}</span>
                 </span>
                 <Bar value={current} max={max} temp={character.hp.temp} />
