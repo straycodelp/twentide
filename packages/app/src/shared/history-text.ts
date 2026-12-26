@@ -13,7 +13,7 @@ export interface Known {
   readonly members?: CampaignState['members']
   readonly devices?: CampaignState['devices']
   readonly world?: CampaignState['world']
-  readonly combat: { readonly combatants: Readonly<Record<string, { readonly kind: 'character', readonly character: string } | { readonly kind: 'monster', readonly name: string }>> } | null
+  readonly combat: { readonly combatants: Readonly<Record<string, { readonly kind: 'character', readonly character: string, readonly name?: string } | { readonly kind: 'monster', readonly name: string }>> } | null
 }
 
 const COIN_KEYS = { pp: 'coin.pp', gp: 'coin.gp', ep: 'coin.ep', sp: 'coin.sp', cp: 'coin.cp' } as const;
@@ -94,7 +94,7 @@ function targetsText(known: Known, targets: readonly HistoryTarget[] | undefined
 
 function combatantName(known: Known, combatant: string): string | undefined {
   const c = known.combat !== null && Object.hasOwn(known.combat.combatants, combatant) ? known.combat.combatants[combatant] : undefined;
-  return c?.kind === 'character' ? known.characters[c.character]?.name : c?.name;
+  return c?.kind === 'character' ? (known.characters[c.character]?.name ?? c.name) : c?.name;
 }
 
 /** The creatures a group's event names: `character`, `character2`, `combatant`... */

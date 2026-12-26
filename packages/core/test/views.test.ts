@@ -233,6 +233,23 @@ describe("a player's view", () => {
     expect(v.characters['chr_mine']).toMatchObject({ conditions: { 'srd52:condition/prone': {} } });
   });
 
+  it('names in a fight a character nobody plays, and sends nothing else of it', () => {
+    const state = campaign();
+    const fighter = (id: string) => ({ kind: 'character' as const, character: id, initiative: 10 });
+    const fight = { ...combat(), order: ['cmb_free', 'cmb_bob'], turn: 'cmb_free', combatants: { cmb_free: fighter('chr_free'), cmb_bob: fighter('chr_bob') } };
+    const none = { ...state.campaign.settings, visibility: { during: 'none' as const, outside: 'none' as const } };
+    for (const settings of [state.campaign.settings, none]) {
+      const v = playerView({ ...state, campaign: { ...state.campaign, settings }, combat: fight });
+      expect(v.combat?.combatants).toEqual({
+        cmb_free: { ...fighter('chr_free'), name: 'name-chr_free' },
+        // Another player's character is read from the party, as the visibility setting allows.
+        cmb_bob: fighter('chr_bob'),
+      });
+      expect(Object.keys(v.characters)).not.toContain('chr_free');
+      expect(json(v)).not.toContain(SECRET);
+    }
+  });
+
   it('carries their own effective row of the matrix, the house rules and the player-visible packs only', () => {
     const v = playerView(campaign());
     expect(v.campaign.settings.permissions).toMatchObject({ advance: { mine: 'approval', others: 'no', table: 'no' } });

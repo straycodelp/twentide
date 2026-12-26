@@ -97,7 +97,7 @@ export interface CombatView {
   readonly round: number
   readonly turn: CombatantId | 'hidden' | null
   readonly order: readonly CombatantId[]
-  readonly combatants: Readonly<Record<CombatantId, { readonly kind: 'character', readonly character: CharacterId, readonly initiative: Initiative } | MonsterView>>
+  readonly combatants: Readonly<Record<CombatantId, { readonly kind: 'character', readonly character: CharacterId, readonly initiative: Initiative, readonly name?: string } | MonsterView>>
   readonly timers: Readonly<Record<TimerId, Timer>>
 }
 

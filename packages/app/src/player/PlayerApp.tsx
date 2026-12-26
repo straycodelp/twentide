@@ -249,7 +249,7 @@ function useKept<T extends string | null>(key: string, initial: T): [T, (value: 
 
 /** Who a refused target is, among the characters and the monsters this phone sees. */
 function namesOf(view: PlayerView): Names {
-  const combatants = Object.entries(view.combat?.combatants ?? {}).map(([id, c]) => [id, { name: c.kind === 'monster' ? c.name : (view.characters[c.character]?.name ?? '?') }] as const);
+  const combatants = Object.entries(view.combat?.combatants ?? {}).map(([id, c]) => [id, { name: c.kind === 'monster' ? c.name : (view.characters[c.character]?.name ?? c.name ?? '?') }] as const);
   return { characters: view.characters, combatants: Object.fromEntries(combatants) };
 }
 
@@ -263,7 +263,7 @@ function fightOf(view: PlayerView, derive: (character: Character) => DerivedShee
     if (c.kind === 'monster') return [{ id, name: c.name, initiative: c.initiative, character: null, mine: false, band: c.band, down: c.down, conditions: c.conditions }];
     const known = view.characters[c.character];
     const vitals = known && (isWhole(known) ? characterVitals(known, derive(known)) : summaryVitals(known));
-    return [{ id, name: known?.name ?? '?', arms: known?.arms, initiative: c.initiative, character: c.character, mine: view.me.characters.includes(c.character), ...vitals }];
+    return [{ id, name: known?.name ?? c.name ?? '?', arms: known?.arms, initiative: c.initiative, character: c.character, mine: view.me.characters.includes(c.character), ...vitals }];
   });
   return { id: combat.id, round: combat.round, turn: combat.turn, fighters };
 }

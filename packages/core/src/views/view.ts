@@ -172,14 +172,20 @@ function monsterView(c: Extract<Combatant, { kind: 'monster' }>): MonsterView {
   return { ...banded, hp: { current: left, max: c.maxHp }, ...(c.monster === null ? {} : { entry: c.monster }) };
 }
 
+/** A character nobody plays is the DM's, and no player receives it: in a fight its name alone is said, as a monster's is. */
+function fighterView(c: Extract<Combatant, { kind: 'character' }>, characters: CampaignState['characters']): CombatView['combatants'][string] {
+  const character = Object.hasOwn(characters, c.character) ? characters[c.character] : undefined;
+  return character?.owner === null ? { ...c, name: character.name } : c;
+}
+
 /** Combat as a player sees it: hidden monsters absent, the others by their reveal. */
-function combatView(combat: Combat): CombatView {
+function combatView(combat: Combat, characters: CampaignState['characters']): CombatView {
   const visible = shownCombatants(combat);
   const shown = combat.order.filter((id) => visible.has(id));
   const combatants = Object.fromEntries(
     shown.flatMap((id) => {
       const c = combat.combatants[id];
-      return c ? [[id, c.kind === 'character' ? c : monsterView(c)] as const] : [];
+      return c ? [[id, c.kind === 'character' ? fighterView(c, characters) : monsterView(c)] as const] : [];
     }),
   );
   const turn = combat.turn === null ? null : shown.includes(combat.turn) ? combat.turn : 'hidden';
@@ -249,7 +255,7 @@ function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext): Pla
     characters: { ...others(state, viewer, ctx), ...Object.fromEntries(mine.map((c) => [c.id, ownCharacter(c, shownCombatants(state.combat))])) },
     stash: stashView(state.stash),
     journal: Object.fromEntries(notesOf(state).flatMap(({ id, title, date, text, revealed }) => (revealed ? [[id, { title, date, text }]] : []))),
-    combat: state.combat ? combatView(state.combat) : null,
+    combat: state.combat ? combatView(state.combat, state.characters) : null,
     pending: Object.fromEntries(pending),
     history: ctx.history ?? {},
   };
