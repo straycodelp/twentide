@@ -992,6 +992,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'dm.chars.title': 'Personaggi',
   'dm.chars.empty': 'Ancora nessun personaggio.',
   'dm.chars.new': 'Nuovo personaggio',
+  'dm.chars.newShort': 'Nuovo',
+  'dm.chars.more': 'Altro per i personaggi',
   'dm.chars.name': 'Nome',
   'dm.chars.species': 'Specie',
   'dm.chars.background': 'Background',

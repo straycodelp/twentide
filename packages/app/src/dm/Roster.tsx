@@ -16,7 +16,7 @@ import { Emblem } from '../ui/mark.tsx';
 const MAX_DEATH_SAVES = 3;
 
 /** Emblem, name, hit points, armor class, passive Perception, slots: the header and every row share them. */
-const COLUMNS = '@xl:grid-cols-[4.25rem_1.25fr_1.5fr_1.35fr_0.8fr_0.8fr] @xl:gap-x-3 @4xl:gap-x-5';
+const COLUMNS = '@xl:grid-cols-[2.5rem_1.25fr_1.5fr_1.35fr_0.8fr_0.8fr] @xl:gap-x-3 @4xl:gap-x-5';
 
 export interface RosterEntry {
   readonly character: Character

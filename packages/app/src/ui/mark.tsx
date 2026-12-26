@@ -23,16 +23,14 @@ interface FieldProps {
   /** The outline's width and height: the pattern is drawn on 24 by 24 and stretched to it. */
   readonly height: number
   readonly className: string
-  /** Fills a box of other proportions than the outline's, instead of being fitted inside it. */
-  readonly stretched?: boolean | undefined
 }
 
 /** The arms inside an outline. */
-function Field({ arms, outline, height, className, stretched }: FieldProps) {
+function Field({ arms, outline, height, className }: FieldProps) {
   const { t } = useI18n();
   const clip = useId();
   return (
-    <svg viewBox={`0 0 24 ${height}`} preserveAspectRatio={stretched ? 'none' : undefined} className={className} role="img" aria-label={t('arms.described', { colour: t(`colour.${arms.colour}`), second: t(`colour.${arms.second}`), pattern: t(`pattern.${arms.pattern}`) })}>
+    <svg viewBox={`0 0 24 ${height}`} className={className} role="img" aria-label={t('arms.described', { colour: t(`colour.${arms.colour}`), second: t(`colour.${arms.second}`), pattern: t(`pattern.${arms.pattern}`) })}>
       <clipPath id={clip}>
         <path d={outline} />
       </clipPath>
@@ -59,13 +57,12 @@ const EMBLEMS = {
   head: { mark: 'size-12', banner: 'h-17 w-12', hang: '-mt-5 self-start' },
   card: { mark: 'size-10', banner: 'h-14 w-10', hang: '-mt-4 self-start' },
   preview: { mark: 'size-14', banner: 'h-17 w-12', hang: '' },
-  // A row of the DM's characters: it follows the room of the list, wide or narrow.
-  row: { mark: 'size-9 @xl:size-14', banner: 'h-14 w-8.5 @xl:h-28 @xl:w-17 [&>path]:[vector-effect:non-scaling-stroke]', hang: 'self-start' },
+  row: { mark: 'size-10', banner: 'h-14 w-10', hang: 'self-start' },
 } as const;
 
 export function Emblem({ arms, at }: { readonly arms: Arms, readonly at: keyof typeof EMBLEMS }) {
   const { appearance } = useAppearance();
   const size = EMBLEMS[at];
   if (drawingsOf(appearance).head === 'mark') return <Mark arms={arms} className={size.mark} />;
-  return <Field arms={arms} outline={BANNER} height={34} className={cn('shrink-0', size.banner, size.hang)} stretched={at === 'row'} />;
+  return <Field arms={arms} outline={BANNER} height={34} className={cn('shrink-0', size.banner, size.hang)} />;
 }

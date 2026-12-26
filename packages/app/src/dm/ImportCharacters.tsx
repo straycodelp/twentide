@@ -7,6 +7,7 @@ import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { classLine } from '../shared/Sheet.tsx';
 import { Btn, Overlay, Warning } from '../ui/kit.tsx';
+import type { PartyAction } from './CharacterActions.tsx';
 import type { Run } from './desk.ts';
 
 type Found = Extract<ReadCharacterFile, { problem: null }>;
@@ -81,7 +82,7 @@ function Choose({ file, run, onClose }: { readonly file: Found, readonly run: Ru
   );
 }
 
-export function ImportCharacters({ run }: { readonly run: Run }) {
+export function useImportCharacters(run: Run): PartyAction {
   const { t } = useI18n();
   const input = useRef<HTMLInputElement>(null);
   const [read, setRead] = useState<ReadCharacterFile | null>(null);
@@ -97,27 +98,29 @@ export function ImportCharacters({ run }: { readonly run: Run }) {
     }
   };
 
-  return (
-    <>
-      <input
-        ref={input}
-        type="file"
-        accept=".json,application/json"
-        hidden
-        aria-label={t('dm.import.file')}
-        onChange={(e) => {
-          void open(e.target.files?.[0]);
-          // The same file can be picked again.
-          e.target.value = '';
-        }}
-      />
-      <Btn variant="outline" onClick={() => input.current?.click()}>
-        <Upload className="size-4" /> {t('dm.import.open')}
-      </Btn>
-      <Overlay open={read !== null} onClose={close} title={t('dm.import.title')}>
-        {read?.problem === null && <Choose file={read} run={run} onClose={close} />}
-        {read !== null && read.problem !== null && <Warning>{t(`dm.import.problem.${read.problem}`)}</Warning>}
-      </Overlay>
-    </>
-  );
+  return {
+    icon: <Upload className="size-4" aria-hidden />,
+    label: t('dm.import.open'),
+    start: () => input.current?.click(),
+    dialog: (
+      <>
+        <input
+          ref={input}
+          type="file"
+          accept=".json,application/json"
+          hidden
+          aria-label={t('dm.import.file')}
+          onChange={(e) => {
+            void open(e.target.files?.[0]);
+            // The same file can be picked again.
+            e.target.value = '';
+          }}
+        />
+        <Overlay open={read !== null} onClose={close} title={t('dm.import.title')}>
+          {read?.problem === null && <Choose file={read} run={run} onClose={close} />}
+          {read !== null && read.problem !== null && <Warning>{t(`dm.import.problem.${read.problem}`)}</Warning>}
+        </Overlay>
+      </>
+    ),
+  };
 }

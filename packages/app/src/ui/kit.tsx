@@ -269,11 +269,11 @@ export function EmptyState({ icon, title, text, action }: { readonly icon: React
 
 const PEGS = 20;
 
-const BAND_FILL = { unhurt: 'bg-success', hurt: 'bg-pending', bloodied: 'bg-error', down: 'bg-black' } as const;
+const BAND_FILL = { unhurt: 'bg-success', hurt: 'bg-pending', bloodied: 'bg-error', down: 'bg-transparent' } as const;
 
 /**
- * Hit points, drawn as the theme says: a bar or a row of pegs, in the colour of their band. At 0 the whole of it is
- * black. Temporary points follow the others.
+ * Hit points, drawn as the theme says: a bar or a row of pegs, in the colour of their band. At 0 it is
+ * empty, with a dark outline. Temporary points follow the others.
  */
 export function Bar({ value, max, temp = 0, className, plain }: {
   readonly value: number
@@ -288,7 +288,7 @@ export function Bar({ value, max, temp = 0, className, plain }: {
   const tone = plain ? 'bg-current' : BAND_FILL[parts.band];
   const down = parts.band === 'down' && !plain;
   if (drawing === 'pegs') {
-    const empty = plain ? 'bg-current opacity-30' : down ? 'bg-black ring-1 ring-border' : 'bg-hole';
+    const empty = plain ? 'bg-current opacity-30' : down ? 'bg-transparent ring-1 ring-foreground' : 'bg-hole';
     const lit = pegsOf(parts, PEGS);
     return (
       <div className={cn('flex h-2.5 w-full gap-0.5', className)} aria-hidden="true">
@@ -299,7 +299,7 @@ export function Bar({ value, max, temp = 0, className, plain }: {
     );
   }
   return (
-    <div className={cn('flex h-2.5 w-full overflow-hidden rounded-full', plain ? 'bg-current/30' : down ? 'bg-black ring-1 ring-border' : 'bg-sunken ring-1 ring-border', className)} aria-hidden="true">
+    <div className={cn('flex h-2.5 w-full overflow-hidden rounded-full', plain ? 'bg-current/30' : down ? 'bg-transparent ring-2 ring-foreground' : 'bg-sunken ring-1 ring-border', className)} aria-hidden="true">
       <div className={cn('h-full shrink-0 rounded-full transition-all', parts.left > 0 && 'min-w-1', parts.temp > 0 && 'rounded-r-none', tone)} style={{ width: `${parts.left}%` }} />
       {parts.temp > 0 && <div className="h-full bg-extra" style={{ width: `${parts.temp}%` }} />}
     </div>

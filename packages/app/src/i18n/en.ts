@@ -1000,6 +1000,8 @@ export const en = {
   'dm.chars.title': 'Characters',
   'dm.chars.empty': 'No characters yet.',
   'dm.chars.new': 'New character',
+  'dm.chars.newShort': 'New',
+  'dm.chars.more': 'More for the characters',
   'dm.chars.name': 'Name',
   'dm.chars.species': 'Species',
   'dm.chars.background': 'Background',

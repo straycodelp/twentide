@@ -4,6 +4,7 @@ import { Award } from 'lucide-react';
 import { MAX_EXPERIENCE, type Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, Overlay } from '../ui/kit.tsx';
+import type { PartyAction } from './CharacterActions.tsx';
 import type { Run } from './desk.ts';
 import { FIELD } from '../ui/field.ts';
 
@@ -76,18 +77,19 @@ function Choose({ characters, run, onClose }: { readonly characters: readonly Ch
   );
 }
 
-export function GiveExperience({ characters, run }: { readonly characters: readonly Character[], readonly run: Run }) {
+export function useGiveExperience(characters: readonly Character[], run: Run): PartyAction {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const active = characters.filter((c) => !c.archived);
-  return (
-    <>
-      <Btn variant="outline" disabled={active.length === 0} onClick={() => setOpen(true)}>
-        <Award className="size-4" aria-hidden /> {t('xp.give')}
-      </Btn>
+  return {
+    icon: <Award className="size-4" aria-hidden />,
+    label: t('xp.give'),
+    disabled: active.length === 0,
+    start: () => setOpen(true),
+    dialog: (
       <Overlay open={open} onClose={() => setOpen(false)} title={t('xp.give')}>
         <Choose characters={active} run={run} onClose={() => setOpen(false)} />
       </Overlay>
-    </>
-  );
+    ),
+  };
 }

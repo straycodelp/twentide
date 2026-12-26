@@ -1,4 +1,4 @@
-import { ArrowLeft, Plus, Users } from 'lucide-react';
+import { ArrowLeft, Users } from 'lucide-react';
 import { useState } from 'react';
 import { characterFile, characterFileName, type CampaignState, type Character, type DmView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
@@ -10,10 +10,8 @@ import { Sheet } from '../shared/Sheet.tsx';
 import { Stash } from '../shared/Stash.tsx';
 import { Fold } from '../ui/Fold.tsx';
 import { Btn, EmptyState, Overlay, PageHeader, Panel } from '../ui/kit.tsx';
+import { CharacterActions } from './CharacterActions.tsx';
 import type { Run } from './desk.ts';
-import { GainLevels } from './GainLevels.tsx';
-import { GiveExperience } from './GiveExperience.tsx';
-import { ImportCharacters } from './ImportCharacters.tsx';
 import { NewCharacter } from './NewCharacter.tsx';
 import { OwnerSelect } from './OwnerSelect.tsx';
 import { Roster } from './Roster.tsx';
@@ -122,16 +120,7 @@ export function Characters({ view, run, picked, onPick: setPicked }: {
       <PageHeader
         title={t('dm.chars.title')}
         sub={t('dm.chars.count', { count: characters.length })}
-        action={
-          <div className="flex flex-wrap gap-2">
-            {experience && <GiveExperience characters={characters} run={run} />}
-            <GainLevels characters={characters} run={run} experience={experience} />
-            <ImportCharacters run={run} />
-            <Btn variant="primary" onClick={() => setCreating(true)}>
-              <Plus className="size-4" /> {t('dm.chars.new')}
-            </Btn>
-          </div>
-        }
+        action={<CharacterActions characters={characters} run={run} experience={experience} onNew={() => setCreating(true)} />}
       />
       <Overlay open={creating} onClose={() => setCreating(false)} title={t('dm.chars.new')}>
         <NewCharacter state={view.state} run={run} onCreated={setPicked} onClose={() => setCreating(false)} />

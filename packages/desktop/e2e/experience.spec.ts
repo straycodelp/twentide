@@ -1,5 +1,13 @@
 // Experience points: the setting, points given to the party, a level that falls due, and the share of a fight.
+import type { Page } from '@playwright/test';
 import { campaignWithCharacter, either, expect, openPlayer, openSection, test, deskState, deskSubmit } from './app.ts';
+
+/** On a phone these actions are in a menu. */
+async function partyAction(page: Page, name: RegExp): Promise<void> {
+  const more = page.getByRole('button', { name: either('More for the characters', 'Altro per i personaggi') });
+  if (await more.isVisible()) await more.click();
+  await page.getByRole('button', { name }).click();
+}
 
 test('experience: the setting, points for the party, the level due, and the sheet', async ({ program }) => {
   await campaignWithCharacter(program);
@@ -9,7 +17,7 @@ test('experience: the setting, points for the party, the level due, and the shee
   await program.shot('experience-setting');
 
   await openSection(page, /Personaggi|Characters/);
-  await page.getByRole('button', { name: either('Give experience', 'Dai esperienza') }).click();
+  await partyAction(page, either('Give experience', 'Dai esperienza'));
   await page.getByRole('dialog').getByLabel(either('Points for everyone', 'Punti per tutti')).fill('350');
   await program.shot('experience-give');
   await page.getByRole('dialog').getByRole('button', { name: /^(Give to|Dai a) 1/ }).click();
@@ -17,9 +25,12 @@ test('experience: the setting, points for the party, the level due, and the shee
   await expect(page.locator('button', { hasText: 'Vex' }).first()).toContainText(/Level due|Livello dovuto/);
   await program.shot('experience-card');
 
-  await page.getByRole('button', { name: /Level up those due|Fai salire chi ha il livello dovuto/ }).click();
+  await partyAction(page, /Level up those due|Fai salire chi ha il livello dovuto/);
   await program.shot('experience-levels');
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // The focus goes back to a button that is still there.
+  await expect(page.getByRole('button', { name: /^(More for the characters|Altro per i personaggi|Level up those due|Fai salire chi ha il livello dovuto)$/ })).toBeFocused();
 
   await page.locator('button', { hasText: 'Vex' }).first().click();
   await expect(page.locator('.sheet-head')).toContainText(/350 (XP|PE)/);

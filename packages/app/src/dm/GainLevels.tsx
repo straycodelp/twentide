@@ -5,6 +5,7 @@ import { levelsDue, type Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { Btn, Overlay } from '../ui/kit.tsx';
+import type { PartyAction } from './CharacterActions.tsx';
 import type { Run } from './desk.ts';
 
 const MAX_LEVEL = 20;
@@ -71,19 +72,20 @@ function Choose({ characters, run, onClose, onlyDue }: { readonly characters: re
 }
 
 /** `experience`: the campaign counts points, so the level of those who are due is offered first. */
-export function GainLevels({ characters, run, experience = false }: { readonly characters: readonly Character[], readonly run: Run, readonly experience?: boolean }) {
+export function useGainLevels(characters: readonly Character[], run: Run, experience: boolean): PartyAction {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const eligible = canLevel(characters);
   const due = experience && eligible.some((c) => levelsDue(c) > 0);
-  return (
-    <>
-      <Btn variant="outline" disabled={eligible.length === 0} onClick={() => setOpen(true)}>
-        <TrendingUp className="size-4" aria-hidden /> {t(due ? 'level.partyDue' : 'level.party')}
-      </Btn>
+  return {
+    icon: <TrendingUp className="size-4" aria-hidden />,
+    label: t(due ? 'level.partyDue' : 'level.party'),
+    disabled: eligible.length === 0,
+    start: () => setOpen(true),
+    dialog: (
       <Overlay open={open} onClose={() => setOpen(false)} title={t('level.party')}>
         <Choose characters={eligible} run={run} onClose={() => setOpen(false)} onlyDue={due} />
       </Overlay>
-    </>
-  );
+    ),
+  };
 }
