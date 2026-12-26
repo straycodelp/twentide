@@ -34,17 +34,17 @@ describe('what a number is made of', () => {
 
 describe('the sum in one line', () => {
   it('gives each part its value, and the base no name', () => {
-    expect(sumText([BASE, dex(2)], name)).toBe('= 10 + 2\u00a0dex');
-    expect(sumText([dex(5), { part: 'proficiency', value: 3, ref: null }], name)).toBe('= 5\u00a0dex + 3\u00a0proficiency');
+    expect(sumText([BASE, dex(2)], name)).toBe('10 + 2\u00a0dex');
+    expect(sumText([dex(5), { part: 'proficiency', value: 3, ref: null }], name)).toBe('5\u00a0dex + 3\u00a0proficiency');
   });
 
   it('subtracts what is negative, also when it comes first', () => {
-    expect(sumText([BASE, dex(-1)], name)).toBe('= 10 − 1\u00a0dex');
-    expect(sumText([dex(-1), { part: 'proficiency', value: 3, ref: null }], name)).toBe('= −1\u00a0dex + 3\u00a0proficiency');
+    expect(sumText([BASE, dex(-1)], name)).toBe('10 − 1\u00a0dex');
+    expect(sumText([dex(-1), { part: 'proficiency', value: 3, ref: null }], name)).toBe('−1\u00a0dex + 3\u00a0proficiency');
   });
 
   it('names a part that is alone without its value, which is the number itself', () => {
-    expect(sumText([ARMOR], name)).toBe('= a');
+    expect(sumText([ARMOR], name)).toBe('a');
   });
 
   it('keeps a value and its name on one line', () => {

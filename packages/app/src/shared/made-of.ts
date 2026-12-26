@@ -26,13 +26,13 @@ export function madeOf(explained: Explained | null): readonly MadePart[] | null 
 /** Whether there is more than an ability, which the row of a skill names already. */
 export const beyondAbility = (parts: readonly MadePart[]): boolean => parts.some((p) => p.part !== 'ability');
 
-/** "= 10 + 2 Dexterity"; a part alone is named without its value, which is the number itself. */
+/** "10 + 2 Dexterity"; a part alone is named without its value, which is the number itself. */
 export function sumText(parts: readonly MadePart[], nameOf: (part: MadePart) => string): string {
   const [first] = parts;
-  if (parts.length === 1 && first) return `= ${nameOf(first)}`;
+  if (parts.length === 1 && first) return nameOf(first);
   const terms = parts.map((p, i) => {
     const sign = i === 0 ? (p.value < 0 ? MINUS : '') : p.value < 0 ? ` ${MINUS} ` : ' + ';
     return `${sign}${Math.abs(p.value)}${p.part === 'base' ? '' : `${JOINED}${nameOf(p)}`}`;
   });
-  return `= ${terms.join('')}`;
+  return terms.join('');
 }
