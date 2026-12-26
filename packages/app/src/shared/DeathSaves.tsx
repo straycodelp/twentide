@@ -39,6 +39,7 @@ export function DeathSaves({ character, sheet, send, disabled }: PlayProps) {
   return (
     <div>
       <SectionTitle action={(dead || stable) && <Badge tone={dead ? 'down' : 'success'}>{t(dead ? 'death.dead' : 'death.stable')}</Badge>}>{t('death.title')}</SectionTitle>
+      {!dead && <p className="m-0 mb-2">{t('death.unconscious')}</p>}
       <div className="flex flex-col gap-2">
         {rows.map((r) => (
           <div key={r.which} className="flex items-center justify-between gap-3">

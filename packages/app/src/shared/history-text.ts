@@ -117,9 +117,12 @@ export function entryText(t: Translate, content: Content, known: Known, e: Histo
   const of = typeof e.summary['of'] === 'string' ? commandLabel(t, e.summary['of']) : undefined;
   const targets = targetsText(known, e.targets);
   // The targets already name the creatures, each with its amount.
-  const { character: _character, ...rest } = e.summary;
-  const named = targets === undefined ? (e.type === 'setInitiative' ? [creatures(known, e.summary), about(t, content, known, e.summary, locale)] : [about(t, content, known, e.summary, locale), creatures(known, e.summary)]) : [about(t, content, known, rest, locale)];
+  const { character: touched, ...rest } = e.summary;
   const caster = typeof e.summary['caster'] === 'string' ? known.characters[e.summary['caster']]?.name : undefined;
+  // What reached a character from somebody else: first who did it, where it is told, and whom it reached at the end.
+  const reached = targets === undefined && typeof touched === 'string' && typeof e.summary['entry'] === 'string' && (caster !== undefined || e.type === 'castSpell') ? characterName(known, touched) : undefined;
+  if (reached !== undefined) return [caster, about(t, content, known, rest, locale), creatures(known, e.summary), t('history.on', { name: reached })].filter(Boolean).join(' · ');
+  const named = targets === undefined ? (e.type === 'setInitiative' ? [creatures(known, e.summary), about(t, content, known, e.summary, locale)] : [about(t, content, known, e.summary, locale), creatures(known, e.summary)]) : [about(t, content, known, rest, locale)];
   const saves = e.saves?.map((s) => t('fight.concentrationDue', { name: known.characters[s.character]?.name ?? '?', dc: s.dc }));
-  return [of, ...named, caster && t('fx.by', { name: caster }), targets, ...(saves ?? [])].filter(Boolean).join(' · ');
+  return [of, ...named, targets, ...(saves ?? [])].filter(Boolean).join(' · ');
 }

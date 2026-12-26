@@ -95,4 +95,15 @@ test('npcs: apart from the party, prepared hidden, played by the DM and shown to
   await mara.getByRole('button', { name: /^(Stat block of Mara|Statistiche di Mara|.*Mara.*)$/ }).filter({ hasText: 'Mara' }).click();
   await dialog.getByRole('radio', { name: either('Reaction', 'Reazione') }).click();
   await program.shot('npcs-phone-actions');
+  await dm.keyboard.press('Escape');
+
+  // At 0 hit points it does nothing: its death saves take the place of its actions.
+  await dm.getByRole('checkbox', { name: /Mara/ }).check();
+  await openTargets(dm);
+  await dm.getByLabel(either('The same for all', 'Uguale per tutti')).fill('5');
+  await dm.getByRole('button', { name: either('Damage', 'Danno') }).click();
+  await mara.getByRole('button', { name: /^(Stat block of Mara|Statistiche di Mara|.*Mara.*)$/ }).filter({ hasText: 'Mara' }).click();
+  await expect(dialog).toContainText(/Unconscious|Privo di sensi/);
+  await expect(dialog.getByRole('radio', { name: either('Reaction', 'Reazione') })).toHaveCount(0);
+  await program.shot('npcs-phone-down');
 });

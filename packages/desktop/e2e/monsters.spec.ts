@@ -40,6 +40,7 @@ test('monsters: copies, damage to two at once, and the band', async ({ program }
       await page.setViewportSize({ width, height });
       const overflow = await page.evaluate(() => (document.scrollingElement?.scrollWidth ?? 0) - window.innerWidth);
       expect(overflow, `the order at ${width} scrolls sideways`).toBeLessThanOrEqual(0);
+      await expect(page.getByRole('heading', { name: either('Damage and healing', 'Danni e cure') })).toHaveCount(1);
       await program.shot(`${name}-${width}`);
     }
     await page.setViewportSize({ width: 1280, height: 860 });

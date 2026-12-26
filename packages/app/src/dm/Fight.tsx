@@ -207,7 +207,7 @@ function Running({ view, combat, run, send, removed }: { readonly view: DmView, 
   const [picked, setPicked] = useState<ReadonlySet<CombatantId>>(new Set());
   const pick = (id: CombatantId, on: boolean): void => setPicked((now) => new Set(on ? [...now, id] : [...now].filter((x) => x !== id)));
   const [reading, setReading] = useState<CombatantId | null>(null);
-  const targets = <Targets key={combat.id} view={view} combat={combat} picked={picked} run={run} beside={beside} onDone={() => setPicked(new Set())} />;
+  const targets = <Targets key={`targets-${combat.id}`} view={view} combat={combat} picked={picked} run={run} beside={beside} onDone={() => setPicked(new Set())} />;
   return (
     <section ref={root} className={cn('grid items-start gap-4', beside && 'grid-cols-[minmax(0,1fr)_20rem]')}>
       <div className="flex min-w-0 flex-col gap-4">
@@ -221,7 +221,7 @@ function Running({ view, combat, run, send, removed }: { readonly view: DmView, 
         {beside && targets}
         {beside && picked.size === 0 && <MonsterTurn key={combat.turn} combat={combat} onRead={setReading} />}
         {beside && picked.size === 0 && <NpcTurn key={`npc-${combat.turn}`} view={view} combat={combat} run={run} />}
-        <AddFighter key={combat.id} view={view} combat={combat} run={run} />
+        <AddFighter key={`add-${combat.id}`} view={view} combat={combat} run={run} />
       </div>
     </section>
   );

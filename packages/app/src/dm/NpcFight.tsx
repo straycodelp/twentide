@@ -4,6 +4,7 @@ import { Pencil } from 'lucide-react';
 import { isNpc, type Character, type Combat, type CombatantId, type DerivedSheet, type DmView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { ACTIVATIONS, type Activation } from '../shared/activation.ts';
+import { DeathSaves, isDown } from '../shared/DeathSaves.tsx';
 import { TurnActions } from '../shared/TurnActions.tsx';
 import { IconBtn, Overlay, Panel, PanelHeader, Segmented } from '../ui/kit.tsx';
 import { Popover } from '../ui/Popover.tsx';
@@ -27,6 +28,7 @@ export function npcOf(view: DmView, combat: Combat, id: CombatantId | null): Npc
 function Actions({ npc: { character, sheet }, view, combat, run }: { readonly npc: Npc, readonly view: DmView, readonly combat: Combat, readonly run: Run }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<Activation>('action');
+  if (isDown(character, sheet)) return <DeathSaves character={character} sheet={sheet} send={(type, args) => void run(type, args)} disabled={false} />;
   const party = Object.values(view.state.characters).filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name, mine: true, effects: c.effects }));
   return (
     <div className="flex flex-col gap-2">

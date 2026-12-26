@@ -65,7 +65,12 @@ describe('a line of the history', () => {
   it('says whose spell reached the character', () => {
     const now: Known = { ...known, characters: { ...known.characters, chr_brom: { name: 'Brom' } } };
     const entry = { type: 'castSpell', summary: { character: 'chr_vex', entry: 'demo:spell/bless', caster: 'chr_brom' } };
-    expect(entryText(translate('en'), content, now, entry as unknown as HistoryEntry, 'en')).toBe('Vex · [demo:spell/bless] · from Brom');
+    expect(entryText(translate('en'), content, now, entry as unknown as HistoryEntry, 'en')).toBe('Brom · [demo:spell/bless] · on Vex');
+  });
+
+  it('does not name who received a spell as if they had cast it, when who did is not told', () => {
+    const entry = { type: 'castSpell', summary: { character: 'chr_vex', entry: 'demo:spell/bless' } };
+    expect(entryText(translate('en'), content, known, entry as unknown as HistoryEntry, 'en')).toBe('[demo:spell/bless] · on Vex');
   });
 
   it('names a combatant of a fight that is over by the name kept', () => {

@@ -487,6 +487,7 @@ export function CombatPanel(props: Props) {
           </div>
         )}
       </div>
+      {rolling && fight.fighters.some((f) => f.mine) && <p className="m-0 text-sm text-muted-foreground">{t('fight.typeTotal')}</p>}
       <Panel className="@container">
         {fight.fighters.length === 0 ? (
           <p className="m-0 p-4 text-muted-foreground">{t('fight.empty')}</p>
