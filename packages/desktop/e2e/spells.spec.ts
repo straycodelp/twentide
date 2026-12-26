@@ -70,18 +70,21 @@ test('spells: a player on a phone sees the spellbook without sideways scrolling'
   expect(sideways, 'the phone scrolls sideways').toBe(false);
 });
 
-test('slots: the clicked one and those after it are spent, and given back the same way', async ({ program }) => {
+test('slots: the clicked one and those before it are spent, and given back the same way', async ({ program }) => {
   const { page } = program;
   await campaignWithCharacter(program, 'Vex', /^(Wizard|Mago)$/);
-  const row = page.getByRole('group', { name: /(Level|Livello) 1: \d (of|su) 2/ });
-  await row.getByRole('button').nth(0).click();
-  await expect(row).toHaveAccessibleName(/0 (of|su) 2/);
-  await row.getByRole('button').nth(0).click();
-  await expect(row).toHaveAccessibleName(/1 (of|su) 2/);
+  // The name says how many are spent.
+  const row = page.getByRole('group', { name: /(Level|Livello) 1: / });
+  const spent = (n: number) => expect(row).toHaveAccessibleName(new RegExp(`${n} (of|su) 2`));
+  await spent(0);
   await row.getByRole('button').nth(1).click();
-  await expect(row).toHaveAccessibleName(/2 (of|su) 2/);
+  await spent(2);
   await row.getByRole('button').nth(1).click();
-  await expect(row).toHaveAccessibleName(/1 (of|su) 2/);
+  await spent(1);
+  await row.getByRole('button').nth(0).click();
+  await spent(0);
+  await row.getByRole('button').nth(0).click();
+  await spent(1);
   await program.shot('slots-one-spent');
 });
 

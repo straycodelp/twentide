@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spellRoll } from '../src/shared/spell-roll.ts';
+import { isCostly, spellRoll } from '../src/shared/spell-roll.ts';
 
 const caster = { slot: 3, level: 5, modifier: 4 };
 const fire = { index: 'fire' };
@@ -23,12 +23,12 @@ describe('what is rolled for a spell', () => {
 
   it('several attacks, more of them with the level of the character or of the slot', () => {
     const blast = { attackType: 'ranged', attacksAtCharacterLevel: { '1': 1, '5': 2, '11': 3, '17': 4 }, damage: [{ damageType: { index: 'force' }, damageAtSlotLevel: { '0': '1d10' } }] };
-    const beams = (level: number): number | undefined => spellRoll(blast, { ...caster, slot: 0, level })?.attacks;
+    const beams = (level: number): number | undefined => spellRoll(blast, { ...caster, slot: 0, level })?.times;
     expect([4, 5, 11, 20].map(beams)).toEqual([undefined, 2, 3, 4]);
     expect(spellRoll(blast, { ...caster, slot: 0 })?.dice).toBe('1d10');
     const rays = { attackType: 'ranged', attacksAtSlotLevel: { '2': 3, '3': 4 }, damage: [{ damageType: fire, damageAtSlotLevel: { '2': '2d6' } }] };
-    expect(spellRoll(rays, { ...caster, slot: 2 })?.attacks).toBe(3);
-    expect(spellRoll(rays, caster)?.attacks).toBe(4);
+    expect(spellRoll(rays, { ...caster, slot: 2 })?.times).toBe(3);
+    expect(spellRoll(rays, caster)?.times).toBe(4);
   });
 
   it('a save that does no damage', () => {
@@ -45,5 +45,22 @@ describe('what is rolled for a spell', () => {
   it('nothing for a spell whose numbers the pack does not give', () => {
     expect(spellRoll({ level: 1 }, caster)).toBeNull();
     expect(spellRoll({ damage: 'all of it' }, caster)).toBeNull();
+  });
+});
+
+describe('damage that strikes several times', () => {
+  const missile = { damage: [{ damageType: { index: 'force' }, damageAtSlotLevel: { 1: '1d4+1' } }], hitsAtSlotLevel: { 1: 3, 2: 4 } };
+
+  it('says how many times by the slot, with no roll to hit', () => {
+    expect(spellRoll(missile, { slot: 1, level: 1, modifier: 3 })).toMatchObject({ kind: 'damage', dice: '1d4+1', times: 3 });
+    expect(spellRoll(missile, { slot: 2, level: 3, modifier: 3 })?.times).toBe(4);
+  });
+});
+
+describe('a costly component', () => {
+  it('is one with a price in gold', () => {
+    expect(isCostly('a diamond worth 300+ GP, which the spell consumes')).toBe(true);
+    expect(isCostly('a tiny ball of bat guano and sulfur')).toBe(false);
+    expect(isCostly(undefined)).toBe(false);
   });
 });

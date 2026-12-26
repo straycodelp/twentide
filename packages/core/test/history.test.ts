@@ -1,7 +1,7 @@
 // What the history offers to undo, over facts of the real pipeline.
 import { describe, expect, it } from 'vitest';
 import { commandKey, history, resultFor, type Command, type Fact, type HistoryEntry, type Viewer } from '../src/index.ts';
-import { ALICE, alice, aliceView, BOB, bob, handlers, HERO, pub, withHero, type Session } from './session.ts';
+import { ALICE, alice, aliceView, BOB, bob, create, handlers, HERO, pub, withHero, type Session } from './session.ts';
 
 const DM: Viewer = { person: '', isDm: true, session: 'open' };
 const entries = (s: Session, viewer: Viewer = DM): HistoryEntry[] =>
@@ -92,5 +92,31 @@ describe('what is never undone', () => {
     expect(Object.values(s.state.devices).every((d) => d.revoked)).toBe(true);
     expect(entryOf(s, revoke)?.undoable).toBe(false);
     expect(entryOf(s, s.facts[0] as Fact)?.undoable).toBe(false);
+  });
+});
+
+describe('what a player reads of what befell their own character', () => {
+  const player = (person: string): Viewer => ({ person, isDm: false, session: 'open' });
+  const read = (s: Session, fact: Fact, person: string) => entries(s, player(person)).find((e) => e.at.seq === fact.seq)?.summary;
+
+  it('has the amount, and nobody else has it', () => {
+    const s = withHero();
+    s.dm('createCharacter', { ...create(), id: 'chr_hero0002', name: 'Brom' });
+    s.dm('assignCharacter', { character: 'chr_hero0002', person: BOB });
+    const hit = s.dm('applyDamage', { character: HERO, amount: 3 });
+    expect(read(s, hit, ALICE)).toMatchObject({ character: HERO, amount: 3 });
+    expect(read(s, hit, BOB)?.['amount']).toBeUndefined();
+  });
+
+  it('has the spell put on it, and who cast it', () => {
+    const s = withHero();
+    s.dm('createCharacter', { ...create({ class: 'srd52:class/cleric' }), id: 'chr_hero0002', name: 'Brom' });
+    s.dm('assignCharacter', { character: 'chr_hero0002', person: BOB });
+    const cast = s.dm('castSpell', {
+      character: 'chr_hero0002', class: 'srd52:class/cleric', spell: 'srd52:spell/bless', pay: { slot: 1 }, concentration: 'con_bless001', coins: null, combat: null,
+      effect: { targets: { [HERO]: 'eff_bless001' }, duration: { rounds: 10, at: 'start' }, lasts: 'removed' },
+    });
+    expect(cast).toMatchObject({ status: 'accepted' });
+    expect(read(s, cast, ALICE)).toMatchObject({ character: HERO, entry: 'srd52:spell/bless', caster: 'chr_hero0002' });
   });
 });

@@ -35,9 +35,10 @@ function EffectRow({ id, effect, character, party, send, disabled }: Pick<Props,
   const causeId = effect.cause && 'character' in effect.cause ? effect.cause.character : null;
   const cause = causeId === null ? undefined : party.find((p) => p.id === causeId)?.name;
   const meta = [
-    effect.duration && t('fx.rounds', { n: effect.duration.rounds, at: t(`fx.at.${effect.duration.at}` as MessageKey) }),
-    t(`fx.lasts.${effect.lasts}` as MessageKey),
-    cause,
+    effect.duration && t('fx.rounds', { n: effect.duration.rounds }),
+    // Counted in rounds, it ends by itself: that it can also be ended by hand goes without saying.
+    !(effect.duration && effect.lasts === 'removed') && t(`fx.lasts.${effect.lasts}` as MessageKey),
+    cause && causeId !== character.id && t('fx.by', { name: cause }),
     source.kind === 'die' && t('fx.on', { rolls: source.on.map((r) => t(`fx.roll.${r}` as MessageKey)).join(', ') }),
     source.kind === 'custom' && source.note,
   ].filter(Boolean);
@@ -47,7 +48,7 @@ function EffectRow({ id, effect, character, party, send, disabled }: Pick<Props,
       <span className="flex min-w-0 flex-1 flex-col py-1">
         <span className="flex flex-wrap items-center gap-2">
           <strong className="font-serif text-base font-semibold">{name}</strong>
-          {effect.concentration !== null && <Badge tone="pending">{t('fx.concentration')}</Badge>}
+          {effect.concentration !== null && (causeId === null || causeId === character.id ? <Badge tone="pending">{t('fx.concentration')}</Badge> : <span className="text-sm text-muted-foreground">{t('fx.concentrationOf', { name: cause ?? '?' })}</span>)}
         </span>
         <span className="text-sm text-muted-foreground">{meta.join(' · ')}</span>
       </span>

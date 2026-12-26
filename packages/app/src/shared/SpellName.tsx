@@ -1,9 +1,11 @@
-// The name of a spell on the sheet: it opens on what gives the spell, and marks one that more than one thing gives.
+// The name of a spell on the sheet: it opens on the spell, then on what gives it, and marks one that more than one thing gives.
+import { useState } from 'react';
 import type { Character, DerivedSheet } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
-import { Popover } from '../ui/Popover.tsx';
+import { Overlay } from '../ui/kit.tsx';
 import { resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
+import { EntryRead } from './EntryRead.tsx';
 import { spellSources, type SpellSource } from './spell-sources.ts';
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
@@ -17,32 +19,33 @@ export function SpellName({ character, sheet, spell, always = false }: {
 }) {
   const { t, locale } = useI18n();
   const { nameOf, rules } = useContent();
+  const [open, setOpen] = useState(false);
   const name = nameOf(spell, locale);
   const sources = spellSources(character, sheet, spell, (id) => rules.resolve(id));
   const say = useSourceText(sources);
   const notes = [always && t('spells.always'), sources.length > 1 && t('spells.sources', { n: sources.length })].filter(Boolean).join(' · ');
   return (
-    <Popover
-      as="span"
-      className="inline-block"
-      title={name}
-      trigger={({ open, toggle }) => (
-        <button type="button" className="explain-button flex min-h-9 flex-col items-start justify-center gap-0.5 border-0 bg-transparent p-0 text-left font-medium text-foreground" aria-expanded={open} onClick={toggle}>
-          <span className="underline decoration-dotted underline-offset-4">{name}</span>
-          {notes !== '' && <span className="text-sm leading-snug font-normal text-muted-foreground">{notes}</span>}
-        </button>
-      )}
-    >
-      {() => (
-        <ul className="m-0 flex list-none flex-col p-0 text-sm" aria-label={t('spells.whence')}>
-          {sources.map((source, i) => (
-            <li key={`${source.kind}-${i}`} className="border-b border-border/60 py-1.5 last:border-b-0">
-              {say(source)}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Popover>
+    <>
+      <button type="button" className="explain-button flex min-h-9 flex-col items-start justify-center gap-0.5 border-0 bg-transparent p-0 text-left font-medium text-foreground" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <span className="underline decoration-dotted underline-offset-4">{name}</span>
+        {notes !== '' && <span className="text-sm leading-snug font-normal text-muted-foreground">{notes}</span>}
+      </button>
+      <Overlay open={open} onClose={() => setOpen(false)} title={name}>
+        <div className="flex flex-col gap-4">
+          <EntryRead id={spell} />
+          <div className="border-t border-border pt-3 text-sm">
+            <h3 className="m-0 mb-1 text-sm font-semibold">{t('spells.whence')}</h3>
+            <ul className="m-0 flex list-none flex-col p-0 text-muted-foreground" aria-label={t('spells.whence')}>
+              {sources.map((source, i) => (
+                <li key={`${source.kind}-${i}`} className="py-1">
+                  {say(source)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </Overlay>
+    </>
   );
 }
 

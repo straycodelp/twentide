@@ -30,6 +30,10 @@ interface Props {
   readonly className?: string
   /** Fills the cell it is in, instead of sitting in the line. */
   readonly block?: boolean
+  /** What can be done with the number, before what it is made of. */
+  readonly top?: ((close: () => void) => ReactNode) | undefined
+  /** What the correction is of, when it is not the number itself. */
+  readonly correctName?: string | undefined
   readonly children: ReactNode
 }
 
@@ -38,7 +42,7 @@ const BONUSES: ReadonlySet<string> = new Set(['initiative', 'save', 'skill', 'at
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 
-export function Explain({ character, sheet, title, target, overrideKey, level, send, className = 'stat', block = false, children }: Props) {
+export function Explain({ character, sheet, title, target, overrideKey, level, send, className = 'stat', block = false, top, correctName = title, children }: Props) {
   const { t } = useI18n();
   const forcedOf = (key: string | undefined) => (key === undefined || !Object.hasOwn(sheet.overridden, key) ? undefined : sheet.overridden[key]);
   const forced = forcedOf(overrideKey);
@@ -87,6 +91,7 @@ export function Explain({ character, sheet, title, target, overrideKey, level, s
     >
       {(close) => (
         <div className="flex flex-col gap-3">
+          {top?.(close)}
           {forcedLevel && level && (
             <Forced text={t('explain.forcedBy', { value: levelValueName(t, forcedLevel.value), computed: levelValueName(t, forcedLevel.computed) })} why={noteOf(level.key)} />
           )}
@@ -95,16 +100,16 @@ export function Explain({ character, sheet, title, target, overrideKey, level, s
           {target && <Breakdown character={character} target={target} computed={forced?.computed} />}
           {send && overrideKey !== undefined && (
             <div className="flex flex-col gap-2 border-t border-border pt-3">
-              <input type="text" maxLength={500} className="w-full" aria-label={t('explain.note')} placeholder={t('explain.note')} value={note} onChange={(e) => setNote(e.target.value)} />
               {level && <LevelForce current={level.current} forced={forcedLevel !== undefined} mode={mode} onForce={(value) => force(level.key, value, close)} />}
               <input type="number" inputMode="numeric" className="w-full tabular-nums" aria-label={t('explain.value')} value={typed} placeholder={forced ? String(forced.value) : t('explain.value')} onChange={(e) => setTyped(e.target.value)} />
+              <input type="text" maxLength={500} className="w-full" aria-label={t('explain.note')} placeholder={t('explain.note')} value={note} onChange={(e) => setNote(e.target.value)} />
               <div className="flex flex-wrap gap-2">
                 <Btn size="sm" variant="primary" disabled={!valid} onClick={() => force(overrideKey, number, close)}>
-                  {t(mode === 'ask' ? 'explain.ask' : 'explain.force', { name: title })}
+                  {t(mode === 'ask' ? 'explain.ask' : 'explain.force', { name: correctName })}
                 </Btn>
                 {forced && (
                   <Btn size="sm" variant="outline" onClick={() => force(overrideKey, null, close)}>
-                    {t(mode === 'ask' ? 'explain.askRemove' : 'explain.remove', { name: title })}
+                    {t(mode === 'ask' ? 'explain.askRemove' : 'explain.remove', { name: correctName })}
                   </Btn>
                 )}
               </div>

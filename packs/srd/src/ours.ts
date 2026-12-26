@@ -23,10 +23,12 @@ const CASTS: Readonly<Record<string, string>> = {
   'srd52:trait/gnomish-lineage-forest-gnome': 'srd52:spell/speak-with-animals',
 };
 
-/** The attacks of a spell that makes several, each with its own roll, by its text. */
-const ATTACKS: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, number>>>>>> = {
+/** The attacks of a spell that makes several, each with its own roll, or the times its damage strikes, by its text. */
+const ATTACKS: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
   'srd52:spell/eldritch-blast': { attacksAtCharacterLevel: { 1: 1, 5: 2, 11: 3, 17: 4 } },
   'srd52:spell/scorching-ray': { attacksAtSlotLevel: { 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9, 9: 10 } },
+  // Its text alone gives the damage, and it asks for no roll.
+  'srd52:spell/magic-missile': { hitsAtSlotLevel: { 1: 3, 2: 4, 3: 5, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 11 }, damage: [{ damageType: { index: 'force' }, damageAtSlotLevel: { 1: '1d4+1' } }] },
 };
 
 /** The entry with the spell its uses cast. */

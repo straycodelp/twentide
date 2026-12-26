@@ -1,6 +1,6 @@
 // The head of a sheet: who the character is, and the numbers a table asks for at every turn. It is short, so that on a
 // phone the tabs under it are in the first screen; what is needed seldom is in the overview or behind "Edit".
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { bandOf, type Character, type DerivedSheet, type ExplainTarget } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
@@ -17,7 +17,8 @@ import { Explain } from './Explain.tsx';
 import { Inspiration } from './Inspiration.tsx';
 import { ArmorMadeOf } from './MadeOf.tsx';
 import type { Send } from './Play.tsx';
-import { QuickActions } from './QuickActions.tsx';
+import { DeathSaves, isDown } from './DeathSaves.tsx';
+import { HitPointButtons, QuickActions, type HitPointMode } from './QuickActions.tsx';
 import { State, signed } from './SheetParts.tsx';
 
 const TILE = 'rounded-lg border border-border bg-sunken font-normal text-foreground hover:border-primary/60';
@@ -40,15 +41,19 @@ interface Props {
 export function SheetHead(props: Props) {
   const { character, sheet, send, disabled, edit, experience } = props;
   const max = sheet ? sheet.hitPoints.max + character.hp.bonusMax : null;
+  const [asked, setAsked] = useState<HitPointMode | null>(null);
+  const down = sheet !== null && isDown(character, sheet);
   return (
     <header className="sheet-head flex flex-col gap-2.5">
       <Identity {...props} />
       {edit && <LevelControl character={character} send={send} disabled={disabled} />}
       {experience && <ExperienceLine character={character} send={send} disabled={disabled} />}
-      {sheet && max !== null && <Vitals {...props} sheet={sheet} max={max} />}
-      {send && <QuickActions character={character} max={max} send={send} disabled={disabled} />}
-      <State character={character} down={max !== null && character.hp.damage >= max} />
-      {sheet && <Numbers {...props} sheet={sheet} />}
+      {sheet && max !== null && <Vitals {...props} sheet={sheet} max={max} onAsk={setAsked} />}
+      {send && <QuickActions character={character} max={max} send={send} disabled={disabled} asked={asked} onAsked={setAsked} />}
+      <State character={character} down={down && !send} />
+      {/* At 0 hit points one thing is left to do, and it takes the place of what is not rolled. */}
+      {sheet && down && send && <div className="rounded-lg border border-border bg-sunken px-3 pt-1 pb-3"><DeathSaves character={character} sheet={sheet} send={send} disabled={disabled === true} /></div>}
+      {sheet && !(down && send) && <Numbers {...props} sheet={sheet} />}
     </header>
   );
 }
@@ -88,12 +93,12 @@ function Identity({ character, send, disabled, edit, onToggle }: Props) {
 }
 
 /** Hit points and armor class, the two numbers asked for most. */
-function Vitals({ character, sheet, force, max }: Props & { readonly sheet: DerivedSheet, readonly max: number }) {
+function Vitals({ character, sheet, send, disabled, force, max, onAsk }: Props & { readonly sheet: DerivedSheet, readonly max: number, readonly onAsk: (mode: HitPointMode) => void }) {
   const { t } = useI18n();
   const current = Math.max(0, max - character.hp.damage);
   return (
     <div className="grid grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] gap-1.5">
-      <Explain character={character} sheet={sheet} title={t('sheet.hp')} overrideKey="hpMax" send={force} block className={cn(TILE, 'h-full px-3 py-2')}>
+      <Explain character={character} sheet={sheet} title={t('sheet.hp')} overrideKey="hpMax" send={force} top={send && ((close) => <HitPointButtons disabled={disabled} onAsk={(mode) => { close(); onAsk(mode); }} />)} correctName={t('sheet.hpMax')} block className={cn(TILE, 'h-full px-3 py-2')}>
         <span className="flex flex-col gap-1.5">
           <span className="flex flex-wrap items-center justify-between gap-x-2">
             <span className="flex items-baseline gap-1 font-serif tabular-nums">
@@ -137,11 +142,9 @@ function Numbers({ character, sheet, send, disabled, isDm, force }: Props & { re
     <div className="flex flex-wrap gap-1.5">
       {chip(t('sheet.initiative'), 'initiative', { kind: 'initiative' }, signed(sheet.initiative))}
       {sheet.speed !== null && chip(t('sheet.speed'), 'speed', { kind: 'speed' }, distance(sheet.speed))}
-      {chip(t('sheet.proficiency'), 'proficiency', undefined, signed(sheet.proficiencyBonus))}
       <span className="flex-auto">
         <Inspiration character={character} sheet={sheet} send={send} disabled={disabled} isDm={isDm} className={CHIP} />
       </span>
-      {chip(t('sheet.passivePerception'), 'passivePerception', { kind: 'passivePerception' }, sheet.passivePerception)}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 // Monsters in a fight: numbered copies with their armor class and hit points, damage to several at once, the band.
-import { campaignWithCharacter, either, expect, openTargets, test } from './app.ts';
+import { campaignWithCharacter, either, expect, openAdding, openTargets, test } from './app.ts';
 
 test('monsters: copies, damage to two at once, and the band', async ({ program }) => {
   await campaignWithCharacter(program);
@@ -8,6 +8,7 @@ test('monsters: copies, damage to two at once, and the band', async ({ program }
   await page.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
   await page.waitForSelector('.fight');
 
+  await openAdding(page);
   await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
   await page.getByLabel(/^(Armor class|Classe armatura)$/).fill('15');
   await page.getByLabel(/^(Hit points|Punti ferita)$/).fill('10');

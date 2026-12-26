@@ -76,6 +76,7 @@ export function SaveDialog({ character, send, disabled, dc: asked = concentratio
         <div className="flex flex-wrap items-center gap-2">
           <input className={cn(FIELD, 'w-24 px-2', badRoll && 'border-error')} type="number" inputMode="numeric" min={1} max={20} aria-label={t('death.ownRoll')} title={t('death.ownRoll')} placeholder={t('play.ownRollShort')} value={roll} onChange={(e) => setRoll(e.target.value)} />
           <input className={cn(FIELD, 'w-24 px-2', badBonus && 'border-error')} type="number" inputMode="numeric" min={-MAX_BONUS} max={MAX_BONUS} aria-label={t('death.bonus')} title={t('death.bonus')} placeholder={t('death.bonusShort')} value={bonus} onChange={(e) => setBonus(e.target.value)} />
+          <span className="w-full text-sm text-muted-foreground">{t('play.rollHint')}</span>
         </div>
         {natural === null && <Switch checked={advantage} onChange={setAdvantage} label={t('conc.advantage')} />}
         <Btn variant="primary" className="min-h-14 text-lg" disabled={disabled || difficulty === null || badRoll || badBonus} onClick={submit}>

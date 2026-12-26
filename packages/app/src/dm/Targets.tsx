@@ -1,15 +1,16 @@
-// Damage and healing of the combatants picked in the order, each with its own amount: one event, one command, one undo.
+// Damage, healing and conditions of the combatants picked in the order, each with its own amount: one event, one command, one undo.
 import { useState } from 'react';
 import { concentrationDue, type Combat, type CombatantId, type CreatureRef, type DmView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { SaveDialog } from '../shared/Concentration.tsx';
 import { Btn, Overlay, Panel, PanelHeader } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
+import { TargetConditions } from './TargetConditions.tsx';
 import { NUMBER_FIELD } from '../ui/field.ts';
 
 const MAX_AMOUNT = 100_000;
 
-interface Picked {
+export interface Picked {
   readonly id: CombatantId
   readonly name: string
   readonly target: CreatureRef
@@ -49,7 +50,11 @@ export function Targets({ view, combat, picked, run, beside, onDone }: {
   const [saving, setSaving] = useState<{ readonly character: string, readonly dc: number } | null>(null);
   const saver = saving === null ? undefined : view.state.characters[saving.character];
   const targets = pickedTargets(view, combat, picked);
-  const amounts = targets.map((p) => ({ ...p, amount: amountOf(own[p.id] ?? same) }));
+  const [halved, setHalved] = useState<ReadonlySet<CombatantId>>(new Set());
+  const base = amountOf(same);
+  /** What stands for a creature with no amount of its own: the common one, or half of it rounded down. */
+  const commonOf = (id: CombatantId): string => (halved.has(id) && base !== null ? String(Math.floor(base / 2)) : same);
+  const amounts = targets.map((p) => ({ ...p, amount: amountOf(own[p.id] || commonOf(p.id)) }));
   const ready = amounts.length > 0 && amounts.every((a) => a.amount !== null);
 
   const send = async (type: 'damageTargets' | 'healTargets'): Promise<void> => {
@@ -62,6 +67,7 @@ export function Targets({ view, combat, picked, run, beside, onDone }: {
     setDue(saves.map((s) => ({ character: s.character, name: view.state.characters[s.character]?.name ?? '?', dc: s.dc })));
     setSame('');
     setOwn({});
+    setHalved(new Set());
     onDone();
   };
 
@@ -96,13 +102,24 @@ export function Targets({ view, combat, picked, run, beside, onDone }: {
             {targets.map((p) => (
               <li key={p.id} className="flex items-center justify-between gap-2">
                 <span className="min-w-0 flex-1 wrap-break-word">{p.name}</span>
+                <Btn
+                  size="sm"
+                  variant={halved.has(p.id) ? 'primary' : 'outline'}
+                  className="min-h-11 px-3 text-lg"
+                  aria-pressed={halved.has(p.id)}
+                  aria-label={t('fight.halfFor', { name: p.name })}
+                  title={t('fight.half')}
+                  onClick={() => setHalved(new Set(halved.has(p.id) ? [...halved].filter((x) => x !== p.id) : [...halved, p.id]))}
+                >
+                  ½
+                </Btn>
                 <input
-                  className={`${NUMBER_FIELD} w-24`}
+                  className={`${NUMBER_FIELD} w-20`}
                   type="number"
                   min={0}
                   max={MAX_AMOUNT}
                   aria-label={t('fight.amountOf', { name: p.name })}
-                  placeholder={same}
+                  placeholder={commonOf(p.id)}
                   value={own[p.id] ?? ''}
                   onChange={(e) => setOwn({ ...own, [p.id]: e.target.value })}
                 />
@@ -116,6 +133,7 @@ export function Targets({ view, combat, picked, run, beside, onDone }: {
             <Btn variant="success" disabled={!ready} onClick={() => void send('healTargets')}>
               {t('fight.heal')}
             </Btn>
+            <TargetConditions view={view} combat={combat} targets={targets} run={run} />
           </div>
         </>
       )}

@@ -4,6 +4,7 @@ import {
   createHandlers,
   createRulesCheck,
   srdEngine,
+  monsterInitiative,
   monsterNumbers,
   predict,
   sheetOf,
@@ -96,6 +97,8 @@ export interface Content {
   readonly spell: (id: string) => SpellFacts | null
   /** The armor class and average hit points a monster entry proposes; null for each the entry does not give. */
   readonly monsterNumbers: (id: string) => MonsterNumbers
+  /** What a monster entry adds to its initiative roll; null when the entry does not say. */
+  readonly monsterInitiative: (id: string) => number | null
   /** The experience points a monster entry gives; null when the entry gives none. */
   readonly monsterXp: (id: string) => number | null
   readonly derive: (character: Character) => DerivedSheet | null
@@ -167,6 +170,7 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
     reminders: (id, locale, roll) => remindersOf({ en: entryOf(id)?.text['en']?.desc, it: entryOf(id)?.text['it']?.desc }, locale, roll),
     spell: (id) => loaded.spell(id),
     monsterNumbers: (id) => monsterNumbers(entryOf(id)?.data),
+    monsterInitiative: (id) => monsterInitiative(entryOf(id)?.data),
     monsterXp: (id) => {
       const xp = entryOf(id)?.data?.['xp'];
       return typeof xp === 'number' && Number.isSafeInteger(xp) && xp >= 0 ? xp : null;

@@ -1,4 +1,4 @@
-// A notice for each request that arrives, with a way to approve it from where the DM is.
+// A notice for each request that arrives, with a way to answer it from where the DM is.
 import { useEffect, useRef } from 'react';
 import type { CampaignState } from '@twentide/core';
 import type { Content } from '../content.ts';
@@ -36,13 +36,17 @@ export function useRequestNotices({ state, content, onRequests, run, push, dismi
       if (before.has(key)) continue;
       const { args, type } = pending.command;
       const character = typeof args['character'] === 'string' ? state.characters[args['character']] : undefined;
-      const { title, detail } = requestText(t, content, state, pending.command, locale, { open: true, character });
+      const { title, detail } = requestText(t, content, state, pending.command, locale, { open: true, character, by: authorName(state, pending) ?? t('common.unknown') });
       const from = t('dm.requests.from', { name: authorName(state, pending) ?? t('common.unknown') });
       const approve = (): void => {
         dismiss(idOf(key));
         void run('approve', { command: key });
       };
-      push({ id: idOf(key), tone: 'pending', stays: true, text: title ?? commandLabel(t, type), detail: [detail, from].filter(Boolean).join(' · '), action: { label: t('dm.requests.approve'), run: approve } });
+      const deny = (): void => {
+        dismiss(idOf(key));
+        void run('deny', { command: key });
+      };
+      push({ id: idOf(key), tone: 'pending', stays: true, text: title ?? commandLabel(t, type), detail: [detail, from].filter(Boolean).join(' · '), action: { label: t('dm.requests.approve'), run: approve }, refuse: { label: t('dm.requests.deny'), run: deny } });
     }
   }, [state, content, onRequests, run, push, dismiss, t, locale]);
 }

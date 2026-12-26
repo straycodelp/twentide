@@ -79,6 +79,20 @@ export interface ViewHistoryOptions {
   readonly categoryOf: (type: string) => Category | 'campaign' | undefined
 }
 
+/** Commands whose amount the player of the only character they touched reads: it is on the sheet already. */
+const AMOUNTS: ReadonlySet<string> = new Set(['applyDamage', 'heal', 'setTempHp']);
+
+/** What an effect put on a player's own character says there: the entry it comes from, and who caused it. */
+function givenTo(owned: readonly string[], fact: Fact): Record<string, string> {
+  for (const { op, path, ...rest } of fact.effects) {
+    if (op !== 'put' || path[0] !== 'characters' || path[2] !== 'effects' || path.length !== 4 || !owned.includes(path[1] ?? '')) continue;
+    const { source, cause } = ((rest as { readonly value?: unknown }).value ?? {}) as { readonly source?: { readonly entry?: unknown }, readonly cause?: { readonly character?: unknown } | null };
+    if (typeof source?.entry !== 'string') continue;
+    return { entry: source.entry, ...(typeof cause?.character === 'string' && cause.character !== path[1] && { caster: cause.character }) };
+  }
+  return {};
+}
+
 /** Notes in `names` the monsters that `fact` puts in a fight. */
 function noteMonsters(names: Map<string, string>, fact: Fact): void {
   const note = (id: string, value: unknown): void => {
@@ -181,7 +195,11 @@ export function historyEntry(state: CampaignState, recorded: Fact, viewer: Viewe
   const sees = (t: HistoryTarget): boolean =>
     'character' in t.target ? owned.includes(t.target.character) || (seesParty && characters.includes(t.target.character)) : monsters.includes(t.target.combatant);
   const kept = targets.filter(sees);
-  if (owned.length > 0) return { ...base, summary: listed('character', owned), ...withTargets(kept) };
+  if (owned.length > 0) {
+    const { amount } = command.args;
+    const told = owned.length === 1 && characters.length === 1 && AMOUNTS.has(command.type) && typeof amount === 'number' ? { amount } : {};
+    return { ...base, summary: { ...listed('character', owned), ...givenTo(owned, fact), ...told }, ...withTargets(kept) };
+  }
 
   // The group's events: a command in plain sight that touched only characters the viewer may see now, the party's stash
   // and monsters of the fight; what it did to a hidden monster is left out, and an event with nothing left is not shown.
@@ -299,7 +317,17 @@ export class HistoryReader {
     return { character: f.character, ...(named && { name: c.name }) };
   }
 
-  #named(entry: HistoryEntry): HistoryEntry {
+  /** For the DM, whose fight may be over: a combatant is then nowhere else. */
+  #combatantName(id: string): string | undefined {
+    if (!this.#viewer.isDm) return undefined;
+    const f = this.#turns.fighter(id);
+    return this.#names.get(id) ?? (f?.kind === 'character' ? this.#state.characters[f.character]?.name : undefined);
+  }
+
+  #named(found: HistoryEntry): HistoryEntry {
+    const { combatant } = found.summary;
+    const named = typeof combatant === 'string' ? this.#combatantName(combatant) : undefined;
+    const entry = named === undefined ? found : { ...found, summary: { ...found.summary, named } };
     const nameOf = (t: HistoryTarget): string | undefined => ('combatant' in t.target ? this.#names.get(t.target.combatant) : undefined);
     if (!entry.targets?.some((t) => nameOf(t) !== undefined)) return entry;
     return {

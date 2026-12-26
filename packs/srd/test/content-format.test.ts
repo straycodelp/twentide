@@ -30,7 +30,9 @@ describe('the SRD in the content format', () => {
     expect(computed.length).toBe(1427);
     for (const { id, kind, parent, effects, data } of computed) {
       const said = { id, kind, ...(parent === undefined ? {} : { parent }), effects, data: engineFacts(data) };
-      if (data['category'] !== 'magic-items') expect(engineOf(id), id).toEqual(said);
+      // The damage of this one is ours: the vendor's data leave it to the text.
+      if (id === 'srd52:spell/magic-missile') expect(engineOf(id)).toMatchObject(said);
+      else if (data['category'] !== 'magic-items') expect(engineOf(id), id).toEqual(said);
     }
   });
 
@@ -56,6 +58,7 @@ describe('the SRD in the content format', () => {
       ['srd52:trait/resourceful', 'longRest'],
     ]);
     expect(ours.filter(([, e]) => e.data?.['incapacitates'] === true).length).toBe(5);
+    expect(ours.filter(([, e]) => e.data?.['hitsAtSlotLevel']).map(([id, e]) => [id, e.data?.['hitsAtSlotLevel']])).toEqual([['srd52:spell/magic-missile', { 1: 3, 2: 4, 3: 5, 4: 6, 5: 7, 6: 8, 7: 9, 8: 10, 9: 11 }]]);
   });
 
   it('keeps every text', () => {

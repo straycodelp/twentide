@@ -94,6 +94,8 @@ const spellFields = {
   /** Each with its own roll, where the spell makes more than one: how many, by the level of the slot or of the character. */
   attacksAtSlotLevel: maybe(attacksByLevel),
   attacksAtCharacterLevel: maybe(attacksByLevel),
+  /** With no roll to hit: how many times the damage strikes, by the level of the slot. */
+  hitsAtSlotLevel: maybe(attacksByLevel),
   damage: maybe(damage),
   dc: maybe(strict({ dcType: saveType, dcSuccess: v.picklist(['none', 'half', 'other']) })),
   areaOfEffect: maybe(areaOfEffect),

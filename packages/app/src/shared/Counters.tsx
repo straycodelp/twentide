@@ -8,7 +8,7 @@ import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
 import { Explain } from './Explain.tsx';
 import { pipClick } from './pips.ts';
-import { NAME, typed, type PlayProps } from './Play.tsx';
+import { NAME, SpentHead, typed, type PlayProps } from './Play.tsx';
 
 /** A counter larger than this is a pool: it is moved by an amount. */
 const MAX_PIPS = 6;
@@ -22,7 +22,7 @@ export function Counters({ character, sheet, send, disabled }: PlayProps) {
   if (shown.length === 0) return null;
   return (
     <div>
-      <SectionTitle>{t('play.resources')}</SectionTitle>
+      <SectionTitle action={<SpentHead />}>{t('play.resources')}</SectionTitle>
       <div className="flex flex-col gap-2">
         {shown.map((r) => {
           const record = usesRecord(character, r);

@@ -14,7 +14,8 @@ import type { Send } from './Play.tsx';
 const MAX_AMOUNT = 100_000;
 const STEPS = [1, 5, 10, -1] as const;
 
-type Mode = 'damage' | 'heal' | 'temp' | 'short' | 'long';
+export type HitPointMode = 'damage' | 'heal' | 'temp';
+type Mode = HitPointMode | 'short' | 'long';
 
 type Action = { readonly id: Mode, readonly icon: LucideIcon, readonly tone?: string };
 
@@ -38,36 +39,55 @@ interface Props {
   readonly disabled?: boolean | undefined
   /** The two rests, instead of what changes hit points. */
   readonly rests?: boolean
+  /** A fight is on: a rest is still offered, and says so. */
+  readonly fighting?: boolean
+  /** Opened from elsewhere in the head: what was asked there, and how to say it is done. */
+  readonly asked?: HitPointMode | null
+  readonly onAsked?: (mode: HitPointMode | null) => void
 }
 
-export function QuickActions({ character, max, send, disabled, rests = false }: Props) {
+const TILE = 'flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-1 py-1 text-center text-sm leading-tight @max-[19rem]:flex-col @max-[19rem]:gap-0.5 font-medium text-foreground hover:border-primary/60 disabled:opacity-50';
+
+const LABELS = { damage: 'play.damage', heal: 'play.heal', temp: 'qa.temp', short: 'play.shortRest', long: 'play.longRest' } as const;
+
+/** Damage, healing and temporary hit points, side by side. */
+export function HitPointButtons({ disabled, onAsk }: { readonly disabled: boolean | undefined, readonly onAsk: (mode: HitPointMode) => void }) {
+  return <Buttons actions={HIT_POINTS} disabled={disabled} onPick={(mode) => onAsk(mode as HitPointMode)} />;
+}
+
+function Buttons({ actions, disabled, onPick }: { readonly actions: readonly Action[], readonly disabled: boolean | undefined, readonly onPick: (mode: Mode) => void }) {
   const { t } = useI18n();
-  const [mode, setMode] = useState<Mode | null>(null);
+  return (
+    <div className={cn('@container grid gap-1.5', actions.length === 2 ? 'grid-cols-2' : 'grid-cols-3')}>
+      {actions.map((a) => (
+        <button key={a.id} type="button" disabled={disabled} onClick={() => onPick(a.id)} className={TILE}>
+          <a.icon className={cn('size-4.5 shrink-0', a.tone)} aria-hidden />
+          <span className="text-balance">{t(LABELS[a.id])}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function QuickActions({ character, max, send, disabled, rests = false, asked = null, onAsked, fighting = false }: Props) {
+  const { t } = useI18n();
+  const [own, setMode] = useState<Mode | null>(null);
+  const mode = own ?? asked;
   // The damage that asks for a concentration save, until it is made or set aside.
   const [hit, setHit] = useState<number | null>(null);
-  const label = (id: Mode): string => t(id === 'temp' ? 'qa.temp' : id === 'damage' ? 'play.damage' : id === 'heal' ? 'play.heal' : id === 'short' ? 'play.shortRest' : 'play.longRest');
-  const close = (): void => setMode(null);
+  const label = (id: Mode): string => t(LABELS[id]);
+  const close = (): void => {
+    setMode(null);
+    onAsked?.(null);
+  };
   return (
     <>
-      <div className={cn('@container grid gap-1.5', rests ? 'grid-cols-2' : 'grid-cols-3')}>
-        {(rests ? RESTS : HIT_POINTS).map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            disabled={disabled}
-            onClick={() => setMode(a.id)}
-            className="flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-1 py-1 text-center text-sm leading-tight @max-[19rem]:flex-col @max-[19rem]:gap-0.5 font-medium text-foreground hover:border-primary/60 disabled:opacity-50"
-          >
-            <a.icon className={cn('size-4.5 shrink-0', a.tone)} aria-hidden />
-            <span className="text-balance">{label(a.id)}</span>
-          </button>
-        ))}
-      </div>
+      <Buttons actions={rests ? RESTS : HIT_POINTS} disabled={disabled} onPick={setMode} />
       {(mode === 'damage' || mode === 'heal' || mode === 'temp') && (
         <AmountDialog character={character} max={max} mode={mode} title={label(mode)} send={send} onClose={close} onHit={setHit} />
       )}
       {hit !== null && <SaveDialog character={character} dc={concentrationDc(hit)} send={send} disabled={disabled} onClose={() => setHit(null)} />}
-      {(mode === 'short' || mode === 'long') && <RestDialog character={character} mode={mode} title={label(mode)} send={send} onClose={close} />}
+      {(mode === 'short' || mode === 'long') && <RestDialog character={character} mode={mode} title={label(mode)} send={send} fighting={fighting} onClose={close} />}
     </>
   );
 }

@@ -42,7 +42,8 @@ test('journal: an entry is private until it is revealed, and a phone reads it as
   await reveal.click();
   await page.getByRole('dialog').getByRole('button', { name: either('Reveal', 'Rivela') }).click();
   await expect(reveal).toBeChecked();
-  await openSection(phone, JOURNAL);
+  // On the menu, with the number of what has not been read.
+  await openSection(phone, /^(Journal|Diario)/);
   await expect(phone.locator('.note')).toContainText('the cellar is locked');
 
   await entry.getByRole('button', { name: either('Edit', 'Modifica') }).click();

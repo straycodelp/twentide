@@ -16,7 +16,7 @@ interface State {
 const TRIGGER = 'flex min-h-11 min-w-0 cursor-pointer content-center flex-wrap items-center gap-x-2 border-0 bg-transparent px-0 py-1 text-left text-base text-foreground after:absolute after:inset-0 hover:not-disabled:filter-none active:not-disabled:transform-none focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring';
 
 /** The name of a combatant with the signs of its states; the name alone when it has none. */
-export function NameAndStates({ fighter }: { readonly fighter: Fighter }) {
+export function NameAndStates({ fighter, onOpen }: { readonly fighter: Fighter, /** What the row opens on, instead of the names of its states. */ readonly onOpen?: (() => void) | undefined }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
   const { life, conditions, effects } = fighter;
@@ -27,20 +27,32 @@ export function NameAndStates({ fighter }: { readonly fighter: Fighter }) {
   const spells: readonly State[] = (effects ? effectNames(effects, (entry) => nameOf(entry, locale)) : []).map((name) => ({ name, sign: SPELL_SIGN }));
   const all = [...own, ...spells];
   const name = <span className="font-medium wrap-break-word">{fighter.name}</span>;
-  if (all.length === 0) return name;
+  if (all.length === 0 && !onOpen) return name;
+  const signs = (
+    <span className="flex flex-wrap items-center gap-x-1">
+      {own.map((state) => (
+        <Glyph key={state.name} state={state} />
+      ))}
+      {spells.length > 0 && <Glyph state={{ name: spells.map((s) => s.name).join(', '), sign: SPELL_SIGN }} count={spells.length} />}
+    </span>
+  );
+  const said = all.length === 0 ? fighter.name : `${fighter.name}: ${all.map((state) => state.name).join(', ')}`;
+  if (onOpen) {
+    return (
+      <button type="button" data-row className={TRIGGER} aria-expanded={false} aria-label={said} onClick={onOpen}>
+        {name}
+        {signs}
+      </button>
+    );
+  }
   return (
     <Popover
       title={fighter.name}
       className="static flex min-w-0"
       trigger={({ open, toggle }) => (
-        <button type="button" className={TRIGGER} aria-expanded={open} aria-haspopup="dialog" aria-label={`${fighter.name}: ${all.map((state) => state.name).join(', ')}`} onClick={toggle}>
+        <button type="button" data-row className={TRIGGER} aria-expanded={open} aria-haspopup="dialog" aria-label={said} onClick={toggle}>
           {name}
-          <span className="flex flex-wrap items-center gap-x-1">
-            {own.map((state) => (
-              <Glyph key={state.name} state={state} />
-            ))}
-            {spells.length > 0 && <Glyph state={{ name: spells.map((s) => s.name).join(', '), sign: SPELL_SIGN }} count={spells.length} />}
-          </span>
+          {signs}
         </button>
       )}
     >

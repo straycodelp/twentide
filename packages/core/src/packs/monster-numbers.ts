@@ -22,3 +22,12 @@ export function monsterNumbers(data: unknown): MonsterNumbers {
   if (!isRecord(data)) return { ac: null, maxHp: null };
   return { ac: armorClassOf(data), maxHp: count(data['hitPoints'] ?? data['hp']) };
 }
+
+/** What a monster adds to its initiative roll: the bonus written, or its Dexterity's; null where the entry gives neither. */
+export function monsterInitiative(data: unknown): number | null {
+  if (!isRecord(data)) return null;
+  const { initiative, abilities } = data;
+  if (isRecord(initiative) && Number.isSafeInteger(initiative['bonus'])) return initiative['bonus'] as number;
+  const dex = isRecord(abilities) ? count(abilities['dex']) : null;
+  return dex === null ? null : Math.floor((dex - 10) / 2);
+}

@@ -1,5 +1,5 @@
 // A player joins from a phone and plays a fight beside the DM.
-import { campaignWithCharacter, deskState, deskSubmit, either, expect, openPlayer, openSection, openTargets, test } from './app.ts';
+import { campaignWithCharacter, deskState, deskSubmit, either, expect, openAdding, openPlayer, openSection, openTargets, test } from './app.ts';
 
 test('player: joins, is given a character, and plays their turn', async ({ program }) => {
   const { page: dm } = program;
@@ -90,6 +90,7 @@ test('player: joins, is given a character, and plays their turn', async ({ progr
 
   // In the order everyone's numbers, as far as each may see them.
   await openSection(dm, /Battaglia|Combat/);
+  await openAdding(dm);
   await dm.getByLabel(either('A character', 'Un personaggio')).selectOption({ label: 'Brin' });
   await dm.getByRole('button', { name: either('Add', 'Aggiungi') }).click();
   // Bless on both: the player reads it on their own character and on the other one.
@@ -133,6 +134,7 @@ test('player: sees the band of a monster and when it is down', async ({ program 
   await dm.locator('.menu-item', { hasText: /Battaglia|Combat/ }).click();
   await dm.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
   await dm.waitForSelector('.fight');
+  await openAdding(dm);
   await dm.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
   await dm.getByLabel(/^(Armor class|Classe armatura)$/).fill('15');
   await dm.getByLabel(/^(Hit points|Punti ferita)$/).fill('10');

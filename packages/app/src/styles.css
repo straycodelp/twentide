@@ -71,6 +71,13 @@ input::placeholder, textarea::placeholder { color: color-mix(in srgb, var(--mute
 select { appearance: none; cursor: pointer; padding-right: 2.25rem; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: right 1.1rem center, right 0.8rem center; background-size: 0.3rem 0.3rem; background-repeat: no-repeat; }
 option, optgroup { background: var(--panel); color: var(--ink); }
 input[type='checkbox'], input[type='radio'] { accent-color: var(--accent); width: 1.1rem; height: 1.1rem; min-height: 0; padding: 0; }
+/* On a dark page the browser fills an empty box with grey, as if it were off: drawn here, it is empty like a field. */
+input[type='checkbox'] { appearance: none; display: inline-grid; place-content: center; flex-shrink: 0; border-width: 2px; border-radius: 0.25rem; cursor: pointer; }
+input[type='checkbox']::before { content: ''; width: 0.8rem; height: 0.8rem; background: var(--accent-ink); clip-path: polygon(14% 47%, 4% 60%, 40% 92%, 96% 20%, 84% 9%, 38% 68%); visibility: hidden; }
+input[type='checkbox']:checked, input[type='checkbox']:indeterminate { background: var(--accent); border-color: var(--accent); }
+input[type='checkbox']:is(:checked, :indeterminate)::before { visibility: visible; }
+input[type='checkbox']:indeterminate::before { clip-path: inset(40% 10%); }
+@media (forced-colors: active) { input[type='checkbox'] { appearance: auto; } }
 textarea { resize: vertical; }
 button { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); cursor: pointer; font-weight: 500; }
 button:hover:not(:disabled) { filter: brightness(1.1); }

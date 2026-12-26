@@ -14,6 +14,7 @@ import { CorrectValue } from './CorrectValue.tsx';
 import { useEditing } from './editing-context.ts';
 import { GiveDialog, useRecipients, type Recipient } from './GiveDialog.tsx';
 import type { Send } from './Play.tsx';
+import { RichText } from './RichText.tsx';
 import { itemId } from '../ids.ts';
 
 /** From here a row holds every control beside the name; a narrower one opens on them. */
@@ -50,12 +51,13 @@ export function ItemList({ inventory, empty, ...props }: Props & { readonly inve
 
 function Item({ holder, whose, id, item, wide, party, isDm, worn = false, correcting = false, send, disabled }: Props & { readonly id: string, readonly item: ItemInstance, readonly wide: boolean }) {
   const { t, locale } = useI18n();
-  const { nameOf, attunement, carried } = useContent();
+  const { nameOf, descOf, attunement, carried } = useContent();
   const [giving, setGiving] = useState(false);
   const [asked, setAsked] = useState(false);
   // Editing shows what can be corrected, which is among the controls.
   const editing = useEditing() && correcting;
   const opened = asked || editing;
+  const text = descOf(item.shownAs !== null && !isDm ? item.shownAs : item.entry, locale);
   const recipients = useRecipients(party, holder);
   const name = nameOf(item.entry, locale);
   const act = (type: string, extra: Record<string, unknown> = {}): void => send?.(type, { ...whose, instance: id, ...extra });
@@ -126,7 +128,7 @@ function Item({ holder, whose, id, item, wide, party, isDm, worn = false, correc
   return (
     <li className="rounded-md border border-border py-1.5 pr-2 pl-3">
       <div className="flex min-h-11 items-center gap-2">
-        {send && !wide ? (
+        {!wide || text ? (
           <button type="button" className="-ml-1 flex min-h-11 min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-base font-medium text-foreground" aria-expanded={opened} onClick={() => setAsked(!opened)}>
             <ChevronRight className={cn('size-5 shrink-0 text-muted-foreground transition-transform', opened && 'rotate-90')} aria-hidden />
             {title}
@@ -137,6 +139,7 @@ function Item({ holder, whose, id, item, wide, party, isDm, worn = false, correc
         {send && wide && others}
         {send && (wears ? wear : give)}
       </div>
+      {opened && text && <RichText text={text} className="mt-1 mb-2 text-sm text-muted-foreground" />}
       {send && !wide && opened && <div className="mt-1.5 mb-1 flex flex-wrap items-center gap-2">{others}</div>}
       {send && giving && (
         <GiveDialog

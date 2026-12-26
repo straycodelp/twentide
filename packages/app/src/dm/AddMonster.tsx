@@ -40,7 +40,7 @@ function NumberField({ label, value, onChange, min, max, className }: {
   );
 }
 
-export function AddMonster({ view, combat, run }: { readonly view: DmView, readonly combat: Combat, readonly run: Run }) {
+export function AddMonster({ view, combat, run, onAdded }: { readonly view: DmView, readonly combat: Combat, readonly run: Run, readonly onAdded: () => void }) {
   const { t, locale } = useI18n();
   const content = useContent();
   const [name, setName] = useState('');
@@ -79,7 +79,7 @@ export function AddMonster({ view, combat, run }: { readonly view: DmView, reado
       maxHp: points,
       reveal,
     }));
-    void run('addCombatant', { combat: combat.id, combatants, initiative: first });
+    void run('addCombatant', { combat: combat.id, combatants, initiative: first }).then((done) => done && onAdded());
     setName('');
     setInitiative('');
     setCount(1);

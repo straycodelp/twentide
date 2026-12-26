@@ -24,7 +24,7 @@ describe('what a correction asks for', () => {
   });
 
   it('says a forced value, its removal and the note', () => {
-    expect(say({ key: 'ac', value: 19, note: 'shield' })).toBe('Armor class · to 19 · Why: shield');
+    expect(say({ key: 'ac', value: 19, note: 'shield' })).toBe('Armor class · to 19 · “shield”');
     expect(say({ key: 'ac', value: null })).toBe('Armor class · back to the computed value');
   });
 });

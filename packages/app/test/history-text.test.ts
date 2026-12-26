@@ -62,4 +62,14 @@ describe('a line of the history', () => {
     const entry = { type: 'damageTargets', summary: {}, targets: [{ target: { combatant: 'cbt_gone' }, amount: 28, name: 'Kobold 2' }, { target: { combatant: 'cbt_lost' }, amount: 3 }] };
     expect(entryText(translate('en'), content, over, entry as unknown as HistoryEntry, 'en')).toBe('Kobold 2: 28, ?: 3');
   });
+  it('says whose spell reached the character', () => {
+    const now: Known = { ...known, characters: { ...known.characters, chr_brom: { name: 'Brom' } } };
+    const entry = { type: 'castSpell', summary: { character: 'chr_vex', entry: 'demo:spell/bless', caster: 'chr_brom' } };
+    expect(entryText(translate('en'), content, now, entry as unknown as HistoryEntry, 'en')).toBe('Vex · [demo:spell/bless] · from Brom');
+  });
+
+  it('names a combatant of a fight that is over by the name kept', () => {
+    const entry = { type: 'setInitiative', summary: { combatant: 'cbt_gone', named: 'Kobold 2' } };
+    expect(entryText(translate('en'), content, { ...known, combat: null }, entry as unknown as HistoryEntry, 'en')).toContain('Kobold 2');
+  });
 });

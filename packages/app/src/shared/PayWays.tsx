@@ -25,6 +25,13 @@ export function slotWays(character: Character, sheet: DerivedSheet, least: numbe
   return ways;
 }
 
+/** The level of the slot a way takes; null for one that takes none. */
+export function slotOf(sheet: DerivedSheet, way: Way | undefined): number | null {
+  if (!way?.pay) return null;
+  if ('slot' in way.pay) return Number(way.pay['slot']);
+  return 'pact' in way.pay ? (sheet.pactSlots?.level ?? null) : null;
+}
+
 export function PayWays({ name, title, ways, picked, onPick }: {
   readonly name: string
   readonly title: string

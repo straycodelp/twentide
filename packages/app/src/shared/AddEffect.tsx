@@ -7,16 +7,15 @@ import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { Btn, IconBtn } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
+import { DurationFields, MAX_ROUNDS, type Lasts } from './DurationFields.tsx';
 import { EntryPicker } from './EntryPicker.tsx';
 import type { Send } from './Play.tsx';
 
 const DICE = [4, 6, 8, 10, 12] as const;
 const ROLLS = ['attack', 'save', 'check'] as const;
-const LASTS = ['shortRest', 'longRest', 'removed'] as const;
 const TARGETS = ['ac', 'attack', 'damage', 'save', 'check', 'initiative', 'speed', 'spellAttack', 'spellDc', 'hpMax'] as const;
 const DEFENSES = ['resistance', 'immunity', 'vulnerability'] as const;
 const DAMAGE = ['acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder'] as const;
-const MAX_ROUNDS = 14_400;
 const MAX_MODIFIER = 100;
 const ON_AN_ITEM = /^srd52:spell\/(magic-weapon|shillelagh)$/;
 
@@ -64,7 +63,7 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
   const [concentration, setConcentration] = useState(false);
   const [rounds, setRounds] = useState('');
   const [at, setAt] = useState<'start' | 'end'>('start');
-  const [lasts, setLasts] = useState<(typeof LASTS)[number]>('removed');
+  const [lasts, setLasts] = useState<Lasts>('removed');
 
   /** A spell brings the duration of its text. */
   const pickEntry = (id: string): void => {
@@ -83,7 +82,7 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
   const valid =
     targets.length > 0 &&
     (isDm || cause !== '') &&
-    (rounds.trim() === '' || duration !== null) &&
+    (rounds === '' || duration !== null) &&
     (kind === 'custom' ? name.trim() !== '' && rows.length > 0 && modifiers.every((m) => m !== null) : entry !== '') &&
     (kind !== 'die' || on.length > 0) &&
     (!needsItem || (instance !== '' && targets.length === 1));
@@ -268,30 +267,8 @@ export function AddEffect({ character, party, isDm, send, disabled, combat, onDo
         </label>
       )}
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] items-end gap-2">
-        <label>
-          {t('fx.roundsLabel')}
-          <input type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} value={rounds} onChange={(e) => setRounds(e.target.value)} />
-        </label>
-        <label>
-          {t('fx.atLabel')}
-          <select value={at} onChange={(e) => setAt(e.target.value === 'end' ? 'end' : 'start')}>
-            <option value="start">{t('fx.at.start')}</option>
-            <option value="end">{t('fx.at.end')}</option>
-          </select>
-        </label>
-        <label>
-          {t('fx.lastsLabel')}
-          <select value={lasts} onChange={(e) => setLasts(LASTS.find((l) => l === e.target.value) ?? 'removed')}>
-            {LASTS.map((l) => (
-              <option key={l} value={l}>
-                {t(`fx.lasts.${l}` as MessageKey)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <p className="text-sm text-muted-foreground">{t('fx.durationHint')}</p>
+      <DurationFields rounds={rounds} onRounds={setRounds} at={at} onAt={setAt} lasts={lasts} onLasts={setLasts} />
+      {rounds !== '' && <p className="text-sm text-muted-foreground">{t('fx.durationHint')}</p>}
       <Btn variant="primary" className="w-full" disabled={disabled || !valid} onClick={submit}>
         {t('common.add')}
       </Btn>

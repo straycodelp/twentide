@@ -1,7 +1,7 @@
 // The initiative order and its turns, as the DM and the players see it.
 import { useEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { bandOf, type Arms, type Band, type CharacterId, type CharacterSummary, type CombatantId, type Initiative, type Life, type Reveal } from '@twentide/core';
-import { BookOpen, ChevronRight, Eye, EyeOff, GripVertical, Trash2 } from 'lucide-react';
+import { BookOpen, ChevronRight, Eye, EyeOff, Focus, GripVertical, Trash2 } from 'lucide-react';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
 import { effectNames } from './vitals.ts';
@@ -48,6 +48,8 @@ export interface Fighter {
   readonly concentration?: string | undefined
   /** The DM's only: the experience points a monster of the packs gives. */
   readonly xp?: number | null | undefined
+  /** The DM's only: what a monster of the packs adds to its initiative roll. */
+  readonly bonus?: number | null | undefined
 }
 
 export interface Fight {
@@ -80,8 +82,11 @@ interface Props {
   readonly onRead?: ((combatant: CombatantId) => void) | undefined
   /** The DM's, where the campaign counts experience points: ending the fight then proposes the share of its monsters. */
   readonly removed?: AskRemoved | undefined
-  /** A player's: their row on their turn, opened on what they can do; null when it cannot be told. */
-  readonly turnPanel?: ((fighter: Fighter) => ReactNode) | undefined
+  /**
+   * A player's: the row of a character of theirs, opened on what they can do; null when it cannot be told. On their turn
+   * it is open by itself, on the others' (given how to close it) when asked, for a reaction.
+   */
+  readonly turnPanel?: ((fighter: Fighter, close?: () => void) => ReactNode) | undefined
 }
 
 /** Whose turn it is, for a notice; null when it is nobody's the viewer plays. */
@@ -116,9 +121,9 @@ function templates({ sortable, pickable, bonus, roll, tools }: Grid): CSSPropert
 
 const ROW = 'grid-cols-(--narrow) @min-[40rem]:grid-cols-(--wide) grid items-center gap-x-3 px-3';
 
-/** The roll arguments of a combatant: a character rolls with its sheet, a monster with the bonus typed for it. */
+/** The roll arguments of a combatant: a character rolls with its sheet, a monster with the bonus of its entry, unless another is typed. */
 function rollArgs(fighter: Fighter, bonus: string | undefined): Record<string, unknown> {
-  const n = Number(bonus ?? '0');
+  const n = Number(bonus ?? fighter.bonus ?? 0);
   return fighter.character === null && Number.isInteger(n) ? { bonus: n } : {};
 }
 
@@ -148,7 +153,8 @@ function InitiativeField({ fight, fighter, send, disabled }: { readonly fight: F
 function Vitals({ fighter }: { readonly fighter: Fighter }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
-  const { ac, hp, life, band, down, conditions, effects } = fighter;
+  const { ac, hp, life, band, down, conditions, effects, concentration } = fighter;
+  const held = concentration === undefined ? null : nameOf(concentration, locale);
   const shown = band ?? (down === true ? 'down' : undefined);
   return (
     <span className="vitals flex flex-wrap items-center gap-1.5 text-sm">
@@ -163,7 +169,13 @@ function Vitals({ fighter }: { readonly fighter: Fighter }) {
           {nameOf(id, locale)}
         </Badge>
       ))}
-      {effects && effectNames(effects, (entry) => nameOf(entry, locale)).map((name) => <Badge key={name}>{name}</Badge>)}
+      {held !== null && (
+        <Badge tone="accent">
+          <Focus className="size-3.5 shrink-0" aria-hidden />
+          {t('fight.concentrating', { spell: held })}
+        </Badge>
+      )}
+      {effects && effectNames(effects, (entry) => nameOf(entry, locale)).filter((name) => name !== held).map((name) => <Badge key={name}>{name}</Badge>)}
     </span>
   );
 }
@@ -200,10 +212,13 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
   const { t } = useI18n();
   const { fight, isDm, send, disabled, picked, onPick, rowTools, onRead, bonuses, onBonus } = props;
   const canRoll = fight.turn === null && f.initiative === null && (isDm || f.mine);
-  const opened = active && !isDm && f.mine ? props.turnPanel?.(f) : null;
+  const [asked, setAsked] = useState(false);
+  const own = !isDm && f.mine && f.character !== null && fight.turn !== null;
+  if (asked && (active || !own)) setAsked(false);
+  const opened = own && (active || asked) ? props.turnPanel?.(f, active ? undefined : () => setAsked(false)) : null;
   if (opened) {
     return (
-      <li className="fighter opened active border-b border-border last:border-b-0" aria-current="step">
+      <li className={cn('fighter opened border-b border-border last:border-b-0', active && 'active')} aria-current={active ? 'step' : undefined}>
         {opened}
       </li>
     );
@@ -214,6 +229,9 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
       <PlayerRow
         fighter={f}
         active={active}
+        making={rolling && f.mine}
+        roomy={rolling}
+        onOpen={own && props.turnPanel ? () => setAsked(true) : undefined}
         colour={active ? turnColour(f.arms, 'var(--card)') : undefined}
         initiative={
           rolling && f.mine ? (
@@ -282,7 +300,7 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
                     aria-label={t('fight.bonusOf', { name: f.name })}
                     min={-50}
                     max={50}
-                    value={bonuses[f.id] ?? '0'}
+                    value={bonuses[f.id] ?? String(f.bonus ?? 0)}
                     onChange={(e) => onBonus(f.id, e.target.value)}
                   />
                 </label>

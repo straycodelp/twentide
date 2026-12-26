@@ -58,13 +58,33 @@ export function HistoryRounds({ title, entries, characters, row, empty }: {
               {turns.map((turn) => (
                 <div key={turn.entries[0]?.at.seq} className="border-b border-border last:border-b-0">
                   {round !== null && round > 0 && <Whose of={turn.of} characters={characters} />}
-                  <ul className="m-0 list-none p-0">{turn.entries.map(row)}</ul>
+                  <Lines entries={turn.entries} row={row} />
                 </div>
               ))}
             </Panel>
           </section>
         );
       })}
+    </>
+  );
+}
+
+const isInitiative = (e: HistoryEntry): boolean => e.type === 'setInitiative' && e.status === 'accepted';
+
+/** The rolls that make the order are one line, which opens on each. */
+function Lines({ entries, row }: { readonly entries: readonly HistoryEntry[], readonly row: (entry: HistoryEntry) => ReactNode }) {
+  const { t } = useI18n();
+  const rolls = entries.filter(isInitiative);
+  if (rolls.length < 2) return <ul className="m-0 list-none p-0">{entries.map(row)}</ul>;
+  return (
+    <>
+      <ul className="m-0 list-none p-0">{entries.filter((e) => !isInitiative(e)).map(row)}</ul>
+      <details className="border-t border-border first:border-t-0">
+        <summary className="min-h-11 cursor-pointer px-4 py-2.5 font-medium">
+          {t('fight.initiative')} <span className="text-sm font-normal text-muted-foreground">{t('history.rolls', { n: rolls.length })}</span>
+        </summary>
+        <ul className="m-0 list-none border-t border-border p-0">{rolls.map(row)}</ul>
+      </details>
     </>
   );
 }

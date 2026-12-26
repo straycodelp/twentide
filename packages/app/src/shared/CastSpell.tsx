@@ -11,10 +11,11 @@ import { EffectFields, MAX_ROUNDS, whole, type Lasts } from './EffectFields.tsx'
 import { useContent } from './content-context.ts';
 import type { Party } from './EffectsPanel.tsx';
 import { SpellFeatures, useSpellFeatures } from './SpellFeatures.tsx';
-import { PayWays, slotWays, type Way } from './PayWays.tsx';
+import { PayWays, slotOf, slotWays, type Way } from './PayWays.tsx';
 import type { Send } from './Play.tsx';
 import { RichText } from './RichText.tsx';
 import { rollOf, RollText } from './RollText.tsx';
+import { isCostly } from './spell-roll.ts';
 
 const COINS = ['pp', 'gp', 'ep', 'sp', 'cp'] as const;
 const MAX_COINS = 1_000_000;
@@ -61,8 +62,8 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
   const spend = Object.fromEntries(COINS.map((c) => [c, whole(coins[c], 0, MAX_COINS, 0)]));
   const spendsCoins = COINS.some((c) => (spend[c] ?? 0) > 0);
   const use = way?.pay && 'use' in way.pay ? String(way.pay['use']) : null;
-  const slot = way?.pay && 'slot' in way.pay ? Number(way.pay['slot']) : way?.pay && 'pact' in way.pay ? (sheet.pactSlots?.level ?? facts.level) : facts.level;
-  const valid = way !== undefined && !beside.short(use) && (rounds.trim() === '' || duration !== null) && COINS.every((c) => spend[c] !== null) && (!withEffect || targets.length > 0);
+  const slot = slotOf(sheet, way) ?? facts.level;
+  const valid = way !== undefined && !beside.short(use) && (rounds === '' || duration !== null) && COINS.every((c) => spend[c] !== null) && (!withEffect || targets.length > 0);
 
   const cast = (): void => {
     if (!way) return;
@@ -81,6 +82,7 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
   };
 
   const text = descOf(spell, locale);
+  const costly = isCostly(content.entry(spell)?.text['en']?.['material']);
   // Where the pack gives no numbers to roll, the text is what says it: it starts open.
   const untold = rollOf(content, character, sheet, spell, slot) === null;
   const endsConcentration = facts.concentration && concentrate && character.concentration !== null && character.concentration.spell !== spell;
@@ -99,7 +101,7 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
         {endsConcentration && character.concentration && <Warning>{t('cast.endsConcentration', { spell: nameOf(character.concentration.spell, locale) })}</Warning>}
         <Switch checked={withEffect} onChange={setWithEffect} label={t('cast.effect')} />
         {withEffect && <EffectFields party={party} targets={targets} onTargets={setTargets} rounds={rounds} onRounds={setRounds} lasts={lasts} onLasts={setLasts} />}
-        <details className="rounded-md border border-border p-3">
+        {costly && <details className="rounded-md border border-border p-3">
           <summary className="cursor-pointer text-sm font-medium">{t('cast.components')}</summary>
           <p className="mt-2 mb-3 text-sm text-muted-foreground">{t('cast.componentsHint')}</p>
           <div className="flex flex-wrap gap-3">
@@ -110,7 +112,7 @@ export function CastSpell({ character, sheet, spell, caster, counter, send, disa
               </label>
             ))}
           </div>
-        </details>
+        </details>}
         {text && (
           <details className="rounded-md border border-border p-3" open={untold}>
             <summary className="cursor-pointer text-sm font-medium">{t('cast.text')}</summary>

@@ -10,9 +10,9 @@ export function detectUnit(stored: string | null, locale: string): Unit {
   return locale === 'it' ? 'm' : 'ft';
 }
 
-/** A distance in feet as text in `unit`: `30 ft`, `9 m`, `4.5 m`. */
-export function formatDistance(feet: number, unit: Unit): string {
+/** A distance in feet as text in `unit`: `30 ft`, `9 m`, `4.5 m` (`4,5 m` in Italian). */
+export function formatDistance(feet: number, unit: Unit, locale: string = 'en'): string {
   if (unit === 'ft') return `${feet} ft`;
   const metres = Math.round(feet * METRES_PER_FOOT * 10) / 10;
-  return `${metres} m`;
+  return `${metres.toLocaleString(locale)} m`;
 }

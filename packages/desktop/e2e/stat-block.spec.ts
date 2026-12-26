@@ -1,5 +1,5 @@
 // A monster's stat block: opened from the add form, from its row and from the search, on a wide screen and a phone.
-import { deskState, deskSubmit, either, expect, openSection, test } from './app.ts';
+import { deskState, deskSubmit, either, expect, openAdding, openSection, test } from './app.ts';
 
 test('stat block: read it from the add form, the row and the search', async ({ program }) => {
   const { page } = program;
@@ -26,6 +26,7 @@ test('stat block: read it from the add form, the row and the search', async ({ p
   await page.waitForSelector('.fight');
   await expect(page.locator('.fighter', { hasText: 'Vex' })).toContainText(/Bless|Benedizione/);
 
+  await openAdding(page);
   await page.getByRole('checkbox', { name: /From the manual|Dal manuale/ }).check();
   await page.getByRole('searchbox', { name: /Search monsters|Cerca mostri/ }).fill('gobl');
   await page.getByRole('button', { name: either('Read the stat block', 'Leggi le statistiche') }).click();
@@ -33,10 +34,13 @@ test('stat block: read it from the add form, the row and the search', async ({ p
   await program.shot('stat-block-add');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: either('Add the monster', 'Aggiungi il mostro') }).click();
+  await openAdding(page);
   await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Ombra');
   await page.getByRole('checkbox', { name: /From the manual|Dal manuale/ }).uncheck();
   await page.getByRole('button', { name: either('Add the monster', 'Aggiungi il mostro') }).click();
 
+  // Its initiative is rolled with the bonus of the manual, not with zero.
+  await expect(page.getByRole('spinbutton', { name: /^(Initiative bonus of|Bonus all’iniziativa di) Goblin/ })).toHaveValue('2');
   await page.getByRole('button', { name: /^(Stat block of|Statistiche di) Goblin/ }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.locator('.stat-block')).toBeVisible();

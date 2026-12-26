@@ -66,7 +66,7 @@ function nowText(t: Translate, content: Content, { key }: Args, locale: Locale, 
 
 /**
  * `open`: the request is not decided yet, so the sheet of `character` still shows what it would change. Afterwards
- * only what the command itself carries says what was there before.
+ * only what the command itself carries says what was there before. `by` wrote the note: null for the reader.
  */
 export function requestText(
   t: Translate,
@@ -74,7 +74,7 @@ export function requestText(
   known: Known,
   { type, args }: { readonly type: string, readonly args: Args },
   locale: Locale,
-  { open, character }: { readonly open: boolean, readonly character: Character | undefined },
+  { open, character, by }: { readonly open: boolean, readonly character: Character | undefined, readonly by: string | null },
 ): RequestText {
   const before = open ? character : undefined;
   const change =
@@ -86,6 +86,6 @@ export function requestText(
   if (!change) return { title: null, detail: about(t, content, known, args, locale), now: null };
   const values = change.from === undefined ? change.to : `${change.from} → ${change.to}`;
   const name = typeof args['character'] === 'string' ? known.characters[args['character']]?.name : undefined;
-  const note = typeof args['note'] === 'string' && args['note'] !== '' ? t('history.note', { note: args['note'] }) : undefined;
-  return { title: `${change.label}: ${values}`, detail: [name, note].filter(Boolean).join(' · '), now: type === 'setOverride' && before ? nowText(t, content, args, locale, before) : null };
+  const note = typeof args['note'] === 'string' && args['note'] !== '' ? by === null ? t('requests.youWrote', { note: args['note'] }) : t('requests.wrote', { name: by, note: args['note'] }) : undefined;
+  return { title: `${change.label} ${values}`, detail: [name, note].filter(Boolean).join(' · '), now: type === 'setOverride' && before ? nowText(t, content, args, locale, before) : null };
 }

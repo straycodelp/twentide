@@ -73,6 +73,9 @@ const VARIANTS: Readonly<Record<ButtonVariant, string>> = {
   accent: 'border-primary bg-transparent text-foreground hover:bg-primary/15',
 };
 
+/** One that cannot be pressed loses its colour: faded, it still looks like something to press, and is hard to read. */
+const FILLED: ReadonlySet<ButtonVariant> = new Set(['primary', 'danger', 'success']);
+
 type ButtonProps = ComponentProps<'button'> & { readonly variant?: ButtonVariant, readonly size?: 'sm' | 'md' };
 
 export function Btn({ variant = 'secondary', size = 'md', className, children, type = 'button', ...props }: ButtonProps) {
@@ -80,7 +83,8 @@ export function Btn({ variant = 'secondary', size = 'md', className, children, t
     <button
       type={type}
       className={cn(
-        'inline-flex shrink-0 items-center justify-center gap-2 rounded-md border font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex shrink-0 items-center justify-center gap-2 rounded-md border font-medium transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none',
+        FILLED.has(variant) ? 'disabled:border-border disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100' : 'disabled:opacity-50',
         size === 'md' ? 'min-h-11 px-4 text-base' : 'min-h-9 px-3 text-sm',
         VARIANTS[variant],
         className,
@@ -182,14 +186,14 @@ function TabScroll({ side, list }: { readonly side: 'start' | 'end', readonly li
   );
 }
 
-/** Things that run out: spell slots, uses. A filled shape is left, an empty one is spent; those left come first. */
+/** Things that run out: spell slots, uses. As on the official sheet, a filled shape is one spent; those spent come first. */
 export function Pips({ max, used, onToggle, label, size = 'md', plain }: { readonly max: number, readonly used: number, readonly onToggle?: (index: number) => void, readonly label: string, readonly size?: 'sm' | 'md', /** In the colour of the text, on a filled surface. */ readonly plain?: boolean }) {
   const { t } = useI18n();
   const shape = SHAPES[drawingsOf(useAppearance().appearance).slot];
   return (
-    <div className={cn('flex flex-wrap items-center', plain ? 'gap-0' : 'gap-1')} role="group" aria-label={t('ui.pips', { label, left: max - used, max })}>
+    <div className={'flex flex-wrap items-center'} role="group" aria-label={t('ui.pips', { label, used, max })}>
       {Array.from({ length: max }, (_, i) => {
-        const spent = i >= max - used;
+        const spent = i < used;
         return (
           <button
             key={i}
@@ -197,9 +201,9 @@ export function Pips({ max, used, onToggle, label, size = 'md', plain }: { reado
             disabled={!onToggle}
             onClick={() => onToggle?.(i)}
             aria-label={t(spent ? 'ui.pipUsed' : 'ui.pipFree', { label, n: i + 1 })}
-            className={cn('flex items-center justify-center border-0 bg-transparent p-0 disabled:pointer-events-none', plain ? 'h-7 w-6 min-h-0 disabled:opacity-100' : size === 'md' ? 'size-11' : 'size-7')}
+            className={cn('flex items-center justify-center border-0 bg-transparent p-0 disabled:pointer-events-none', plain ? 'h-7 w-6 min-h-0 disabled:opacity-100' : size === 'md' ? 'h-11 w-9' : 'size-7')}
           >
-            <svg viewBox="0 0 24 24" className={cn('transition-colors', size === 'md' ? 'size-5' : 'size-4', plain ? (spent ? 'fill-transparent stroke-current' : 'fill-current stroke-current') : spent ? 'fill-hole stroke-muted-foreground' : 'fill-peg stroke-peg')} aria-hidden="true">
+            <svg viewBox="0 0 24 24" className={cn('transition-colors', size === 'md' ? 'size-5' : 'size-4', plain ? (spent ? 'fill-current stroke-current' : 'fill-transparent stroke-current') : spent ? 'fill-muted-foreground stroke-muted-foreground' : 'fill-transparent stroke-peg')} aria-hidden="true">
               <path d={shape} strokeWidth="2" />
             </svg>
           </button>

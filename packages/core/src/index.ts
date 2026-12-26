@@ -79,7 +79,7 @@ export { encounterOf, encountersOf, type Encounter, type EncounterMonster } from
 export { byDay, noteOf, notesOf, type Note, type NoteId, type NoteText, type StoredNote } from './state/journal.ts';
 export { MAX_NAME, MAX_TEXT } from './commands/args.ts';
 export { MAX_ENCOUNTER_MONSTERS, MAX_MONSTER_COPIES } from './commands/encounters.ts';
-export { monsterNumbers, type MonsterNumbers } from './packs/monster-numbers.ts';
+export { monsterInitiative, monsterNumbers, type MonsterNumbers } from './packs/monster-numbers.ts';
 export { COLOURS, PATTERNS, SECOND_COLOURS, type Arms, type Colour, type Pattern, type SecondColour } from './state/arms.ts';
 export { emptyStash, emptyState } from './state/initial.ts';
 export { StateError, type StateErrorCode } from './state/errors.ts';

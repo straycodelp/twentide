@@ -59,7 +59,7 @@ export function I18nProvider({ children }: { readonly children: ReactNode }) {
         localStorage.setItem(UNIT_KEY, next);
         setChosen(next);
       },
-      distance: (feet) => formatDistance(feet, unit),
+      distance: (feet) => formatDistance(feet, unit, locale),
     };
   }, [locale, chosen]);
   return createElement(Context.Provider, { value }, children);

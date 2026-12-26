@@ -1,5 +1,5 @@
 // The DM's screens, walked on the built program.
-import { campaignWithCharacter, either, expect, test, openItem, openSection } from './app.ts';
+import { campaignWithCharacter, either, expect, openAdding, openItem, openSection, test } from './app.ts';
 
 test('sheet: a new character opens on its overview', async ({ program }) => {
   await campaignWithCharacter(program);
@@ -18,6 +18,7 @@ test('fight: roll initiative, then pass the turn', async ({ program }) => {
   await page.waitForSelector('.fight');
 
   await page.getByRole('button', { name: /Roll initiative for|Tira l’iniziativa di/ }).first().click();
+  await openAdding(page);
   await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
   await page.getByRole('button', { name: /Aggiungi il mostro|Add the monster/ }).click();
   await expect(page.locator('.fighter')).toHaveCount(2);
@@ -58,6 +59,7 @@ test('fight: roll initiative, then pass the turn', async ({ program }) => {
   await expect(rows).toHaveCount(0);
   await page.getByRole('button', { name: either('Undo', 'Annulla') }).click();
   await expect(rows).toHaveCount(2);
+  await openAdding(page);
   await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
   await page.getByRole('button', { name: /Aggiungi il mostro|Add the monster/ }).click();
   await expect(rows).toHaveCount(3);

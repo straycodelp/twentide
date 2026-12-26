@@ -1,11 +1,8 @@
 // Who an effect is put on and how long it goes on, as casting a spell and using a feature ask it.
-import { useI18n, type MessageKey } from '../i18n/index.ts';
 import type { Party } from './EffectsPanel.tsx';
-import { FIELD } from '../ui/field.ts';
+import { DurationFields, MAX_ROUNDS, type Lasts } from './DurationFields.tsx';
 
-const LASTS = ['shortRest', 'longRest', 'removed'] as const;
-export type Lasts = (typeof LASTS)[number];
-export const MAX_ROUNDS = 14_400;
+export { MAX_ROUNDS, type Lasts };
 
 /** A whole number from `min` to `max`, or null; an empty text is `empty`. */
 export function whole(text: string, min: number, max: number, empty: number | null): number | null {
@@ -25,7 +22,6 @@ interface Props {
 }
 
 export function EffectFields({ party, targets, onTargets, rounds, onRounds, lasts, onLasts }: Props) {
-  const { t } = useI18n();
   const toggle = (id: string): void => onTargets(targets.includes(id) ? targets.filter((x) => x !== id) : [...targets, id]);
   return (
     <div className="flex flex-col gap-3 rounded-md border border-border p-3">
@@ -37,22 +33,7 @@ export function EffectFields({ party, targets, onTargets, rounds, onRounds, last
           </label>
         ))}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <label className="m-0 flex w-28 flex-col gap-1 text-sm text-muted-foreground">
-          {t('fx.roundsLabel')}
-          <input className={`${FIELD} w-full`} type="number" inputMode="numeric" min={1} max={MAX_ROUNDS} value={rounds} onChange={(e) => onRounds(e.target.value)} />
-        </label>
-        <label className="m-0 flex min-w-0 flex-1 flex-col gap-1 text-sm text-muted-foreground">
-          {t('fx.lastsLabel')}
-          <select className={`${FIELD} w-full`} value={lasts} onChange={(e) => onLasts(LASTS.find((l) => l === e.target.value) ?? 'removed')}>
-            {LASTS.map((l) => (
-              <option key={l} value={l}>
-                {t(`fx.lasts.${l}` as MessageKey)}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <DurationFields rounds={rounds} onRounds={onRounds} lasts={lasts} onLasts={onLasts} />
     </div>
   );
 }

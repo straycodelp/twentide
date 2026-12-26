@@ -32,6 +32,7 @@ import { useToasts } from '../ui/useToasts.ts';
 import { openDeviceStore, type DeviceStore } from './device-store.ts';
 import { History, useDueSaves, useSaves } from './History.tsx';
 import { Journal } from './Journal.tsx';
+import { useJournalNotices } from './useJournalNotices.ts';
 import { parseHash, type Invitation } from './join.ts';
 import { CAMPAIGNS_PAGE } from '../route.ts';
 import { folderOf } from './page.ts';
@@ -276,12 +277,13 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
   const { toasts, push, dismiss } = useToasts();
   useTitle(view.campaign.name);
   useOutcomes(session, view, push);
-  const askDue = useDueSaves(view);
-  const [saving, setSaving] = useState<{ readonly character: string, readonly dc: number | undefined } | null>(null);
-  useSaves(view, push, dismiss, (character) => void askDue(character).then((dc) => setSaving({ character, dc: dc ?? undefined })));
   const [kept, setSection] = useKept<Section>('twentide-section', 'mine');
   // A page reloaded by an update may have kept a section that is gone.
   const section = SECTIONS.includes(kept) ? kept : 'mine';
+  const unread = useJournalNotices(view, section === 'journal', push, () => setSection('journal'));
+  const askDue = useDueSaves(view);
+  const [saving, setSaving] = useState<{ readonly character: string, readonly dc: number | undefined } | null>(null);
+  useSaves(view, push, dismiss, (character) => void askDue(character).then((dc) => setSaving({ character, dc: dc ?? undefined })));
   const [looked, setLooked] = useState(NOTHING_LOOKED);
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => setSearching(true), []);
@@ -309,17 +311,17 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
     { id: 'mine' as const, label: t('player.myCharacters'), short: t('nav.short.mine') },
     ...(fight ? [{ id: 'fight' as const, label: t('fight.title'), count: turn ? 1 : undefined }] : []),
     { id: 'party' as const, label: t('player.others'), short: t('nav.short.party') },
-    ...(Object.keys(view.journal).length > 0 ? [{ id: 'journal' as const, label: t('journal.title') }] : []),
+    ...(Object.keys(view.journal).length > 0 ? [{ id: 'journal' as const, label: t('journal.title'), count: unread }] : []),
     { id: 'requests' as const, label: t('player.requests'), short: t('nav.short.requests'), count: waiting },
     { id: 'history' as const, label: t('history.title') },
     { id: 'settings' as const, label: t('common.settings') },
   ];
-  /** The row of the turn of one of this phone's characters, opened; nothing without the character's sheet. */
-  const turnPanel = (fighter: Fighter): ReactNode => {
+  /** The row of one of this phone's characters, opened; nothing without the character's sheet. */
+  const turnPanel = (fighter: Fighter, close?: () => void): ReactNode => {
     const character = mine.find((c) => c.id === fighter.character);
     const sheet = character && content.derive(character);
     if (!fight || !character || !sheet) return null;
-    return <TurnPanel key={character.id} name={character.name} arms={character.arms} initiative={fighter.initiative} character={character} sheet={sheet} send={send} disabled={!online} party={party} combat={fight.id} />;
+    return <TurnPanel key={`${character.id}:${close === undefined}`} onClose={close} name={character.name} arms={character.arms} initiative={fighter.initiative} character={character} sheet={sheet} send={send} disabled={!online} party={party} combat={fight.id} />;
   };
   return (
     <DueSavesContext.Provider value={askDue}>
@@ -391,13 +393,13 @@ function Home({ view, session }: { readonly view: PlayerView, readonly session: 
                       </Badge>
                     ))}
                     {c.effects?.map((e, i) => (
-                      <Badge key={i} tone="accent">
+                      <Badge key={i}>
                         {e.name ?? (e.entry === null ? '' : nameOf(e.entry, locale))}
                       </Badge>
                     ))}
                   </div>
                 )}
-                {healing !== 'no' && <HealOther character={c.id} send={send} asks={healing === 'approval'} disabled={!online} />}
+                {healing !== 'no' && !(c.hp && c.hp.current >= c.hp.max) && <HealOther character={c.id} name={c.name} send={send} asks={healing === 'approval'} disabled={!online} />}
               </Panel>
             ))}
           </div>
@@ -484,12 +486,18 @@ function useOutcomes(session: PlayerSession, view: PlayerView, push: (toast: Toa
       }
       const reason = e.result?.reasons?.[0]?.code;
       const { title, detail } = asked(e.command, status === 'pending');
+      // The DM said no: nothing is left to do, and it stays among the requests.
+      const denied = status === 'rejected' && reason === 'denied';
+      const what = title ?? commandLabel(t, e.command.type);
+      // The words of the DM alone, if any: the title has said the rest.
+      const words = denied ? e.result?.reasons?.[0]?.params?.['text'] : undefined;
       const why = status === 'rejected' && reason ? reasonText(t, reason, e.result?.reasons?.[0]?.params, names) : (droppedText(t, e.dropped) ?? t(`status.${status}`));
       push({
         id: e.command.id.nonce,
         tone: status === 'pending' ? 'pending' : 'error',
-        text: title ?? commandLabel(t, e.command.type),
-        detail: [detail, why].filter(Boolean).join(' · '),
+        text: denied ? t('status.deniedTitle') : what,
+        ...(denied && { stays: false }),
+        detail: denied ? [what, typeof words === 'string' && t('requests.dmWrote', { note: words })].filter(Boolean).join(' · ') : [detail, why].filter(Boolean).join(' · '),
       });
     }
   });
@@ -501,7 +509,7 @@ function useAskedText(view: PlayerView): (command: Sent['command'], open: boolea
   const content = useContent();
   return (command, open) => {
     const c = typeof command.args['character'] === 'string' ? view.characters[command.args['character']] : undefined;
-    return requestText(t, content, view, command, locale, { open, character: c && isWhole(c) ? c : undefined });
+    return requestText(t, content, view, command, locale, { open, character: c && isWhole(c) ? c : undefined, by: null });
   };
 }
 

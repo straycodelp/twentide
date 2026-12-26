@@ -31,6 +31,7 @@ describe('distances', () => {
   it('show feet as metres at 1.5 m for 5 ft, as the Italian books do', () => {
     expect(formatDistance(30, 'm')).toBe('9 m');
     expect(formatDistance(5, 'm')).toBe('1.5 m');
+    expect(formatDistance(5, 'm', 'it')).toBe('1,5 m');
     expect(formatDistance(60, 'm')).toBe('18 m');
     expect(formatDistance(120, 'm')).toBe('36 m');
     expect(formatDistance(10, 'm')).toBe('3 m');

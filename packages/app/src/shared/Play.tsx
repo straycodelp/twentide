@@ -11,7 +11,7 @@ import { Concentration } from './Concentration.tsx';
 import { useContent } from './content-context.ts';
 import { CorrectValue } from './CorrectValue.tsx';
 import { Counters } from './Counters.tsx';
-import { DeathSaves, isDown } from './DeathSaves.tsx';
+import { isDown } from './DeathSaves.tsx';
 import { useEditing } from './editing-context.ts';
 import { Explain } from './Explain.tsx';
 import { pipClick } from './pips.ts';
@@ -40,7 +40,6 @@ export function PlayControls(props: PlayProps) {
   return (
     <div className="flex flex-col gap-6">
       <Concentration character={props.character} send={props.send} disabled={props.disabled} />
-      <DeathSaves {...props} />
       <HitDice {...props} />
       <Conditions {...props} />
       <Exhaustion {...props} />
@@ -124,6 +123,12 @@ function Exhaustion({ character, send, disabled }: PlayProps) {
   );
 }
 
+/** What the numbers under a title count, as the official sheet heads its column. */
+export function SpentHead() {
+  const { t } = useI18n();
+  return <span className="text-sm text-muted-foreground">{t('play.spentOfTotal')}</span>;
+}
+
 function SlotRow({ label, used, total, disabled, onSpend, onRestore, name }: {
   readonly label: string
   /** Names the total: it opens on what it is made of and can be corrected. */
@@ -140,10 +145,10 @@ function SlotRow({ label, used, total, disabled, onSpend, onRestore, name }: {
     for (let n = 0; n < Math.abs(change); n++) (change > 0 ? onSpend : onRestore)();
   };
   return (
-    <div className="flex items-center gap-3">
-      <span className="w-28 text-muted-foreground">{name}</span>
+    <div className="flex items-center gap-2">
+      <span className="w-24 shrink-0 text-muted-foreground">{name}</span>
       <Pips label={label} max={total} used={used} {...(!disabled && { onToggle: toggle })} />
-      <span className="ml-auto flex items-center gap-1">
+      <span className="ml-auto flex items-center gap-1 whitespace-nowrap">
         <span className="font-serif text-xl font-semibold tabular-nums">{Math.min(used, total)}</span>
         <span className="text-muted-foreground">/ {total}</span>
       </span>
@@ -159,7 +164,7 @@ function Slots({ character, sheet, send, disabled }: PlayProps) {
   const slot = (type: string, which: Record<string, unknown>): void => send(type, { character: character.id, ...which });
   return (
     <div>
-      <SectionTitle>{t('sheet.slots')}</SectionTitle>
+      <SectionTitle action={<SpentHead />}>{t('sheet.slots')}</SectionTitle>
       <div className="flex flex-col">
         {sheet.spellSlots.map((total, i) => {
           if (total === 0) return null;
@@ -209,7 +214,7 @@ function HitDice({ character, sheet, send, disabled }: PlayProps) {
   if (dice.length === 0) return null;
   return (
     <div>
-      <SectionTitle>{t('play.hitDice')}</SectionTitle>
+      <SectionTitle action={<SpentHead />}>{t('play.hitDice')}</SectionTitle>
       <div className="flex flex-col gap-2">
         {dice.map(([die, total]) => {
           const sides = Number(die.slice(1));
@@ -294,8 +299,9 @@ function StoredValues({ character, sheet, send, disabled }: PlayProps) {
 }
 
 /** Healing another player's character; `asks` when the DM decides it. */
-export function HealOther({ character, send, asks, disabled }: {
+export function HealOther({ character, name, send, asks, disabled }: {
   readonly character: string
+  readonly name: string
   readonly send: Send
   readonly asks: boolean
   readonly disabled?: boolean
@@ -323,8 +329,9 @@ export function HealOther({ character, send, asks, disabled }: {
           setValue('');
         }}
       >
-        {t(asks ? 'play.askHeal' : 'play.heal')}
+        {t('play.healName', { name })}
       </Btn>
+      {asks && <span className="w-full text-sm text-muted-foreground">{t('play.dmDecides')}</span>}
     </div>
   );
 }

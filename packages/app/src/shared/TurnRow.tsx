@@ -1,5 +1,5 @@
 // One thing that can be done in a turn: its name, a line about it, the number to know, the button.
-import { ChevronDown } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { overrideKeys, type AttackSheet, type Character, type DerivedSheet } from '@twentide/core';
 import { inLanguage } from '../content.ts';
@@ -7,6 +7,8 @@ import { useI18n, type Translate } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Overlay } from '../ui/kit.tsx';
 import { Attack } from './Attack.tsx';
+import { waysToCast } from './CastSpell.tsx';
+import { slotOf } from './PayWays.tsx';
 import { Opens } from '../ui/Opens.tsx';
 import { useContent } from './content-context.ts';
 import { Explain } from './Explain.tsx';
@@ -48,7 +50,7 @@ export function Row({ name, lines, cost, number, button, text, off }: {
           {text ? (
             <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex min-h-7 items-center gap-1.5 border-0 bg-transparent p-0 text-left text-foreground">
               {title}
-              <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} aria-hidden />
+              <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} aria-hidden />
             </button>
           ) : (
             title
@@ -118,18 +120,20 @@ export function SpellRow({ spell, character, sheet, disabled, payable, onCast }:
   const name = content.nameOf(spell, locale);
   const facts = content.spell(spell);
   const level = facts?.level ?? 0;
-  const roll = rollOf(content, character, sheet, spell, level);
+  // The least that can pay: with Pact slots a spell is always cast at their level.
+  const slot = facts === null ? level : (slotOf(sheet, waysToCast(character, sheet, spell, facts, t, (id) => content.nameOf(id, locale))[0]) ?? level);
+  const roll = rollOf(content, character, sheet, spell, slot);
   const numbers = spellNumbers(sheet, spell);
   const cls = casterOf(sheet, spell);
   const texts = content.entry(spell)?.text ?? {};
   const range = inLanguage(texts, locale, (text) => text['range']);
   const about = [
-    roll?.dice && (roll.kind === 'heal' ? roll.dice : `${roll.attacks === undefined ? '' : `${roll.attacks} × `}${briefly(t, roll.dice, roll.type)}`),
+    roll?.dice && (roll.kind === 'heal' ? roll.dice : `${roll.times === undefined ? '' : `${roll.times} × `}${briefly(t, roll.dice, roll.type)}`),
     roll?.kind === 'save' && t('turn.saveOf', { ability: slugText(t, 'ability', roll.ability ?? '') }),
     !roll?.dice && range,
     facts?.concentration && t('conc.title'),
   ].filter(Boolean).join(' · ');
-  const cost = !payable ? t('turn.noWay') : level > 0 ? t('turn.level', { level: String(level) }) : null;
+  const cost = !payable ? t('turn.noWay') : level > 0 ? t(slot > level ? 'turn.levelWith' : 'turn.level', { level: String(level), slot: String(slot) }) : null;
   const save = roll?.kind === 'save';
   const attack = roll?.kind === 'attack';
   const number = numbers && (save || attack) && (

@@ -90,7 +90,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
     <div className="flex flex-col gap-6">
       {sheet && <Warnings sheet={sheet} />}
       {sheet && send && <Choices character={character} sheet={sheet} send={send} disabled={disabled} edit={edit} />}
-      {send && sheet && <QuickActions rests character={character} max={null} send={send} disabled={disabled} />}
+      {send && sheet && <QuickActions rests fighting={combat !== null} character={character} max={null} send={send} disabled={disabled} />}
       {play}
       {sheet && <EffectsPanel character={character} party={spellParty} isDm={canForce} send={send} disabled={disabled} combat={combat} />}
       {!sheet && <p className="m-0 text-sm text-muted-foreground">{t('sheet.noSheet')}</p>}

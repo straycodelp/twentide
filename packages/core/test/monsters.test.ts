@@ -1,6 +1,6 @@
 // A monster in a fight: armor class and hit points, damage and healing of several at once, conditions, bands.
 import { describe, expect, it } from 'vitest';
-import { concentrationDue, history, monsterNumbers, type Combatant, type Fact, type Viewer } from '../src/index.ts';
+import { concentrationDue, history, monsterInitiative, monsterNumbers, type Combatant, type Fact, type Viewer } from '../src/index.ts';
 import { ALICE, alice, aliceView, BOB, handlers, HERO, withHero, type Session } from './session.ts';
 
 const CLERIC = 'chr_cleric01';
@@ -295,5 +295,12 @@ describe('the numbers a pack gives a monster', () => {
     expect(monsterNumbers({ ac: 16, hp: 66, hpDice: '12d8 + 12' })).toEqual({ ac: 16, maxHp: 66 });
     expect(monsterNumbers({ armorClass: [], hp: 'many' })).toEqual({ ac: null, maxHp: null });
     expect(monsterNumbers(null)).toEqual({ ac: null, maxHp: null });
+  });
+
+  it('include the bonus to initiative: the one written, or of its Dexterity', () => {
+    expect(monsterInitiative({ initiative: { bonus: 7, score: 17 }, abilities: { dex: 14 } })).toBe(7);
+    expect(monsterInitiative({ abilities: { dex: 7 } })).toBe(-2);
+    expect(monsterInitiative({})).toBeNull();
+    expect(monsterInitiative(null)).toBeNull();
   });
 });

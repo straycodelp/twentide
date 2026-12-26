@@ -1,14 +1,12 @@
 // The one search, over whatever the reader is doing: the campaign's content, its characters and the journal. The same
 // for the DM and for a player.
-import { ChevronDown, ChevronRight, Search, X } from 'lucide-react';
+import { ChevronRight, Search, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, Btn, EmptyState, IconBtn, Overlay, Segmented } from '../ui/kit.tsx';
 import { useContent } from './content-context.ts';
-import { factsOf } from './entry-facts.ts';
-import { RichText } from './RichText.tsx';
-import { StatBlock } from './StatBlock.tsx';
+import { EntryRead } from './EntryRead.tsx';
 import { groupsOf, indexOf, isOwn, search, searchGroups, type Filter, type Indexed, type Own } from './search.ts';
 
 const SHOWN_AT_ONCE = 40;
@@ -172,7 +170,7 @@ function Result({ entry, open, onToggle, onSee }: { readonly entry: Indexed | Ow
   return (
     <li className="rounded-md border border-border">
       <button type="button" aria-expanded={leaves ? undefined : open} onClick={onToggle} className="flex min-h-12 w-full flex-wrap items-center gap-2 border-0 bg-transparent px-3 text-left text-foreground">
-        {leaves ? <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} aria-hidden />}
+        {leaves ? <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden /> : <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} aria-hidden />}
         <span className="min-w-0 flex-1">
           <span className="font-medium">{entry.name}</span>
           {!isOwn(entry) && entry.other !== null && <span className="ml-2 text-sm text-muted-foreground">{entry.other}</span>}
@@ -180,51 +178,7 @@ function Result({ entry, open, onToggle, onSee }: { readonly entry: Indexed | Ow
         </span>
         {!isOwn(entry) && <Badge>{t(`search.kind.${entry.kind}` as MessageKey)}</Badge>}
       </button>
-      {open && !leaves && (isOwn(entry) ? <p className="m-0 border-t border-border p-3 text-sm leading-relaxed wrap-break-word whitespace-pre-wrap">{entry.body || t('search.noText')}</p> : <Found id={entry.id} onSee={onSee} />)}
+      {open && !leaves && (isOwn(entry) ? <p className="m-0 border-t border-border p-3 text-sm leading-relaxed wrap-break-word whitespace-pre-wrap">{entry.body || t('search.noText')}</p> : <EntryRead id={entry.id} onSee={onSee} className="border-t border-border p-3" />)}
     </li>
-  );
-}
-
-function Found({ id, onSee }: { readonly id: string, readonly onSee: (id: string) => void }) {
-  const { t, locale, unit, distance } = useI18n();
-  const content = useContent();
-  if (content.entry(id)?.kind === 'monster') {
-    return (
-      <div className="border-t border-border p-3 text-sm">
-        <StatBlock id={id} />
-      </div>
-    );
-  }
-  const { lines, parts, links } = factsOf(content, id, { t, locale, unit, distance });
-  return (
-    <div className="flex flex-col gap-3 border-t border-border px-3 py-3 text-sm">
-      {lines.length > 0 && (
-        <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-          {lines.map((line) => (
-            <div key={line.key} className="contents">
-              <dt className="font-semibold">{line.label}</dt>
-              <dd className="m-0 min-w-0 text-muted-foreground">{line.value}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {parts.map((part, i) => (
-        <div key={i}>
-          {part.name !== null && <p className="m-0 font-semibold">{part.name}</p>}
-          <RichText text={part.text} className="text-muted-foreground" />
-        </div>
-      ))}
-      {lines.length === 0 && parts.length === 0 && links.length === 0 && <p className="m-0 text-muted-foreground">{t('search.noText')}</p>}
-      {links.map((link) => (
-        <div key={link.label} className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold">{link.label}</span>
-          {link.ids.map((other) => (
-            <Btn key={other} size="sm" variant="outline" onClick={() => onSee(other)}>
-              {content.nameOf(other, locale)}
-            </Btn>
-          ))}
-        </div>
-      ))}
-    </div>
   );
 }

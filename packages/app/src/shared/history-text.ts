@@ -101,7 +101,7 @@ function combatantName(known: Known, combatant: string): string | undefined {
 function creatures(known: Known, summary: HistoryEntry['summary']): string | undefined {
   const names = Object.entries(summary).flatMap(([key, id]) => {
     if (/^character\d+$/.test(key)) return [known.characters[id]?.name ?? '?'];
-    return /^combatant\d*$/.test(key) ? [combatantName(known, String(id)) ?? '?'] : [];
+    return /^combatant\d*$/.test(key) ? [combatantName(known, String(id)) ?? (typeof summary['named'] === 'string' ? summary['named'] : '?')] : [];
   });
   return names.length > 0 ? names.join(', ') : undefined;
 }
@@ -112,7 +112,8 @@ export function entryText(t: Translate, content: Content, known: Known, e: Histo
   const targets = targetsText(known, e.targets);
   // The targets already name the creatures, each with its amount.
   const { character: _character, ...rest } = e.summary;
-  const named = targets === undefined ? [about(t, content, known, e.summary, locale), creatures(known, e.summary)] : [about(t, content, known, rest, locale)];
+  const named = targets === undefined ? (e.type === 'setInitiative' ? [creatures(known, e.summary), about(t, content, known, e.summary, locale)] : [about(t, content, known, e.summary, locale), creatures(known, e.summary)]) : [about(t, content, known, rest, locale)];
+  const caster = typeof e.summary['caster'] === 'string' ? known.characters[e.summary['caster']]?.name : undefined;
   const saves = e.saves?.map((s) => t('fight.concentrationDue', { name: known.characters[s.character]?.name ?? '?', dc: s.dc }));
-  return [of, ...named, targets, ...(saves ?? [])].filter(Boolean).join(' · ');
+  return [of, ...named, caster && t('fx.by', { name: caster }), targets, ...(saves ?? [])].filter(Boolean).join(' · ');
 }

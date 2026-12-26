@@ -40,9 +40,9 @@ function sentences(t: Translate, roll: SpellRoll, numbers: SpellNumbers | null):
   const damage = roll.dice === null ? null : damageWords(t, roll.dice, roll.type);
   switch (roll.kind) {
     case 'attack': {
-      const several = roll.attacks !== undefined;
+      const several = roll.times !== undefined;
       return [
-        ...(several ? [t('roll.attacks', { n: roll.attacks })] : []),
+        ...(several ? [t('roll.attacks', { n: roll.times })] : []),
         numbers ? t('roll.toHit', { bonus: signed(numbers.attackBonus) }) : t('roll.toHitOwn'),
         ...(damage ? [t(several ? 'roll.eachHit' : 'roll.ifHit', { damage })] : []),
       ];
@@ -55,7 +55,7 @@ function sentences(t: Translate, roll: SpellRoll, numbers: SpellNumbers | null):
     case 'heal':
       return [t('roll.heal', { dice: roll.dice ?? '' })];
     default:
-      return [t('roll.damage', { damage: damage ?? '' })];
+      return roll.times === undefined ? [t('roll.damage', { damage: damage ?? '' })] : [t('roll.hits', { n: roll.times, damage: damage ?? '' })];
   }
 }
 

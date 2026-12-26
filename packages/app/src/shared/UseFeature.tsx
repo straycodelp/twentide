@@ -5,7 +5,7 @@ import type { Content } from '../content.ts';
 import { useI18n } from '../i18n/index.ts';
 import { effectId } from '../ids.ts';
 import { cn } from '../ui/cn.ts';
-import { Btn, Overlay, Switch, Warning } from '../ui/kit.tsx';
+import { Btn, Overlay, Stepper, Switch, Warning } from '../ui/kit.tsx';
 import { CastFeature } from './CastFeature.tsx';
 import { useContent } from './content-context.ts';
 import { Costs } from './Costs.tsx';
@@ -14,6 +14,7 @@ import type { Party } from './EffectsPanel.tsx';
 import { MakeItems } from './MakeItems.tsx';
 import type { Send } from './Play.tsx';
 import { RichText } from './RichText.tsx';
+import { levelsOf, recoveryOf, type Recovery } from './slot-recovery.ts';
 import { castWithUse } from './spell-sources.ts';
 
 interface Context {
@@ -79,6 +80,29 @@ function changesSheet(content: Content, character: Character, feature: string): 
   return JSON.stringify(bare) !== JSON.stringify(lit);
 }
 
+function SlotRecovery({ recovery: { budget, spent }, slots, onSlots }: { readonly recovery: Recovery, readonly slots: Readonly<Record<number, number>>, readonly onSlots: (slots: Readonly<Record<number, number>>) => void }) {
+  const { t } = useI18n();
+  const left = budget - levelsOf(slots);
+  if (spent.length === 0) return <p className="m-0 text-base">{t('use.noSlotsSpent')}</p>;
+  return (
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-1 p-0 text-sm font-semibold text-foreground">{t('use.slots', { n: budget })}</legend>
+      {spent.map(({ level, count }) => {
+        const n = slots[level] ?? 0;
+        return (
+          <div key={level} className="flex items-center justify-between gap-3">
+            <span>
+              {t('sheet.slotLevel', { level: String(level) })} <span className="text-sm text-muted-foreground">{t('use.slotsSpent', { n: count })}</span>
+            </span>
+            <Stepper label={t('sheet.slotLevel', { level: String(level) })} value={n} max={Math.min(count, n + Math.floor(left / level))} onChange={(next) => onSlots({ ...slots, [level]: next })} />
+          </div>
+        );
+      })}
+      <p className="m-0 text-sm text-muted-foreground" role="status">{t('use.slotsLeft', { n: left })}</p>
+    </fieldset>
+  );
+}
+
 function UseFeature({ character, sheet, feature, send, disabled, party, combat, onDone }: Context & { readonly feature: string, readonly onDone: () => void }) {
   const { t, locale } = useI18n();
   const content = useContent();
@@ -104,8 +128,12 @@ function UseFeature({ character, sheet, feature, send, disabled, party, combat, 
   const short = !free && costs.some((c) => usesLeft(character, c.resource) < c.amount);
   const duration = whole(rounds, 1, MAX_ROUNDS, null);
   const effects = facts !== null || withEffect;
+  const recovery = recoveryOf(character, sheet, feature);
+  const [slots, setSlots] = useState<Readonly<Record<number, number>>>({});
+  const chosen = levelsOf(slots);
   const valid =
-    (facts === null || pick !== null) && !blocked && !short && (rounds.trim() === '' || duration !== null) && (!effects || targets.length > 0) && (effects || costs.length > 0);
+    (recovery === null || (chosen > 0 && chosen <= recovery.budget)) &&
+    (facts === null || pick !== null) && !blocked && !short && (rounds === '' || duration !== null) && (!effects || targets.length > 0) && (effects || costs.length > 0);
 
   const act = (): void => {
     send('useFeature', {
@@ -123,6 +151,8 @@ function UseFeature({ character, sheet, feature, send, disabled, party, combat, 
       keep,
       combat,
     });
+    // One command for each slot, so each can be taken back by itself.
+    for (const [level, n] of Object.entries(slots)) for (let i = 0; i < n; i++) send('restoreSlot', { character: character.id, level: Number(level) });
     onDone();
   };
 
@@ -141,12 +171,13 @@ function UseFeature({ character, sheet, feature, send, disabled, party, combat, 
           ))}
         </fieldset>
       )}
+      {recovery && <SlotRecovery recovery={recovery} slots={slots} onSlots={setSlots} />}
       <Costs character={character} costs={costs} />
       {costs.length > 0 && <Switch checked={free} onChange={setFree} label={t('use.free')} />}
       {(full || keep) && <Switch checked={keep} onChange={setKeep} label={t('use.keep')} />}
       {blocked && <Warning>{t('reason.modesFull')}</Warning>}
       {short && <Warning>{t('use.short')}</Warning>}
-      {facts === null && <Switch checked={withEffect} onChange={setWithEffect} label={t('use.effect')} />}
+      {facts === null && recovery === null && <Switch checked={withEffect} onChange={setWithEffect} label={t('use.effect')} />}
       {effects && <EffectFields party={party} targets={targets} onTargets={setTargets} rounds={rounds} onRounds={setRounds} lasts={lasts} onLasts={setLasts} />}
       {text && <RichText text={text} className="text-sm text-muted-foreground" />}
       <Btn variant="primary" className="min-h-14 text-lg" disabled={disabled || !valid} onClick={act}>

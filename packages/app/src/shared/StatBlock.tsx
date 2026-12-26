@@ -72,17 +72,21 @@ function SectionList({ section }: { readonly section: Section }) {
 }
 
 /** Nothing for an id that no pack has as a monster. */
-export function StatBlock({ id }: { readonly id: string }) {
+export function StatBlock({ id, brief = false }: { readonly id: string, /** Only what it can do, for its turn. */ readonly brief?: boolean }) {
   const { t, locale, unit, distance } = useI18n();
   const content = useContent();
   const block = statBlockOf(content, id, { t, locale, unit, distance });
   if (block === null) return null;
   return (
     <article className="stat-block flex flex-col gap-4 text-left">
-      {block.subtitle !== '' && <p className="m-0 text-muted-foreground italic">{block.subtitle}</p>}
-      <Facts lines={block.defences} />
-      <Abilities scores={block.abilities} />
-      <Facts lines={block.traits} />
+      {!brief && block.subtitle !== '' && <p className="m-0 text-muted-foreground italic">{block.subtitle}</p>}
+      {!brief && (
+        <>
+          <Facts lines={block.defences} />
+          <Abilities scores={block.abilities} />
+          <Facts lines={block.traits} />
+        </>
+      )}
       {block.sections.map((section) => (
         <SectionList key={section.id} section={section} />
       ))}

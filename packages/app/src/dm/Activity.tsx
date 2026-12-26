@@ -10,6 +10,8 @@ import { entryText } from '../shared/history-text.ts';
 import { requestText } from '../shared/request-text.ts';
 import { commandLabel, ruleText } from '../shared/outcome.ts';
 import { Badge, Btn, EmptyState, PageHeader, Panel } from '../ui/kit.tsx';
+import { FIELD } from '../ui/field.ts';
+import { Popover } from '../ui/Popover.tsx';
 import type { Run } from './desk.ts';
 
 /** The name of the person whose device signed the command. */
@@ -32,11 +34,11 @@ export function Requests({ state, run }: { readonly state: CampaignState, readon
         <ul className="m-0 flex list-none flex-col gap-3 p-0">
           {pending.map(([key, p]) => {
             const character = typeof p.command.args['character'] === 'string' ? state.characters[p.command.args['character']] : undefined;
-            const asked = requestText(t, content, state, p.command, locale, { open: true, character });
+            const asked = requestText(t, content, state, p.command, locale, { open: true, character, by: authorName(state, p) ?? t('common.unknown') });
             return (
             <li key={key}>
               <Panel className="flex flex-wrap items-center gap-3 p-4">
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 basis-64">
                   <h3 className="m-0 font-serif text-xl font-semibold wrap-break-word">{asked.title ?? commandLabel(t, p.command.type)}</h3>
                   <p className="m-0 mt-1">{asked.detail}</p>
                   {asked.now !== null && <p className="m-0 mt-1 text-sm">{asked.now}</p>}
@@ -50,9 +52,7 @@ export function Requests({ state, run }: { readonly state: CampaignState, readon
                 <Btn variant="success" onClick={() => void run('approve', { command: key })}>
                   <Check className="size-4" aria-hidden /> {t('dm.requests.approve')}
                 </Btn>
-                <Btn variant="outline" onClick={() => void run('deny', { command: key })}>
-                  <X className="size-4" aria-hidden /> {t('dm.requests.deny')}
-                </Btn>
+                <Deny onDeny={(reason) => void run('deny', { command: key, ...(reason !== '' && { reason }) })} />
               </Panel>
             </li>
             );
@@ -60,6 +60,32 @@ export function Requests({ state, run }: { readonly state: CampaignState, readon
         </ul>
       )}
     </div>
+  );
+}
+
+const MAX_REASON = 200;
+
+/** Says no, with a line for the player when there is something to say. */
+function Deny({ onDeny }: { readonly onDeny: (reason: string) => void }) {
+  const { t } = useI18n();
+  const [reason, setReason] = useState('');
+  return (
+    <Popover
+      title={t('dm.requests.denyTitle')}
+      align="end"
+      trigger={({ toggle }) => (
+        <Btn variant="outline" onClick={toggle}>
+          <X className="size-4" aria-hidden /> {t('dm.requests.deny')}
+        </Btn>
+      )}
+    >
+      {(close) => (
+        <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); close(); onDeny(reason.trim()); }}>
+          <input className={FIELD} maxLength={MAX_REASON} aria-label={t('dm.requests.denyWhy')} placeholder={t('dm.requests.denyWhy')} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Btn type="submit" variant="primary">{t('dm.requests.deny')}</Btn>
+        </form>
+      )}
+    </Popover>
   );
 }
 

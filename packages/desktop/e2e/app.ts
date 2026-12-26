@@ -247,6 +247,9 @@ export async function openTargets(page: Page): Promise<void> {
   if (await button.isVisible()) await button.click();
 }
 
+/** Opens the form that adds to the fight. It closes once something is added. */
+export const openAdding = (page: Page): Promise<void> => page.getByRole('button', { name: either('Add to the fight', 'Aggiungi alla battaglia') }).click();
+
 /** A narrow sheet keeps counters, slots and stored values in a tab of their own; a wide one has no such tab. */
 export async function openOverview(window: Page): Promise<void> {
   const tab = window.getByRole('tab', { name: either('Overview', 'Panoramica') });

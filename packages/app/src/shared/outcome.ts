@@ -23,7 +23,8 @@ export interface Names {
 /** The text of a reason; with `names`, a refused target of a command on several is named. */
 export function reasonText(t: Translate, code: string, params?: Readonly<Record<string, string | number>>, names?: Names): string {
   const key = `reason.${code}`;
-  const text = has(key) ? t(key) : t('reason.other', { code });
+  const said = code === 'denied' && typeof params?.['text'] === 'string' ? t('reason.deniedWhy', { text: params['text'] }) : null;
+  const text = said ?? (has(key) ? t(key) : t('reason.other', { code }));
   const who = names === undefined ? undefined : names.characters[String(params?.['character'])]?.name ?? names.combatants[String(params?.['combatant'])]?.name;
   return who === undefined ? text : t('reason.named', { reason: text, name: who });
 }

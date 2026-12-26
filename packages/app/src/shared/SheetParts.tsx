@@ -1,5 +1,5 @@
 // What the tabs of a sheet are made of.
-import { ChevronDown } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { overrideKeys, type Character, type DerivedSheet, type ProficiencyLevel, type SpellcastingSheet } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
@@ -43,6 +43,8 @@ const ABILITY_TILE = 'flex flex-col items-center gap-1 rounded-lg border border-
 const CHECKS = 'm-0 grid list-none grid-cols-1 gap-x-6 p-0 sm:grid-cols-2';
 const CHECK = 'flex min-h-11 items-center gap-2 rounded-none border-0 border-b border-border/60 bg-transparent px-1 text-left font-normal text-foreground hover:bg-secondary';
 
+const NUMBER_LINE = 'flex h-full min-h-12 items-center justify-between gap-2 rounded-lg border border-border bg-sunken px-3 text-left font-normal text-foreground hover:border-primary/60';
+
 export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: SheetContext & { readonly edit: boolean, readonly send?: Send | undefined, readonly disabled?: boolean | undefined }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
@@ -57,6 +59,16 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
             <span className="rounded-md border border-border px-3 text-sm tabular-nums">{sheet.abilities[a].score}</span>
           </Explain>
         ))}
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Explain character={character} sheet={sheet} title={t('sheet.proficiency')} overrideKey="proficiency" send={force} block className={NUMBER_LINE}>
+          <span className="text-sm text-muted-foreground">{t('sheet.proficiency')}</span>
+          <span className="figure-value font-serif text-xl font-semibold tabular-nums">{signed(sheet.proficiencyBonus)}</span>
+        </Explain>
+        <Explain character={character} sheet={sheet} title={t('sheet.passivePerception')} target={{ kind: 'passivePerception' }} overrideKey="passivePerception" send={force} block className={NUMBER_LINE}>
+          <span className="text-sm text-muted-foreground">{t('sheet.passivePerception')}</span>
+          <span className="figure-value font-serif text-xl font-semibold tabular-nums">{sheet.passivePerception}</span>
+        </Explain>
       </div>
       {edit && send && <ScoresEdit character={character} send={send} disabled={disabled} />}
       <Part title={t('sheet.saves')}>
@@ -246,7 +258,7 @@ export function EntryList({ ids, sheet, action, mark }: {
             <div className="flex items-center gap-2">
               {desc ? (
                 <button type="button" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)} className="flex min-h-12 min-w-0 flex-1 flex-wrap items-center gap-2 border-0 bg-transparent px-3 text-left font-medium text-foreground">
-                  <ChevronDown className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open === id && 'rotate-180')} aria-hidden />
+                  <ChevronRight className={cn('size-4 shrink-0 text-muted-foreground transition-transform', open === id && 'rotate-90')} aria-hidden />
                   <span className="flex-1">{name}</span>
                   {badges}
                 </button>

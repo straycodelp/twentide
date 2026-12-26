@@ -63,6 +63,7 @@ export function DeathSaves({ character, sheet, send, disabled }: PlayProps) {
             <Btn variant="outline" disabled={disabled} onClick={() => send('stabilize', { character: character.id })}>
               {t('death.stabilize')}
             </Btn>
+            <span className="w-full text-sm text-muted-foreground">{t('play.rollHint')}</span>
           </div>
         )}
       </div>

@@ -43,7 +43,7 @@ export function toEngineData(kind: string, data: Facts): Facts {
     return rest;
   }
   if (kind === 'spell') {
-    const { attacksAtSlotLevel: _bySlot, attacksAtCharacterLevel: _byLevel, ...rest } = data;
+    const { attacksAtSlotLevel: _bySlot, attacksAtCharacterLevel: _byLevel, hitsAtSlotLevel: _hits, ...rest } = data;
     return rest;
   }
   if (kind === 'reserve') {

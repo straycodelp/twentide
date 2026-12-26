@@ -7,10 +7,10 @@ test('counters: pips for a few, an amount for a pool', async ({ program }) => {
   const pool = page.getByRole('group', { name: /Lay on Hands|Imposizione delle Mani/ }).first();
   await pool.scrollIntoViewIfNeeded();
 
-  // Five points at the first level: pips.
+  // Five points at the first level: pips, expended from the first one on.
   await pool.getByRole('button', { name: /(Lay on Hands|Imposizione delle Mani).* 3:/ }).click();
   await expect(pool).toContainText('3/ 5');
-  await pool.getByRole('button', { name: /(Lay on Hands|Imposizione delle Mani).* 5:/ }).click();
+  await pool.getByRole('button', { name: /(Lay on Hands|Imposizione delle Mani).* 1:/ }).click();
   await expect(pool).toContainText('0/ 5');
 
   // Forced to twenty, it becomes an amount.

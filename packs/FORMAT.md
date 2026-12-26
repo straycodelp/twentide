@@ -148,7 +148,7 @@ lowercase; *proficiency* is `skill:`, `save:`, `weapon:`, `armor:` or `tool:` an
 
 | Kind | `data` |
 |---|---|
-| `spell` | all optional: `level` (0-9), `school` (slug), `classes` (ids), `ritual`, `concentration`, `components` (`V`, `S`, `M`), `attackType` (`ranged`, `melee`), `attacksAtSlotLevel`, `attacksAtCharacterLevel`, `damage`, `dc`, `areaOfEffect`, `healAtSlotLevel` |
+| `spell` | all optional: `level` (0-9), `school` (slug), `classes` (ids), `ritual`, `concentration`, `components` (`V`, `S`, `M`), `attackType` (`ranged`, `melee`), `attacksAtSlotLevel`, `attacksAtCharacterLevel`, `hitsAtSlotLevel`, `damage`, `dc`, `areaOfEffect`, `healAtSlotLevel` |
 | `item` | all optional: `category`, `cost` `{ amount, unit }`, `weight` (pounds), `attunement`, `enhancement` (1 to 3, on a weapon), `copyOf` (id of the plain weapon, on a weapon), `rarity`, `slot`, and one of `gear`, `tool`, `poison`, `vehicle`, `weapon`, `armor` |
 | `class` | [below](#classes): `hitDie`, `primaryAbility`, `startingChoices`, `multiclassing`, `spellcasting?`, `levels` `[{ level, abilityScoreImprovements, features, cantripsKnown?, spellsKnown?, spellSlots?, classSpecific }]` |
 | `subclass` | `levels` `[{ level, features, cantripsKnown?, spellsKnown?, spellSlots? }]`; `spellcasting?` ([below](#spells-from-a-subclass)); `spells` always prepared `[{ classLevel, spell }]`; `expanded`, ids of spells added to the list the class chooses from |
@@ -179,6 +179,7 @@ actions:
 ```
 "damage": [{ "damageType": { "index": "fire" }, "damageAtSlotLevel": { "3": "8d6" } }]     or "damageAtCharacterLevel" for a cantrip
 "attacksAtSlotLevel": { "2": 3, "3": 4 }                                                   or "attacksAtCharacterLevel" for a cantrip: several attacks, `damage` is of each
+"hitsAtSlotLevel": { "1": 3, "2": 4 }                                                      no roll to hit: how many times `damage` strikes
 "dc": { "dcType": { "index": "dex" }, "dcSuccess": "half" }                                or "none", "other"
 "areaOfEffect": { "size": 20, "type": "sphere" }                                           or cube, emanation, line, cone, cylinder
 "healAtSlotLevel": { "1": "2d8 + MOD" }
