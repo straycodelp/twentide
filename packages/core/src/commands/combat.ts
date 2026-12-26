@@ -5,10 +5,11 @@ import type { Args, Handler, HandlerResult } from '../pipeline/types.ts';
 import { sheetOf } from '../rules/check.ts';
 import type { RulesEngine, RulesPacks } from '../rules/types.ts';
 import { encounterOf } from '../state/encounters.ts';
+import { isNpc, revealOf } from '../state/reveal.ts';
 import type { ActiveEffect, CampaignState, Character, CharacterId, Combat, Combatant, CombatantId, Initiative } from '../state/types.ts';
 import { anchor, concentrationEnd, hasEnded } from './active.ts';
 import { characterId, contentId, name, parseArgs } from './args.ts';
-import { encounterId, MAX_MONSTER_COPIES, monsterAc, monsterEntry, monsterMaxHp } from './encounters.ts';
+import { encounterId, entrantReveal, MAX_MONSTER_COPIES, monsterAc, monsterEntry, monsterMaxHp } from './encounters.ts';
 import { awardEffects, awards } from './experience.ts';
 import { experienceLimit, experienceLowest } from './experience-total.ts';
 import { add, done, drop, own, put, refuse, set } from './effects.ts';
@@ -23,11 +24,9 @@ export const combatId = v.pipe(v.string(), v.regex(/^cmb_[A-Za-z0-9_-]{4,40}$/))
 export const combatantId = v.pipe(v.string(), v.regex(/^cbt_[A-Za-z0-9_-]{4,40}$/));
 const initiative = v.pipe(v.number(), v.integer(), v.minValue(-MAX_INITIATIVE), v.maxValue(MAX_INITIATIVE));
 
-const monsterReveal = v.picklist(['hidden', 'name', 'band']);
-
-/** A monster without `reveal` takes the campaign's `monsterReveal`. */
+/** Without `reveal`, a monster or a character marked `npc` takes the campaign's `monsterReveal`; for a character of the party it is not read. */
 const entrant = v.variant('kind', [
-  v.strictObject({ kind: v.literal('character'), id: combatantId, character: characterId }),
+  v.strictObject({ kind: v.literal('character'), id: combatantId, character: characterId, reveal: v.optional(entrantReveal) }),
   v.strictObject({
     kind: v.literal('monster'),
     id: combatantId,
@@ -35,7 +34,7 @@ const entrant = v.variant('kind', [
     monster: v.nullable(contentId),
     ac: monsterAc,
     maxHp: monsterMaxHp,
-    reveal: v.optional(monsterReveal),
+    reveal: v.optional(entrantReveal),
   }),
 ]);
 type Entrant = v.InferOutput<typeof entrant>;
@@ -66,7 +65,7 @@ const initiativeSchema = v.union([
   v.strictObject({ ...onFight, combatant: combatantId, roll: v.strictObject({ bonus: v.optional(v.pipe(v.number(), v.integer(), v.minValue(-MAX_BONUS), v.maxValue(MAX_BONUS))) }) }),
 ]);
 const moveSchema = v.strictObject({ ...onFight, combatant: combatantId, before: v.nullable(combatantId) });
-const revealSchema = v.strictObject({ ...onFight, combatant: combatantId, reveal: monsterReveal });
+const revealSchema = v.strictObject({ ...onFight, combatant: combatantId, reveal: entrantReveal });
 const endSchema = v.strictObject({ ...onFight, concentrations: v.optional(v.pipe(v.array(characterId), v.maxLength(MAX_COMBATANTS))), experience: v.optional(awards) });
 const turnSchema = v.strictObject({ ...onFight, from: v.nullable(combatantId) });
 
@@ -93,10 +92,13 @@ export function placed(order: readonly CombatantId[], combatants: Combat['combat
 
 /** A combatant as stored, from what the command names. */
 function combatantOf(state: CampaignState, packs: RulesPacks, e: Entrant, value: Initiative): Combatant | null {
-  if (e.kind === 'character') return own(state.characters, e.character) ? { kind: 'character', character: e.character, initiative: value } : null;
+  const reveal = e.reveal ?? state.campaign.settings.monsterReveal ?? 'name';
+  if (e.kind === 'character') {
+    const character = own(state.characters, e.character);
+    return character ? { kind: 'character', character: e.character, initiative: value, reveal: isNpc(character) ? reveal : 'name' } : null;
+  }
   const monster = e.monster === null ? null : monsterEntry(packs, e.monster);
   if (e.monster !== null && monster === null) return null;
-  const reveal = e.reveal ?? state.campaign.settings.monsterReveal ?? 'name';
   return { kind: 'monster', monster, name: e.name, initiative: value, ac: e.ac, maxHp: e.maxHp, damage: 0, conditions: {}, reveal };
 }
 
@@ -206,12 +208,13 @@ const setMonster: Handler['resolve'] = (state, args) => {
   return done(...changed('name', a.name), ...changed('ac', a.ac), ...changed('maxHp', a.maxHp), ...cut);
 };
 
+/** Of a monster, or of a character marked `npc`. */
 const revealMonster: Handler['resolve'] = (state, args) => {
   const a = parseArgs(revealSchema, args);
   const combat = fightOf(state, a.combat);
   if (!isFight(combat)) return combat;
   const c = own(combat.combatants, a.combatant);
-  if (c?.kind !== 'monster') return refuse('noCombatant');
+  if (!c || revealOf(state.characters, c) === null) return refuse('noCombatant');
   return c.reveal === a.reveal ? done() : done(set(['combat', 'combatants', a.combatant, 'reveal'], a.reveal, c.reveal));
 };
 

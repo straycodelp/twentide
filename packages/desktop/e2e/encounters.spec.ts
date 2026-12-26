@@ -8,7 +8,7 @@ async function prepare(page: Page, name: string, monster: string): Promise<void>
   await page.getByRole('button', { name: either('New encounter', 'Nuovo incontro') }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel(/Name of the encounter|Nome dell’incontro/).fill(name);
-  await dialog.getByLabel(/Nome del mostro|Monster’s name/).fill(monster);
+  await dialog.getByLabel(/Nome del mostro|Name of the monster/).fill(monster);
   await dialog.getByRole('button', { name: either('Add', 'Aggiungi') }).click();
   await dialog.getByRole('button', { name: /^(Increase|Aumenta)/ }).click();
 }

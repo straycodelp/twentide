@@ -1,7 +1,7 @@
 // The DM's characters as a roster: a row each, with the numbers in columns when there is room for them.
 import { ChevronRight, Sparkle } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { bandOf, experienceOf, levelsDue, lifeOf, type Character, type DerivedSheet } from '@twentide/core';
+import { bandOf, experienceOf, isNpc, levelsDue, lifeOf, type Character, type DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { madeOf } from '../shared/made-of.ts';
 import { usePartName } from '../shared/MadeOf.tsx';
@@ -107,7 +107,7 @@ function Row({ character, sheet, player, experience, onOpen }: RowProps) {
           {classes}
           {experience && ` · ${t('xp.total', { total: experienceOf(character) })}`}
           {/* Who plays it has no room on a narrow list. */}
-          <span className="hidden @xl:inline"> · {player ?? t('party.noPlayer')}</span>
+          <span className="hidden @xl:inline"> · {isNpc(character) ? t('party.npc') : (player ?? t('party.noPlayer'))}</span>
         </span>
       </span>
       <span className="col-start-3 row-span-2 row-start-1 flex flex-col items-end pt-3 @xl:contents">

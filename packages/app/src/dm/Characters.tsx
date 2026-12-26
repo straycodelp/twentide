@@ -1,6 +1,6 @@
 import { ArrowLeft, Users } from 'lucide-react';
 import { useState } from 'react';
-import { characterFile, characterFileName, type CampaignState, type Character, type DmView } from '@twentide/core';
+import { characterFile, characterFileName, isNpc, type CampaignState, type Character, type DmView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { classLine } from '../shared/class-line.ts';
@@ -13,17 +13,24 @@ import { Btn, EmptyState, Overlay, PageHeader, Panel } from '../ui/kit.tsx';
 import { CharacterActions } from './CharacterActions.tsx';
 import type { Run } from './desk.ts';
 import { NewCharacter } from './NewCharacter.tsx';
-import { OwnerSelect } from './OwnerSelect.tsx';
+import { apart } from './npcs.ts';
+import { NPC, OwnerSelect } from './OwnerSelect.tsx';
 import { Roster } from './Roster.tsx';
 
 /** Who plays the character: what the DM manages and a player does not. */
 function Manage({ character, state, run, onArchived }: { readonly character: Character, readonly state: CampaignState, readonly run: Run, readonly onArchived: () => void }) {
   const { t } = useI18n();
+  const give = async (to: string): Promise<void> => {
+    const at = { character: character.id };
+    const person = to === '' || to === NPC ? null : to;
+    if (person !== character.owner && !(await run('assignCharacter', { ...at, person }))) return;
+    if (person === null && character.npc !== (to === NPC)) await run('setNpc', { ...at, npc: to === NPC });
+  };
   return (
     <Panel className="mt-6 flex flex-col gap-3 p-4">
       <label className="m-0">
         {t('dm.chars.owner')}
-        <OwnerSelect state={state} value={character.owner ?? ''} onChange={(id) => void run('assignCharacter', { character: character.id, person: id || null })} />
+        <OwnerSelect state={state} value={isNpc(character) ? NPC : (character.owner ?? '')} onChange={(to) => void give(to)} />
       </label>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 max-w-prose text-sm leading-relaxed text-muted-foreground">{t('dm.chars.exportHint')}</p>
@@ -78,10 +85,12 @@ export function Characters({ view, run, picked, onPick: setPicked }: {
   const everyone = Object.values(view.state.characters).toSorted((a, b) => a.name.localeCompare(b.name, locale));
   const characters = everyone.filter((c) => !c.archived);
   const archived = everyone.filter((c) => c.archived);
+  const { party, npcs } = apart(characters);
   const [creating, setCreating] = useState(false);
   const current = everyone.find((c) => c.id === picked);
   const sheetOf = (c: Character) => view.derived[c.id] ?? derive(c);
   const playerOf = (c: Character): string | null => (c.owner === null ? null : (view.state.members[c.owner]?.name ?? null));
+  const rowsOf = (list: readonly Character[]) => list.map((c) => ({ character: c, sheet: sheetOf(c), player: playerOf(c) }));
   const send = (type: string, args: Record<string, unknown>): void => void run(type, args);
   const experience = view.state.campaign.settings.advancement === 'experience';
 
@@ -119,7 +128,7 @@ export function Characters({ view, run, picked, onPick: setPicked }: {
     <section className="flex flex-col gap-6">
       <PageHeader
         title={t('dm.chars.title')}
-        sub={t('dm.chars.count', { count: characters.length })}
+        sub={t('dm.chars.count', { count: party.length })}
         action={<CharacterActions characters={characters} run={run} experience={experience} onNew={() => setCreating(true)} />}
       />
       <Overlay open={creating} onClose={() => setCreating(false)} title={t('dm.chars.new')}>
@@ -128,7 +137,13 @@ export function Characters({ view, run, picked, onPick: setPicked }: {
       {characters.length === 0 ? (
         <EmptyState icon={<Users className="size-8" />} title={t('dm.chars.empty')} text={t('dm.chars.emptyHint')} />
       ) : (
-        <Roster rows={characters.map((c) => ({ character: c, sheet: sheetOf(c), player: playerOf(c) }))} experience={experience} onOpen={setPicked} />
+        party.length > 0 && <Roster rows={rowsOf(party)} experience={experience} onOpen={setPicked} />
+      )}
+      {npcs.length > 0 && (
+        <section className="npcs flex flex-col gap-2">
+          <h3 className="m-0 font-serif text-2xl font-semibold">{t('dm.chars.npcs')}</h3>
+          <Roster rows={rowsOf(npcs)} experience={experience} onOpen={setPicked} />
+        </section>
       )}
       <Stash stash={view.state.stash} party={characters.map((c) => ({ id: c.id, name: c.name }))} send={send} isDm />
       {archived.length > 0 && <Archived characters={archived} run={run} onOpen={setPicked} />}

@@ -6,7 +6,7 @@ import { ContentSelect } from '../shared/ContentSelect.tsx';
 import { useContent } from '../shared/content-context.ts';
 import { Btn } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
-import { OwnerSelect } from './OwnerSelect.tsx';
+import { NPC, OwnerSelect } from './OwnerSelect.tsx';
 
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 const STANDARD_ARRAY: Readonly<Record<(typeof ABILITIES)[number], number>> = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 };
@@ -35,8 +35,8 @@ export function NewCharacter({ state, run, player = '', onCreated, onClose }: Pr
   const create = async (): Promise<void> => {
     setBusy(true);
     const id = characterId();
-    const made = await run('createCharacter', { id, name: name.trim(), species, background: background || null, abilities, class: cls });
-    if (made && owner) await run('assignCharacter', { character: id, person: owner });
+    const made = await run('createCharacter', { id, name: name.trim(), species, background: background || null, abilities, class: cls, ...(owner === NPC && { npc: true }) });
+    if (made && owner && owner !== NPC) await run('assignCharacter', { character: id, person: owner });
     setBusy(false);
     if (made) {
       onClose();

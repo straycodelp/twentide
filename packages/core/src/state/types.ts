@@ -192,6 +192,8 @@ export interface SpellSection {
 export interface Character {
   readonly id: CharacterId
   readonly owner: PersonId | null
+  /** A character of the story that nobody is to play. Without it, one with no owner is of the party and waits for a player. */
+  readonly npc: boolean
   readonly rev: Readonly<Record<string, Rev>>
   /** Set while the character rests in the archive; absent otherwise. */
   readonly archived?: true
@@ -239,7 +241,13 @@ export type Reveal = 'hidden' | 'name' | 'band' | 'full';
 export type Initiative = number | null;
 
 export type Combatant =
-  | { readonly kind: 'character', readonly character: CharacterId, readonly initiative: Initiative }
+  | {
+      readonly kind: 'character'
+      readonly character: CharacterId
+      readonly initiative: Initiative
+      /** Read for a character marked `npc` alone, with `revealOf`: the others are always seen. */
+      readonly reveal: Reveal
+    }
   | {
       readonly kind: 'monster'
       /** Null for a monster the packs do not hold. */

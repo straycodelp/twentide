@@ -3,10 +3,10 @@ import * as v from 'valibot';
 import type { Handler } from '../pipeline/types.ts';
 import type { RulesPacks } from '../rules/types.ts';
 import { encounterOf } from '../state/encounters.ts';
-import { contentId, name, parseArgs } from './args.ts';
+import { characterId, contentId, name, parseArgs } from './args.ts';
 import { done, drop, own, put, refuse } from './effects.ts';
 
-/** With the characters, they must fit in one fight. */
+/** Monsters and characters of the DM's together: with the party, they must fit in one fight. */
 export const MAX_ENCOUNTER_MONSTERS = 40;
 export const MAX_MONSTER_COPIES = 20;
 
@@ -17,6 +17,9 @@ const monsterNumber = (min: number, max: number) => v.optional(v.nullable(v.pipe
 export const monsterAc = monsterNumber(0, 99);
 export const monsterMaxHp = monsterNumber(1, 100_000);
 
+/** What a command may say of how much the players see. */
+export const entrantReveal = v.picklist(['hidden', 'name', 'band']);
+
 const monsters = v.pipe(
   v.array(v.strictObject({
     name,
@@ -24,11 +27,23 @@ const monsters = v.pipe(
     count: v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(MAX_MONSTER_COPIES)),
     ac: monsterAc,
     maxHp: monsterMaxHp,
-    reveal: v.picklist(['hidden', 'name', 'band']),
+    reveal: entrantReveal,
   })),
-  v.check((list) => list.reduce((sum, m) => sum + m.count, 0) <= MAX_ENCOUNTER_MONSTERS, 'too many monsters'),
+  v.maxLength(MAX_ENCOUNTER_MONSTERS),
 );
-const prepareSchema = v.strictObject({ encounter: encounterId, name, monsters });
+/** Absent in a command of an older build. */
+const characters = v.optional(
+  v.pipe(
+    v.array(v.strictObject({ character: characterId, reveal: entrantReveal })),
+    v.maxLength(MAX_ENCOUNTER_MONSTERS),
+    v.check((list) => new Set(list.map((c) => c.character)).size === list.length, 'a character named twice'),
+  ),
+  [],
+);
+const prepareSchema = v.pipe(
+  v.strictObject({ encounter: encounterId, name, monsters, characters }),
+  v.check((a) => a.monsters.reduce((sum, m) => sum + m.count, a.characters.length) <= MAX_ENCOUNTER_MONSTERS, 'too many for one fight'),
+);
 const removeSchema = v.strictObject({ encounter: encounterId });
 
 /** The live id of a monster entry, or null when the packs hold no such monster. */
@@ -49,8 +64,9 @@ export function encounterHandlers(packs: RulesPacks): Readonly<Record<string, Ha
     const a = parseArgs(prepareSchema, args);
     const resolved = a.monsters.map((m) => ({ ...m, monster: m.monster === null ? null : monsterEntry(packs, m.monster) }));
     if (resolved.some((m, i) => m.monster === null && a.monsters[i]?.monster !== null)) return refuse('unknownContent');
+    if (a.characters.some((c) => own(state.characters, c.character) === undefined)) return refuse('noCharacter');
     const concluded = encounterOf(state, a.encounter)?.concluded;
-    return done(put(['world', a.encounter], { name: a.name, monsters: resolved, ...(concluded ? { concluded } : {}) }, own(state.world, a.encounter)));
+    return done(put(['world', a.encounter], { name: a.name, monsters: resolved, characters: a.characters, ...(concluded ? { concluded } : {}) }, own(state.world, a.encounter)));
   };
 
   return {

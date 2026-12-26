@@ -15,9 +15,9 @@ export interface Moment {
 }
 
 /** What is known of a combatant, also after it left. */
-export type Fighter = { readonly kind: 'character', readonly character: string } | { readonly kind: 'monster', readonly name: string, readonly hidden: boolean };
+export type Fighter = { readonly kind: 'character', readonly character: string, readonly hidden: boolean } | { readonly kind: 'monster', readonly name: string, readonly hidden: boolean };
 
-const fighterOf = (c: Combatant): Fighter => (c.kind === 'character' ? { kind: 'character', character: c.character } : { kind: 'monster', name: c.name, hidden: c.reveal === 'hidden' });
+const fighterOf = (c: Combatant): Fighter => (c.kind === 'character' ? { kind: 'character', character: c.character, hidden: c.reveal === 'hidden' } : { kind: 'monster', name: c.name, hidden: c.reveal === 'hidden' });
 
 export class FightTurns {
   readonly #fighters = new Map<string, Fighter>();
@@ -71,8 +71,8 @@ export class FightTurns {
     if (part === undefined) {
       const c = (value ?? prev) as unknown as Combatant | null;
       if (c) this.#fighters.set(id, fighterOf(c));
-    } else if (known?.kind === 'monster') {
-      if (part === 'name') this.#fighters.set(id, { ...known, name: String(value) });
+    } else if (known) {
+      if (part === 'name' && known.kind === 'monster') this.#fighters.set(id, { ...known, name: String(value) });
       if (part === 'reveal') this.#fighters.set(id, { ...known, hidden: value === 'hidden' });
     }
   }

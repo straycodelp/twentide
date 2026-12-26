@@ -1,11 +1,12 @@
 // A level for several characters at once, usually the whole party at the end of a session: one command, one undo.
 import { useState } from 'react';
 import { TrendingUp } from 'lucide-react';
-import { levelsDue, type Character } from '@twentide/core';
+import { isNpc, levelsDue, type Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { Btn, Overlay } from '../ui/kit.tsx';
 import type { PartyAction } from './CharacterActions.tsx';
+import { apart } from './npcs.ts';
 import type { Run } from './desk.ts';
 
 const MAX_LEVEL = 20;
@@ -17,7 +18,7 @@ export const canLevel = (characters: readonly Character[]): Character[] => chara
 function Choose({ characters, run, onClose, onlyDue }: { readonly characters: readonly Character[], readonly run: Run, readonly onClose: () => void, readonly onlyDue: boolean }) {
   const { t, locale } = useI18n();
   const { nameOf } = useContent();
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set(onlyDue ? characters.filter((c) => levelsDue(c) === 0).map((c) => c.id) : []));
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set(characters.filter((c) => isNpc(c) || (onlyDue && levelsDue(c) === 0)).map((c) => c.id)));
   // A multiclass character names the class, one by one; the others take the class they have.
   const [classes, setClasses] = useState<Readonly<Record<string, string>>>({});
   const [busy, setBusy] = useState(false);
@@ -41,7 +42,7 @@ function Choose({ characters, run, onClose, onlyDue }: { readonly characters: re
                 onChange={(e) => setOff(new Set(e.target.checked ? [...off].filter((x) => x !== c.id) : [...off, c.id]))}
               />
               {c.name}
-              <span className="text-sm text-muted-foreground">{t('sheet.level', { level: totalLevel(c) })}</span>
+              <span className="text-sm text-muted-foreground">{t('sheet.level', { level: totalLevel(c) })}{isNpc(c) && ` · ${t('party.npc')}`}</span>
             </label>
             {c.classes.length > 1 && (
               <select
@@ -75,8 +76,9 @@ function Choose({ characters, run, onClose, onlyDue }: { readonly characters: re
 export function useGainLevels(characters: readonly Character[], run: Run, experience: boolean): PartyAction {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const eligible = canLevel(characters);
-  const due = experience && eligible.some((c) => levelsDue(c) > 0);
+  const { party, npcs } = apart(canLevel(characters));
+  const eligible = [...party, ...npcs];
+  const due = experience && party.some((c) => levelsDue(c) > 0);
   return {
     icon: <TrendingUp className="size-4" aria-hidden />,
     label: t(due ? 'level.partyDue' : 'level.party'),

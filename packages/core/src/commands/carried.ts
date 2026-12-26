@@ -9,7 +9,7 @@ import { concentrationId, durationSchema, effectId, effectSource, integer, lasts
 import { abilities, abilityKey, characterId, contentId, freeText, name } from './args.ts';
 
 /** What belongs to a campaign and stays there: who plays the character, when it was written, whether it is put away. */
-export type CarriedCharacter = Omit<Character, 'owner' | 'rev' | 'archived'>;
+export type CarriedCharacter = Omit<Character, 'owner' | 'npc' | 'rev' | 'archived'>;
 
 /** As long as a character may be as JSON, so that the command that imports it fits in a message. */
 export const MAX_CARRIED_LENGTH = 300_000;
@@ -106,7 +106,7 @@ const madeBy = (inventory: Character['inventory'], of: string): Character['inven
 
 /** The character as it leaves its campaign. */
 export function detach(character: Character): CarriedCharacter {
-  const { owner: _owner, rev: _rev, archived: _archived, ...kept } = character;
+  const { owner: _owner, npc: _npc, rev: _rev, archived: _archived, ...kept } = character;
   return {
     ...kept,
     inventory: madeBy(character.inventory, character.id),
@@ -123,7 +123,9 @@ export function readCarried(value: unknown, sv: number): CarriedCharacter | null
   if (!v.is(characterId, value['id']) || JSON.stringify(value).length > MAX_CARRIED_LENGTH) return null;
   const key = value['id'];
   const { characters } = migrateState({ characters: { [key]: value } } as unknown as CampaignState, sv);
-  const parsed = v.safeParse(carried, characters[key]);
+  // The conversion gives the mark that a file does not carry.
+  const { npc: _npc, ...found } = (characters[key] ?? {}) as Partial<Character>;
+  const parsed = v.safeParse(carried, found);
   return parsed.success ? (parsed.output as CarriedCharacter) : null;
 }
 

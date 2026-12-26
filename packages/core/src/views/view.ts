@@ -3,11 +3,12 @@ import { commandKey } from '../log/command.ts';
 import type { Command } from '../log/types.ts';
 import { cellFor, requestsFor } from '../permissions/matrix.ts';
 import type { DerivedSheet } from '../rules/types.ts';
-import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, Combatant, ItemInstance, PermissionRow, PersonId, Scope, Stash, Visibility } from '../state/types.ts';
+import type { ActiveEffect, CampaignState, Category, Character, CharacterId, Combat, Combatant, CreatureRef, ItemInstance, PermissionRow, PersonId, Scope, Stash, Visibility } from '../state/types.ts';
 import { notesOf } from '../state/journal.ts';
+import { isNpc, isNpcId, revealOf } from '../state/reveal.ts';
 import { keyId } from '../trust/keys.ts';
 import { seenItems } from './seen.ts';
-import type { Band, CharacterSummary, CombatView, HistoryEntry, Life, MonsterView, PendingView, PlayerView, RecentHistory, View, ViewContext, Viewer } from './types.ts';
+import type { Band, CharacterInFight, CharacterSummary, CombatView, HistoryEntry, Life, MonsterView, PendingView, PlayerView, RecentHistory, View, ViewContext, Viewer } from './types.ts';
 
 const CATEGORIES: readonly Category[] = ['play', 'inventory', 'acquire', 'override', 'spells', 'build', 'advance', 'text', 'combat', 'world', 'homebrew'];
 const SCOPES: readonly Scope[] = ['mine', 'others', 'table'];
@@ -38,13 +39,13 @@ function ownRow(state: CampaignState, person: PersonId): PermissionRow {
   ) as PermissionRow;
 }
 
-/** The combatants a player may see: all but hidden monsters. */
-function shownCombatants(combat: Combat | null): ReadonlySet<string> {
+/** The combatants a player may see: all but the hidden ones. */
+function shownCombatants({ combat, characters }: Pick<CampaignState, 'combat' | 'characters'>): ReadonlySet<string> {
   if (!combat) return new Set();
   return new Set(
     combat.order.filter((id) => {
       const c = combat.combatants[id];
-      return c !== undefined && !(c.kind === 'monster' && c.reveal === 'hidden');
+      return c !== undefined && revealOf(characters, c) !== 'hidden';
     }),
   );
 }
@@ -53,7 +54,7 @@ type Listed<T> = Readonly<Record<keyof T, true>>;
 
 /** What a player receives of their own character, item and effect: a new field has to be listed here to compile. */
 const OWN_CHARACTER: Listed<Character> = {
-  id: true, owner: true, rev: true, archived: true, name: true, species: true, background: true, abilities: true, classes: true, choices: true, granted: true,
+  id: true, owner: true, npc: true, rev: true, archived: true, name: true, species: true, background: true, abilities: true, classes: true, choices: true, granted: true,
   spells: true, text: true, arms: true, hp: true, deathSaves: true, hitDice: true, exhaustion: true, conditions: true, slots: true,
   resources: true, concentration: true, inspiration: true, experience: true, experienceLent: true, forms: true, inventory: true, coins: true, effects: true, overrides: true,
 };
@@ -75,15 +76,16 @@ const stashView = ({ inventory, coins: { cp, sp, ep, gp, pp } }: Stash): Stash =
  * An own character as stored, except that an unidentified item shows what it looks like, and a condition's
  * source is removed when it is a combatant the player does not see.
  */
-function ownCharacter(c: Character, shown: ReadonlySet<string>): Character {
+function ownCharacter(c: Character, shown: ReadonlySet<string>, characters: CampaignState['characters']): Character {
+  const unknown = (cause: CreatureRef): boolean => ('combatant' in cause ? !shown.has(cause.combatant) : isNpcId(characters, cause.character));
   const inventory = playerItems(c.inventory);
   const conditions = Object.fromEntries(
     Object.entries(c.conditions).map(([id, cond]) => [id, cond.source === undefined || shown.has(cond.source) ? cond : {}]),
   );
-  // A hidden monster is neither named as the cause of an effect nor as the turn it ends on.
+  // Who is hidden is neither the cause of an effect nor the turn it ends on; an `npc` is never the cause, in a fight or out of it.
   const effects = Object.fromEntries(
     Object.entries(c.effects).map(([id, e]) => {
-      const cause = e.cause && 'combatant' in e.cause && !shown.has(e.cause.combatant) ? null : e.cause;
+      const cause = e.cause && unknown(e.cause) ? null : e.cause;
       const ends = e.ends && e.ends.turn !== null && !shown.has(e.ends.turn) ? { ...e.ends, turn: null } : e.ends;
       return [id, { ...only(e, OWN_EFFECT), cause, ends }];
     }),
@@ -176,20 +178,26 @@ function monsterView(c: Extract<Combatant, { kind: 'monster' }>): MonsterView {
   return { ...banded, hp: { current: left, max: c.maxHp }, ...(c.monster === null ? {} : { entry: c.monster }) };
 }
 
-/** A character nobody plays is the DM's, and no player receives it: in a fight its name alone is said, as a monster's is. */
-function fighterView(c: Extract<Combatant, { kind: 'character' }>, characters: CampaignState['characters']): CombatView['combatants'][string] {
-  const character = Object.hasOwn(characters, c.character) ? characters[c.character] : undefined;
-  return character?.owner === null ? { ...c, name: character.name } : c;
+/** A character nobody plays is the DM's, and no player receives it: in a fight its name is said, and of an `npc` what a monster shows. */
+function fighterView({ kind, character: id, initiative, reveal }: Extract<Combatant, { kind: 'character' }>, characters: CampaignState['characters'], derived: ViewContext['derived']): CharacterInFight {
+  const c = Object.hasOwn(characters, id) ? characters[id] : undefined;
+  const fighter: CharacterInFight = { kind, character: id, initiative };
+  if (c?.owner !== null) return fighter;
+  if (!isNpc(c)) return { ...fighter, name: c.name };
+  const sheet = Object.hasOwn(derived, id) ? derived[id] : undefined;
+  const max = sheet ? sheet.hitPoints.max + c.hp.bonusMax : null;
+  const band = max === null ? undefined : bandOf(max - c.hp.damage, max);
+  return { ...fighter, name: c.name, down: band === 'down', conditions: Object.keys(c.conditions), ...(band !== undefined && reveal !== 'name' && { band }) };
 }
 
-/** Combat as a player sees it: hidden monsters absent, the others by their reveal. */
-function combatView(combat: Combat, characters: CampaignState['characters']): CombatView {
-  const visible = shownCombatants(combat);
+/** Combat as a player sees it: the hidden absent, the others by their reveal. */
+function combatView(combat: Combat, characters: CampaignState['characters'], derived: ViewContext['derived']): CombatView {
+  const visible = shownCombatants({ combat, characters });
   const shown = combat.order.filter((id) => visible.has(id));
   const combatants = Object.fromEntries(
     shown.flatMap((id) => {
       const c = combat.combatants[id];
-      return c ? [[id, c.kind === 'character' ? fighterView(c, characters) : monsterView(c)] as const] : [];
+      return c ? [[id, c.kind === 'character' ? fighterView(c, characters, derived) : monsterView(c)] as const] : [];
     }),
   );
   const turn = combat.turn === null ? null : shown.includes(combat.turn) ? combat.turn : 'hidden';
@@ -256,10 +264,10 @@ function playerView(state: CampaignState, viewer: Viewer, ctx: ViewContext): Pla
     },
     me: { person: viewer.person, role: member?.role ?? 'player', characters: mine.map((c) => c.id) },
     members: Object.fromEntries(Object.entries(state.members).map(([id, m]) => [id, { name: m.name, role: m.role }])),
-    characters: { ...others(state, viewer, ctx), ...Object.fromEntries(mine.map((c) => [c.id, ownCharacter(c, shownCombatants(state.combat))])) },
+    characters: { ...others(state, viewer, ctx), ...Object.fromEntries(mine.map((c) => [c.id, ownCharacter(c, shownCombatants(state), state.characters)])) },
     stash: stashView(state.stash),
     journal: Object.fromEntries(notesOf(state).flatMap(({ id, title, date, text, revealed }) => (revealed ? [[id, { title, date, text }]] : []))),
-    combat: state.combat ? combatView(state.combat, state.characters) : null,
+    combat: state.combat ? combatView(state.combat, state.characters, ctx.derived) : null,
     pending: Object.fromEntries(pending),
     history: ctx.history ?? {},
   };

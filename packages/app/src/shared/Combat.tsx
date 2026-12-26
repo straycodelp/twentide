@@ -28,7 +28,9 @@ export interface Fighter {
   /** Null for a monster. */
   readonly character: CharacterId | null
   readonly arms?: Arms | undefined
-  /** The DM's only: what players see of a monster. */
+  /** The DM's only: a character of the story, hidden and shown as a monster is. */
+  readonly npc?: boolean | undefined
+  /** The DM's only: what players see of a monster or an NPC. */
   readonly reveal?: Reveal | undefined
   /** The viewer may set its initiative and end its turn. */
   readonly mine: boolean
@@ -78,7 +80,7 @@ interface Props {
   readonly onPickAll?: ((combatants: readonly CombatantId[]) => void) | undefined
   /** The DM's: more tools at the end of a row. */
   readonly rowTools?: ((fighter: Fighter) => ReactNode) | undefined
-  /** The DM's: opens a monster's stat block from its name. */
+  /** The DM's: opens from its name a monster's stat block, or what an NPC can do. */
   readonly onRead?: ((combatant: CombatantId) => void) | undefined
   /** The DM's, where the campaign counts experience points: ending the fight then proposes the share of its monsters. */
   readonly removed?: AskRemoved | undefined
@@ -276,7 +278,7 @@ function Row({ f, active, held, grid, props, grip }: { readonly f: Fighter, read
       <InitiativeField key={`${f.id}:${f.initiative ?? ''}`} fight={fight} fighter={f} send={send} disabled={disabled} />
       <span className="flex min-w-0 flex-wrap items-center gap-2 font-medium">
         {f.arms && <Mark arms={f.arms} />}
-        {onRead && f.character === null ? (
+        {onRead && (f.character === null || f.npc) ? (
           <button type="button" className="read inline-flex min-h-11 items-center gap-1.5 border-0 bg-transparent p-0 text-left font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-4" aria-label={t('stat.open', { name: f.name })} onClick={() => onRead(f.id)}>
             {f.name}
             <BookOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden />

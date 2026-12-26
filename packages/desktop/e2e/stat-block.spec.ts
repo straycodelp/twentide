@@ -33,11 +33,11 @@ test('stat block: read it from the add form, the row and the search', async ({ p
   await expect(page.getByRole('dialog').locator('.stat-block')).toBeVisible();
   await program.shot('stat-block-add');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: either('Add the monster', 'Aggiungi il mostro') }).click();
+  await page.getByRole('button', { name: either('Add monster or NPC', 'Aggiungi mostro o PNG') }).click();
   await openAdding(page);
-  await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Ombra');
+  await page.getByLabel(/Nome del mostro|Name of the monster/).fill('Ombra');
   await page.getByRole('checkbox', { name: /From the manual|Dal manuale/ }).uncheck();
-  await page.getByRole('button', { name: either('Add the monster', 'Aggiungi il mostro') }).click();
+  await page.getByRole('button', { name: either('Add monster or NPC', 'Aggiungi mostro o PNG') }).click();
 
   // Its initiative is rolled with the bonus of the manual, not with zero.
   await expect(page.getByRole('spinbutton', { name: /^(Initiative bonus of|Bonus all’iniziativa di) Goblin/ })).toHaveValue('2');

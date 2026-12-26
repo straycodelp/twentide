@@ -169,7 +169,18 @@ const assignCharacter = handler((state, args) => {
   const character = own(state.characters, a.character);
   if (!character) return refuse('noCharacter');
   if (a.person !== null && !own(state.members, a.person)) return refuse('notAMember');
-  return done(set(['characters', a.character, 'owner'], a.person, character.owner));
+  const at = ['characters', a.character];
+  const played = a.person !== null && character.npc ? [set([...at, 'npc'], false, true)] : [];
+  return done(set([...at, 'owner'], a.person, character.owner), ...played);
+});
+
+/** Marks a character as one nobody is to play, or takes the mark back. */
+const setNpc = handler((state, args) => {
+  const a = parseArgs(v.strictObject({ character: characterId, npc: v.boolean() }), args);
+  const character = own(state.characters, a.character);
+  if (!character) return refuse('noCharacter');
+  if (a.npc && character.owner !== null) return refuse('played');
+  return character.npc === a.npc ? done() : done(set(['characters', a.character, 'npc'], a.npc, character.npc));
 });
 
 /** Absent while a character is played, `true` while it rests in the archive: no format of the state changes. */
@@ -218,6 +229,7 @@ export const campaignHandlers: Readonly<Record<string, Handler>> = {
   addMember,
   removeMember,
   assignCharacter,
+  setNpc,
   archiveCharacter,
   restoreCharacter,
 };

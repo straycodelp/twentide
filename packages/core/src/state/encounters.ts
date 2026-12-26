@@ -1,6 +1,6 @@
 // The encounters the DM prepares, kept in the world by id.
 import type { ContentId } from '../rules/types.ts';
-import type { CampaignState, EncounterId, Reveal } from './types.ts';
+import type { CampaignState, CharacterId, EncounterId, Reveal } from './types.ts';
 
 /** Some copies of one monster, as they will enter the fight. */
 export interface EncounterMonster {
@@ -14,10 +14,17 @@ export interface EncounterMonster {
   readonly reveal: Exclude<Reveal, 'full'>
 }
 
+/** A character of the DM's who takes part. By the launch it may be archived, or given to a player. */
+export interface EncounterCharacter {
+  readonly character: CharacterId
+  readonly reveal: Exclude<Reveal, 'full'>
+}
+
 /** What the world keeps under an encounter's id. */
 export interface StoredEncounter {
   readonly name: string
   readonly monsters: readonly EncounterMonster[]
+  readonly characters: readonly EncounterCharacter[]
   /** A fight launched from it has ended; absent until then. */
   readonly concluded?: true
 }

@@ -64,7 +64,7 @@ function Request({ request, state, run, refuse }: {
   const [name, setName] = useState(request.name);
   const [character, setCharacter] = useState('');
   // Those nobody plays; taking one from another player is done in the list of members.
-  const free = Object.values(state.characters).filter((c) => !c.archived && c.owner === null);
+  const free = Object.values(state.characters).filter((c) => !c.archived && c.owner === null && !c.npc);
   // The one picked may have been given to somebody else meanwhile.
   const chosen = free.some((c) => c.id === character) ? character : '';
   const [busy, setBusy] = useState(false);

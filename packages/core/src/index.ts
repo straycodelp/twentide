@@ -75,7 +75,8 @@ export { srdEngine } from './rules/srd-engine.ts';
 export { indexIds, LANGS, PackError, packBytes, packHash, packHashOfBytes, parseAnyPack, parsePack, toEnginePack, toEnginePacks } from './packs/index.ts';
 export type { AnyPack, EnginePack, IdIndex, Lang, PackV1Entry, PackV1, PackErrorCode, Skipped } from './packs/index.ts';
 export * from './state/types.ts';
-export { encounterOf, encountersOf, type Encounter, type EncounterMonster } from './state/encounters.ts';
+export { encounterOf, encountersOf, type Encounter, type EncounterCharacter, type EncounterMonster } from './state/encounters.ts';
+export { isNpc, revealOf } from './state/reveal.ts';
 export { byDay, noteOf, notesOf, type Note, type NoteId, type NoteText, type StoredNote } from './state/journal.ts';
 export { MAX_NAME, MAX_TEXT } from './commands/args.ts';
 export { MAX_ENCOUNTER_MONSTERS, MAX_MONSTER_COPIES } from './commands/encounters.ts';
@@ -134,7 +135,7 @@ export { CHARACTER_FIELDS, type CorrectField, type FieldRepair } from './command
 export { createRulesCheck, createSheetDeriver, sheetOf, toRules } from './rules/check.ts';
 export { EXPERIENCE_BY_LEVEL, experienceFloor, experienceOf, levelsDue, MAX_EXPERIENCE, nextLevelAt } from './rules/experience.ts';
 export { isOverrideKey, overrideKeys, overrideRange, PROFICIENCY_LEVELS, valueOf } from './rules/overrides.ts';
-export type { Band, CharacterSummary, CombatView, CommandResult, DmView, HistoryEntry, HistoryTarget, HistoryTurn, Life, MonsterView, PendingView, PlayerView, PlayerVisibleSettings, View, ViewContext, Viewer } from './views/types.ts';
+export type { Band, CharacterInFight, CharacterSummary, CombatView, CommandResult, DmView, HistoryEntry, HistoryTarget, HistoryTurn, Life, MonsterView, PendingView, PlayerView, PlayerVisibleSettings, View, ViewContext, Viewer } from './views/types.ts';
 export { authorPerson, bandOf, lifeOf, outsideView, view, visibilityNow } from './views/view.ts';
 export { seenState } from './views/seen.ts';
 export { filterReasons, history, historyEntry, NOT_POSSIBLE, resultFor, type ViewHistoryOptions } from './views/history.ts';

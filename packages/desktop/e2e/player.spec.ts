@@ -135,12 +135,12 @@ test('player: sees the band of a monster and when it is down', async ({ program 
   await dm.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
   await dm.waitForSelector('.fight');
   await openAdding(dm);
-  await dm.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
+  await dm.getByLabel(/Nome del mostro|Name of the monster/).fill('Goblin');
   await dm.getByLabel(/^(Armor class|Classe armatura)$/).fill('15');
   await dm.getByLabel(/^(Hit points|Punti ferita)$/).fill('10');
   await dm.getByRole('button', { name: /^(Increase|Aumenta)/ }).first().click();
   await dm.getByLabel(/Players see|I giocatori vedono/).selectOption('band');
-  await dm.getByRole('button', { name: either('Add the monster', 'Aggiungi il mostro') }).click();
+  await dm.getByRole('button', { name: either('Add monster or NPC', 'Aggiungi mostro o PNG') }).click();
   await expect(dm.locator('.fighter', { hasText: /Goblin [12]/ })).toHaveCount(2);
 
   await player.locator('.menu-item', { hasText: /Battaglia|Combat/ }).click();

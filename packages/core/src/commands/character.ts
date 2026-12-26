@@ -67,12 +67,15 @@ const createSchema = v.strictObject({
   abilities,
   class: contentId,
   hp,
+  /** The DM's alone. */
+  npc: v.optional(v.boolean(), false),
 });
 
 function createCharacter(packs: RulesPacks, players: PlayerPacks): Handler['resolve'] {
   return (state, args, dice, by) => {
     const known = knownTo(packs, players, by);
     const a = parseArgs(createSchema, args);
+    if (a.npc && !by.isDm) return refuse('permission');
     if (own(state.characters, a.id)) return refuse('exists');
     const species = known(a.species, 'species');
     const background = a.background === null ? null : known(a.background, 'background');
@@ -86,6 +89,7 @@ function createCharacter(packs: RulesPacks, players: PlayerPacks): Handler['reso
     const character: Character = {
       id: a.id,
       owner: by.isDm ? null : by.person,
+      npc: a.npc,
       rev: {},
       name: a.name,
       species,

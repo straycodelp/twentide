@@ -9,13 +9,13 @@ test('monsters: copies, damage to two at once, and the band', async ({ program }
   await page.waitForSelector('.fight');
 
   await openAdding(page);
-  await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
+  await page.getByLabel(/Nome del mostro|Name of the monster/).fill('Goblin');
   await page.getByLabel(/^(Armor class|Classe armatura)$/).fill('15');
   await page.getByLabel(/^(Hit points|Punti ferita)$/).fill('10');
   await page.getByRole('button', { name: /^(Increase|Aumenta)/ }).first().click();
   await page.getByRole('button', { name: /^(Increase|Aumenta)/ }).first().click();
   await page.getByLabel(/Players see|I giocatori vedono/).selectOption('band');
-  await page.getByRole('button', { name: either('Add the monster', 'Aggiungi il mostro') }).click();
+  await page.getByRole('button', { name: either('Add monster or NPC', 'Aggiungi mostro o PNG') }).click();
   await expect(page.locator('.fighter', { hasText: /Goblin [123]/ })).toHaveCount(3);
   await expect(page.locator('.fighter', { hasText: 'Goblin 1' })).toContainText(/AC 15|CA 15/);
   await program.shot('monsters-added');

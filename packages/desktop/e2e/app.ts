@@ -255,3 +255,10 @@ export async function openOverview(window: Page): Promise<void> {
   const tab = window.getByRole('tab', { name: either('Overview', 'Panoramica') });
   if ((await tab.count()) > 0) await tab.click();
 }
+
+/** An action on all the characters: on a phone they are in a menu. */
+export async function partyAction(page: Page, name: RegExp): Promise<void> {
+  const more = page.getByRole('button', { name: either('More for the characters', 'Altro per i personaggi') });
+  if (await more.isVisible()) await more.click();
+  await page.getByRole('button', { name }).click();
+}

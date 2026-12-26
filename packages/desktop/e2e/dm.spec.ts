@@ -19,8 +19,8 @@ test('fight: roll initiative, then pass the turn', async ({ program }) => {
 
   await page.getByRole('button', { name: /Roll initiative for|Tira l’iniziativa di/ }).first().click();
   await openAdding(page);
-  await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
-  await page.getByRole('button', { name: /Aggiungi il mostro|Add the monster/ }).click();
+  await page.getByLabel(/Nome del mostro|Name of the monster/).fill('Goblin');
+  await page.getByRole('button', { name: /Aggiungi mostro|Add monster/ }).click();
   await expect(page.locator('.fighter')).toHaveCount(2);
   await program.shot('fight-order');
 
@@ -60,8 +60,8 @@ test('fight: roll initiative, then pass the turn', async ({ program }) => {
   await page.getByRole('button', { name: either('Undo', 'Annulla') }).click();
   await expect(rows).toHaveCount(2);
   await openAdding(page);
-  await page.getByLabel(/Nome del mostro|Monster’s name/).fill('Goblin');
-  await page.getByRole('button', { name: /Aggiungi il mostro|Add the monster/ }).click();
+  await page.getByLabel(/Nome del mostro|Name of the monster/).fill('Goblin');
+  await page.getByRole('button', { name: /Aggiungi mostro|Add monster/ }).click();
   await expect(rows).toHaveCount(3);
 
   await page.getByRole('button', { name: /Inizia il round 1|Begin round 1/ }).click();

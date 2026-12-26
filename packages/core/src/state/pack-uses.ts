@@ -23,7 +23,7 @@ function idsIn(value: unknown): string[] {
  * The ids a character uses. Free text is not content. Counters, and the choices of an entry the character may no longer
  * hold, do nothing without their entry, which is counted where it is held.
  */
-export function contentIdsOf(character: Omit<Character, 'owner' | 'rev' | 'archived'> & Partial<Pick<Character, 'rev'>>): string[] {
+export function contentIdsOf(character: Omit<Character, 'owner' | 'npc' | 'rev' | 'archived'> & Partial<Pick<Character, 'rev'>>): string[] {
   const { rev: _rev, text: _text, name: _name, resources: _resources, choices, ...held } = character;
   return [...idsIn(held), ...idsIn(Object.values(choices))];
 }

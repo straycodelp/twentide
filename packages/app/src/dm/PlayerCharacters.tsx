@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { useState } from 'react';
-import type { CampaignState } from '@twentide/core';
+import { isNpc, type CampaignState } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { Badge, Btn, IconBtn, Overlay } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
@@ -10,7 +10,7 @@ import { NewCharacter } from './NewCharacter.tsx';
 export function PlayerCharacters({ person, name, state, run }: { readonly person: string, readonly name: string, readonly state: CampaignState, readonly run: Run }) {
   const { t } = useI18n();
   const [creating, setCreating] = useState(false);
-  const characters = Object.values(state.characters).filter((c) => !c.archived);
+  const characters = Object.values(state.characters).filter((c) => !c.archived && !isNpc(c));
   const theirs = characters.filter((c) => c.owner === person);
   const others = characters.filter((c) => c.owner !== person);
   const assign = (character: string, to: string | null): void => void run('assignCharacter', { character, person: to });

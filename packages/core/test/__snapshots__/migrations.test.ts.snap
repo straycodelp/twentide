@@ -49,6 +49,7 @@ exports[`a change of shape needs a new format > a new character and a new campai
     ".inspiration",
     ".inventory",
     ".name",
+    ".npc",
     ".overrides",
     ".owner",
     ".resources",
@@ -61,7 +62,7 @@ exports[`a change of shape needs a new format > a new character and a new campai
     ".text.backstory",
     ".text.notes",
   ],
-  "format": 6,
+  "format": 7,
   "playerView": [
     ".at",
     ".campaign.id",

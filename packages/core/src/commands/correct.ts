@@ -56,6 +56,7 @@ export type FieldRepair = { readonly correct: CorrectField } | { readonly by: re
 export const CHARACTER_FIELDS = {
   id: { not: "the record's key: a character with another id is another character" },
   owner: { by: ['assignCharacter'] },
+  npc: { by: ['setNpc', 'assignCharacter'] },
   archived: { by: ['archiveCharacter', 'restoreCharacter'] },
   rev: { not: 'kept by the table for each write, never by a person' },
   name: { by: ['setText'] },

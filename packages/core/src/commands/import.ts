@@ -44,7 +44,7 @@ function importCharacter(packs: RulesPacks, players: PlayerPacks): Handler['reso
     if (placed(read).some(([id, kind]) => known(id, kind) === null)) return refuse('badFile');
     if (Object.keys(read.granted).some((id) => GRANTED_KINDS.every((kind) => known(id, kind) === null))) return refuse('badFile');
     if (read.classes.some((cl) => cl.hpRolls.some((roll) => roll > (packs.hitDie(cl.class) ?? 0)))) return refuse('invalidHp');
-    const character: Character = { ...renamed(read, a.id, by.person), owner: by.isDm ? null : by.person, rev: {} };
+    const character: Character = { ...renamed(read, a.id, by.person), owner: by.isDm ? null : by.person, npc: false, rev: {} };
     return done(put(['characters', a.id], character, undefined));
   };
 }

@@ -139,7 +139,7 @@ const monster = (name: string, slug: string | null, count = 1, reveal: Encounter
   name, monster: slug === null ? null : ref('monster', slug), count, reveal, ...((slug !== null && NUMBERS[slug]) || { ac: null, maxHp: null }),
 });
 
-type Prepared = Omit<Encounter, 'id' | 'concluded'>;
+type Prepared = Omit<Encounter, 'id' | 'characters' | 'concluded'>;
 
 /** The first is fought and concluded, the second is the fight now on, the others wait. */
 const ENCOUNTERS = {

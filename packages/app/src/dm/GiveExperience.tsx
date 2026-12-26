@@ -1,10 +1,11 @@
 // Experience points for several characters at once: one amount for all, and a different one for whoever needs it.
 import { useState } from 'react';
 import { Award } from 'lucide-react';
-import { MAX_EXPERIENCE, type Character } from '@twentide/core';
+import { isNpc, MAX_EXPERIENCE, type Character } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { Btn, Overlay } from '../ui/kit.tsx';
 import type { PartyAction } from './CharacterActions.tsx';
+import { apart } from './npcs.ts';
 import type { Run } from './desk.ts';
 import { FIELD } from '../ui/field.ts';
 
@@ -21,7 +22,7 @@ function Choose({ characters, run, onClose }: { readonly characters: readonly Ch
   const [all, setAll] = useState('');
   // What was typed for one character; empty falls back to the amount for all.
   const [single, setSingle] = useState<Readonly<Record<string, string>>>({});
-  const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const [off, setOff] = useState<ReadonlySet<string>>(new Set(characters.filter(isNpc).map((c) => c.id)));
   const [busy, setBusy] = useState(false);
   const targets = characters.flatMap((c) => {
     const amount = amountOf(single[c.id] ?? '') ?? amountOf(all);
@@ -50,6 +51,7 @@ function Choose({ characters, run, onClose }: { readonly characters: readonly Ch
                 onChange={(e) => setOff(new Set(e.target.checked ? [...off].filter((x) => x !== c.id) : [...off, c.id]))}
               />
               {c.name}
+              {isNpc(c) && <span className="text-sm text-muted-foreground">{t('party.npc')}</span>}
             </label>
             <input
               type="number"
@@ -80,7 +82,8 @@ function Choose({ characters, run, onClose }: { readonly characters: readonly Ch
 export function useGiveExperience(characters: readonly Character[], run: Run): PartyAction {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  const active = characters.filter((c) => !c.archived);
+  const { party, npcs } = apart(characters.filter((c) => !c.archived));
+  const active = [...party, ...npcs];
   return {
     icon: <Award className="size-4" aria-hidden />,
     label: t('xp.give'),

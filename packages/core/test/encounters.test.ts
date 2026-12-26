@@ -34,7 +34,7 @@ describe('encounters', () => {
     const s = prepared();
     expect(encountersOf(s.state).map((e) => [e.id, e.name, e.monsters.length])).toEqual([[CHAPEL, 'SECRET chapel', 0], [MILL, 'SECRET mill', 2]]);
     s.dm('prepareEncounter', { encounter: MILL, name: 'Mill', monsters: [goblins(5)] });
-    expect(encountersOf(s.state).find((e) => e.id === MILL)).toEqual({ id: MILL, name: 'Mill', monsters: [{ ...goblins(5), ac: null, maxHp: null }] });
+    expect(encountersOf(s.state).find((e) => e.id === MILL)).toEqual({ id: MILL, name: 'Mill', monsters: [{ ...goblins(5), ac: null, maxHp: null }], characters: [] });
   });
 
   it('keep the armor class and hit points the DM typed, and refuse what cannot be', () => {
@@ -90,7 +90,7 @@ describe('encounters', () => {
 
     s.dm('endCombat', { combat: FIGHT });
     s.dm('prepareEncounter', { encounter: MILL, name: 'Mill', monsters: [] });
-    expect(mill()).toEqual({ id: MILL, name: 'Mill', monsters: [], concluded: true });
+    expect(mill()).toEqual({ id: MILL, name: 'Mill', monsters: [], characters: [], concluded: true });
     expect(launch(s, MILL, 'cmb_fight002').status).toBe('accepted');
     expect(s.dm('endCombat', { combat: 'cmb_fight002' }).status).toBe('accepted');
     expect(s.dm('removeEncounter', { encounter: MILL }).status).toBe('accepted');

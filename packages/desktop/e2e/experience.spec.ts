@@ -1,13 +1,5 @@
 // Experience points: the setting, points given to the party, a level that falls due, and the share of a fight.
-import type { Page } from '@playwright/test';
-import { campaignWithCharacter, either, expect, openPlayer, openSection, test, deskState, deskSubmit } from './app.ts';
-
-/** On a phone these actions are in a menu. */
-async function partyAction(page: Page, name: RegExp): Promise<void> {
-  const more = page.getByRole('button', { name: either('More for the characters', 'Altro per i personaggi') });
-  if (await more.isVisible()) await more.click();
-  await page.getByRole('button', { name }).click();
-}
+import { campaignWithCharacter, either, expect, openAdding, openPlayer, openSection, partyAction, test, deskState, deskSubmit } from './app.ts';
 
 test('experience: the setting, points for the party, the level due, and the sheet', async ({ program }) => {
   await campaignWithCharacter(program);
@@ -46,10 +38,11 @@ test('experience: a fight shares the defeated monsters, one taken out included, 
   await openSection(page, /Battaglia|Combat/);
   await page.getByRole('button', { name: /Inizia il combattimento|Start the fight/ }).click();
   await page.waitForSelector('.fight');
+  await openAdding(page);
   await page.getByLabel(either('From the manual', 'Dal manuale')).check();
   await page.getByLabel(/Search monsters|Cerca/).first().fill('goblin');
   await page.getByRole('combobox').first().selectOption({ label: 'Goblin Boss' });
-  await page.getByRole('button', { name: either('Add the monster', 'Aggiungi il mostro') }).click();
+  await page.getByRole('button', { name: either('Add monster or NPC', 'Aggiungi mostro o PNG') }).click();
   await expect(page.locator('.fight')).toContainText('Goblin Boss');
   // Two more, down: one is then taken out of the order.
   const combat = (await deskState(page)).combat.id;

@@ -67,11 +67,11 @@ function Numbers({ combat, id, monster, run, close }: { readonly combat: Combat,
 
 const REVEALS: readonly MonsterRevealSetting[] = ['hidden', 'name', 'band'];
 
-/** What players see of the monster; it takes effect at once. */
-function Reveal({ combat, id, monster, run }: { readonly combat: Combat, readonly id: CombatantId, readonly monster: Monster, readonly run: Run }) {
+/** What players see of a combatant; it takes effect at once. `bandless`: its hit points are not known. */
+export function Reveal({ combat, id, reveal, bandless, run }: { readonly combat: Combat, readonly id: CombatantId, readonly reveal: Combatant['reveal'], readonly bandless: boolean, readonly run: Run }) {
   const { t } = useI18n();
   // 'full' has no choice here yet: a monster set to it shows as the band until it does.
-  const shown = monster.reveal === 'full' ? 'band' : monster.reveal;
+  const shown = reveal === 'full' ? 'band' : reveal;
   return (
     <label className={LABEL}>
       {t('fight.reveal')}
@@ -82,7 +82,7 @@ function Reveal({ combat, id, monster, run }: { readonly combat: Combat, readonl
           </option>
         ))}
       </select>
-      {shown === 'band' && monster.maxHp === null && <span className="text-pending">{t('fight.bandNeedsHp')}</span>}
+      {shown === 'band' && bandless && <span className="text-pending">{t('fight.bandNeedsHp')}</span>}
     </label>
   );
 }
@@ -143,7 +143,7 @@ export function MonsterEdit({ combat, id, run }: { readonly combat: Combat, read
       {(close) => (
         <div className="flex flex-col gap-4">
           <Numbers key={`${monster.name}:${monster.ac}:${monster.maxHp}`} combat={combat} id={id} monster={monster} run={run} close={close} />
-          <Reveal combat={combat} id={id} monster={monster} run={run} />
+          <Reveal combat={combat} id={id} reveal={monster.reveal} bandless={monster.maxHp === null} run={run} />
           <Conditions combat={combat} id={id} monster={monster} run={run} />
         </div>
       )}

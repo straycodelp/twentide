@@ -77,6 +77,20 @@ export type Life = 'dying' | 'stable' | 'dead';
 export type Band = 'unhurt' | 'hurt' | 'bloodied' | 'down';
 
 /**
+ * A character in a fight. One nobody plays carries its `name`, since players receive nothing else of it; one marked `npc`
+ * also what a monster shows.
+ */
+export interface CharacterInFight {
+  readonly kind: 'character'
+  readonly character: CharacterId
+  readonly initiative: Initiative
+  readonly name?: string
+  readonly down?: boolean
+  readonly conditions?: readonly ContentId[]
+  readonly band?: Band
+}
+
+/**
  * A monster from `name` up: its name, initiative, conditions (ids alone) and whether it is down. `band` from `band` up,
  * when its hit points are known; `hp` and `entry` with `full`.
  */
@@ -97,7 +111,7 @@ export interface CombatView {
   readonly round: number
   readonly turn: CombatantId | 'hidden' | null
   readonly order: readonly CombatantId[]
-  readonly combatants: Readonly<Record<CombatantId, { readonly kind: 'character', readonly character: CharacterId, readonly initiative: Initiative, readonly name?: string } | MonsterView>>
+  readonly combatants: Readonly<Record<CombatantId, CharacterInFight | MonsterView>>
   readonly timers: Readonly<Record<TimerId, Timer>>
 }
 

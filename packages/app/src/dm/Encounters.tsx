@@ -1,37 +1,41 @@
 // The fights the DM prepares. Launching one puts it into combat, where there is one at a time.
 import { useState } from 'react';
 import { Map as MapIcon, Pencil, Plus, Rocket } from 'lucide-react';
-import { encountersOf, type DmView, type Encounter } from '@twentide/core';
+import { encountersOf, type CampaignState, type DmView, type Encounter } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { Badge, Btn, EmptyState, Overlay, PageHeader, Panel, Warning } from '../ui/kit.tsx';
 import type { Run } from './desk.ts';
 import { EncounterForm } from './EncounterForm.tsx';
+import { enteringOf } from './npcs.ts';
 import { launchArgs } from './launch.ts';
 import { PickCharacters, usePickedCharacters } from './PickCharacters.tsx';
 
 function Launch({ view, encounter, run, onLaunched }: { readonly view: DmView, readonly encounter: Encounter, readonly run: Run, readonly onLaunched: () => void }) {
   const { t } = useI18n();
-  const choice = usePickedCharacters(view);
+  const { ready, out } = enteringOf(view.state.characters, encounter);
+  const choice = usePickedCharacters(view, ready.map((c) => c.character));
   const [busy, setBusy] = useState(false);
   const launch = async (): Promise<void> => {
     setBusy(true);
-    const started = await run('startCombat', launchArgs(encounter, choice.picked));
+    const started = await run('startCombat', launchArgs(encounter, choice.picked, view.state.characters));
     setBusy(false);
     if (started) onLaunched();
   };
   return (
     <div className="flex flex-col gap-4">
       <PickCharacters {...choice} />
-      <Btn variant="primary" className="self-end" disabled={busy || choice.picked.length + encounter.monsters.length === 0} onClick={() => void launch()}>
+      {out.length > 0 && <Warning>{t('enc.staysOut', { names: out.join(', ') })}</Warning>}
+      <Btn variant="primary" className="self-end" disabled={busy || choice.picked.length + ready.length + encounter.monsters.length === 0} onClick={() => void launch()}>
         <Rocket className="size-4" aria-hidden /> {t('enc.launch')}
       </Btn>
     </div>
   );
 }
 
-function Card({ encounter, live, busy, run, onEdit, onLaunch, onFight }: {
+function Card({ encounter, characters, live, busy, run, onEdit, onLaunch, onFight }: {
   readonly encounter: Encounter
+  readonly characters: CampaignState['characters']
   /** It is the fight now in combat. */
   readonly live: boolean
   /** Some fight is on. */
@@ -48,7 +52,7 @@ function Card({ encounter, live, busy, run, onEdit, onLaunch, onFight }: {
         <h3 className="m-0 min-w-0 font-serif text-2xl font-semibold wrap-break-word">{encounter.name}</h3>
         {live ? <Badge tone="success">{t('enc.live')}</Badge> : encounter.concluded && <Badge>{t('enc.concluded')}</Badge>}
       </div>
-      {encounter.monsters.length === 0 ? (
+      {encounter.monsters.length + encounter.characters.length === 0 ? (
         <p className="m-0 text-muted-foreground">{t('enc.noMonsters')}</p>
       ) : (
         <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
@@ -57,6 +61,14 @@ function Card({ encounter, live, busy, run, onEdit, onLaunch, onFight }: {
               <Badge tone={m.reveal === 'hidden' ? 'pending' : 'neutral'}>
                 {m.count > 1 ? `${m.count} × ${m.name}` : m.name}
                 {m.reveal === 'hidden' && ` (${t('fight.hidden')})`}
+              </Badge>
+            </li>
+          ))}
+          {encounter.characters.map((c) => (
+            <li key={c.character}>
+              <Badge tone={c.reveal === 'hidden' ? 'pending' : 'neutral'}>
+                {characters[c.character]?.name ?? '?'}
+                {c.reveal === 'hidden' && ` (${t('fight.hidden')})`}
               </Badge>
             </li>
           ))}
@@ -102,12 +114,12 @@ export function Encounters({ view, run, onFight }: { readonly view: DmView, read
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {encounters.map((e) => (
-            <Card key={e.id} encounter={e} live={combat?.encounter === e.id} busy={combat !== null} run={run} onEdit={() => setEditing(e)} onLaunch={() => setLaunching(e)} onFight={onFight} />
+            <Card key={e.id} encounter={e} characters={view.state.characters} live={combat?.encounter === e.id} busy={combat !== null} run={run} onEdit={() => setEditing(e)} onLaunch={() => setLaunching(e)} onFight={onFight} />
           ))}
         </div>
       )}
       <Overlay open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? t('enc.new') : t('enc.edit')}>
-        {editing && <EncounterForm encounter={editing === 'new' ? null : editing} run={run} onDone={() => setEditing(null)} />}
+        {editing && <EncounterForm view={view} encounter={editing === 'new' ? null : editing} run={run} onDone={() => setEditing(null)} />}
       </Overlay>
       <Overlay open={launching !== null} onClose={() => setLaunching(null)} title={launching?.name ?? ''}>
         {launching && <Launch view={view} encounter={launching} run={run} onLaunched={onFight} />}

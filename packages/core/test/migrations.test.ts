@@ -84,8 +84,8 @@ describe('state formats', () => {
     const encounter = { name: 'Mill', monsters: [{ name: 'Goblin', monster: null, count: 2, reveal: 'hidden' }] };
     const old = { ...emptyState('cmp_1'), combat, world: { enc_mill0001: encounter, note_1: 'a note', list: [1] } } as unknown as Parameters<typeof migrateState>[0];
     const now = migrateState(old, 3);
-    expect(now.combat?.combatants).toEqual({ cbt_g: { ...goblin, ac: null, maxHp: null }, cbt_h: hero });
-    expect(now.world).toEqual({ enc_mill0001: { name: 'Mill', monsters: [{ ...encounter.monsters[0], ac: null, maxHp: null }] }, note_1: 'a note', list: [1] });
+    expect(now.combat?.combatants).toEqual({ cbt_g: { ...goblin, ac: null, maxHp: null }, cbt_h: { ...hero, reveal: 'name' } });
+    expect(now.world).toEqual({ enc_mill0001: { name: 'Mill', monsters: [{ ...encounter.monsters[0], ac: null, maxHp: null }], characters: [] }, note_1: 'a note', list: [1] });
     expect(migrateState({ ...old, combat: null }, 3).combat).toBeNull();
   });
 
@@ -96,7 +96,23 @@ describe('state formats', () => {
     expect(now['chr_a']).toMatchObject({ experience: 2700, experienceLent: { 2: 300, 3: 600, 4: 1800 } });
     expect(now['chr_b']).toMatchObject({ experience: 2700, experienceLent: { 4: 1700 } });
     expect(now['chr_c']).toMatchObject({ experience: 1000, experienceLent: {} });
-    expect(now['chr_d']).toEqual({ name: 'part', experience: 0, experienceLent: {} });
+    expect(now['chr_d']).toEqual({ name: 'part', experience: 0, experienceLent: {}, npc: false });
+  });
+
+  it('in format 6 nobody was marked as a character nobody plays, and everyone in a fight was seen', () => {
+    const fighter = { kind: 'character', character: 'chr_a', initiative: 15 };
+    const goblin = { kind: 'monster', name: 'Goblin', reveal: 'hidden' };
+    const old = {
+      ...emptyState('cmp_1'),
+      characters: { chr_a: { name: 'A', owner: null } },
+      combat: { id: 'cmb_1', combatants: { cbt_a: fighter, cbt_g: goblin } },
+      world: { enc_mill0001: { name: 'Mill', monsters: [] }, note_1: 'a note' },
+    } as unknown as Parameters<typeof migrateState>[0];
+    const now = migrateState(old, 6);
+    expect(now.characters).toEqual({ chr_a: { name: 'A', owner: null, npc: false } });
+    expect(now.combat).toEqual({ id: 'cmb_1', combatants: { cbt_a: { ...fighter, reveal: 'name' }, cbt_g: goblin } });
+    expect(now.world).toEqual({ enc_mill0001: { name: 'Mill', monsters: [], characters: [] }, note_1: 'a note' });
+    expect(migrateState({ characters: {} } as unknown as Parameters<typeof migrateState>[0], 6)).toEqual({ characters: {} });
   });
 
   it('does not modify the state it converts', () => {

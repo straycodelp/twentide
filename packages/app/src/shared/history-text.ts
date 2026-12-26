@@ -59,7 +59,7 @@ function memberOf({ members = {}, devices = {} }: Known, { person, device }: Rea
 export function about(t: Translate, content: Content, known: Known, args: Readonly<Record<string, unknown>>, locale: 'en' | 'it'): string {
   // An import carries the whole character, under no id of this campaign.
   const carried = args['character'] as { readonly name?: unknown } | string | null | undefined;
-  const character = typeof carried === 'string' ? known.characters[carried]?.name : typeof carried?.name === 'string' ? carried.name : undefined;
+  const character = typeof carried === 'string' ? characterName(known, carried) : typeof carried?.name === 'string' ? carried.name : undefined;
   const item = itemOf(content, known, args, locale);
   const holder = (id: unknown): string => (id === STASH ? t('stash.name') : (known.characters[String(id)]?.name ?? '?'));
   const hands = typeof args['from'] === 'string' && typeof args['to'] === 'string' ? `${holder(args['from'])} → ${holder(args['to'])}` : undefined;
@@ -86,10 +86,16 @@ function targetsText(known: Known, targets: readonly HistoryTarget[] | undefined
   if (targets === undefined) return undefined;
   return targets
     .map(({ target, amount, name: named }) => {
-      const name = 'character' in target ? known.characters[target.character]?.name : (combatantName(known, target.combatant) ?? named);
+      const name = 'character' in target ? characterName(known, target.character) : (combatantName(known, target.combatant) ?? named);
       return `${name ?? '?'}: ${amount}`;
     })
     .join(', ');
+}
+
+/** One nobody plays reaches a player in the fight alone. */
+function characterName(known: Known, id: string): string | undefined {
+  const inFight = Object.values(known.combat?.combatants ?? {}).find((c) => c.kind === 'character' && c.character === id);
+  return known.characters[id]?.name ?? inFight?.name;
 }
 
 function combatantName(known: Known, combatant: string): string | undefined {
@@ -100,7 +106,7 @@ function combatantName(known: Known, combatant: string): string | undefined {
 /** The creatures a group's event names: `character`, `character2`, `combatant`... */
 function creatures(known: Known, summary: HistoryEntry['summary']): string | undefined {
   const names = Object.entries(summary).flatMap(([key, id]) => {
-    if (/^character\d+$/.test(key)) return [known.characters[id]?.name ?? '?'];
+    if (/^character\d+$/.test(key)) return [characterName(known, String(id)) ?? '?'];
     return /^combatant\d*$/.test(key) ? [combatantName(known, String(id)) ?? (typeof summary['named'] === 'string' ? summary['named'] : '?')] : [];
   });
   return names.length > 0 ? names.join(', ') : undefined;

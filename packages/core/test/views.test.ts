@@ -87,6 +87,7 @@ function character(id: string, owner: string | null, secret: string): Character 
   return {
     id,
     owner,
+    npc: false,
     rev: {},
     name: `name-${id}`,
     species: 'srd52:species/human',
@@ -236,7 +237,7 @@ describe("a player's view", () => {
   it('names in a fight a character nobody plays, and sends nothing else of it', () => {
     const state = campaign();
     const fighter = (id: string) => ({ kind: 'character' as const, character: id, initiative: 10 });
-    const fight = { ...combat(), order: ['cmb_free', 'cmb_bob'], turn: 'cmb_free', combatants: { cmb_free: fighter('chr_free'), cmb_bob: fighter('chr_bob') } };
+    const fight = { ...combat(), order: ['cmb_free', 'cmb_bob'], turn: 'cmb_free', combatants: { cmb_free: { ...fighter('chr_free'), reveal: 'name' as const }, cmb_bob: { ...fighter('chr_bob'), reveal: 'name' as const } } };
     const none = { ...state.campaign.settings, visibility: { during: 'none' as const, outside: 'none' as const } };
     for (const settings of [state.campaign.settings, none]) {
       const v = playerView({ ...state, campaign: { ...state.campaign, settings }, combat: fight });

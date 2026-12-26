@@ -265,7 +265,9 @@ function fightOf(view: PlayerView, derive: (character: Character) => DerivedShee
     if (c.kind === 'monster') return [{ id, name: c.name, initiative: c.initiative, character: null, mine: false, band: c.band, down: c.down, conditions: c.conditions }];
     const known = view.characters[c.character];
     const vitals = known && (isWhole(known) ? characterVitals(known, derive(known)) : summaryVitals(known));
-    return [{ id, name: known?.name ?? c.name ?? '?', arms: known?.arms, initiative: c.initiative, character: c.character, mine: view.me.characters.includes(c.character), ...vitals }];
+    // Of a character nobody plays, what the fight says of it, as of a monster.
+    const seen = known ? {} : { band: c.band, down: c.down, conditions: c.conditions };
+    return [{ id, name: known?.name ?? c.name ?? '?', arms: known?.arms, initiative: c.initiative, character: c.character, mine: view.me.characters.includes(c.character), ...seen, ...vitals }];
   });
   return { id: combat.id, round: combat.round, turn: combat.turn, fighters };
 }

@@ -32,7 +32,7 @@ function useAward(fight: Fight, removed: AskRemoved | undefined) {
   const [typed, setTyped] = useState<string | null>(null);
   const [giving, setGiving] = useState(false);
   const asked = useRef(0);
-  const characters = [...new Set(fight.fighters.flatMap((f) => (f.character === null ? [] : [f.character])))];
+  const characters = [...new Set(fight.fighters.flatMap((f) => (f.character === null || f.npc ? [] : [f.character])))];
   const { sum, each } = shareOf(worth, ticked, characters.length);
   const amount = typed === null ? each : Number(typed);
   const start = (): void => {

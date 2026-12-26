@@ -299,7 +299,7 @@ describe('durations in a fight', () => {
     turn: 'cmb_goblin',
     order: ['cmb_vex', 'cmb_goblin'],
     combatants: {
-      cmb_vex: { kind: 'character', character: HERO, initiative: 15 },
+      cmb_vex: { kind: 'character', character: HERO, initiative: 15, reveal: 'name' },
       cmb_goblin: { kind: 'monster', monster: 'srd52:monster/goblin', name: 'Goblin', initiative: 12, ac: null, maxHp: null, damage: 0, conditions: {}, reveal: 'name' },
     },
     timers: {},

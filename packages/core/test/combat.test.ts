@@ -59,7 +59,7 @@ const blessOn = (s: Session, id: string, rounds: number, at: 'start' | 'end') =>
     combat: FIGHT,
   });
 
-const c = (initiative: number | null) => ({ kind: 'character' as const, character: 'chr_x', initiative });
+const c = (initiative: number | null) => ({ kind: 'character' as const, character: 'chr_x', initiative, reveal: 'name' as const });
 
 const effects = (s: Session) => s.state.characters[HERO]?.effects ?? {};
 

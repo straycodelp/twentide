@@ -114,8 +114,20 @@ function toFormat6(state: Tree): Tree {
   return { stash, ...state, characters: mapTree(treeOf(state['characters']), character) };
 }
 
+/** 7 gives every character the mark of one nobody plays, off; every character in a fight what is seen of it; every encounter its characters. */
+function toFormat7(state: Tree): Tree {
+  const combatant = (c: Tree): Tree => (c['kind'] === 'character' ? { reveal: 'name', ...c } : c);
+  const { characters, combat, world } = state;
+  return {
+    ...state,
+    ...(characters === undefined ? {} : { characters: mapTree(treeOf(characters), (c) => ({ npc: false, ...c })) }),
+    ...(isTree(combat) ? { combat: { ...combat, combatants: mapTree(treeOf(combat['combatants']), combatant) } } : {}),
+    ...(isTree(world) ? { world: Object.fromEntries(Object.entries(world).map(([id, e]) => [id, id.startsWith('enc_') && isTree(e) ? { characters: [], ...e } : e])) } : {}),
+  };
+}
+
 /** `STEPS[0]` goes from format 1 to 2, and so on. */
-const STEPS: readonly Step[] = [toFormat2, toFormat3, toFormat4, toFormat5, toFormat6];
+const STEPS: readonly Step[] = [toFormat2, toFormat3, toFormat4, toFormat5, toFormat6, toFormat7];
 
 /** The format facts are written against today. A change of the state's shape needs a new step. */
 export const STATE_SCHEMA_VERSION = STEPS.length + 1;
