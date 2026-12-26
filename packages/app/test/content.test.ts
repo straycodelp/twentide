@@ -33,6 +33,15 @@ describe('DM-only entries', () => {
   });
 });
 
+describe('an item that is only carried', () => {
+  it('is gear, a tool or a vehicle, not what is worn or wielded', () => {
+    const content = loadContent([srd]);
+    for (const id of ['potion-of-healing', 'rope', 'alchemists-supplies', 'cart']) expect(content.carried(`srd52:item/${id}`), id).toBe(true);
+    for (const id of ['dagger', 'chain-mail', 'ring-of-protection', 'cloak-of-protection']) expect(content.carried(`srd52:item/${id}`), id).toBe(false);
+    expect(content.carried('table:item/unknown')).toBe(false);
+  });
+});
+
 describe('an id retired by an alias', () => {
   it('is named as the entry that took its place', () => {
     const content = loadContent([srd, { ...lore, aliases: { 'lore:item/lamp': 'lore:item/lantern' } }]);

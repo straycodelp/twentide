@@ -84,6 +84,8 @@ export interface Content {
   readonly builtIn: (id: string) => boolean
   /** Whether an item asks for attunement. */
   readonly attunement: (id: string) => boolean
+  /** Whether an item is only carried, as gear, tools and vehicles are, rather than worn or wielded. */
+  readonly carried: (id: string) => boolean
   /** How long a spell lasts by its text; null for one that does not, or whose text cannot be read. */
   readonly duration: (id: string) => SpellDuration | null
   /** What using an entry, or casting a spell, takes of a turn; empty when it takes nothing or longer. */
@@ -144,6 +146,10 @@ export function loadContent(packs: readonly unknown[], options: { readonly playe
     },
     builtIn: (id) => entryOf(id)?.data?.builtIn === true,
     attunement: (id) => loaded.attunement(id),
+    carried: (id) => {
+      const data = entryOf(id)?.data;
+      return ['gear', 'tool', 'vehicle'].some((kind) => data?.[kind] !== undefined);
+    },
     duration: (id) => {
       const entry = entryOf(id);
       if (entry?.kind !== 'spell') return null;

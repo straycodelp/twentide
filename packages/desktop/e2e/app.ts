@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { _electron as electron, expect, test as base, type ElectronApplication, type Page } from '@playwright/test';
+import { _electron as electron, expect, test as base, type ElectronApplication, type Locator, type Page } from '@playwright/test';
 import electronPath from 'electron';
 import { startService, WORKER } from './service/start.ts';
 
@@ -128,6 +128,12 @@ export async function resizeWindow({ app }: Program, width: number, height: numb
 
 /** Text in either locale: the program opens in the system's language. */
 export const either = (en: string, it: string): RegExp => new RegExp(`^(${en}|${it})$`);
+
+/** Opens the row of an item on its controls, where they do not all fit beside its name. */
+export async function openItem(item: Locator): Promise<void> {
+  const row = item.locator('button[aria-expanded="false"]');
+  if ((await row.count()) > 0) await row.first().click();
+}
 
 /** A section by its name in the menu: on a narrow window some are behind "More". */
 export async function openSection(window: Page, label: RegExp): Promise<void> {

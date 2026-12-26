@@ -1,6 +1,6 @@
 // Items in motion: loot in the stash, one item not identified, giving, coins, and charges rolled at a long rest.
 import type { Locator, Page } from '@playwright/test';
-import { campaignWithCharacter, either, expect, openPlayer, openSection, test, openOverview } from './app.ts';
+import { campaignWithCharacter, either, expect, openItem, openPlayer, openSection, test, openOverview } from './app.ts';
 
 const GIVE = either('Give', 'Dai');
 
@@ -59,6 +59,7 @@ test('items: the stash, identifying, giving and the charges of a long rest', asy
   await dm.getByRole('tab', { name: /Inventario|Inventory/ }).click();
   const item = dm.getByRole('listitem').filter({ hasText: /Wand of Magic Missiles|Bacchetta/i });
   await program.shot('items-inventory-dm');
+  await openItem(item);
   await item.getByRole('button', { name: either('Identify', 'Identifica') }).click();
   await expect(item).not.toContainText(/Looks like|Appare come/);
   await item.getByRole('button', { name: either('Equip', 'Equipaggia') }).click();
@@ -82,6 +83,7 @@ test('items: the stash, identifying, giving and the charges of a long rest', asy
 
   // Back to the stash, from the character.
   await dm.getByRole('tab', { name: /Inventario|Inventory/ }).click();
+  await openItem(item);
   await item.getByRole('button', { name: GIVE }).click();
   await program.shot('items-give-dm');
   await dm.getByRole('dialog').getByRole('button', { name: GIVE }).click();

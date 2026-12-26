@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { campaignWithCharacter, either, expect, openSection, test, pickPack, type Program } from './app.ts';
+import { campaignWithCharacter, either, expect, openItem, openOverview, openSection, test, pickPack, type Program } from './app.ts';
 
 const item = (name: string, desc: string) => ({ kind: 'item', text: { en: { name, desc } }, data: {} });
 const pack = {
@@ -73,15 +73,18 @@ test('makes: vials brewed, given, and gone at the rest of who made them', async 
   await inventory();
   const tonic = page.getByRole('listitem').filter({ hasText: 'Bright Tonic' });
   await expect(tonic).toContainText(/until a long rest|fino al riposo lungo/);
+  await openItem(tonic);
   await tonic.getByRole('button', { name: either('Give', 'Dai') }).click();
   await dialog.locator('select').selectOption({ label: 'Vex' });
   await dialog.getByRole('button', { name: either('Give', 'Dai') }).click();
   await program.shot('makes-inventory');
 
+  await openOverview(page);
   await page.getByRole('button', { name: either('Long rest', 'Riposo lungo') }).click();
   await expect(dialog).toContainText(/Bright Tonic, Slow Venom ×2/);
   await program.shot('makes-rest');
   await dialog.getByRole('button', { name: /Concludi il riposo|Finish the long/ }).click();
+  await inventory();
   await expect(tonic).toHaveCount(0);
 
   // The one given is gone too.

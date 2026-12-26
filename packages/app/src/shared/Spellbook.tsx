@@ -1,7 +1,7 @@
 // What one class holds: cantrips, known spells or a spellbook, the prepared ones, and what is ready to cast.
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import type { Character, DerivedSheet, SpellcastingSheet, SpellPickSheet } from '@twentide/core';
+import type { Character, DerivedSheet, GrantedSpellSheet, SpellcastingSheet, SpellPickSheet } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Fold } from '../ui/Fold.tsx';
@@ -158,21 +158,25 @@ function GivenSpells({ character, sheet, send, disabled, party, combat }: Omit<P
   const [casting, setCasting] = useState<string | null>(null);
   const given = new Map(givenSpells(sheet).map((g) => [g.spell, g.casting]));
   if (given.size === 0) return null;
+  const numbersText = (numbers: GrantedSpellSheet['casting']): string | null =>
+    numbers && t('spells.grantedNumbers', { dc: numbers.saveDc, attack: signed(numbers.attackBonus), ability: t(`ability.${numbers.ability}` as MessageKey) });
+  const texts = new Set([...given.values()].flatMap((numbers) => numbersText(numbers) ?? []));
+  // The same numbers for all are said once.
+  const shared = texts.size === 1 ? [...texts][0] : undefined;
   return (
     <>
       <h4 className={HEADING}>{t('spells.granted')}</h4>
+      {shared !== undefined && <p className={cn(NONE, '-mt-1 mb-2 tabular-nums')}>{shared}</p>}
       <ul className={LIST} aria-label={t('spells.granted')}>
         {ordered([...given.keys()]).map((id) => {
-          const numbers = given.get(id);
+          const numbers = shared === undefined ? numbersText(given.get(id) ?? null) : null;
           return (
             <li key={id} className={ROW}>
               <LevelMark level={spell(id)?.level ?? 0} />
-              <span className="flex-1"><SpellName character={character} sheet={sheet} spell={id} /></span>
-              {numbers && (
-                <span className="text-sm text-muted-foreground tabular-nums">
-                  {t('spells.grantedNumbers', { dc: numbers.saveDc, attack: signed(numbers.attackBonus), ability: t(`ability.${numbers.ability}` as MessageKey) })}
-                </span>
-              )}
+              <span className="min-w-0 flex-1">
+                <SpellName character={character} sheet={sheet} spell={id} />
+                {numbers !== null && <span className="block text-sm text-muted-foreground tabular-nums">{numbers}</span>}
+              </span>
               {send && (
                 <Btn size="sm" variant="accent" disabled={disabled} aria-expanded={casting === id} aria-label={`${t('cast.button')} ${nameOf(id, locale)}`} onClick={() => setCasting(casting === id ? null : id)}>
                   {t('cast.button')}

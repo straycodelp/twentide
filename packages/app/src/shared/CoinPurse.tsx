@@ -54,23 +54,27 @@ function CoinControls({ holder, whose, coins, party, send, disabled }: Props & {
   };
   return (
     <div className="mt-3 flex flex-wrap gap-2">
-      <input className={`${FIELD} w-24 tabular-nums`} type="number" inputMode="numeric" min={1} aria-label={t('inv.quantity')} placeholder="0" value={value} onChange={(e) => setValue(e.target.value)} />
-      <select className={FIELD} value={coin} aria-label={t('sheet.coins')} onChange={(e) => setCoin(e.target.value as (typeof COINS)[number])}>
-        {COINS.map((c) => (
-          <option key={c} value={c}>
-            {t(`coin.${c}`)}
-          </option>
-        ))}
-      </select>
-      <Btn variant="outline" disabled={disabled || amount === null} onClick={() => act('gainCoins')}>
-        {t('inv.gain')}
-      </Btn>
-      <Btn variant="outline" disabled={disabled || amount === null} onClick={() => act('spendCoins')}>
-        {t('inv.spend')}
-      </Btn>
-      <Btn variant="outline" disabled={disabled || amount === null || amount > coins[coin]} onClick={() => setGiving(true)}>
-        {t('inv.give')}
-      </Btn>
+      <div className="flex grow basis-48 gap-2 sm:grow-0">
+        <input className={`${FIELD} w-24 min-w-0 grow tabular-nums`} type="number" inputMode="numeric" min={1} aria-label={t('inv.quantity')} placeholder="0" value={value} onChange={(e) => setValue(e.target.value)} />
+        <select className={FIELD} value={coin} aria-label={t('sheet.coins')} onChange={(e) => setCoin(e.target.value as (typeof COINS)[number])}>
+          {COINS.map((c) => (
+            <option key={c} value={c}>
+              {t(`coin.${c}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="grid grow basis-64 grid-cols-3 gap-2 sm:grow-0">
+        <Btn variant="outline" disabled={disabled || amount === null} onClick={() => act('gainCoins')}>
+          {t('inv.gain')}
+        </Btn>
+        <Btn variant="outline" disabled={disabled || amount === null} onClick={() => act('spendCoins')}>
+          {t('inv.spend')}
+        </Btn>
+        <Btn variant="outline" disabled={disabled || amount === null || amount > coins[coin]} onClick={() => setGiving(true)}>
+          {t('inv.give')}
+        </Btn>
+      </div>
       {giving && amount !== null && (
         <GiveDialog
           title={t('inv.giveCoins', { amount, coin: t(`coin.${coin}`) })}
