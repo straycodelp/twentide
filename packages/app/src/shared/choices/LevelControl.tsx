@@ -1,4 +1,4 @@
-// The level in the head of a sheet, and the way to change it: the DM adds or removes one, a player asks for one.
+// The level of a sheet that is being edited, and the way to change it: the DM adds or removes one, a player asks for one.
 import { useState } from 'react';
 import type { Character } from '@twentide/core';
 import { useI18n } from '../../i18n/index.ts';

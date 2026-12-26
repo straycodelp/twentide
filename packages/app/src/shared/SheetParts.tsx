@@ -5,11 +5,13 @@ import { overrideKeys, type Character, type DerivedSheet, type ProficiencyLevel,
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, SectionTitle, Warning } from '../ui/kit.tsx';
+import { Opens } from '../ui/Opens.tsx';
 import { staleParams } from './key-label.ts';
 import { resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
 import { ABILITIES, ScoresEdit } from './EditCharacter.tsx';
 import { Explain } from './Explain.tsx';
+import { SkillMadeOf } from './MadeOf.tsx';
 import { slugText } from './outcome.ts';
 import { conditionTone } from './state-signs.ts';
 import type { Send } from './Play.tsx';
@@ -75,7 +77,7 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
           {sheet.skills.map((s) => (
             <li key={s.id}>
               <Explain character={character} sheet={sheet} title={nameOf(s.id, locale)} target={{ kind: 'skill', id: s.id }} overrideKey={`skill.${s.id}`} level={{ key: overrideKeys.skillLevel(s.id), current: s.level }} send={force} block className={CHECK}>
-                <Check name={`${nameOf(s.id, locale)} (${name(s.ability)})`} bonus={s.bonus} level={s.level} />
+                <Check name={`${nameOf(s.id, locale)} (${name(s.ability)})`} bonus={s.bonus} level={s.level} line={<SkillMadeOf character={character} target={{ kind: 'skill', id: s.id }} className="text-[0.8125rem] leading-snug text-muted-foreground" />} />
               </Explain>
             </li>
           ))}
@@ -94,14 +96,24 @@ const DOTS: Readonly<Record<ProficiencyLevel, { readonly look: string, readonly 
   expertise: { look: 'border-mark bg-mark ring-2 ring-mark ring-offset-2 ring-offset-card', label: 'sheet.expertise' },
 };
 
-function Check({ name, bonus, level }: { readonly name: string, readonly bonus: number, readonly level: ProficiencyLevel }) {
+function Check({ name, bonus, level, line }: {
+  readonly name: string
+  readonly bonus: number
+  readonly level: ProficiencyLevel
+  /** What the bonus is made of. */
+  readonly line?: ReactNode
+}) {
   const { t } = useI18n();
   const { look, label } = DOTS[level];
   return (
     <>
       <span className={cn('size-2.5 shrink-0 rounded-full border', look)} role="img" aria-label={label === null ? undefined : t(label)} title={label === null ? undefined : t(label)} />
-      <span className="flex-1">{name}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        {name}
+        {line}
+      </span>
       <span className="figure-value font-serif text-xl font-semibold tabular-nums">{signed(bonus)}</span>
+      <Opens className="size-3.5 text-mark" />
     </>
   );
 }
@@ -122,10 +134,12 @@ export function SpellsTab({ character, sheet, force, after }: SheetContext & { r
             <Explain character={character} sheet={sheet} title={t('sheet.saveDc')} target={{ kind: 'spellDc', class: c.class }} overrideKey={overrideKeys.spellDc(c.class)} send={force} className={CHIP_BUTTON}>
               <span className="text-muted-foreground">{t('spells.dc')}</span>
               <strong className={CHIP_VALUE}>{c.saveDc}</strong>
+              <Opens className="size-3.5 text-mark" />
             </Explain>
             <Explain character={character} sheet={sheet} title={t('sheet.spellAttack')} target={{ kind: 'spellAttack', class: c.class }} overrideKey={overrideKeys.spellAttack(c.class)} send={force} className={CHIP_BUTTON}>
               <span className="text-muted-foreground">{t('spells.attack')}</span>
               <strong className={CHIP_VALUE}>{signed(c.attackBonus)}</strong>
+              <Opens className="size-3.5 text-mark" />
             </Explain>
           </div>
           {after?.(c)}

@@ -2,6 +2,7 @@
 import { overrideKeys, type AttackSheet, type DamageSheet } from '@twentide/core';
 import { useI18n, type Translate } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
+import { Opens } from '../ui/Opens.tsx';
 import { Explain } from './Explain.tsx';
 import { slugText } from './outcome.ts';
 import { signed, type SheetContext } from './SheetParts.tsx';
@@ -35,7 +36,10 @@ export function Attack({ attack: a, character, sheet, force }: SheetContext & { 
           send={force}
           className="rounded-md border-0 bg-transparent p-0 font-normal text-foreground"
         >
-          {toHit}
+          <span className="flex items-center gap-1">
+            {toHit}
+            {a.source !== null && <Opens className="size-3.5 text-mark" />}
+          </span>
         </Explain>
       </div>
       {a.damage && (

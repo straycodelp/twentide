@@ -18,9 +18,13 @@ const IMPROVEMENT = /Aumento dei punteggi|Ability score improvement/;
 const LANGUAGES = /^(Linguaggi|Languages)/;
 
 async function addLevel(window: Page, total: number): Promise<void> {
-  await window.locator('.sheet-head').getByRole('button', { name: either('Level up', 'Sali di livello') }).click();
+  // The level is changed while editing, where the head says it.
+  const head = window.locator('.sheet-head');
+  await head.getByRole('button', { name: either('Edit', 'Modifica') }).click();
+  await head.getByRole('button', { name: either('Level up', 'Sali di livello') }).click();
   await dialog(window).getByRole('button', { name: either('Add level', 'Aggiungi livello') }).click();
-  await expect(window.locator('.sheet-head')).toContainText(new RegExp(`(Level|Livello) ${total}`));
+  await expect(head).toContainText(new RegExp(`(Level|Livello) ${total}`));
+  await head.getByRole('button', { name: either('Done', 'Fatto') }).click();
 }
 
 test('choices: the DM makes them after each level, a player picks the subclass that is due', async ({ program }) => {
@@ -57,7 +61,7 @@ test('choices: the DM makes them after each level, a player picks the subclass t
   await program.shot('choices-edit');
   await row(dm, IMPROVEMENT).getByRole('button', { name: /^(Remove|Togli)/ }).click();
   await closeDialog(dm);
-  await dm.getByRole('button', { name: either('Done', 'Fine') }).click();
+  await dm.getByRole('button', { name: either('Done', 'Fatto') }).click();
   await openChoices(dm);
   await expect(row(dm, IMPROVEMENT)).toBeVisible();
   await closeDialog(dm);

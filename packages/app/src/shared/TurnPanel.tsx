@@ -5,6 +5,7 @@ import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Bar, Pips } from '../ui/kit.tsx';
 import { Mark } from '../ui/mark.tsx';
+import { Opens } from '../ui/Opens.tsx';
 import { ACTIVATIONS, type Activation } from './activation.ts';
 import { useContent } from './content-context.ts';
 import { DeathSaves, isDown } from './DeathSaves.tsx';
@@ -16,7 +17,7 @@ import { effectNames, effectSources } from './vitals.ts';
 /** On the colour of the character, written in the card's: themes are tested for it. */
 const filled = (arms: Arms | undefined): CSSProperties => ({ backgroundColor: arms ? `var(--arms-${arms.colour})` : 'var(--foreground)' });
 
-const VALUE = 'rounded-md border-0 bg-transparent p-0 text-center font-serif text-3xl leading-none font-semibold text-card underline decoration-dotted decoration-2 underline-offset-4 tabular-nums focus-visible:outline-card';
+const VALUE = 'rounded-md border-0 bg-transparent p-0 flex items-center gap-0.5 text-center font-serif text-3xl leading-none font-semibold text-card tabular-nums focus-visible:outline-card';
 
 export function TurnPanel({ name, arms, initiative, ...props }: TurnProps & {
   readonly name: string
@@ -61,6 +62,7 @@ export function TurnPanel({ name, arms, initiative, ...props }: TurnProps & {
         <span className="flex flex-col items-center gap-1">
           <Explain character={character} sheet={sheet} title={t('sheet.ac')} target={{ kind: 'ac' }} className={VALUE}>
             {sheet.armorClass}
+            <Opens className="size-4 text-current" />
           </Explain>
           <small className="text-sm">{t('turn.ac')}</small>
         </span>
@@ -68,6 +70,7 @@ export function TurnPanel({ name, arms, initiative, ...props }: TurnProps & {
           <span className="flex flex-col items-center gap-1">
             <Explain character={character} sheet={sheet} title={t('sheet.speed')} target={{ kind: 'speed' }} className={VALUE}>
               {distance(sheet.speed)}
+              <Opens className="size-4 text-current" />
             </Explain>
             <small className="text-sm">{t('sheet.speed')}</small>
           </span>

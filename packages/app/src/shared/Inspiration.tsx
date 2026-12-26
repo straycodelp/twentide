@@ -31,11 +31,11 @@ export function Inspiration({ character, sheet, send, disabled, isDm, className 
     <Popover
       title={t('play.inspiration')}
       align="end"
-      className="flex"
+      className="flex h-full"
       trigger={({ toggle }) => (
-        <button type="button" onClick={toggle} aria-label={t(has ? 'inspiration.has' : 'inspiration.none')} className={cn(className, 'flex min-h-20 w-full flex-col items-center justify-center gap-1', has && 'border-primary/60 bg-primary/10')}>
-          <span className="text-sm leading-tight text-muted-foreground">{t('inspiration.box')}</span>
-          {waiting && !has ? <Clock className="size-8 text-pending" aria-hidden /> : <Sparkle className={cn('size-8', has ? 'fill-primary text-primary' : 'text-muted-foreground')} aria-hidden />}
+        <button type="button" onClick={toggle} aria-label={t(has ? 'inspiration.has' : 'inspiration.none')} className={cn(className, 'w-full', has && 'border-primary/60 bg-primary/10')}>
+          <span className="text-[0.8125rem] leading-tight text-muted-foreground">{t('inspiration.box')}</span>
+          {waiting && !has ? <Clock className="size-5.5 text-pending" aria-hidden /> : <Sparkle className={cn('size-5.5', has ? 'fill-primary text-primary' : 'text-muted-foreground')} aria-hidden />}
         </button>
       )}
     >

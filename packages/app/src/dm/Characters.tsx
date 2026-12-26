@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { characterFile, characterFileName, type CampaignState, type Character, type DmView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
-import { classLine } from '../shared/Sheet.tsx';
+import { classLine } from '../shared/class-line.ts';
 import { downloadJson } from '../shared/download.ts';
 import { PlayControls } from '../shared/Play.tsx';
 import { Sheet } from '../shared/Sheet.tsx';

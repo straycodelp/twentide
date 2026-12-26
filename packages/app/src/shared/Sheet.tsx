@@ -1,43 +1,28 @@
 // A character as a sheet: a header that stays, and tabs below it. The DM (or a player on their own sheet) turns on
 // editing, and the values themselves become inputs.
-import { useState, type ReactNode } from 'react';
-import { bandOf, type Character, type DerivedSheet } from '@twentide/core';
-import type { Content } from '../content.ts';
+import { useRef, useState, type ReactNode } from 'react';
+import type { Character, DerivedSheet } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { AskedContext, type Asked } from './asked-context.ts';
-import { useContent } from './content-context.ts';
-import { OriginsEdit, TextEdit, type TextField } from './EditCharacter.tsx';
+import { TextEdit, type TextField } from './EditCharacter.tsx';
 import { EffectsPanel, type Party } from './EffectsPanel.tsx';
 import { ClassCorrections } from './ClassCorrections.tsx';
-import { Explain } from './Explain.tsx';
 import { EditingContext } from './editing-context.ts';
 import { RepairContext } from './repair-context.ts';
 import { GrantButton } from './Grant.tsx';
 import { Inventory } from './Inventory.tsx';
 import type { Send } from './Play.tsx';
 import { ActionsTab } from './ActionsTab.tsx';
-import { AbilitiesTab, Entries, Part, ProficienciesTab, State, Warnings, signed } from './SheetParts.tsx';
+import { AbilitiesTab, Entries, Part, ProficienciesTab, Warnings } from './SheetParts.tsx';
 import { SpellsSection } from './Spellbook.tsx';
 import { useFeatureUse } from './UseFeature.tsx';
 import { useGranted } from './useGranted.tsx';
-import { Inspiration } from './Inspiration.tsx';
 import { QuickActions } from './QuickActions.tsx';
-import { ArmsPicker } from './ArmsPicker.tsx';
+import { SheetHead } from './SheetHead.tsx';
 import { Choices } from './choices/Choices.tsx';
-import { LevelControl } from './choices/LevelControl.tsx';
-import { ExperienceLine } from './ExperienceLine.tsx';
-import { Bar, Btn, Panel, Tabs } from '../ui/kit.tsx';
+import { Panel, Tabs } from '../ui/kit.tsx';
 import { cn } from '../ui/cn.ts';
-import { BAND_TEXT } from '../ui/health.ts';
 import { useWide } from '../ui/useWide.ts';
-
-export function classLine(content: Content, classes: readonly { readonly class: string, readonly levels: number, readonly subclass?: string | null }[], locale: 'en' | 'it'): string {
-  const one = (c: (typeof classes)[number]): string => {
-    const subclass = c.subclass ? ` (${content.nameOf(c.subclass, locale)})` : '';
-    return `${content.nameOf(c.class, locale)} ${c.levels}${subclass}`;
-  };
-  return classes.map(one).join(' / ');
-}
 
 const TABS = ['overview', 'abilities', 'actions', 'spells', 'inventory', 'features', 'proficiencies', 'details'] as const;
 type Tab = (typeof TABS)[number];
@@ -77,6 +62,15 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
   const [tab, setTab] = useState<Tab>('overview');
   const [editOn, setEditOn] = useState(false);
   const [root, wide] = useWide<HTMLDivElement>(WIDE);
+  const bodyRef = useRef<HTMLDivElement>(null);
+  /** Opened with the tabs stuck at the top, a tab shows its beginning. */
+  const openTab = (id: Tab): void => {
+    setTab(id);
+    const content = bodyRef.current;
+    if (!content || content.getBoundingClientRect().top >= parseFloat(getComputedStyle(content).scrollMarginTop)) return;
+    // Once the tab is drawn: another may be shorter.
+    requestAnimationFrame(() => content.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  };
   const edit = editing !== false && editOn && send !== undefined;
   // The DM corrects; a player asks, and the request waits for the DM.
   const force = !disabled ? send : undefined;
@@ -96,16 +90,17 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
     <div className="flex flex-col gap-6">
       {sheet && <Warnings sheet={sheet} />}
       {sheet && send && <Choices character={character} sheet={sheet} send={send} disabled={disabled} edit={edit} />}
+      {send && sheet && <QuickActions rests character={character} max={null} send={send} disabled={disabled} />}
       {play}
       {sheet && <EffectsPanel character={character} party={spellParty} isDm={canForce} send={send} disabled={disabled} combat={combat} />}
       {!sheet && <p className="m-0 text-sm text-muted-foreground">{t('sheet.noSheet')}</p>}
     </div>
   );
   const header = (
-    <Header character={character} sheet={sheet} send={send} disabled={disabled} isDm={canForce} edit={edit} force={force} experience={experience} onToggle={editing === false || send === undefined ? undefined : () => setEditOn(!editOn)} />
+    <SheetHead character={character} sheet={sheet} send={send} disabled={disabled} isDm={canForce} edit={edit} force={force} experience={experience} onToggle={editing === false || send === undefined ? undefined : () => setEditOn(!editOn)} />
   );
   const body = (
-    <div role="tabpanel" className="p-5">
+    <div role="tabpanel" className={cn('py-5', wide ? 'px-5' : 'px-3.5')}>
       {shown === 'overview' && overview}
       {shown === 'abilities' && sheet && <AbilitiesTab character={character} sheet={sheet} force={force} edit={edit && editing === 'build'} send={send} disabled={disabled} />}
       {shown === 'actions' && sheet && (
@@ -140,7 +135,7 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
       <div className={cn('grid items-start gap-4', wide ? 'grid-cols-[minmax(22rem,28rem)_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]')}>
         {wide ? (
           <>
-            <Panel className="flex flex-col gap-6 p-5">
+            <Panel className="flex flex-col gap-6 p-5 pt-4">
               {header}
               <div className="border-t border-border pt-5">{overview}</div>
             </Panel>
@@ -151,9 +146,11 @@ export function Sheet({ character, sheet, send, disabled, editing = false, canFo
           </>
         ) : (
           <Panel>
-            <div className="p-5">{header}</div>
-            <Tabs tabs={tabs} value={shown} onChange={setTab} className="px-2" />
-            {body}
+            <div className="px-3.5 pt-4 pb-3">{header}</div>
+            <div className="sheet-tabs">
+              <Tabs tabs={tabs} value={shown} onChange={openTab} className="px-2" />
+            </div>
+            <div ref={bodyRef} className="sheet-body">{body}</div>
           </Panel>
         )}
       </div>
@@ -181,113 +178,6 @@ function FeaturesTab({ character, sheet, send, disabled, use }: {
       <Entries title={t('sheet.traits')} ids={sheet.traits} sheet={sheet} {...granted} />
       <Entries title={t('sheet.feats')} ids={sheet.feats} sheet={sheet} {...granted} />
     </>
-  );
-}
-
-/** A figure of the header that opens on what it is made of. */
-function Figure({ label, children, className }: { readonly label: string, readonly children: ReactNode, readonly className?: string }) {
-  return (
-    <span className={cn('flex min-h-20 w-full flex-col items-center justify-center gap-1 text-center', className)}>
-      <span className="text-sm leading-tight text-muted-foreground">{label}</span>
-      <span className="figure-value font-serif text-3xl leading-none font-semibold tabular-nums">{children}</span>
-    </span>
-  );
-}
-
-const TILE = 'rounded-lg border border-border bg-sunken px-3 py-2 text-center font-normal text-foreground hover:border-primary/60';
-
-function Header({ character, sheet, send, disabled, isDm, edit, force, experience, onToggle }: {
-  readonly character: Character
-  readonly sheet: DerivedSheet | null
-  readonly send: Send | undefined
-  readonly disabled: boolean | undefined
-  readonly isDm: boolean
-  readonly edit: boolean
-  readonly force: Send | undefined
-  readonly experience: boolean
-  readonly onToggle: (() => void) | undefined
-}) {
-  const { t, locale, distance } = useI18n();
-  const content = useContent();
-  const { nameOf } = content;
-  const max = sheet ? sheet.hitPoints.max + character.hp.bonusMax : null;
-  const current = max === null ? null : Math.max(0, max - character.hp.damage);
-  const tile = (title: string, key: string, target: Parameters<typeof Explain>[0]['target'], value: ReactNode, forceable = true) =>
-    sheet && (
-      <Explain character={character} sheet={sheet} title={title} target={target} {...(forceable && { overrideKey: key, send: force })} block className={TILE}>
-        <Figure label={title}>{value}</Figure>
-      </Explain>
-    );
-  return (
-    <header className="sheet-head flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-3">
-        <ArmsPicker character={character} send={onToggle === undefined ? undefined : send} disabled={disabled} />
-        <div className="min-w-0 flex-1">
-          {edit && send ? <TextEdit character={character} field="name" send={send} disabled={disabled} /> : <h3 className="m-0 font-serif text-3xl leading-tight font-semibold text-balance">{character.name}</h3>}
-          {edit && send ? (
-            <OriginsEdit character={character} send={send} disabled={disabled} />
-          ) : (
-            <Parts parts={[nameOf(character.species, locale), classLine(content, character.classes, locale), ...(character.background ? [nameOf(character.background, locale)] : [])]} />
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {onToggle && (
-            <Btn size="sm" variant={edit ? 'primary' : 'outline'} aria-pressed={edit} onClick={onToggle}>
-              {t(edit ? 'edit.done' : 'edit.title')}
-            </Btn>
-          )}
-        </div>
-      </div>
-      <LevelControl character={character} send={send} disabled={disabled} />
-      {experience && <ExperienceLine character={character} send={send} disabled={disabled} />}
-      {sheet && max !== null && current !== null && (
-        <div className="grid grid-cols-3 gap-2">
-          <div className="col-span-3">
-            <Explain character={character} sheet={sheet} title={t('sheet.hp')} overrideKey="hpMax" send={force} block className={TILE}>
-              <span className="flex flex-col gap-1">
-                <span className="flex items-center justify-between text-sm text-muted-foreground">
-                  {t('sheet.hp')}
-                  {character.hp.temp > 0 && <span className="rounded bg-secondary px-1.5 text-xs text-foreground">{t('party.temp', { n: character.hp.temp })}</span>}
-                </span>
-                <span className="flex items-baseline gap-1 font-serif tabular-nums">
-                  <span className={cn('text-4xl leading-none font-semibold', BAND_TEXT[bandOf(current, max)])}>{current}</span>
-                  <span className="text-lg text-muted-foreground">/ {max}</span>
-                </span>
-                <Bar value={current} max={max} temp={character.hp.temp} />
-              </span>
-            </Explain>
-          </div>
-          {tile(t('sheet.ac'), 'ac', { kind: 'ac' }, sheet.armorClass)}
-          {tile(t('sheet.initiative'), 'initiative', { kind: 'initiative' }, signed(sheet.initiative))}
-          {sheet.speed !== null && tile(t('sheet.speed'), 'speed', { kind: 'speed' }, distance(sheet.speed))}
-          <div className="col-span-3 grid grid-cols-3 gap-2">
-            {tile(t('sheet.proficiency'), 'proficiency', undefined, signed(sheet.proficiencyBonus))}
-            <Inspiration character={character} sheet={sheet} send={send} disabled={disabled} isDm={isDm} className={TILE} />
-            {tile(t('sheet.passivePerception'), 'passivePerception', { kind: 'passivePerception' }, sheet.passivePerception)}
-          </div>
-        </div>
-      )}
-      <State character={character} down={max !== null && character.hp.damage >= max} />
-      {send && <QuickActions character={character} max={max} send={send} disabled={disabled} />}
-    </header>
-  );
-}
-
-/**
- * A line of facts that breaks between them. Each carries its separator to its left, where the start of a line clips it,
- * so no line begins or ends with one.
- */
-function Parts({ parts }: { readonly parts: readonly string[] }) {
-  return (
-    <div className="mt-1 overflow-hidden leading-relaxed text-muted-foreground">
-      <ul className="m-0 -ml-4 flex list-none flex-wrap p-0">
-        {parts.map((part, i) => (
-          <li key={i} className="relative pl-4 before:absolute before:left-1.5 before:content-['·']">
-            {part}
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

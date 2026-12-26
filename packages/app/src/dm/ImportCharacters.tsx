@@ -5,7 +5,7 @@ import { MAX_EXPORT_BYTES, missingContent, readCharacterFile, type CarriedCharac
 import { characterId } from '../ids.ts';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
-import { classLine } from '../shared/Sheet.tsx';
+import { classLine } from '../shared/class-line.ts';
 import { Btn, Overlay, Warning } from '../ui/kit.tsx';
 import type { PartyAction } from './CharacterActions.tsx';
 import type { Run } from './desk.ts';

@@ -146,10 +146,14 @@ button:disabled { opacity: 0.45; cursor: default; }
   .shell { --page-top: 3rem; --page-bottom: calc(4.75rem + env(safe-area-inset-bottom)); }
   .connection ~ .shell { --page-top: 5.3rem; }
 }
+/* The tabs of a sheet in one column stay in sight above what they hold; a tab opened further down starts under them. */
+.sheet-tabs { background: var(--panel); border-radius: var(--radius) var(--radius) 0 0; }
+.sheet-body { scroll-margin-top: calc(var(--page-top) + 2.75rem); }
 .fight-head { margin-block: -0.5rem; padding-block: 0.5rem; background: var(--bg); }
 /* A phone held sideways has no room to give away. */
 @media (min-height: 32rem) {
   .fight-head { position: sticky; top: var(--page-top); z-index: 8; }
+  .sheet-tabs { position: sticky; top: var(--page-top); z-index: 7; }
 }
 /* What acts on the rows ticked, where it does not fit beside the order: above the menu of a phone and the notices. */
 .fight-foot { position: sticky; bottom: calc(var(--page-bottom) + var(--toast-room, 0px)); z-index: 8; }
@@ -164,7 +168,6 @@ button:disabled { opacity: 0.45; cursor: default; }
 .fighter.opened { scroll-margin-top: calc(var(--page-top) + 3.5rem); }
 
 /* The sheet: a header, tabs, a body. */
-.sheet-head { display: block; }
 
 /* A number that opens on what it is made of. */
 .explain-button { background: none; color: inherit; font-weight: inherit; text-align: left; }

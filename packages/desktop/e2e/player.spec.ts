@@ -26,6 +26,25 @@ test('player: joins, is given a character, and plays their turn', async ({ progr
   await expect(player.locator('.sheet-head')).toContainText('Vex');
   await program.shot('player-sheet', player);
 
+  // The tabs are in the first screen, and stay in sight further down; a tab opened there starts at its beginning.
+  const tabs = player.getByRole('tablist');
+  expect((await tabs.boundingBox())?.y).toBeLessThan(500);
+  await player.getByRole('tab', { name: either('Abilities and skills', 'Caratteristiche e abilità') }).click();
+  await player.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(tabs).toBeInViewport({ ratio: 1 });
+  await program.shot('player-sheet-skills', player);
+  await player.getByRole('tab', { name: either('Overview', 'Panoramica') }).click();
+  await expect(player.getByRole('button', { name: either('Long rest', 'Riposo lungo') })).toBeInViewport({ ratio: 1 });
+  await player.evaluate(() => scrollTo(0, 0));
+
+  // A level is asked for while editing.
+  const askLevel = player.getByRole('button', { name: either('Ask for a level', 'Chiedi un livello') });
+  await expect(askLevel).toHaveCount(0);
+  await player.getByRole('button', { name: either('Edit', 'Modifica') }).click();
+  await expect(askLevel).toBeVisible();
+  await program.shot('player-sheet-edit', player);
+  await player.getByRole('button', { name: either('Done', 'Fatto') }).click();
+
   // Alice takes damage and takes it back from the notice on her phone.
   const hp = player.locator('.sheet-head .explain-button').first();
   const before = await hp.innerText();

@@ -7,6 +7,7 @@ import { useI18n, type Translate } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Btn, Overlay } from '../ui/kit.tsx';
 import { Attack } from './Attack.tsx';
+import { Opens } from '../ui/Opens.tsx';
 import { useContent } from './content-context.ts';
 import { Explain } from './Explain.tsx';
 import { slugText } from './outcome.ts';
@@ -16,7 +17,7 @@ import { damageWords, diceWords, rollOf, spellNumbers } from './RollText.tsx';
 import { signed } from './SheetParts.tsx';
 import { casterOf } from './spell-sources.ts';
 
-const NUMBER = 'min-h-11 min-w-11 rounded-md border-0 bg-transparent p-0 text-center font-serif text-xl font-semibold whitespace-nowrap text-foreground underline decoration-muted-foreground/60 decoration-dotted underline-offset-4 tabular-nums';
+const NUMBER = 'inline-flex min-h-11 min-w-11 items-center justify-center gap-0.5 rounded-md border-0 bg-transparent p-0 text-center font-serif text-xl font-semibold whitespace-nowrap text-foreground tabular-nums';
 
 /** "8d6 fire", on the line under a name. */
 const briefly = (t: Translate, dice: string, type: string | null): string => (type === null ? dice : `${dice} ${slugText(t, 'damage', type)}`);
@@ -81,6 +82,7 @@ export function AttackRow({ attack: a, character, sheet, disabled }: RowContext 
         number={
           <Explain character={character} sheet={sheet} title={t('sheet.toHitOf', { name })} {...(a.source !== null && { target: { kind: 'attack' as const, source: a.source } })} overrideKey={overrideKeys.attackBonus(a.source)} className={NUMBER}>
             {signed(a.attackBonus)}
+            {a.source !== null && <Opens className="size-3.5 text-mark" />}
           </Explain>
         }
         button={
@@ -139,6 +141,7 @@ export function SpellRow({ spell, character, sheet, disabled, payable, onCast }:
       className={NUMBER}
     >
       {save ? `${t('spells.dc')} ${numbers.saveDc}` : signed(numbers.attackBonus)}
+      {cls !== null && <Opens className="size-3.5 text-mark" />}
     </Explain>
   );
   return (

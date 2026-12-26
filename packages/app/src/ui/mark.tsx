@@ -54,7 +54,7 @@ const BANNER = 'M0 0H24V34L12 27L0 34Z';
 
 /** Where a character is introduced: the sheet's head, a card, the preview of the choices. */
 const EMBLEMS = {
-  head: { mark: 'size-12', banner: 'h-17 w-12', hang: '-mt-5 self-start' },
+  head: { mark: 'size-10', banner: 'h-14 w-10', hang: '-mt-4 self-start' },
   card: { mark: 'size-10', banner: 'h-14 w-10', hang: '-mt-4 self-start' },
   preview: { mark: 'size-14', banner: 'h-17 w-12', hang: '' },
   row: { mark: 'size-10', banner: 'h-14 w-10', hang: 'self-start' },

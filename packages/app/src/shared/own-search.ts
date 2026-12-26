@@ -4,7 +4,7 @@ import type { Content } from '../content.ts';
 import type { Locale } from '../i18n/index.ts';
 import { dayText } from './journal.ts';
 import { fold, type Own } from './search.ts';
-import { classLine } from './Sheet.tsx';
+import { classLine } from './class-line.ts';
 
 export const characterResults = (content: Content, characters: readonly (Character | CharacterSummary)[], locale: Locale): readonly Own[] =>
   characters.map((c) => {

@@ -2,8 +2,9 @@
 import { ChevronRight, Sparkle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { bandOf, experienceOf, levelsDue, lifeOf, type Character, type DerivedSheet } from '@twentide/core';
-import { useI18n, type MessageKey } from '../i18n/index.ts';
-import { armorMakeup } from '../shared/armor-makeup.ts';
+import { useI18n } from '../i18n/index.ts';
+import { madeOf } from '../shared/made-of.ts';
+import { usePartName } from '../shared/MadeOf.tsx';
 import { useContent } from '../shared/content-context.ts';
 import { slotsLeft } from '../shared/slots-left.ts';
 import { conditionSign, takesOut } from '../shared/state-signs.ts';
@@ -33,16 +34,14 @@ interface RowProps extends RosterEntry {
 
 /** What an armor class is made of, in one line. */
 function Makeup({ character, sheet }: { readonly character: Character, readonly sheet: DerivedSheet }) {
-  const { t, locale } = useI18n();
-  const { explain, nameOf } = useContent();
+  const { t } = useI18n();
+  const { explain } = useContent();
+  const name = usePartName();
   if (Object.hasOwn(sheet.overridden, 'ac')) return <>{t('explain.forced')}</>;
-  const parts = armorMakeup(explain(character, { kind: 'ac' }));
-  if (parts === null) return null;
+  const parts = madeOf(explain(character, { kind: 'ac' }))?.filter((p) => p.part !== 'base');
+  if (!parts) return null;
   if (parts.length === 0) return <>{t('party.unarmored')}</>;
-  const names = parts.map(({ part, ref }) => {
-    if (ref === null) return t(`explain.${part}` as MessageKey);
-    return part === 'ability' ? t(`abilityName.${ref}` as MessageKey) : nameOf(ref, locale);
-  });
+  const names = parts.map(name);
   return <>{names.join(' + ')}</>;
 }
 

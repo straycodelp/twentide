@@ -1,4 +1,5 @@
-// What a table does to a character most: damage, healing, temporary hit points, rests. Each asks in a dialog.
+// What a table does to a character most: damage, healing and temporary hit points in the head of the sheet, rests in the
+// overview. Each asks in a dialog.
 import { BedDouble, Coffee, Heart, Shield, Swords, type LucideIcon } from 'lucide-react';
 import { useState } from 'react';
 import { concentrationDc, type Character } from '@twentide/core';
@@ -15,10 +16,14 @@ const STEPS = [1, 5, 10, -1] as const;
 
 type Mode = 'damage' | 'heal' | 'temp' | 'short' | 'long';
 
-const ACTIONS: readonly { readonly id: Mode, readonly icon: LucideIcon, readonly tone?: string }[] = [
+type Action = { readonly id: Mode, readonly icon: LucideIcon, readonly tone?: string };
+
+const HIT_POINTS: readonly Action[] = [
   { id: 'damage', icon: Swords, tone: 'text-error' },
   { id: 'heal', icon: Heart, tone: 'text-success' },
   { id: 'temp', icon: Shield },
+];
+const RESTS: readonly Action[] = [
   { id: 'short', icon: Coffee },
   { id: 'long', icon: BedDouble },
 ];
@@ -31,9 +36,11 @@ interface Props {
   readonly max: number | null
   readonly send: Send
   readonly disabled?: boolean | undefined
+  /** The two rests, instead of what changes hit points. */
+  readonly rests?: boolean
 }
 
-export function QuickActions({ character, max, send, disabled }: Props) {
+export function QuickActions({ character, max, send, disabled, rests = false }: Props) {
   const { t } = useI18n();
   const [mode, setMode] = useState<Mode | null>(null);
   // The damage that asks for a concentration save, until it is made or set aside.
@@ -42,16 +49,16 @@ export function QuickActions({ character, max, send, disabled }: Props) {
   const close = (): void => setMode(null);
   return (
     <>
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
-        {ACTIONS.map((a) => (
+      <div className={cn('@container grid gap-1.5', rests ? 'grid-cols-2' : 'grid-cols-3')}>
+        {(rests ? RESTS : HIT_POINTS).map((a) => (
           <button
             key={a.id}
             type="button"
             disabled={disabled}
             onClick={() => setMode(a.id)}
-            className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-md border border-border bg-secondary px-1 py-1.5 text-center text-sm leading-tight font-medium text-foreground hover:border-primary/60 disabled:opacity-50"
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-md border border-border bg-secondary px-1 py-1 text-center text-sm leading-tight @max-[19rem]:flex-col @max-[19rem]:gap-0.5 font-medium text-foreground hover:border-primary/60 disabled:opacity-50"
           >
-            <a.icon className={cn('size-5', a.tone)} aria-hidden />
+            <a.icon className={cn('size-4.5 shrink-0', a.tone)} aria-hidden />
             <span className="text-balance">{label(a.id)}</span>
           </button>
         ))}
