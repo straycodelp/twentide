@@ -21,7 +21,7 @@ export function AccountPage() {
   return (
     <PageShell email={account.email}>
       <div className="flex flex-col items-start gap-1">
-        <AllCampaigns className="-ml-[0.8rem]" />
+        <AllCampaigns className="ml-[-0.8rem]" />
         <PageHeader title={t('web.account.title')} />
       </div>
       {failed && <Warning>{t('web.problem.unreachable')}</Warning>}

@@ -70,7 +70,7 @@ function States({ character, max, experience }: { readonly character: Character,
   ];
   if (words.length === 0) return null;
   return (
-    <span className="col-start-2 flex flex-wrap content-start items-center gap-x-3.5 gap-y-1 pt-1 text-sm font-semibold @xl:col-end-[-1] @xl:row-start-2">
+    <span className="col-start-2 flex flex-wrap content-start items-center gap-x-3.5 gap-y-1 pt-1 text-sm font-semibold @xl:-col-end-1 @xl:row-start-2">
       {words.map((w) => (
         <span key={w.key} className={w.tone}>{w.text}</span>
       ))}
@@ -100,7 +100,7 @@ function Row({ character, sheet, player, experience, onOpen }: RowProps) {
         <Emblem arms={character.arms} at="row" />
       </span>
       <span className="col-start-2 row-start-1 block min-w-0 pt-3">
-        <span className="block font-serif text-2xl leading-tight font-semibold [overflow-wrap:anywhere]">
+        <span className="block font-serif text-2xl leading-tight font-semibold wrap-anywhere">
           {character.name}
           <ChevronRight className="ml-1 inline size-4 text-muted-foreground" aria-hidden />
         </span>

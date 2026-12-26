@@ -128,7 +128,7 @@ export function Tabs<T extends string>({ tabs, value, onChange, className }: { r
       data-more-start={more.start || undefined}
       data-more-end={more.end || undefined}
       onKeyDown={arrows(tabs.map((x) => x.id), value, onChange)}
-      className={cn('tab-row relative flex overflow-x-auto overscroll-x-contain scroll-smooth [scrollbar-width:none]', className)}
+      className={cn('tab-row relative flex overflow-x-auto overscroll-x-contain scroll-smooth scrollbar-none', className)}
     >
       {tabs.map((tab) => (
         <button
@@ -197,7 +197,7 @@ export function Pips({ max, used, onToggle, label, size = 'md', plain }: { reado
             disabled={!onToggle}
             onClick={() => onToggle?.(i)}
             aria-label={t(spent ? 'ui.pipUsed' : 'ui.pipFree', { label, n: i + 1 })}
-            className={cn('flex items-center justify-center border-0 bg-transparent p-0 disabled:pointer-events-none', plain ? 'h-7 w-[1.125rem] min-h-0 disabled:opacity-100' : size === 'md' ? 'size-11' : 'size-7')}
+            className={cn('flex items-center justify-center border-0 bg-transparent p-0 disabled:pointer-events-none', plain ? 'h-7 w-4.5 min-h-0 disabled:opacity-100' : size === 'md' ? 'size-11' : 'size-7')}
           >
             <svg viewBox="0 0 24 24" className={cn('transition-colors', size === 'md' ? 'size-5' : 'size-4', plain ? (spent ? 'fill-transparent stroke-current' : 'fill-current stroke-current') : spent ? 'fill-hole stroke-muted-foreground' : 'fill-peg stroke-peg')} aria-hidden="true">
               <path d={shape} strokeWidth="2" />

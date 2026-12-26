@@ -25,7 +25,7 @@ export function SignedIn({ email, inBar = false }: { readonly email: string, rea
   const { t } = useI18n();
   const { busy, problem, attempt } = useAttempt();
   return (
-    <div className={cn('flex min-w-0', inBar ? '-mr-[0.8rem] items-center' : 'flex-col')}>
+    <div className={cn('flex min-w-0', inBar ? 'mr-[-0.8rem] items-center' : 'flex-col')}>
       <a href={ACCOUNT_PAGE} title={email} className={ROW}>
         <UserRound aria-hidden="true" size={18} className="shrink-0" />
         <span className={cn('truncate', inBar && 'max-sm:sr-only')}>{email}</span>
