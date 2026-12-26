@@ -1,6 +1,6 @@
 // The items of a character or of the stash. Only a character's are worn, attuned or corrected.
 import { useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { Check, ChevronRight } from 'lucide-react';
 import type { Character, ItemInstance } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
@@ -68,17 +68,22 @@ function Item({ holder, whose, id, item, wide, party, isDm, worn = false, correc
     const maker = party.find((p) => p.id === item.lasts?.of)?.name;
     return maker === undefined ? t(short ? 'inv.untilMakerShort' : 'inv.untilMakerLong') : t(short ? 'inv.untilShortOf' : 'inv.untilLongOf', { name: maker });
   };
+  const notes = [item.attuned && t('inv.attuned'), item.lasts && lastsText()].filter(Boolean).join(' · ');
+  // A name, and under it in small what is true of it; only what waits for the DM is a badge.
   const title = (
-    <>
+    <span className="flex min-w-0 flex-col items-start gap-0.5">
       <span className="min-w-0 wrap-anywhere">
         {name}
         {shown > 1 && (!send || !(wide || opened)) && <span className="text-muted-foreground"> ×{shown}</span>}
       </span>
       {item.shownAs !== null && <Badge tone="pending">{t('inv.looksLike', { name: nameOf(item.shownAs, locale) })}</Badge>}
-      {item.lasts && <Badge tone="neutral">{lastsText()}</Badge>}
-      {item.equipped && <Badge tone="success">{t('inv.equipped')}</Badge>}
-      {item.attuned && <Badge tone="accent">{t('inv.attuned')}</Badge>}
-    </>
+      {(item.equipped || notes !== '') && (
+        <span className="flex flex-wrap items-center gap-x-1.5 text-sm leading-snug font-normal text-muted-foreground">
+          {item.equipped && <span className="inline-flex items-center gap-1 font-medium text-success"><Check className="size-3.5 stroke-3" aria-hidden />{t('inv.equipped')}</span>}
+          {notes !== '' && <span>{item.equipped && '· '}{notes}</span>}
+        </span>
+      )}
+    </span>
   );
   const give = (
     <Btn size="sm" variant="outline" className="min-h-11" disabled={disabled} onClick={() => setGiving(true)}>
@@ -124,10 +129,10 @@ function Item({ holder, whose, id, item, wide, party, isDm, worn = false, correc
         {send && !wide ? (
           <button type="button" className="-ml-1 flex min-h-11 min-w-0 flex-1 items-center gap-2 border-0 bg-transparent p-0 text-left text-base font-medium text-foreground" aria-expanded={opened} onClick={() => setAsked(!opened)}>
             <ChevronRight className={cn('size-5 shrink-0 text-muted-foreground transition-transform', opened && 'rotate-90')} aria-hidden />
-            <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">{title}</span>
+            {title}
           </button>
         ) : (
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 font-medium">{title}</div>
+          <div className="min-w-0 flex-1 font-medium">{title}</div>
         )}
         {send && wide && others}
         {send && (wears ? wear : give)}

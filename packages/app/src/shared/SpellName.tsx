@@ -1,7 +1,6 @@
 // The name of a spell on the sheet: it opens on what gives the spell, and marks one that more than one thing gives.
 import type { Character, DerivedSheet } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
-import { Badge } from '../ui/kit.tsx';
 import { Popover } from '../ui/Popover.tsx';
 import { resourceName } from './class-numbers.tsx';
 import { useContent } from './content-context.ts';
@@ -9,21 +8,28 @@ import { spellSources, type SpellSource } from './spell-sources.ts';
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 
-export function SpellName({ character, sheet, spell }: { readonly character: Character, readonly sheet: DerivedSheet, readonly spell: string }) {
+export function SpellName({ character, sheet, spell, always = false }: {
+  readonly character: Character
+  readonly sheet: DerivedSheet
+  readonly spell: string
+  /** Prepared by a class without counting. */
+  readonly always?: boolean
+}) {
   const { t, locale } = useI18n();
   const { nameOf, rules } = useContent();
   const name = nameOf(spell, locale);
   const sources = spellSources(character, sheet, spell, (id) => rules.resolve(id));
   const say = useSourceText(sources);
+  const notes = [always && t('spells.always'), sources.length > 1 && t('spells.sources', { n: sources.length })].filter(Boolean).join(' · ');
   return (
     <Popover
       as="span"
       className="inline-block"
       title={name}
       trigger={({ open, toggle }) => (
-        <button type="button" className="explain-button flex min-h-9 flex-wrap items-center gap-2 border-0 bg-transparent p-0 text-left font-medium text-foreground" aria-expanded={open} onClick={toggle}>
+        <button type="button" className="explain-button flex min-h-9 flex-col items-start justify-center gap-0.5 border-0 bg-transparent p-0 text-left font-medium text-foreground" aria-expanded={open} onClick={toggle}>
           <span className="underline decoration-dotted underline-offset-4">{name}</span>
-          {sources.length > 1 && <Badge>{t('spells.sources', { n: sources.length })}</Badge>}
+          {notes !== '' && <span className="text-sm leading-snug font-normal text-muted-foreground">{notes}</span>}
         </button>
       )}
     >

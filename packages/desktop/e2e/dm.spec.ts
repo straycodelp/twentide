@@ -1,5 +1,5 @@
 // The DM's screens, walked on the built program.
-import { campaignWithCharacter, either, expect, test, openSection } from './app.ts';
+import { campaignWithCharacter, either, expect, test, openItem, openSection } from './app.ts';
 
 test('sheet: a new character opens on its overview', async ({ program }) => {
   await campaignWithCharacter(program);
@@ -199,6 +199,7 @@ test('narrow window: every section is within reach, and the line is under the ch
   await page.getByRole('button', { name: /Aggiungi un oggetto|Add an item/ }).click();
   await page.getByRole('searchbox', { name: /Cerca oggetti|Search items/ }).fill('arrow');
   await page.getByRole('dialog').locator('li button').first().click();
+  await openItem(page.getByRole('listitem').filter({ hasText: /Arrow|Frecc/i }).last());
   const more = page.getByRole('button', { name: /(Aumenta|Increase).*(Quantità|Quantity)/ }).last();
   const count = page.getByRole('group', { name: /Quantità di|Quantity of/ }).last();
   for (let i = 0; i < 3; i++) await more.click();

@@ -4,9 +4,9 @@ import type { Content } from '../src/content.ts';
 import { translate } from '../src/i18n/index.ts';
 import { requestText } from '../src/shared/request-text.ts';
 
-const sheet = { armorClass: 12, overridden: { speed: { value: 40, computed: 30 } }, speed: 40 } as unknown as DerivedSheet;
+const sheet = { armorClass: 12, hitPoints: { max: 30 }, overridden: { speed: { value: 40, computed: 30 } }, speed: 40 } as unknown as DerivedSheet;
 const vex = { id: 'chr_vex', name: 'Vex', hp: { bonusMax: 0 }, classes: [{ class: 'demo:class/mage', subclass: null, hpRolls: [6, 3] }] } as unknown as Character;
-const content = { nameOf: (id: string) => `[${id}]`, derive: () => sheet } as unknown as Content;
+const content = { nameOf: (id: string) => `[${id}]`, derive: () => sheet, explain: (_: unknown, target: { kind: string }) => (target.kind === 'ac' ? { total: 12, forced: false, parts: [{ part: 'base', value: 10, ref: null }, { part: 'ability', value: 2, ref: 'dex' }] } : null) } as unknown as Content;
 const known = { characters: { chr_vex: vex }, combat: null };
 
 const say = (type: string, args: Record<string, unknown>, open = true, character: Character | null = vex) =>
@@ -14,7 +14,7 @@ const say = (type: string, args: Record<string, unknown>, open = true, character
 
 describe('what a request asks', () => {
   it('says from what to what a forced number goes', () => {
-    expect(say('setOverride', { key: 'ac', value: 18 })).toEqual({ title: 'Armor class: 12 → 18', detail: 'Vex' });
+    expect(say('setOverride', { key: 'ac', value: 18 })).toEqual({ title: 'Armor class: 12 → 18', detail: 'Vex', now: 'Now 12: 10 + 2\u00a0Dexterity' });
     expect(say('setOverride', { key: 'ac', value: 18, note: 'shield' }).detail).toBe('Vex · Why: shield');
   });
 
@@ -37,7 +37,13 @@ describe('what a request asks', () => {
     expect(say('correct', { field: 'subclass', class: 'demo:class/mage', subclass: 'demo:subclass/evoker' }).title).toBe('Subclass: None → [demo:subclass/evoker]');
   });
 
+  it('says what the number is made of only while it waits, and where something explains it', () => {
+    expect(say('setOverride', { key: 'ac', value: 18 }, false).now).toBeNull();
+    expect(say('setOverride', { key: 'hpMax', value: 40 }).now).toBeNull();
+    expect(say('setOverride', { key: 'speed', value: null }).now).toBeNull();
+  });
+
   it('leaves any other command to its name', () => {
-    expect(say('gainCoins', { coins: { gp: 5 } })).toEqual({ title: null, detail: 'Vex · 5 gp' });
+    expect(say('gainCoins', { coins: { gp: 5 } })).toEqual({ title: null, detail: 'Vex · 5 gp', now: null });
   });
 });

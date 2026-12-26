@@ -1,5 +1,7 @@
 // What a number is made of, to be said in a line beside it.
-import type { Explained } from '@twentide/core';
+import type { AbilityKey, Explained, ExplainTarget } from '@twentide/core';
+import type { Content } from '../content.ts';
+import type { MessageKey, Translate } from '../i18n/index.ts';
 
 export interface MadePart {
   readonly part: Explained['parts'][number]['part']
@@ -35,4 +37,34 @@ export function sumText(parts: readonly MadePart[], nameOf: (part: MadePart) => 
     return `${sign}${Math.abs(p.value)}${p.part === 'base' ? '' : `${JOINED}${nameOf(p)}`}`;
   });
   return terms.join('');
+}
+
+/** Names a part: an entry or an ability by its name, anything else by its own word. */
+export const partNamer = (t: Translate, nameOf: Content['nameOf'], locale: 'en' | 'it') => ({ part, ref }: MadePart): string => {
+  if (ref === null) return t(`explain.${part}` as MessageKey);
+  return part === 'ability' ? t(`abilityName.${ref}` as MessageKey) : nameOf(ref, locale);
+};
+
+/** What explains the number a fixed value is stored under; null for one that nothing explains. */
+export function targetOf(key: string): ExplainTarget | null {
+  const dot = key.indexOf('.');
+  const [kind, id] = dot < 0 ? [key, ''] : [key.slice(0, dot), key.slice(dot + 1)];
+  switch (kind) {
+    case 'ac':
+    case 'initiative':
+    case 'speed':
+    case 'passivePerception':
+      return { kind };
+    case 'save':
+      return { kind, ability: id as AbilityKey };
+    case 'skill':
+      return { kind, id };
+    case 'spellDc':
+    case 'spellAttack':
+      return { kind, class: id };
+    case 'attackBonus':
+      return id === 'unarmed' ? null : { kind: 'attack', source: id };
+    default:
+      return null;
+  }
 }

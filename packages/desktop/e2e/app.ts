@@ -131,6 +131,8 @@ export const either = (en: string, it: string): RegExp => new RegExp(`^(${en}|${
 
 /** Opens the row of an item on its controls, where they do not all fit beside its name. */
 export async function openItem(item: Locator): Promise<void> {
+  // An item just added may not be in the list yet.
+  await item.waitFor();
   const row = item.locator('button[aria-expanded="false"]');
   if ((await row.count()) > 0) await row.first().click();
 }

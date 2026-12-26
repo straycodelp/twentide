@@ -1,17 +1,12 @@
 // The line that says what a number is made of, and the names of its parts.
 import type { Character, DerivedSheet, ExplainTarget } from '@twentide/core';
-import { useI18n, type MessageKey } from '../i18n/index.ts';
+import { useI18n } from '../i18n/index.ts';
 import { useContent } from './content-context.ts';
-import { beyondAbility, madeOf, sumText, type MadePart } from './made-of.ts';
+import { beyondAbility, madeOf, partNamer, sumText, type MadePart } from './made-of.ts';
 
-/** Names a part: an entry or an ability by its name, anything else by its own word. */
 export function usePartName(): (part: MadePart) => string {
   const { t, locale } = useI18n();
-  const { nameOf } = useContent();
-  return ({ part, ref }) => {
-    if (ref === null) return t(`explain.${part}` as MessageKey);
-    return part === 'ability' ? t(`abilityName.${ref}` as MessageKey) : nameOf(ref, locale);
-  };
+  return partNamer(t, useContent().nameOf, locale);
 }
 
 /** Under an armor class. */

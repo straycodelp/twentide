@@ -101,16 +101,17 @@ export function TurnPanel({ name, arms, initiative, ...props }: TurnProps & {
         )}
       </div>
       {!down && (
-        <div className="mx-3 flex gap-1" role="group" aria-label={t('turn.what')}>
+        // A pixel under the panel: on a screen with fractions of a pixel a line would show between them.
+        <div className="mx-3 -mb-px flex gap-1" role="group" aria-label={t('turn.what')}>
           {ACTIVATIONS.map((a) => (
-            <button key={a} type="button" aria-pressed={a === tab} onClick={() => setTab(a)} className={cn('min-h-11 flex-1 rounded-t-md rounded-b-none border-0 px-1 font-semibold focus-visible:outline-card', a === tab ? 'bg-card text-foreground' : 'bg-transparent text-card')}>
+            <button key={a} type="button" aria-pressed={a === tab} onClick={() => setTab(a)} className={cn('joined min-h-11 flex-1 rounded-t-md rounded-b-none border-0 px-1 font-semibold transition-none focus-visible:outline-card', a === tab ? 'bg-card text-foreground' : 'bg-transparent text-card')}>
               {t(`actions.${a}`)}
             </button>
           ))}
         </div>
       )}
       <div className={cn('mx-3 mb-3 rounded-b-md bg-card px-3 text-foreground', down && 'rounded-t-md py-3')}>
-        {down ? <DeathSaves character={character} sheet={sheet} send={send} disabled={disabled === true} /> : <TurnActions key={tab} activation={tab} {...props} />}
+        {down ? <DeathSaves character={character} sheet={sheet} send={send} disabled={disabled === true} /> : <div key={tab} className="arrives"><TurnActions activation={tab} {...props} /></div>}
       </div>
     </div>
   );

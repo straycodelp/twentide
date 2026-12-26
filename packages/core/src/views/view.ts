@@ -117,14 +117,18 @@ function summary(c: Character, sheet: DerivedSheet | undefined, level: 'summary'
 /** The entries of `me` and their characters, without what happened to the others. */
 function ownHistory(entries: RecentHistory, me: PlayerView['me']): RecentHistory {
   const mine = new Set<unknown>(me.characters);
+  const nameless = ({ turn, ...e }: HistoryEntry): HistoryEntry => {
+    const character = turn?.of?.character;
+    return { ...e, ...(turn && { turn: character === undefined || mine.has(character) ? turn : { ...turn, of: { character } } }) };
+  };
   return Object.fromEntries(
     Object.entries(entries).flatMap(([key, e]): [string, HistoryEntry][] => {
-      if (e.author === me.person || e.author === 'table') return [[key, e]];
+      if (e.author === me.person || e.author === 'table') return [[key, nameless(e)]];
       if (!Object.values(e.summary).some((value) => mine.has(value))) return [];
       const { targets, ...kept } = e;
       const own = targets?.filter((t) => 'character' in t.target && mine.has(t.target.character)) ?? [];
       const summary = Object.fromEntries(Object.entries(e.summary).filter(([, value]) => mine.has(value)));
-      return [[key, { ...kept, summary, ...(own.length > 0 ? { targets: own } : {}) }]];
+      return [[key, { ...nameless(kept), summary, ...(own.length > 0 ? { targets: own } : {}) }]];
     }),
   );
 }

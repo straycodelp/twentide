@@ -7,7 +7,8 @@ import { CONCENTRATION, HOUSE_RULE } from '../pipeline/pipeline.ts';
 import type { ConcentrationSave } from '../pipeline/types.ts';
 import { madeByAnother } from '../commands/making.ts';
 import type { CampaignState, Category } from '../state/types.ts';
-import type { CommandResult, HistoryEntry, HistoryTarget, Viewer } from './types.ts';
+import type { CommandResult, HistoryEntry, HistoryTarget, HistoryTurn, Viewer } from './types.ts';
+import { FightTurns, type Moment } from './fight-turns.ts';
 import { authorPerson, inParty, visibilityNow } from './view.ts';
 
 /** Reasons a player may read as they are: none is computed from data the player cannot see. */
@@ -199,6 +200,7 @@ function targetOf(command: Fact['command']): string | null {
 /** An entry, with what is needed of its command once the facts after it are read. */
 interface Read {
   readonly entry: HistoryEntry
+  readonly moment: Moment
   /** Absent for what the table did by itself. */
   readonly command?: {
     readonly key: CommandKey
@@ -224,6 +226,7 @@ export class HistoryReader {
   /** A request shows how it was decided; the decision fact records that status. */
   readonly #decided = new Map<CommandKey, Fact['status']>();
   readonly #names = new Map<string, string>();
+  readonly #turns = new FightTurns();
 
   constructor(state: CampaignState, viewer: Viewer, options: ViewHistoryOptions, limit = Infinity) {
     this.#state = state;
@@ -242,10 +245,11 @@ export class HistoryReader {
     if (fact.resolves !== undefined && isUndoOf(fact, fact.resolves)) this.#undone.add(fact.resolves);
     if (fact.resolves !== undefined && decidedKey(fact.command) === fact.resolves) this.#decided.set(fact.resolves, fact.status);
     if (this.#viewer.isDm) noteMonsters(this.#names, fact);
+    const moment = this.#turns.read(fact);
     const entry = listed ? historyEntry(this.#state, fact, this.#viewer, this.#options) : null;
     if (!entry) return;
     const { command } = fact;
-    this.#read.push({ entry, ...(command && { command: { key: commandKey(command), undoneAs: decidedKey(command) ?? commandKey(command), about: targetOf(command) } }) });
+    this.#read.push({ entry, moment, ...(command && { command: { key: commandKey(command), undoneAs: decidedKey(command) ?? commandKey(command), about: targetOf(command) } }) });
     if (this.#read.length > this.#limit) {
       this.#read.shift();
       this.#more = true;
@@ -262,8 +266,10 @@ export class HistoryReader {
    * reads what it was about, as `of` and that command's arguments.
    */
   entries(commandOf: (key: CommandKey) => Command | undefined): HistoryEntry[] {
-    return this.#read.map(({ entry: found, command }) => {
-      const entry = this.#named(found);
+    this.#turns.settle(this.#state);
+    return this.#read.map(({ entry: found, moment, command }) => {
+      const turn = this.#turnOf(moment);
+      const entry = { ...this.#named(found), ...(turn && { turn }) };
       if (!command) return entry;
       const target = this.#viewer.isDm && command.about !== null ? commandOf(command.about) : undefined;
       const summary = target ? { ...scalars(target.args), of: target.type } : entry.summary;
@@ -275,6 +281,22 @@ export class HistoryReader {
       const status = entry.status === 'pending' ? (this.#decided.get(command.key) ?? 'pending') : entry.status;
       return { ...rest, ...due, summary, status, undoable, ...(undoable ? { command: command.undoneAs } : {}) };
     });
+  }
+
+  #turnOf({ fight, round, turn }: Moment): HistoryTurn | null {
+    if (typeof fight !== 'string' || round === undefined) return null;
+    const of = turn ? this.#whose(turn) : null;
+    return { fight, round, ...(of && { of }) };
+  }
+
+  #whose(combatant: string): HistoryTurn['of'] | null {
+    const f = this.#turns.fighter(combatant);
+    if (f === undefined) return null;
+    if (f.kind === 'monster') return f.hidden && !this.#viewer.isDm ? null : { name: f.name };
+    const c = this.#state.characters[f.character];
+    // As in the fight itself: a character nobody plays is named, another player's only to who may see the group.
+    const named = c && (this.#viewer.isDm || c.owner === null || c.owner === this.#viewer.person || visibilityNow(this.#state, this.#viewer) !== 'none');
+    return { character: f.character, ...(named && { name: c.name }) };
   }
 
   #named(entry: HistoryEntry): HistoryEntry {

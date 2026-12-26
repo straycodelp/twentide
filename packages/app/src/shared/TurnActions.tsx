@@ -21,7 +21,7 @@ const COMMON = ['dash', 'disengage', 'dodge', 'help', 'hide'].map((slug) => `srd
 /** "1d4 + 1 Force damage": some spells give their damage in the text alone. */
 const DEALS = /\d+d\d+( \+ \d+)? \w+ damage/i;
 
-const MORE = 'block min-h-11 w-full border-0 border-t border-solid border-border bg-transparent px-0 text-left font-semibold text-mark';
+const MORE = 'joined block min-h-11 w-full rounded-none border-0 border-t border-solid border-border bg-transparent px-0 text-left font-semibold text-mark';
 
 export interface TurnProps {
   readonly character: Character

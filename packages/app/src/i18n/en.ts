@@ -1020,10 +1020,17 @@ export const en = {
   'dm.requests.hint': 'Changes your players asked for, under the current permissions.',
   'dm.requests.emptyHint': 'When a player asks for a change that needs your approval, it shows up here.',
   'dm.requests.from': 'From {name}',
+  'dm.requests.now': 'Now {value}: {parts}',
 
   'dm.history.empty': 'Nothing has happened yet.',
 
   'history.title': 'History',
+  'history.outside': 'Outside a fight',
+  'history.turnOf': '{name}’s turn',
+  'history.turnHidden': 'The turn of a hidden creature',
+  'history.whose': 'Character',
+  'history.everyone': 'Everyone',
+  'history.noneOf': 'Nothing about {name} yet.',
   'history.older': 'Show older',
   'history.byAccount': 'by itself, with the account',
   'history.undo': 'Undo',

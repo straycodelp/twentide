@@ -134,10 +134,10 @@ function Ready({ character, sheet, caster, casting, onCast, disabled }: {
   return (
     <ul className="list m-0 mb-3 flex list-none flex-col gap-2 p-0" aria-label={t('spells.ready')}>
       {ready.map((id) => (
-        <li key={id} className={cn(ROW, 'py-1')}>
+        <li key={id} className={ROW}>
           <LevelMark level={spell(id)?.level ?? 0} />
           <span className="min-h-9 flex-1 content-center">
-            <SpellName character={character} sheet={sheet} spell={id} /> {caster.alwaysPrepared.includes(id) && <Badge tone="accent">{t('spells.always')}</Badge>}
+            <SpellName character={character} sheet={sheet} spell={id} always={caster.alwaysPrepared.includes(id)} />
           </span>
           {onCast && (
             <Btn size="sm" variant="accent" disabled={disabled} aria-expanded={casting === id} aria-label={`${t('cast.button')} ${nameOf(id, locale)}`} onClick={() => onCast(id)}>

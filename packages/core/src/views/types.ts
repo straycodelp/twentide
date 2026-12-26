@@ -161,12 +161,22 @@ export interface HistoryTarget {
   readonly name?: string
 }
 
+/** When in a fight something happened: round 0 while the order is made. */
+export interface HistoryTurn {
+  readonly fight: string
+  readonly round: number
+  /** Whose turn it was; absent before the first, and for one the viewer may not know. A name the viewer may not read is left out. */
+  readonly of?: { readonly character?: CharacterId, readonly name?: string }
+}
+
 export interface HistoryEntry {
   readonly at: LogPoint
   readonly time: number
   readonly author: PersonId | 'table'
   readonly type: string
   readonly summary: Readonly<Record<string, string | number>>
+  /** Absent outside a fight. */
+  readonly turn?: HistoryTurn
   /** The targets of a command on several creatures, each with its amount; only those the viewer sees. */
   readonly targets?: readonly HistoryTarget[]
   /** The saves the damage asks for, of the characters the viewer plays (all of them for the DM). */

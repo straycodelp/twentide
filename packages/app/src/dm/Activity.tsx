@@ -5,6 +5,7 @@ import type { DeskBridge } from '@twentide/server/bridge';
 import { useI18n } from '../i18n/index.ts';
 import { ConfirmButton } from '../ui/ConfirmButton.tsx';
 import { useContent } from '../shared/content-context.ts';
+import { HistoryRounds, timeText } from '../shared/HistoryRounds.tsx';
 import { entryText } from '../shared/history-text.ts';
 import { requestText } from '../shared/request-text.ts';
 import { commandLabel, ruleText } from '../shared/outcome.ts';
@@ -38,6 +39,7 @@ export function Requests({ state, run }: { readonly state: CampaignState, readon
                 <div className="min-w-0 flex-1">
                   <h3 className="m-0 font-serif text-xl font-semibold wrap-break-word">{asked.title ?? commandLabel(t, p.command.type)}</h3>
                   <p className="m-0 mt-1">{asked.detail}</p>
+                  {asked.now !== null && <p className="m-0 mt-1 text-sm">{asked.now}</p>}
                   {p.exceptions?.map((rule) => (
                     <p key={rule} className="m-0 mt-1 text-sm">
                       {ruleText(t, rule)}
@@ -75,40 +77,37 @@ export function HistoryList({ bridge, state, at, run }: {
   }, [bridge, at?.epoch, at?.seq]);
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader title={t('dm.tab.history')} />
-      {entries.length === 0 ? (
-        <p className="m-0 text-muted-foreground">{t('dm.history.empty')}</p>
-      ) : (
-        <Panel>
-          <ul className="m-0 list-none p-0">
-            {entries.toReversed().map((e) => {
-              const { command } = e;
-              const text = entryText(t, content, state, e, locale);
-              return (
-                <li key={`${e.at.epoch}:${e.at.seq}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2 last:border-b-0">
-                  <span className="w-24 shrink-0 text-sm whitespace-nowrap text-muted-foreground tabular-nums">{new Date(e.time).toLocaleTimeString(locale)}</span>
-                  <span className="min-w-40 flex-1">
-                    <span className="font-medium">{commandLabel(t, e.type)}</span>
-                    <span className="text-sm text-muted-foreground"> {text}</span>
-                  </span>
-                  {e.waived?.map((rule) => (
-                    <Badge key={rule} tone="pending">
-                      {ruleText(t, rule)}
-                    </Badge>
-                  ))}
-                  {e.status !== 'accepted' && <Badge tone={e.status === 'rejected' ? 'error' : 'pending'}>{t(`status.${e.status}`)}</Badge>}
-                  {/* Offered on what changed a character; the campaign's own commands have their screens. */}
-                  {command !== undefined && (typeof e.summary['character'] === 'string' || (e.targets?.length ?? 0) > 0) && (
-                    <ConfirmButton label={t('history.undo')} question={t('history.confirmUndo', { what: [commandLabel(t, e.type), text].filter(Boolean).join(' · ') })} onConfirm={() => void run('undo', { command })}>
-                      <Undo2 className="size-4" aria-hidden /> {t('history.undo')}
-                    </ConfirmButton>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </Panel>
-      )}
+      <HistoryRounds
+        title={t('dm.tab.history')}
+        entries={entries}
+        characters={Object.values(state.characters).filter((c) => !c.archived)}
+        empty={<p className="m-0 text-muted-foreground">{t('dm.history.empty')}</p>}
+        row={(e) => {
+          const { command } = e;
+          const text = entryText(t, content, state, e, locale);
+          return (
+            <li key={`${e.at.epoch}:${e.at.seq}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2 last:border-b-0">
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">{commandLabel(t, e.type)}</span>
+                <span className="text-sm wrap-break-word text-muted-foreground"> {text}</span>
+                <span className="block text-sm text-muted-foreground tabular-nums">{timeText(e.time, locale)}</span>
+              </span>
+              {e.waived?.map((rule) => (
+                <Badge key={rule} tone="pending">
+                  {ruleText(t, rule)}
+                </Badge>
+              ))}
+              {e.status !== 'accepted' && <Badge tone={e.status === 'rejected' ? 'error' : 'pending'}>{t(`status.${e.status}`)}</Badge>}
+              {/* Offered on what changed a character; the campaign's own commands have their screens. */}
+              {command !== undefined && (typeof e.summary['character'] === 'string' || (e.targets?.length ?? 0) > 0) && (
+                <ConfirmButton label={t('history.undo')} question={t('history.confirmUndo', { what: [commandLabel(t, e.type), text].filter(Boolean).join(' · ') })} onConfirm={() => void run('undo', { command })}>
+                  <Undo2 className="size-4" aria-hidden /> {t('history.undo')}
+                </ConfirmButton>
+              )}
+            </li>
+          );
+        }}
+      />
     </div>
   );
 }

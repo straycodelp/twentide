@@ -5,47 +5,38 @@ import { inOrder, type HistoryEntry, type PlayerView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { useContent } from '../shared/content-context.ts';
 import { dueSaves, type AskDue } from '../shared/due-saves.ts';
+import { HistoryRounds, timeText } from '../shared/HistoryRounds.tsx';
 import { entryText } from '../shared/history-text.ts';
 import { commandLabel } from '../shared/outcome.ts';
-import { Badge, Btn, EmptyState, PageHeader, Panel } from '../ui/kit.tsx';
+import { Badge, Btn, EmptyState } from '../ui/kit.tsx';
 import type { Toast } from '../ui/toasts.tsx';
 import type { PlayerSession } from './session.ts';
 
 const keyOf = (e: HistoryEntry): string => `${e.at.epoch}:${e.at.seq}`;
 
-/** The day too, for what did not happen today. */
-function timeText(time: number, locale: string): string {
-  const at = new Date(time);
-  const today = at.toDateString() === new Date().toDateString();
-  return today ? at.toLocaleTimeString(locale) : at.toLocaleString(locale, { dateStyle: 'short', timeStyle: 'short' });
-}
-
 export function History({ view, session }: { readonly view: PlayerView, readonly session: PlayerSession }) {
   const { t, locale } = useI18n();
   const content = useContent();
   const { client } = session;
-  const entries = [...client.olderHistory, ...inOrder(view.history)].toReversed();
+  const entries = [...client.olderHistory, ...inOrder(view.history)];
   return (
     <section className="flex flex-col gap-4">
-      <PageHeader title={t('history.title')} />
-      {entries.length === 0 ? (
-        <EmptyState icon={<Clock className="size-8" aria-hidden />} title={t('dm.history.empty')} text="" />
-      ) : (
-        <Panel>
-          <ul className="history m-0 list-none p-0">
-            {entries.map((e) => (
-              <li key={keyOf(e)} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-3 last:border-b-0">
-                <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{commandLabel(t, e.type)}</span>
-                  <span className="block text-sm wrap-break-word text-muted-foreground">{entryText(t, content, view, e, locale)}</span>
-                  <span className="block text-sm text-muted-foreground tabular-nums">{[view.members[e.author]?.name, timeText(e.time, locale)].filter(Boolean).join(' · ')}</span>
-                </span>
-                {e.status !== 'accepted' && <Badge tone={e.status === 'rejected' ? 'error' : 'pending'}>{t(`status.${e.status}`)}</Badge>}
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
+      <HistoryRounds
+        title={t('history.title')}
+        entries={entries}
+        characters={Object.values(view.characters)}
+        empty={<EmptyState icon={<Clock className="size-8" aria-hidden />} title={t('dm.history.empty')} text="" />}
+        row={(e) => (
+          <li key={keyOf(e)} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-2.5 last:border-b-0">
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">{commandLabel(t, e.type)}</span>
+              <span className="block text-sm wrap-break-word text-muted-foreground">{entryText(t, content, view, e, locale)}</span>
+              <span className="block text-sm text-muted-foreground tabular-nums">{[view.members[e.author]?.name, timeText(e.time, locale)].filter(Boolean).join(' · ')}</span>
+            </span>
+            {e.status !== 'accepted' && <Badge tone={e.status === 'rejected' ? 'error' : 'pending'}>{t(`status.${e.status}`)}</Badge>}
+          </li>
+        )}
+      />
       {client.moreHistory && (
         <Btn variant="outline" disabled={!client.connected || client.askingHistory} onClick={() => void client.askHistory()}>
           {t('history.older')}

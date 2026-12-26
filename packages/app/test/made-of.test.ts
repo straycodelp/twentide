@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Explained } from '@twentide/core';
-import { beyondAbility, madeOf, sumText } from '../src/shared/made-of.ts';
+import { beyondAbility, madeOf, sumText, targetOf } from '../src/shared/made-of.ts';
 
 const explained = (parts: Explained['parts'], forced = false): Explained => ({ total: 10, forced, parts });
 const ARMOR = { part: 'armor', value: 16, ref: 'a' } as const;
@@ -49,5 +49,16 @@ describe('the sum in one line', () => {
 
   it('keeps a value and its name on one line', () => {
     expect(sumText([ARMOR, dex(2)], name)).toContain('16\u00a0a');
+  });
+});
+
+describe('what explains a number that can be fixed', () => {
+  it('is found from its key, and is nothing for one no rule explains', () => {
+    expect(targetOf('ac')).toEqual({ kind: 'ac' });
+    expect(targetOf('save.dex')).toEqual({ kind: 'save', ability: 'dex' });
+    expect(targetOf('skill.srd52:skill/arcana')).toEqual({ kind: 'skill', id: 'srd52:skill/arcana' });
+    expect(targetOf('spellDc.srd52:class/wizard')).toEqual({ kind: 'spellDc', class: 'srd52:class/wizard' });
+    expect(targetOf('attackBonus.srd52:item/dagger')).toEqual({ kind: 'attack', source: 'srd52:item/dagger' });
+    for (const key of ['attackBonus.unarmed', 'hpMax', 'slots.3', 'skillLevel.srd52:skill/arcana']) expect(targetOf(key), key).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import type { Translate } from '../i18n/index.ts';
 import { fieldLabel } from './correction-text.ts';
 import { about, type Known } from './history-text.ts';
 import { keyLabel } from './key-label.ts';
+import { madeOf, partNamer, sumText, targetOf } from './made-of.ts';
 import { isLevelKey, levelValueName } from './proficiency-level.ts';
 
 type Args = Readonly<Record<string, unknown>>;
@@ -14,6 +15,8 @@ export interface RequestText {
   /** Absent for a command that is told by its name. */
   readonly title: string | null
   readonly detail: string
+  /** What the number is made of before the change; null when nothing explains it. */
+  readonly now: string | null
 }
 
 interface Change {
@@ -52,6 +55,15 @@ function stored(t: Translate, content: Content, args: Args, locale: Locale, char
   return { label, from: before === undefined ? undefined : String(before), to: String(args['value']) };
 }
 
+/** "Now 12 = 10 + 2 Dexterity", so that who decides sees what the new value replaces. */
+function nowText(t: Translate, content: Content, { key }: Args, locale: Locale, character: Character): string | null {
+  const target = typeof key === 'string' ? targetOf(key) : null;
+  const explained = target && content.explain(character, target);
+  const parts = madeOf(explained);
+  if (!explained || parts === null || parts.length === 0) return null;
+  return t('dm.requests.now', { value: explained.total, parts: sumText(parts, partNamer(t, content.nameOf, locale)) });
+}
+
 /**
  * `open`: the request is not decided yet, so the sheet of `character` still shows what it would change. Afterwards
  * only what the command itself carries says what was there before.
@@ -71,9 +83,9 @@ export function requestText(
       : type === 'correct'
         ? stored(t, content, args, locale, before)
         : null;
-  if (!change) return { title: null, detail: about(t, content, known, args, locale) };
+  if (!change) return { title: null, detail: about(t, content, known, args, locale), now: null };
   const values = change.from === undefined ? change.to : `${change.from} → ${change.to}`;
   const name = typeof args['character'] === 'string' ? known.characters[args['character']]?.name : undefined;
   const note = typeof args['note'] === 'string' && args['note'] !== '' ? t('history.note', { note: args['note'] }) : undefined;
-  return { title: `${change.label}: ${values}`, detail: [name, note].filter(Boolean).join(' · ') };
+  return { title: `${change.label}: ${values}`, detail: [name, note].filter(Boolean).join(' · '), now: type === 'setOverride' && before ? nowText(t, content, args, locale, before) : null };
 }
