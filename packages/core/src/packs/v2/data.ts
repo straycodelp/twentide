@@ -77,6 +77,7 @@ const subclassCasting = strict({
 });
 
 const byLevel = plainRecord(v.pipe(v.string(), v.regex(/^\d{1,2}$/, 'not a level')), dice);
+const attacksByLevel = plainRecord(v.pipe(v.string(), v.regex(/^\d{1,2}$/, 'not a level')), integer(1, 20));
 const healing = v.pipe(v.string(), v.regex(/^\d+d\d+( \+ MOD)?$/, 'not a healing roll (`2d8 + MOD`)'));
 const damage = v.array(strict({ damageType: strict({ index: damageType }), damageAtSlotLevel: maybe(byLevel), damageAtCharacterLevel: maybe(byLevel) }));
 const areaOfEffect = strict({ size: natural, type: v.picklist(['sphere', 'cube', 'emanation', 'line', 'cone', 'cylinder']) });
@@ -90,6 +91,9 @@ const spellFields = {
   concentration: maybe(v.boolean()),
   components: maybe(v.array(v.picklist(['V', 'S', 'M']))),
   attackType: maybe(v.picklist(['ranged', 'melee'])),
+  /** Each with its own roll, where the spell makes more than one: how many, by the level of the slot or of the character. */
+  attacksAtSlotLevel: maybe(attacksByLevel),
+  attacksAtCharacterLevel: maybe(attacksByLevel),
   damage: maybe(damage),
   dc: maybe(strict({ dcType: saveType, dcSuccess: v.picklist(['none', 'half', 'other']) })),
   areaOfEffect: maybe(areaOfEffect),

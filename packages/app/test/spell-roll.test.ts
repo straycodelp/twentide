@@ -21,6 +21,16 @@ describe('what is rolled for a spell', () => {
     expect(spellRoll(bolt, { ...caster, slot: 0, level: 1 })?.dice).toBe('1d10');
   });
 
+  it('several attacks, more of them with the level of the character or of the slot', () => {
+    const blast = { attackType: 'ranged', attacksAtCharacterLevel: { '1': 1, '5': 2, '11': 3, '17': 4 }, damage: [{ damageType: { index: 'force' }, damageAtSlotLevel: { '0': '1d10' } }] };
+    const beams = (level: number): number | undefined => spellRoll(blast, { ...caster, slot: 0, level })?.attacks;
+    expect([4, 5, 11, 20].map(beams)).toEqual([undefined, 2, 3, 4]);
+    expect(spellRoll(blast, { ...caster, slot: 0 })?.dice).toBe('1d10');
+    const rays = { attackType: 'ranged', attacksAtSlotLevel: { '2': 3, '3': 4 }, damage: [{ damageType: fire, damageAtSlotLevel: { '2': '2d6' } }] };
+    expect(spellRoll(rays, { ...caster, slot: 2 })?.attacks).toBe(3);
+    expect(spellRoll(rays, caster)?.attacks).toBe(4);
+  });
+
   it('a save that does no damage', () => {
     expect(spellRoll({ dc: { dcType: { index: 'con' }, dcSuccess: 'none' } }, caster)).toEqual({ kind: 'save', ability: 'con', half: false, dice: null, type: null });
   });

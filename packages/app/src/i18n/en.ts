@@ -463,6 +463,8 @@ export const en = {
   'roll.toHit': 'Roll a d20 and add {bonus}.',
   'roll.toHitOwn': 'Roll a d20 and add your spell attack bonus.',
   'roll.ifHit': 'If you hit: {damage} damage.',
+  'roll.attacks': 'Make {n} attacks, each with its own roll.',
+  'roll.eachHit': 'For each hit: {damage} damage.',
   'roll.ifHitTwoHanded': 'With both hands: {damage} damage.',
   'roll.save': 'The targets make a {ability} saving throw, DC {dc}.',
   'roll.saveOwn': 'The targets make a {ability} saving throw against your spell save DC.',

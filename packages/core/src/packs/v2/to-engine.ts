@@ -42,6 +42,10 @@ export function toEngineData(kind: string, data: Facts): Facts {
     const { incapacitates: _ours, ...rest } = data;
     return rest;
   }
+  if (kind === 'spell') {
+    const { attacksAtSlotLevel: _bySlot, attacksAtCharacterLevel: _byLevel, ...rest } = data;
+    return rest;
+  }
   if (kind === 'reserve') {
     const { fills: _fills, livesWith: _livesWith, ...rest } = data;
     return rest;

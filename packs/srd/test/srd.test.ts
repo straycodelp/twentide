@@ -56,6 +56,29 @@ describe('a counter beside a spell its entry gives', () => {
   });
 });
 
+describe('a spell of several attacks', () => {
+  const WORDS = ['zero', 'one', 'two', 'three', 'four'];
+  const spells = Object.entries(committed.entries).filter(([, entry]) => entry.kind === 'spell');
+  const textOf = (id: string): string => `${committed.entries[id]?.text['en']?.['desc']} ${committed.entries[id]?.text['en']?.['higherLevel']}`;
+
+  it('is every one whose text asks for a roll for each beam or ray', () => {
+    const asks = spells.filter(([id]) => /attack( roll)? for each/.test(textOf(id))).map(([id]) => id);
+    const counted = spells.filter(([, { data }]) => data?.['attacksAtSlotLevel'] !== undefined || data?.['attacksAtCharacterLevel'] !== undefined).map(([id]) => id);
+    expect(asks.toSorted()).toEqual(['srd52:spell/eldritch-blast', 'srd52:spell/scorching-ray']);
+    expect(counted.toSorted()).toEqual(asks.toSorted());
+  });
+
+  it('has as many as the text says', () => {
+    const beams = [...textOf('srd52:spell/eldritch-blast').matchAll(/(\w+) beams at level (\d+)/g)].map(([, n, level]) => [level, WORDS.indexOf(n ?? '')]);
+    expect(committed.entries['srd52:spell/eldritch-blast']?.data?.['attacksAtCharacterLevel']).toEqual({ 1: 1, ...Object.fromEntries(beams) });
+    expect(beams).toHaveLength(3);
+    const text = textOf('srd52:spell/scorching-ray');
+    const first = WORDS.indexOf(/hurl (\w+) fiery rays/.exec(text)?.[1] ?? '');
+    const from = Number(/one additional ray for each spell slot level above (\d)/.exec(text)?.[1]);
+    expect(committed.entries['srd52:spell/scorching-ray']?.data?.['attacksAtSlotLevel']).toEqual(Object.fromEntries(Array.from({ length: 10 - from }, (_, i) => [from + i, first + i])));
+  });
+});
+
 describe('nothing is lost from the source', () => {
   const sourceEntries = Object.values(source.files).flatMap((file) => file.entries);
 

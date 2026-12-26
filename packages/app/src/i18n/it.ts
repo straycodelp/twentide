@@ -461,6 +461,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'roll.toHit': 'Tira un d20 e aggiungi {bonus}.',
   'roll.toHitOwn': 'Tira un d20 e aggiungi il tuo bonus di attacco con incantesimi.',
   'roll.ifHit': 'Se colpisci: {damage} di danno.',
+  'roll.attacks': 'Fai {n} attacchi, ognuno con il suo tiro.',
+  'roll.eachHit': 'Per ogni colpo a segno: {damage} di danno.',
   'roll.ifHitTwoHanded': 'A due mani: {damage} di danno.',
   'roll.save': 'I bersagli fanno un tiro salvezza su {ability} con CD {dc}.',
   'roll.saveOwn': 'I bersagli fanno un tiro salvezza su {ability} contro la tua CD degli incantesimi.',

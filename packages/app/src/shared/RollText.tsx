@@ -39,8 +39,14 @@ export const damageWords = (t: Translate, dice: string, type: string | null): st
 function sentences(t: Translate, roll: SpellRoll, numbers: SpellNumbers | null): string[] {
   const damage = roll.dice === null ? null : damageWords(t, roll.dice, roll.type);
   switch (roll.kind) {
-    case 'attack':
-      return [numbers ? t('roll.toHit', { bonus: signed(numbers.attackBonus) }) : t('roll.toHitOwn'), ...(damage ? [t('roll.ifHit', { damage })] : [])];
+    case 'attack': {
+      const several = roll.attacks !== undefined;
+      return [
+        ...(several ? [t('roll.attacks', { n: roll.attacks })] : []),
+        numbers ? t('roll.toHit', { bonus: signed(numbers.attackBonus) }) : t('roll.toHitOwn'),
+        ...(damage ? [t(several ? 'roll.eachHit' : 'roll.ifHit', { damage })] : []),
+      ];
+    }
     case 'save': {
       const ability = t(`abilityName.${roll.ability}` as MessageKey);
       const save = numbers ? t('roll.save', { ability, dc: String(numbers.saveDc) }) : t('roll.saveOwn', { ability });

@@ -6,6 +6,8 @@ export interface SpellRoll {
   readonly kind: 'attack' | 'save' | 'damage' | 'heal'
   /** Of a save. */
   readonly ability: string | null
+  /** Of an attack made more than once, each time with its own roll and `dice`. */
+  readonly attacks?: number
   /** A success halves the damage. */
   readonly half: boolean
   readonly dice: string | null
@@ -22,11 +24,13 @@ export interface Casting {
   readonly modifier: number
 }
 
-/** The dice of the highest step reached, from a table by level. */
-function reached(table: unknown, level: number): string | null {
+/** The highest step reached, from a table by level. */
+function stepOf(table: unknown, level: number): unknown {
   const steps = Object.keys(record(table) ?? {}).map(Number).filter((n) => n <= level);
-  return steps.length === 0 ? null : textual(record(table)?.[String(Math.max(...steps))]);
+  return steps.length === 0 ? null : record(table)?.[String(Math.max(...steps))];
 }
+
+const reached = (table: unknown, level: number): string | null => textual(stepOf(table, level));
 
 const withModifier = (dice: string, modifier: number): string =>
   dice.replace(/\s*\+\s*MOD/, modifier === 0 ? '' : modifier > 0 ? ` + ${modifier}` : ` − ${-modifier}`);
@@ -41,6 +45,9 @@ export function spellRoll(data: Readonly<Record<string, unknown>>, { slot, level
   const dc = record(data['dc']);
   const ability = textual(record(dc?.['dcType'])?.['index']);
   if (ability !== null) return { kind: 'save', ability, half: dc?.['dcSuccess'] === 'half', dice, type };
-  if (textual(data['attackType']) !== null) return { ...plain, kind: 'attack', dice, type };
+  if (textual(data['attackType']) !== null) {
+    const attacks = Number(stepOf(data['attacksAtSlotLevel'], slot) ?? stepOf(data['attacksAtCharacterLevel'], level) ?? 1);
+    return { ...plain, kind: 'attack', dice, type, ...(attacks > 1 && { attacks }) };
+  }
   return dice === null ? null : { ...plain, kind: 'damage', dice, type };
 }

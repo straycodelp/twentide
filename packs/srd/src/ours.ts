@@ -23,6 +23,12 @@ const CASTS: Readonly<Record<string, string>> = {
   'srd52:trait/gnomish-lineage-forest-gnome': 'srd52:spell/speak-with-animals',
 };
 
+/** The attacks of a spell that makes several, each with its own roll, by its text. */
+const ATTACKS: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, number>>>>>> = {
+  'srd52:spell/eldritch-blast': { attacksAtCharacterLevel: { 1: 1, 5: 2, 11: 3, 17: 4 } },
+  'srd52:spell/scorching-ray': { attacksAtSlotLevel: { 2: 3, 3: 4, 4: 5, 5: 6, 6: 7, 7: 8, 8: 9, 9: 10 } },
+};
+
 /** The entry with the spell its uses cast. */
 function withCasts(id: string, draft: Draft): Draft {
   const spell = CASTS[id];
@@ -41,6 +47,7 @@ const FACTS: Readonly<Record<string, MonsterFacts>> = monsterFacts;
 /** The entry with what is ours alone. */
 export function withOurs(id: string, draft: Draft): Draft {
   if (draft.kind === 'condition') return incapacitates(id, draft) ? { ...draft, data: { ...draft.data, incapacitates: true } } : draft;
+  if (draft.kind === 'spell') return id in ATTACKS ? { ...draft, data: { ...draft.data, ...ATTACKS[id] } } : draft;
   if (draft.kind === 'monster') {
     const counted = withTextCounts(withActivities(draft));
     return { ...counted, data: { ...counted.data, ...FACTS[id] } };

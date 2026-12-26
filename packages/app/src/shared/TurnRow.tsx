@@ -124,7 +124,7 @@ export function SpellRow({ spell, character, sheet, disabled, payable, onCast }:
   const texts = content.entry(spell)?.text ?? {};
   const range = inLanguage(texts, locale, (text) => text['range']);
   const about = [
-    roll?.dice && (roll.kind === 'heal' ? roll.dice : briefly(t, roll.dice, roll.type)),
+    roll?.dice && (roll.kind === 'heal' ? roll.dice : `${roll.attacks === undefined ? '' : `${roll.attacks} × `}${briefly(t, roll.dice, roll.type)}`),
     roll?.kind === 'save' && t('turn.saveOf', { ability: slugText(t, 'ability', roll.ability ?? '') }),
     !roll?.dice && range,
     facts?.concentration && t('conc.title'),
