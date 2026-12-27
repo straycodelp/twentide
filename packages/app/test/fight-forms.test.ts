@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { typedNumber } from '../src/dm/AddMonster.tsx';
-import { amountOf } from '../src/dm/Targets.tsx';
+import { amountOf } from '../src/dm/damage-amounts.ts';
 
 describe('typedNumber', () => {
   it('is null when empty, undefined when not a whole number in range', () => {

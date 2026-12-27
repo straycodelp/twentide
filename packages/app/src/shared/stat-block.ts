@@ -45,7 +45,7 @@ type Data = Readonly<Record<string, unknown>>;
 const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 const MOVES = ['climb', 'swim', 'fly', 'burrow'] as const;
 const SENSES = ['darkvision', 'blindsight', 'tremorsense', 'truesight'] as const;
-const DEFENCES = [
+export const DEFENCES = [
   ['vulnerabilities', 'damageVulnerabilities'],
   ['resistances', 'damageResistances'],
   ['immunities', 'damageImmunities'],
@@ -63,12 +63,12 @@ export type SectionId = (typeof SECTIONS)[number]['id'];
 
 const signed = (n: number): string => (n < 0 ? String(n) : `+${n}`);
 const modifierOf = (score: number): number => Math.floor((score - 10) / 2);
-const records = (value: unknown): readonly Data[] => (Array.isArray(value) ? value.map(record).filter((r): r is Data => r !== null) : []);
+export const records = (value: unknown): readonly Data[] => (Array.isArray(value) ? value.map(record).filter((r): r is Data => r !== null) : []);
 const joined = (parts: readonly (string | null | undefined | false)[], by = ', '): string => parts.filter(Boolean).join(by);
 const line = (key: string, label: string, value: string | null | undefined): Line[] => (value ? [{ key, label, value }] : []);
 
 /** A text of the entry, read by its key. */
-const textOf = (entry: PackEntry, say: Say, key: string): string | null => inLanguage(entry.text, say.locale, (text) => text[key]) ?? null;
+export const textOf = (entry: PackEntry, say: Say, key: string): string | null => inLanguage(entry.text, say.locale, (text) => text[key]) ?? null;
 
 const damageName = (say: Say, type: unknown): string => word(say.t, 'damage', type) ?? '';
 
@@ -147,12 +147,19 @@ function skillsOf(content: Content, data: Data, say: Say): string | null {
   return joined(Object.entries(skills).map(([slug, bonus]) => `${named(content, 'skill', slug, say.locale)} ${signed(numeric(bonus) ?? 0)}`));
 }
 
-/** Damage by type, and for immunities the conditions too. Words a pack wrote where no type says it are kept. */
-function protectionOf(content: Content, entry: PackEntry, data: Data, say: Say, [name, field]: (typeof DEFENCES)[number]): string | null {
+/** What a pack wrote in words where no type says it. */
+export function writtenProtection(entry: PackEntry, say: Say, [name, field]: (typeof DEFENCES)[number]): string | null {
+  const data: Data = entry.data ?? {};
+  if (listed(data[field]).length > 0) return null;
+  return textual(data[name]) ?? (data[field] === undefined && name !== 'immunities' ? textOf(entry, say, name) : null);
+}
+
+/** Damage by type, and for immunities the conditions too. */
+function protectionOf(content: Content, entry: PackEntry, data: Data, say: Say, pair: (typeof DEFENCES)[number]): string | null {
+  const [name, field] = pair;
   const types = listed(data[field]).map((type) => damageName(say, type));
-  const written = types.length > 0 ? null : (textual(data[name]) ?? (data[field] === undefined && name !== 'immunities' ? textOf(entry, say, name) : null));
   const conditions = name === 'immunities' ? listed(data['conditionImmunities']).map((slug) => named(content, 'condition', slug, say.locale)) : [];
-  return joined([joined(types) || written, joined(conditions)], '; ');
+  return joined([joined(types) || writtenProtection(entry, say, pair), joined(conditions)], '; ');
 }
 
 function sensesOf(data: Data, say: Say): string | null {
@@ -215,7 +222,8 @@ function usageText(usage: Data, say: Say): string | null {
   }
 }
 
-function damageChips(outcome: Data, say: Say): Chip[] {
+/** The damage of an attack or a save, a chip for each type. */
+export function damageChips(outcome: Data, say: Say): Chip[] {
   return records(outcome['damage']).map((damage) => {
     const amount = `${String(damage['dice'])} ${damageName(say, damage['type'])}`;
     if (damage['conditional'] === 'extra') return plain(say.t('stat.extraDamage', { damage: amount }));

@@ -2,13 +2,15 @@
 import { useState } from 'react';
 import { concentrationDue, type Combat, type CombatantId, type CreatureRef, type DmView } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
+import { useContent } from '../shared/content-context.ts';
 import { SaveDialog } from '../shared/Concentration.tsx';
 import { Btn, Overlay, Panel, PanelHeader } from '../ui/kit.tsx';
+import { amountOf, NO_PARTS, partsFor, takenOf, type TypedPart } from './damage-amounts.ts';
+import { defencesOf, strikesOf, type Strike } from './damage-facts.ts';
+import { DamageParts, StrikePick } from './DamageParts.tsx';
 import type { Run } from './desk.ts';
 import { TargetConditions } from './TargetConditions.tsx';
-import { NUMBER_FIELD } from '../ui/field.ts';
-
-const MAX_AMOUNT = 100_000;
+import { TargetRow } from './TargetRow.tsx';
 
 export interface Picked {
   readonly id: CombatantId
@@ -26,13 +28,6 @@ export function pickedTargets(view: DmView, combat: Combat, picked: ReadonlySet<
   });
 }
 
-/** A whole amount of at most `MAX_AMOUNT`; null for what is empty or not one. */
-export function amountOf(text: string): number | null {
-  if (text.trim() === '') return null;
-  const n = Number(text);
-  return Number.isInteger(n) && n >= 0 && n <= MAX_AMOUNT ? n : null;
-}
-
 export function Targets({ view, combat, picked, run, beside, onDone }: {
   readonly view: DmView
   readonly combat: Combat
@@ -42,8 +37,13 @@ export function Targets({ view, combat, picked, run, beside, onDone }: {
   readonly beside: boolean
   readonly onDone: () => void
 }) {
-  const { t } = useI18n();
-  const [same, setSame] = useState('');
+  const { t, locale, unit, distance } = useI18n();
+  const content = useContent();
+  const say = { t, locale, unit, distance };
+  const [parts, setParts] = useState<readonly TypedPart[]>(NO_PARTS);
+  /** The attack in use, of the turn it was picked in. */
+  const [used, setUsed] = useState<string | null>(null);
+  const [turn, setTurn] = useState(combat.turn);
   const [own, setOwn] = useState<Readonly<Record<string, string>>>({});
   const [open, setOpen] = useState(false);
   const [due, setDue] = useState<readonly { readonly character: string, readonly name: string, readonly dc: number }[]>([]);
@@ -51,10 +51,16 @@ export function Targets({ view, combat, picked, run, beside, onDone }: {
   const saver = saving === null ? undefined : view.state.characters[saving.character];
   const targets = pickedTargets(view, combat, picked);
   const [halved, setHalved] = useState<ReadonlySet<CombatantId>>(new Set());
-  const base = amountOf(same);
-  /** What stands for a creature with no amount of its own: the common one, or half of it rounded down. */
-  const commonOf = (id: CombatantId): string => (halved.has(id) && base !== null ? String(Math.floor(base / 2)) : same);
-  const amounts = targets.map((p) => ({ ...p, amount: amountOf(own[p.id] || commonOf(p.id)) }));
+  const acting = combat.turn === null ? undefined : combat.combatants[combat.turn];
+  const attacker = acting?.kind === 'monster' && acting.monster !== null ? { name: acting.name, strikes: strikesOf(content, acting.monster, say) } : null;
+  const typed = parts.some((p) => p.type !== null);
+  const rows = targets.flatMap((p) => {
+    const combatant = combat.combatants[p.id];
+    if (!combatant) return [];
+    const defences = defencesOf(content, view, combatant, say);
+    return [{ ...p, defences, taken: takenOf(parts, defences, halved.has(p.id)) }];
+  });
+  const amounts = rows.map((p) => ({ target: p.target, amount: own[p.id] ? amountOf(own[p.id] ?? '') : p.taken.common }));
   const ready = amounts.length > 0 && amounts.every((a) => a.amount !== null);
 
   const send = async (type: 'damageTargets' | 'healTargets'): Promise<void> => {
@@ -65,10 +71,22 @@ export function Targets({ view, combat, picked, run, beside, onDone }: {
     const sent = await run(type, { combat: combat.id, targets: list });
     if (!sent) return;
     setDue(saves.map((s) => ({ character: s.character, name: view.state.characters[s.character]?.name ?? '?', dc: s.dc })));
-    setSame('');
+    // The attack stays: a monster often makes it again.
+    setParts(parts.map((p) => ({ ...p, amount: '' })));
     setOwn({});
     setHalved(new Set());
     onDone();
+  };
+
+  // Another's turn is another's damage: its types go, an amount with none stays.
+  if (turn !== combat.turn) {
+    setTurn(combat.turn);
+    setUsed(null);
+    if (typed) setParts(NO_PARTS);
+  }
+  const use = (strike: Strike | null): void => {
+    setUsed(strike?.key ?? null);
+    setParts(partsFor(strike?.types ?? [], parts));
   };
 
   // The dialog goes with what it was for: neither amounts to give nor saves to make.
@@ -94,45 +112,32 @@ export function Targets({ view, combat, picked, run, beside, onDone }: {
         beside && hint
       ) : (
         <>
-          <label className="m-0 flex flex-col gap-1 text-sm text-muted-foreground">
-            {t('fight.sameAmount')}
-            <input ref={(field) => void (!beside && field?.setAttribute('autofocus', ''))} className={`${NUMBER_FIELD} w-28`} type="number" min={0} max={MAX_AMOUNT} value={same} onChange={(e) => setSame(e.target.value)} />
-          </label>
+          {attacker && attacker.strikes.length > 0 && <StrikePick of={attacker.name} strikes={attacker.strikes} used={used} onUse={use} />}
+          <DamageParts parts={parts} onChange={setParts} autoFocus={!beside} />
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {targets.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-2">
-                <span className="min-w-0 flex-1 wrap-break-word">{p.name}</span>
-                <Btn
-                  size="sm"
-                  variant={halved.has(p.id) ? 'primary' : 'outline'}
-                  className="min-h-11 px-3 text-lg"
-                  aria-pressed={halved.has(p.id)}
-                  aria-label={t('fight.halfFor', { name: p.name })}
-                  title={t('fight.half')}
-                  onClick={() => setHalved(new Set(halved.has(p.id) ? [...halved].filter((x) => x !== p.id) : [...halved, p.id]))}
-                >
-                  ½
-                </Btn>
-                <input
-                  className={`${NUMBER_FIELD} w-20`}
-                  type="number"
-                  min={0}
-                  max={MAX_AMOUNT}
-                  aria-label={t('fight.amountOf', { name: p.name })}
-                  placeholder={commonOf(p.id)}
-                  value={own[p.id] ?? ''}
-                  onChange={(e) => setOwn({ ...own, [p.id]: e.target.value })}
-                />
-              </li>
+            {rows.map((p) => (
+              <TargetRow
+                key={p.id}
+                name={p.name}
+                taken={p.taken}
+                defences={p.defences}
+                half={halved.has(p.id)}
+                onHalf={() => setHalved(new Set(halved.has(p.id) ? [...halved].filter((x) => x !== p.id) : [...halved, p.id]))}
+                own={own[p.id] ?? ''}
+                onOwn={(text) => setOwn({ ...own, [p.id]: text })}
+              />
             ))}
           </ul>
           <div className="flex flex-wrap gap-2">
             <Btn variant="danger" disabled={!ready} onClick={() => void send('damageTargets')}>
               {t('fight.damage')}
             </Btn>
-            <Btn variant="success" disabled={!ready} onClick={() => void send('healTargets')}>
-              {t('fight.heal')}
-            </Btn>
+            {/* The amounts are those the defenses leave: they would heal too little. */}
+            <span className="inline-flex" title={typed ? t('fight.healNeedsNoType') : undefined}>
+              <Btn variant="success" disabled={!ready || typed} onClick={() => void send('healTargets')}>
+                {t('fight.heal')}
+              </Btn>
+            </span>
             <TargetConditions view={view} combat={combat} targets={targets} run={run} />
           </div>
         </>
