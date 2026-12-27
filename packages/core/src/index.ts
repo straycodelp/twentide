@@ -72,6 +72,7 @@ export {
   type SpellFacts,
   type SpellPickSheet,
 } from './rules/types.ts';
+export { conditionRolls } from './rules/condition-rolls.ts';
 export { srdEngine } from './rules/srd-engine.ts';
 export { indexIds, LANGS, PackError, packBytes, packHash, packHashOfBytes, parseAnyPack, parsePack, toEnginePack, toEnginePacks } from './packs/index.ts';
 export type { AnyPack, EnginePack, IdIndex, Lang, PackV1Entry, PackV1, PackErrorCode, Skipped } from './packs/index.ts';

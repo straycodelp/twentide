@@ -58,6 +58,7 @@ export function toRules(c: Character): RulesCharacter {
     granted: Object.keys(c.granted).toSorted(),
     inventory,
     exhaustion: c.exhaustion,
+    conditions: Object.keys(c.conditions).toSorted(),
     active: activeOf(c),
     overrides: c.overrides,
     spells: Object.fromEntries(

@@ -56,6 +56,39 @@ it('a proficiency with orExpertise is expertise for who has the skill from elsew
   expect(level([proficient, either])).toMatchObject({ level: 'expertise', bonus: 6 });
 });
 
+describe('passive Perception and the conditions', () => {
+  const POISONED = 'srd52:condition/poisoned';
+  const ill = { conditions: [POISONED] };
+  const forced = { overrides: { passivePerception: { value: 20, computed: 12 } } };
+
+  it('is 5 lower for who is poisoned, and as usual when an advantage is cancelled', () => {
+    expect(passive([], ill)).toBe(7);
+    expect(passive([advantage], ill)).toBe(12);
+    expect(passive([], { conditions: ['srd52:condition/frightened', 'srd52:condition/invisible', 'srd52:condition/stunned'] })).toBe(12);
+  });
+
+  it('says so among its parts, which make the total', () => {
+    for (const effects of [[], [advantage]]) {
+      const explained = srdEngine.explain(vex(ill), loaded(effects), { kind: 'passivePerception' });
+      expect(explained?.parts).toContainEqual({ part: 'disadvantage', value: -5, ref: POISONED });
+      expect(explained?.parts.reduce((sum, p) => sum + p.value, 0)).toBe(explained?.total);
+    }
+  });
+
+  it('stays what the DM fixed, with no warning that its computation changed', () => {
+    const sheet = srdEngine.derive(vex({ ...ill, ...forced }), loaded([]));
+    expect(sheet.passivePerception).toBe(20);
+    expect(sheet.warnings.filter((w) => w.code === 'overrideStale')).toEqual([]);
+    expect(srdEngine.explain(vex({ ...ill, ...forced }), loaded([]), { kind: 'passivePerception' })?.parts.some((p) => p.part === 'disadvantage')).toBe(false);
+  });
+
+  it('leaves the bonus of the skill alone, and follows it when that is fixed', () => {
+    const sheet = srdEngine.derive(vex({ ...ill, overrides: { [`skill.${PERCEPTION}`]: { value: 6, computed: 2 } } }), loaded([]));
+    expect(sheet.skills.find((s) => s.id === PERCEPTION)?.bonus).toBe(6);
+    expect(sheet.passivePerception).toBe(11);
+  });
+});
+
 describe('what gives advantage or disadvantage', () => {
   const champion: Partial<RulesCharacter> = { classes: [{ class: 'srd52:class/fighter', subclass: 'srd52:subclass/champion', levels: 3, hpRolls: [10, 6, 6] }] };
   const worn = (...items: string[]) => ({ ...champion, inventory: items.map((i) => ({ item: `srd52:item/${i}`, quantity: 1, equipped: true, attuned: false })) });

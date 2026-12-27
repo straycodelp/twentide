@@ -29,6 +29,7 @@ import { composePacks, type Composed, type Skipped } from '../packs/engine.ts';
 import { indexIds, type IdIndex } from '../packs/ids.ts';
 import { indexCasting } from './casting.ts';
 import { indexCharges } from './charges.ts';
+import { passiveHindrance } from './condition-rolls.ts';
 import { givenBy, withLent } from './srd-engine-active.ts';
 import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.ts';
 import { grantedWarnings, outsideClasses, withGranted, withTotalLevel } from './srd-engine-granted.ts';
@@ -625,7 +626,18 @@ function prepared(character: RulesCharacter, packs: RulesPacks): Prepared {
   return { ...bare, held, index: lend(held) };
 }
 
+/** What the conditions take from passive Perception, unless the DM fixed it. */
+const hindranceOf = (sheet: DerivedSheet, character: RulesCharacter, packs: RulesPacks): ReturnType<typeof passiveHindrance> =>
+  Object.hasOwn(sheet.overridden, 'passivePerception') ? null : passiveHindrance(sheet, character.conditions ?? [], packs);
+
 function derive(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
+  const sheet = deriveAlone(character, packs);
+  const hindrance = hindranceOf(sheet, character, packs);
+  return hindrance === null ? sheet : { ...sheet, passivePerception: sheet.passivePerception + hindrance.value };
+}
+
+/** The sheet without what the conditions do. */
+function deriveAlone(character: RulesCharacter, packs: RulesPacks): DerivedSheet {
   const ready = prepared(character, packs);
   const { resolved, index } = ready;
   return inEngine(() => {
@@ -775,7 +787,9 @@ function explain(character: RulesCharacter, packs: RulesPacks, target: ExplainTa
         : engineTarget && explainEngine(engineTarget, engineSheet, engineChar, index)?.lines.map((l) => ({ part: l.part, value: l.value, ref: l.ref ?? null }));
     const total = shown(ours, live);
     if (!parts || total === null) return null;
-    return { total, forced: keysOf(live, ours).some((key) => Object.hasOwn(ours.overridden, key)), parts: levelParts(parts, ours, live) };
+    const hindrance = live.kind === 'passivePerception' ? hindranceOf(ours, character, packs) : null;
+    const hindered: Parts = hindrance === null ? [] : [{ part: 'disadvantage', ...hindrance }];
+    return { total, forced: keysOf(live, ours).some((key) => Object.hasOwn(ours.overridden, key)), parts: [...levelParts(parts, ours, live), ...hindered] };
   });
 }
 

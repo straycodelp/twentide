@@ -1,7 +1,7 @@
 // The head of a sheet: who the character is, and the numbers a table asks for at every turn. It is short, so that on a
 // phone the tabs under it are in the first screen; what is needed seldom is in the overview or behind "Edit".
 import { useState, type ReactNode } from 'react';
-import { bandOf, type Character, type DerivedSheet, type ExplainTarget } from '@twentide/core';
+import { bandOf, conditionRolls, type Character, type DerivedSheet, type ExplainTarget } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { BAND_TEXT } from '../ui/health.ts';
@@ -18,7 +18,7 @@ import { Inspiration } from './Inspiration.tsx';
 import { ArmorMadeOf } from './MadeOf.tsx';
 import type { Send } from './Play.tsx';
 import { RollCorner } from './RollMark.tsx';
-import { conditionRolls, markOf, type RollMark } from './roll-mark.ts';
+import { markOf, type RollMark } from './roll-mark.ts';
 import { DeathSaves, isDown } from './DeathSaves.tsx';
 import { HitPointButtons, QuickActions, type HitPointMode } from './QuickActions.tsx';
 import { State, signed } from './SheetParts.tsx';
@@ -130,7 +130,7 @@ function Vitals({ character, sheet, send, disabled, force, max, onAsk }: Props &
 function Numbers({ character, sheet, send, disabled, isDm, force }: Props & { readonly sheet: DerivedSheet }) {
   const { t, distance } = useI18n();
   const { rules } = useContent();
-  const initiative = markOf([...sheet.initiativeRolls, ...conditionRolls(character.conditions, 'initiative', rules)]);
+  const initiative = markOf([...sheet.initiativeRolls, ...conditionRolls(Object.keys(character.conditions), 'initiative', rules)]);
   const chip = (title: string, key: string, target: ExplainTarget | undefined, value: ReactNode, roll: RollMark | null = null) => (
     <span className="flex-auto">
       <Explain character={character} sheet={sheet} title={title} target={target} overrideKey={key} send={force} roll={roll} block className={CHIP}>

@@ -1,7 +1,7 @@
 // What the tabs of a sheet are made of.
 import { ChevronRight } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { overrideKeys, type Character, type DerivedSheet, type ProficiencyLevel, type SpellcastingSheet } from '@twentide/core';
+import { conditionRolls, overrideKeys, type Character, type DerivedSheet, type ProficiencyLevel, type SpellcastingSheet } from '@twentide/core';
 import { useI18n, type MessageKey } from '../i18n/index.ts';
 import { cn } from '../ui/cn.ts';
 import { Badge, SectionTitle, Warning } from '../ui/kit.tsx';
@@ -17,7 +17,7 @@ import { conditionTone } from './state-signs.ts';
 import type { Send } from './Play.tsx';
 import { Reminders } from './Reminders.tsx';
 import { RollLine } from './RollMark.tsx';
-import { conditionRolls, skillMark } from './roll-mark.ts';
+import { skillMark } from './roll-mark.ts';
 import { RichText } from './RichText.tsx';
 
 export const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
@@ -50,7 +50,7 @@ const NUMBER_LINE = 'flex h-full min-h-12 items-center justify-between gap-2 rou
 export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: SheetContext & { readonly edit: boolean, readonly send?: Send | undefined, readonly disabled?: boolean | undefined }) {
   const { t, locale } = useI18n();
   const { nameOf, rules } = useContent();
-  const hindered = conditionRolls(character.conditions, 'skill', rules);
+  const hindered = conditionRolls(Object.keys(character.conditions), 'skill', rules);
   const skills = sheet.skills.map((s) => ({ ...s, mark: skillMark(s.rolls, hindered) }));
   const name = (a: string): string => t(`ability.${a}` as MessageKey);
   return (

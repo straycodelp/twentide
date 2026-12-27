@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { RollSource } from '@twentide/core';
+import { conditionRolls, type RollSource } from '@twentide/core';
 import { loadContent } from '../src/content.ts';
-import { conditionRolls, markOf, skillMark } from '../src/shared/roll-mark.ts';
+import { markOf, skillMark } from '../src/shared/roll-mark.ts';
 
 const { rules } = loadContent([JSON.parse(readFileSync(new URL('../../../packs/srd/srd52-5.2.1-twentide.17.twentide.json', import.meta.url), 'utf8'))]);
 const up = (source: string): RollSource => ({ mode: 'advantage', source });
 const down = (source: string): RollSource => ({ mode: 'disadvantage', source });
-const on = (roll: 'initiative' | 'skill', ...slugs: string[]) => conditionRolls(Object.fromEntries(slugs.map((s) => [`srd52:condition/${s}`, {}])) as never, roll, rules);
+const on = (roll: 'initiative' | 'skill', ...slugs: string[]) => conditionRolls(slugs.map((s) => `srd52:condition/${s}`), roll, rules);
 const POISONED = 'srd52:condition/poisoned';
 
 describe('how a roll is made', () => {

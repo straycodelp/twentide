@@ -31,6 +31,8 @@ export interface RulesCharacter {
   readonly inventory?: readonly RulesItem[];
   /** Levels of exhaustion, 0 to 6. */
   readonly exhaustion?: number;
+  /** The conditions it has; only passive Perception counts them. */
+  readonly conditions?: readonly ContentId[];
   /** What is in effect on the character now. */
   readonly active?: readonly RulesActive[];
   /** Values forced by the DM, by override key, with the value the derivation gave when they were set. */
