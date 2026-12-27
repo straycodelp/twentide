@@ -1,6 +1,6 @@
 # Twentide
 
-A companion app for tables that play fifth edition with the 2024 rules. The DM runs the program on a PC, and the players open their
+A companion app for D&D tables that play fifth edition with the 2024 rules. The DM runs the program on a PC, and the players open their
 characters in the browser of their phones, over the local network. It needs no internet, no account and no server of ours. For a
 table that is not all in one place, the same program [runs on a server of your own](deploy/README.md).
 
@@ -98,3 +98,4 @@ https://www.dndbeyond.com/srd. The SRD 5.2.1 is licensed under the Creative Comm
 at https://creativecommons.org/licenses/by/4.0/legalcode. The material was modified: how is in [packs/srd](packs/srd/README.md#licence).
 
 Twentide is compatible with fifth edition. It is not affiliated with, or endorsed by, Wizards of the Coast.
+Dungeons & Dragons and D&D are trademarks of Wizards of the Coast.
