@@ -55,6 +55,7 @@ export {
   type RulesEngine,
   type RulesErrorCode,
   type RulesPacks,
+  type RollSource,
   type RulesWarning,
   type SkillSheet,
   type GrantedSpellSheet,

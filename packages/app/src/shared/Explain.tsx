@@ -10,6 +10,8 @@ import { useAsked } from './asked-context.ts';
 import { useContent } from './content-context.ts';
 import { LevelForce } from './LevelForce.tsx';
 import type { Send } from './Play.tsx';
+import { RollTold } from './RollMark.tsx';
+import type { RollMark } from './roll-mark.ts';
 import { levelValueName } from './proficiency-level.ts';
 import { useRepairMode } from './repair-context.ts';
 
@@ -30,6 +32,8 @@ interface Props {
   readonly className?: string
   /** Fills the cell it is in, instead of sitting in the line. */
   readonly block?: boolean
+  /** How the roll of this number is made, when not as usual. */
+  readonly roll?: RollMark | null | undefined
   /** What can be done with the number, before what it is made of. */
   readonly top?: ((close: () => void) => ReactNode) | undefined
   /** What the correction is of, when it is not the number itself. */
@@ -42,7 +46,7 @@ const BONUSES: ReadonlySet<string> = new Set(['initiative', 'save', 'skill', 'at
 
 const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
 
-export function Explain({ character, sheet, title, target, overrideKey, level, send, className = 'stat', block = false, top, correctName = title, children }: Props) {
+export function Explain({ character, sheet, title, target, overrideKey, level, send, className = 'stat', block = false, roll, top, correctName = title, children }: Props) {
   const { t } = useI18n();
   const forcedOf = (key: string | undefined) => (key === undefined || !Object.hasOwn(sheet.overridden, key) ? undefined : sheet.overridden[key]);
   const forced = forcedOf(overrideKey);
@@ -97,6 +101,7 @@ export function Explain({ character, sheet, title, target, overrideKey, level, s
           )}
           {forced && <Forced text={t('explain.forcedBy', { value: forced.value, computed: forced.computed })} why={noteOf(overrideKey)} />}
           {waiting && <p className="m-0 rounded-md border border-pending/50 px-3 py-2 text-sm">{waiting.args['value'] === null ? t('explain.waitingBack') : t('explain.waiting', { value: asking ? String(asking.args['value']) : levelValueName(t, Number(askingLevel?.args['value'])) })}</p>}
+          {roll && <RollTold mark={roll} />}
           {target && <Breakdown character={character} target={target} computed={forced?.computed} />}
           {send && overrideKey !== undefined && (
             <div className="flex flex-col gap-2 border-t border-border pt-3">

@@ -34,6 +34,7 @@ import { choicesOf, improvementsOf, subclassDueOf } from './srd-engine-choices.t
 import { grantedWarnings, outsideClasses, withGranted, withTotalLevel } from './srd-engine-granted.ts';
 import { knownHitDice, missingClassWarnings, withMissingClasses, type Completed } from './srd-engine-missing.ts';
 import { srdPlay } from './srd-engine-play.ts';
+import { initiativeRolls, skillRolls } from './srd-engine-rolls.ts';
 import { grantedOf } from './srd-engine-spells.ts';
 import { withUnattuned } from './srd-engine-unattuned.ts';
 import { indexMakes } from './making.ts';
@@ -61,7 +62,7 @@ import {
   type SpellPickSheet,
 } from './types.ts';
 
-const VERSION = 'srd-rules-engine@7e44697';
+const VERSION = 'srd-rules-engine@3bab163';
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 
 const indexes = new WeakMap<RulesPacks, PackIndex>();
@@ -480,9 +481,10 @@ function toSheet(sheet: EngineSheet, character: Character, { resolved, index, st
     abilities: byAbility((k) => ({ score: sheet.abilities[k].score, modifier: sheet.abilities[k].modifier })),
     abilityModifiers: byAbility((k) => sheet.abilities[k].modifier),
     saves: byAbility((k) => ({ bonus: sheet.saves[k].bonus, proficient: sheet.saves[k].proficient })),
-    skills: sheet.skills.map((s) => ({ id: s.id, ability: s.ability, bonus: s.bonus, proficient: s.proficient, level: levelOf(sheet, character, index, s) })),
+    skills: sheet.skills.map((s) => ({ id: s.id, ability: s.ability, bonus: s.bonus, proficient: s.proficient, level: levelOf(sheet, character, index, s), rolls: skillRolls(sheet, s.id, character, index) })),
     passivePerception: sheet.passivePerception,
     initiative: sheet.initiative,
+    initiativeRolls: initiativeRolls(sheet),
     speed: sheet.speed ?? null,
     movement: feetOf(sheet.movement),
     senses: feetOf(sheet.senses),

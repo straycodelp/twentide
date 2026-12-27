@@ -34,7 +34,7 @@ describe('RulesEngine over the engine', () => {
   });
 
   it('names the engine and its pinned version, for epochStart.engine', () => {
-    expect(srdEngine.version).toBe('srd-rules-engine@7e44697');
+    expect(srdEngine.version).toBe('srd-rules-engine@3bab163');
   });
 
   it('computes a level 5 wizard from the SRD packs', () => {

@@ -16,6 +16,8 @@ import { slugText } from './outcome.ts';
 import { conditionTone } from './state-signs.ts';
 import type { Send } from './Play.tsx';
 import { Reminders } from './Reminders.tsx';
+import { RollLine } from './RollMark.tsx';
+import { conditionRolls, skillMark } from './roll-mark.ts';
 import { RichText } from './RichText.tsx';
 
 export const signed = (n: number): string => (n >= 0 ? `+${n}` : String(n));
@@ -47,7 +49,9 @@ const NUMBER_LINE = 'flex h-full min-h-12 items-center justify-between gap-2 rou
 
 export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: SheetContext & { readonly edit: boolean, readonly send?: Send | undefined, readonly disabled?: boolean | undefined }) {
   const { t, locale } = useI18n();
-  const { nameOf } = useContent();
+  const { nameOf, rules } = useContent();
+  const hindered = conditionRolls(character.conditions, 'skill', rules);
+  const skills = sheet.skills.map((s) => ({ ...s, mark: skillMark(s.rolls, hindered) }));
   const name = (a: string): string => t(`ability.${a}` as MessageKey);
   return (
     <>
@@ -86,10 +90,10 @@ export function AbilitiesTab({ character, sheet, force, edit, send, disabled }: 
       <Part title={t('sheet.skills')}>
         <Reminders character={character} sheet={sheet} roll="check" />
         <ul className={CHECKS}>
-          {sheet.skills.map((s) => (
+          {skills.map((s) => (
             <li key={s.id}>
-              <Explain character={character} sheet={sheet} title={nameOf(s.id, locale)} target={{ kind: 'skill', id: s.id }} overrideKey={`skill.${s.id}`} level={{ key: overrideKeys.skillLevel(s.id), current: s.level }} send={force} block className={CHECK}>
-                <Check name={`${nameOf(s.id, locale)} (${name(s.ability)})`} bonus={s.bonus} level={s.level} line={<SkillMadeOf character={character} target={{ kind: 'skill', id: s.id }} className="text-[0.8125rem] leading-snug text-muted-foreground" />} />
+              <Explain character={character} sheet={sheet} title={nameOf(s.id, locale)} target={{ kind: 'skill', id: s.id }} overrideKey={`skill.${s.id}`} level={{ key: overrideKeys.skillLevel(s.id), current: s.level }} send={force} roll={s.mark} block className={CHECK}>
+                <Check name={`${nameOf(s.id, locale)} (${name(s.ability)})`} bonus={s.bonus} level={s.level} line={<><SkillMadeOf character={character} target={{ kind: 'skill', id: s.id }} className="text-[0.8125rem] leading-snug text-muted-foreground" />{s.mark && <RollLine mark={s.mark} />}</>} />
               </Explain>
             </li>
           ))}
@@ -112,7 +116,7 @@ function Check({ name, bonus, level, line }: {
   readonly name: string
   readonly bonus: number
   readonly level: ProficiencyLevel
-  /** What the bonus is made of. */
+  /** What the bonus is made of, and how the roll is made. */
   readonly line?: ReactNode
 }) {
   const { t } = useI18n();

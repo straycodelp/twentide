@@ -17,6 +17,8 @@ import { Explain } from './Explain.tsx';
 import { Inspiration } from './Inspiration.tsx';
 import { ArmorMadeOf } from './MadeOf.tsx';
 import type { Send } from './Play.tsx';
+import { RollCorner } from './RollMark.tsx';
+import { conditionRolls, markOf, type RollMark } from './roll-mark.ts';
 import { DeathSaves, isDown } from './DeathSaves.tsx';
 import { HitPointButtons, QuickActions, type HitPointMode } from './QuickActions.tsx';
 import { State, signed } from './SheetParts.tsx';
@@ -127,9 +129,12 @@ function Vitals({ character, sheet, send, disabled, force, max, onAsk }: Props &
 
 function Numbers({ character, sheet, send, disabled, isDm, force }: Props & { readonly sheet: DerivedSheet }) {
   const { t, distance } = useI18n();
-  const chip = (title: string, key: string, target: ExplainTarget | undefined, value: ReactNode) => (
+  const { rules } = useContent();
+  const initiative = markOf([...sheet.initiativeRolls, ...conditionRolls(character.conditions, 'initiative', rules)]);
+  const chip = (title: string, key: string, target: ExplainTarget | undefined, value: ReactNode, roll: RollMark | null = null) => (
     <span className="flex-auto">
-      <Explain character={character} sheet={sheet} title={title} target={target} overrideKey={key} send={force} block className={CHIP}>
+      <Explain character={character} sheet={sheet} title={title} target={target} overrideKey={key} send={force} roll={roll} block className={CHIP}>
+        {roll && <RollCorner mark={roll} />}
         <span className={LABEL}>{title}</span>
         <span className="flex items-center font-serif text-xl leading-none font-semibold whitespace-nowrap tabular-nums">
           <span className="figure-value">{value}</span>
@@ -140,7 +145,7 @@ function Numbers({ character, sheet, send, disabled, isDm, force }: Props & { re
   );
   return (
     <div className="flex flex-wrap gap-1.5">
-      {chip(t('sheet.initiative'), 'initiative', { kind: 'initiative' }, signed(sheet.initiative))}
+      {chip(t('sheet.initiative'), 'initiative', { kind: 'initiative' }, signed(sheet.initiative), initiative)}
       {sheet.speed !== null && chip(t('sheet.speed'), 'speed', { kind: 'speed' }, distance(sheet.speed))}
       <span className="flex-auto">
         <Inspiration character={character} sheet={sheet} send={send} disabled={disabled} isDm={isDm} className={CHIP} />

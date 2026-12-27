@@ -169,10 +169,18 @@ export interface CheckSheet {
 /** How much of the proficiency bonus a skill gets: none, half, all of it or twice. */
 export type ProficiencyLevel = 'none' | 'half' | 'proficient' | 'expertise';
 
+/** An advantage or a disadvantage on a roll, and the entry it comes from. */
+export interface RollSource {
+  readonly mode: 'advantage' | 'disadvantage';
+  readonly source: ContentId;
+}
+
 export interface SkillSheet extends CheckSheet {
   readonly level: ProficiencyLevel;
   readonly id: ContentId;
   readonly ability: AbilityKey;
+  /** From features and what is worn; the conditions of the character are not counted. */
+  readonly rolls: readonly RollSource[];
 }
 
 export interface DamageSheet {
@@ -266,6 +274,8 @@ export interface DerivedSheet {
   readonly skills: readonly SkillSheet[];
   readonly passivePerception: number;
   readonly initiative: number;
+  /** As the `rolls` of a skill. */
+  readonly initiativeRolls: readonly RollSource[];
   /** Walking speed in feet; null without a species. */
   readonly speed: number | null;
   /** Other speeds in feet: climb, swim, fly, burrow. */

@@ -390,7 +390,7 @@ A *term* is a number, or `{ text }`, `{ of: "proficiency" | "level" }`, `{ mod: 
 The ranges the numbers must be in are in [`effects.ts`](../packages/core/src/packs/v2/effects.ts).
 
 These are accepted and not applied or shown yet, so say in `desc` what they do. Whoever adds the pack is told which entries have them: `carryingCapacity`, `d20Floor`, `rollDie`, `extraDamage`,
-`damageReduction`, `spellDamage`, `spellHealing`, `selfHeal`, `checkBoost`, `rollAdvantage` (it only moves passive Perception).
+`damageReduction`, `spellDamage`, `spellHealing`, `selfHeal`, `checkBoost`.
 
 **Numbers of the sheet**
 

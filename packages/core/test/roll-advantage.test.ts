@@ -56,6 +56,29 @@ it('a proficiency with orExpertise is expertise for who has the skill from elsew
   expect(level([proficient, either])).toMatchObject({ level: 'expertise', bonus: 6 });
 });
 
+describe('what gives advantage or disadvantage', () => {
+  const champion: Partial<RulesCharacter> = { classes: [{ class: 'srd52:class/fighter', subclass: 'srd52:subclass/champion', levels: 3, hpRolls: [10, 6, 6] }] };
+  const worn = (...items: string[]) => ({ ...champion, inventory: items.map((i) => ({ item: `srd52:item/${i}`, quantity: 1, equipped: true, attuned: false })) });
+  const derived = (over: Partial<RulesCharacter>) => srdEngine.derive(vex(over), loaded([]));
+  const on = (over: Partial<RulesCharacter>, skill: string) => derived(over).skills.find((s) => s.id === `srd52:skill/${skill}`)?.rolls;
+  const athlete = { mode: 'advantage', source: 'srd52:feature/champion-remarkable-athlete' };
+
+  it('is told for initiative and for the skill it is on, and for no other', () => {
+    expect(derived(champion).initiativeRolls).toEqual([athlete]);
+    expect(on(champion, 'athletics')).toEqual([athlete]);
+    expect(on(champion, 'stealth')).toEqual([]);
+    expect(derived({}).initiativeRolls).toEqual([]);
+  });
+
+  it('is the armor worn for Stealth, beside what gives advantage on it', () => {
+    const mail = { mode: 'disadvantage', source: 'srd52:item/chain-mail' };
+    expect(on(worn('chain-mail'), 'stealth')).toEqual([mail]);
+    expect(on(worn('chain-mail', 'boots-of-elvenkind'), 'stealth')).toEqual([{ mode: 'advantage', source: 'srd52:item/boots-of-elvenkind' }, mail]);
+    expect(on(worn('chain-mail', 'mithral-armor'), 'stealth')).toEqual([]);
+    expect(on(worn('leather-armor'), 'stealth')).toEqual([]);
+  });
+});
+
 describe('a pack', () => {
   const problems = (effect: Fields) => addingProblems(parseContentPack(keen([effect])), [srd]).join('; ');
   it('names a skill that exists', () => {
@@ -68,7 +91,7 @@ describe('a pack', () => {
     expect(() => parseContentPack(keen([{ ...proficient, category: 'tool', target: 'thieves-tools', orExpertise: true }]))).toThrow(/orExpertise/);
   });
 
-  it('is told that the roll itself is not shown yet', () => {
-    expect(idleEntries(parseContentPack(keen([advantage])))).toEqual(['example:species/owl']);
+  it('is not told that an advantage does nothing', () => {
+    expect(idleEntries(parseContentPack(keen([advantage])))).toEqual([]);
   });
 });

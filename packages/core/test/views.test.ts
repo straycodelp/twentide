@@ -51,6 +51,7 @@ const sheet = (max: number): DerivedSheet => ({
   skills: [],
   passivePerception: 10,
   initiative: 0,
+  initiativeRolls: [],
   speed: 30,
   movement: {},
   senses: {},
