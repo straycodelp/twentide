@@ -114,20 +114,23 @@ export function Targets({ view, combat, picked, run, beside, onDone }: {
         <>
           {attacker && attacker.strikes.length > 0 && <StrikePick of={attacker.name} strikes={attacker.strikes} used={used} onUse={use} />}
           <DamageParts parts={parts} onChange={setParts} autoFocus={!beside} />
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {rows.map((p) => (
-              <TargetRow
-                key={p.id}
-                name={p.name}
-                taken={p.taken}
-                defences={p.defences}
-                half={halved.has(p.id)}
-                onHalf={() => setHalved(new Set(halved.has(p.id) ? [...halved].filter((x) => x !== p.id) : [...halved, p.id]))}
-                own={own[p.id] ?? ''}
-                onOwn={(text) => setOwn({ ...own, [p.id]: text })}
-              />
-            ))}
-          </ul>
+          <div className="border-t border-border pt-3">
+            <span className="text-sm text-muted-foreground">{t('fight.each')}</span>
+            <ul className="m-0 flex list-none flex-col p-0">
+              {rows.map((p) => (
+                <TargetRow
+                  key={p.id}
+                  name={p.name}
+                  taken={p.taken}
+                  defences={p.defences}
+                  half={halved.has(p.id)}
+                  onHalf={() => setHalved(new Set(halved.has(p.id) ? [...halved].filter((x) => x !== p.id) : [...halved, p.id]))}
+                  own={own[p.id] ?? ''}
+                  onOwn={(text) => setOwn({ ...own, [p.id]: text })}
+                />
+              ))}
+            </ul>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Btn variant="danger" disabled={!ready} onClick={() => void send('damageTargets')}>
               {t('fight.damage')}

@@ -71,5 +71,11 @@ test('damage: the attack of the monster gives the types, and each target takes w
   await common.fill('7');
   await page.getByLabel(either('Type of damage', 'Tipo di danno')).selectOption('bludgeoning');
   await expect(of('Ossa')).toHaveAttribute('placeholder', '14');
+  // A second type is offered once the first is said.
+  const more = page.getByRole('button', { name: either('Add a type of damage', 'Aggiungi un tipo di danno') });
+  await more.click();
+  await expect(more).toHaveCount(0);
+  await page.getByLabel(/^(Amount of damage|Quantità di danno) 2$/).fill('3');
+  await expect(of('Ossa')).toHaveAttribute('placeholder', '17');
   await program.shot('damage-types-vulnerable');
 });

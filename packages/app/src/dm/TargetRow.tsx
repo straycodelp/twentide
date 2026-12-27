@@ -47,7 +47,7 @@ export function TargetRow({ name, taken, defences, half, onHalf, own, onOwn }: {
 }) {
   const { t } = useI18n();
   return (
-    <li className="flex flex-col gap-1">
+    <li className="flex flex-col gap-1 border-b border-border py-3 last:border-b-0">
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 flex-1 wrap-break-word">{name}</span>
         <Btn size="sm" variant={half ? 'primary' : 'outline'} className="min-h-11 px-3 text-lg" aria-pressed={half} aria-label={t('fight.halfFor', { name })} title={t('fight.half')} onClick={onHalf}>

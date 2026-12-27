@@ -1,5 +1,6 @@
 // What is dealt: the attack of the monster whose turn it is, then an amount for each type.
 import { useId } from 'react';
+import { Plus } from 'lucide-react';
 import { DAMAGE_TYPES, type DamageType } from '@twentide/core';
 import { useI18n } from '../i18n/index.ts';
 import { FIELD, NUMBER_FIELD } from '../ui/field.ts';
@@ -67,9 +68,12 @@ export function DamageParts({ parts, onChange, autoFocus }: { readonly parts: re
           </div>
         ))}
       </div>
-      <Btn size="sm" variant="ghost" className="self-start" onClick={() => onChange([...parts, { amount: '', type: null }])}>
-        + {t('fight.anotherType')}
-      </Btn>
+      {/* Beside an amount of no type, a second one would only be a sum to do. */}
+      {parts.every((p) => p.type !== null) && parts.length < DAMAGE_TYPES.length && (
+        <Btn size="sm" variant="outline" className="mt-1 min-h-11 self-start" onClick={() => onChange([...parts, { amount: '', type: null }])}>
+          <Plus className="size-4" aria-hidden /> {t('fight.anotherType')}
+        </Btn>
+      )}
     </div>
   );
 }
