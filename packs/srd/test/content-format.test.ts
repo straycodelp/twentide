@@ -19,8 +19,12 @@ const engineOf = (id: string) => {
 /** A list of prerequisites as the one string the engine reads it into (`needsOf`). */
 const expression = (list: readonly { level?: number; feature?: string; spell?: string }[]): string =>
   list.map((p) => p.feature ?? p.spell ?? `[level:${p.level}]`).join(',');
+const named = new Set(vendor.flatMap((e) => (e.kind === 'proficiency' ? [`${String(e.data['category'])}:${String(e.data['target'])}`] : [])));
+/** A weapon without the proficiencies that have no entry: the pack leaves them out. */
+const withNamed = (weapon: { readonly proficiency: readonly string[] }) => ({ ...weapon, proficiency: weapon.proficiency.filter((name) => named.has(name)) });
 /** What an entry of the vendor's data says to the engine. */
-function engineFacts({ prerequisites, ...data }: Readonly<Record<string, unknown>>) {
+function engineFacts({ prerequisites, ...rest }: Readonly<Record<string, unknown>>) {
+  const data: Readonly<Record<string, unknown>> = rest['weapon'] === undefined ? rest : { ...rest, weapon: withNamed(rest['weapon'] as never) };
   return prerequisites === undefined || data['requires'] !== undefined ? data : { ...data, requires: expression(prerequisites as []) };
 }
 
@@ -48,6 +52,12 @@ describe('the SRD in the content format', () => {
 
   it('names nothing that is not there', () => {
     expect(addingProblems(pack, [])).toEqual([]);
+  });
+
+  it('has weapons that keep the group they are of, and their own name only where it has an entry', () => {
+    const names = (id: string) => (pack.entries[id]?.data?.['weapon'] as { proficiency: string[] } | undefined)?.proficiency;
+    expect(names('srd52:item/battleaxe')).toEqual(['weapon:martial-weapons']);
+    expect(names('srd52:item/longsword')).toEqual(expect.arrayContaining(['weapon:longswords', 'weapon:martial-weapons']));
   });
 
   it('keeps what is ours alone, outside what the engine sees', () => {

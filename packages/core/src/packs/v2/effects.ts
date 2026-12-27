@@ -107,7 +107,7 @@ const plainSchema = v.variant('type', [
   v.strictObject({ type: v.literal('flag'), id: slug }),
   v.strictObject({ type: v.literal('spellAbility'), ability }),
   v.strictObject({ type: v.literal('abilityBonus'), ability, value: whole, max: maybe(whole) }),
-  v.strictObject({ type: v.literal('proficiency'), category: v.picklist(['skill', 'save', 'weapon', 'armor', 'tool', 'language']), target: slug }),
+  v.strictObject({ type: v.literal('proficiency'), category: v.picklist(['skill', 'save', 'weapon', 'armor', 'tool', 'language']), target: slug, orExpertise: maybe(v.boolean()) }),
   v.strictObject({ type: v.literal('trait'), id: idOf('trait', 'feature', 'feat', 'option'), minLevel: maybe(level) }),
   v.strictObject({ type: v.literal('grantSpell'), spell: idOf('spell'), minLevel: maybe(level), free: maybe(v.boolean()), rest: maybe(rest), atWill: maybe(v.boolean()) }),
   v.strictObject({
@@ -158,6 +158,7 @@ const plainSchema = v.variant('type', [
   v.strictObject({ type: v.literal('checkBoost'), dice, spends: contentId }),
   v.strictObject({ type: v.literal('critRange'), min: integer(2, 20) }),
   v.strictObject({ type: v.literal('d20Floor'), value: integer(2, 20), on: v.literal('proficientSkills') }),
+  v.strictObject({ type: v.literal('rollAdvantage'), on: v.picklist(['initiative', 'skill']), skill: maybe(slug) }),
 ]);
 
 /** The fields of each type of effect but `when`. */
@@ -185,6 +186,10 @@ function contradiction(e: PlainEffect): string | null {
       return e.livesWith !== undefined && e.fills === undefined ? "livesWith: is for a counter that fills in 'play'" : null;
     case 'spends':
       return [e.pool, e.reserve, e.entry].filter((x) => x !== undefined).length === 1 ? null : 'exactly one of pool, reserve and entry';
+    case 'proficiency':
+      return e.orExpertise === undefined || e.category === 'skill' ? null : 'orExpertise: is for a skill';
+    case 'rollAdvantage':
+      return e.skill === undefined || e.on === 'skill' ? null : "skill: is for an advantage on a 'skill'";
     default:
       return null;
   }

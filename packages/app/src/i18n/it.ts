@@ -728,6 +728,8 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'explain.expertise': 'Maestria',
   'explain.halfProficiency': 'Mezza competenza',
   'explain.enhancement': 'Potenziamento',
+  'explain.advantage': 'Vantaggio',
+  'explain.disadvantage': 'Svantaggio',
   'explain.other': 'Altro',
   'explain.force': 'Correggi {name}',
   'explain.ask': 'Chiedi di correggere {name}',

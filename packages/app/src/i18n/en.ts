@@ -730,6 +730,8 @@ export const en = {
   'explain.expertise': 'Expertise',
   'explain.halfProficiency': 'Half proficiency',
   'explain.enhancement': 'Enhancement',
+  'explain.advantage': 'Advantage',
+  'explain.disadvantage': 'Disadvantage',
   'explain.other': 'Other',
   'explain.force': 'Correct {name}',
   'explain.ask': 'Ask to correct {name}',

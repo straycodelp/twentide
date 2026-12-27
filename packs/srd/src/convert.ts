@@ -1,11 +1,13 @@
 // The engine's SRD 5.2 data and texts to our pack format. A pure function: reading the files is
-// load.ts. Nothing may be lost or invented: every entry is kept as it is, and every text key of both languages
+// load.ts. Nothing may be lost or invented: every entry is kept as it is, but for
+// the proficiencies of a weapon that have no entry (weapon-names.ts), and every text key of both languages
 // must belong to exactly one entry, or the conversion stops.
 import { LANGS, parseContentPack, type ContentPack, type Lang } from '@twentide/core/packs';
 import { fromEngine, type Draft } from './from-engine.ts';
 import { withMagicItems } from './magic-items.ts';
 import { ACTION_ENTRIES } from './actions.ts';
 import { withOurs } from './ours.ts';
+import { withKnownProficiencies } from './weapon-names.ts';
 
 export interface SrdEntry {
   readonly id: string;
@@ -111,6 +113,6 @@ export function convertSrd(source: SrdSource, options: SrdOptions): ContentPack 
     visibility: 'players',
     languages: [...LANGS],
     // Monsters are the DM's; everything else in the SRD is for the players too.
-    entries: Object.fromEntries(Object.entries(withMagicItems(entries)).map(([id, e]) => [id, e.kind === 'monster' ? { ...e, visibility: 'dm' } : e])),
+    entries: Object.fromEntries(Object.entries(withMagicItems(withKnownProficiencies(entries))).map(([id, e]) => [id, e.kind === 'monster' ? { ...e, visibility: 'dm' } : e])),
   });
 }

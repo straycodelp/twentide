@@ -46,6 +46,7 @@ function namesOfEffect(e: Effect): Name[] {
       return [...(kind === undefined ? [] : slugs(kind, e.from)), ...column(e.chooseBy)];
     }
     case 'modifier':
+    case 'rollAdvantage':
       return slugs('skill', [e.skill]);
     case 'conditionImmunity':
       return slugs('condition', [e.condition]);

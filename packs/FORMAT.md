@@ -390,7 +390,7 @@ A *term* is a number, or `{ text }`, `{ of: "proficiency" | "level" }`, `{ mod: 
 The ranges the numbers must be in are in [`effects.ts`](../packages/core/src/packs/v2/effects.ts).
 
 These are accepted and not applied or shown yet, so say in `desc` what they do. Whoever adds the pack is told which entries have them: `carryingCapacity`, `d20Floor`, `rollDie`, `extraDamage`,
-`damageReduction`, `spellDamage`, `spellHealing`, `selfHeal`, `checkBoost`.
+`damageReduction`, `spellDamage`, `spellHealing`, `selfHeal`, `checkBoost`, `rollAdvantage` (it only moves passive Perception).
 
 **Numbers of the sheet**
 
@@ -408,6 +408,7 @@ These are accepted and not applied or shown yet, so say in `desc` what they do. 
 | `carryingCapacity` | `value` | multiplies the carrying capacity |
 | `halfProficiency` | `round`, `abilities?`, `skillsOnly?` | half the proficiency bonus on checks that do not use it |
 | `d20Floor` | `value`, `on` | a lower die counts as `value`; `on` is `proficientSkills` |
+| `rollAdvantage` | `on`, `skill?` | advantage on `initiative` or on the checks of a `skill` (every skill without one). On Perception, passive Perception is 5 higher |
 | `rollDie` | `die`, `on`, `once?` | a die added to `check`, `attack` or `save`; `once`: it is spent by the first roll |
 
 **Attack and defence**
@@ -426,7 +427,7 @@ These are accepted and not applied or shown yet, so say in `desc` what they do. 
 
 | Type | Fields | What it does |
 |---|---|---|
-| `proficiency` | `category`, `target` | a proficiency, or a language with `category: "language"`. A species whose own effects give a language loses the usual Common and two of choice: give those too, or put the language on a trait |
+| `proficiency` | `category`, `target`, `orExpertise?` | a proficiency; for a skill with `orExpertise`, expertise in it when the character is proficient from elsewhere. Or a language with `category: "language"`. A species whose own effects give a language loses the usual Common and two of choice: give those too, or put the language on a trait |
 | `trait` | `id`, `minLevel?` | another entry: a trait, feature, feat or option |
 | `choice` | `id`, `choose`, `grants`, `from`, and [more](#choices) | lets the player choose |
 | `flag` | `id` | a name that conditions can ask for |

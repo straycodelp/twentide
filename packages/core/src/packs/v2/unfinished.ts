@@ -21,9 +21,10 @@ interface Casting {
 
 const LEVELS = Array.from({ length: 20 }, (_, i) => i + 1);
 
-/** Effects that are accepted and change nothing on the sheet yet. */
+/** Effects that are accepted and that the sheet does not show yet; an advantage only moves passive Perception. */
 const IDLE_EFFECTS: ReadonlySet<Effect['type']> = new Set([
   'carryingCapacity', 'd20Floor', 'rollDie', 'extraDamage', 'damageReduction', 'spellDamage', 'spellHealing', 'selfHeal', 'checkBoost',
+  'rollAdvantage',
 ]);
 
 /** The entries, the pack's own and those it extends, with an effect that changes nothing yet. */

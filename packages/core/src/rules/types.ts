@@ -82,7 +82,7 @@ export interface Explained {
   /** Forced by the DM: the parts say what the derivation gives. */
   readonly forced: boolean;
   readonly parts: readonly {
-    readonly part: 'base' | 'armor' | 'shield' | 'ability' | 'feature' | 'proficiency' | 'expertise' | 'halfProficiency' | 'enhancement' | 'other';
+    readonly part: 'base' | 'armor' | 'shield' | 'ability' | 'feature' | 'proficiency' | 'expertise' | 'halfProficiency' | 'enhancement' | 'advantage' | 'disadvantage' | 'other';
     readonly value: number;
     /** An entry id or an ability, for the words of the part. */
     readonly ref: string | null;

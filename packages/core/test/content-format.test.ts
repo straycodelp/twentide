@@ -41,7 +41,7 @@ const EVERY: readonly Fields[] = [
   { type: 'flag', id: 'mark' },
   { type: 'spellAbility', ability: 'int' },
   { type: 'abilityBonus', ability: 'str', value: 1, max: 24 },
-  { type: 'proficiency', category: 'skill', target: 'stealth' },
+  { type: 'proficiency', category: 'skill', target: 'stealth', orExpertise: true },
   { type: 'trait', id: 'a:trait/x', minLevel: 3 },
   { type: 'grantSpell', spell: 'base:spell/bolt', minLevel: 3, free: true, rest: 'short', atWill: false },
   { type: 'spellList', spells: ['base:spell/bolt'], classes: ['base:class/sage'], fromClasses: ['base:class/sage'], noCantrips: true },
@@ -70,6 +70,7 @@ const EVERY: readonly Fields[] = [
   { type: 'checkBoost', dice: '1d10', spends: 'a:trait/x' },
   { type: 'critRange', min: 19 },
   { type: 'd20Floor', value: 10, on: 'proficientSkills' },
+  { type: 'rollAdvantage', on: 'skill', skill: 'stealth' },
   { type: 'when', requires: { all: [{ level: 5 }, { not: { any: [{ flag: 'mark' }, { has: 'base:feat/flagged' }] } }] }, effects: [{ type: 'critRange', min: 18 }] },
 ];
 const all = withEffects(...EVERY);
