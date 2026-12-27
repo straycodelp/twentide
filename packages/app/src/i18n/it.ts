@@ -518,7 +518,7 @@ export const it: Readonly<Record<MessageKey, string>> = {
   'fight.band.unhurt': 'Illeso',
   'fight.band.hurt': 'Ferito',
   'fight.band.bloodied': 'Sanguinante',
-  'fight.band.down': 'A terra',
+  'fight.band.down': 'A 0 punti ferita',
   'fight.targets': 'Danni e cure',
   'fight.targetsPicked': 'Danni e cure ({n})',
   'fight.pickTargets': 'Spunta i combattenti colpiti.',

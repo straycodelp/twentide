@@ -148,7 +148,7 @@ test('player: sees the band of a monster and when it is down', async ({ program 
   await expect(goblin(1)).toContainText(/Unhurt|Illes/);
 
   // Six of ten leaves it hurt; the rest takes it down. Players never read the numbers.
-  for (const [amount, band] of [['4', /Hurt|Ferit/], ['6', /Down|A terra/]] as const) {
+  for (const [amount, band] of [['4', /Hurt|Ferit/], ['6', /Down|A 0 punti ferita/]] as const) {
     await dm.getByRole('checkbox', { name: /Goblin 1/ }).check();
     await openTargets(dm);
     await dm.getByLabel(/^(The same for all|Uguale per tutti)$/).fill(amount);
