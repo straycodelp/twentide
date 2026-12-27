@@ -13,7 +13,7 @@ the campaigns it is the DM of, and so can one campaign, by its DM. Tell those yo
 
 - A Linux machine, x86 or ARM, with Docker, its Compose and Buildx plugins, and Git, and a user with `sudo` who can run
   `docker`. An open campaign takes about 45 MB of memory, and about 200 MB while
-  it opens.
+  it opens. The container takes 4 GB at most.
 - A name for it, such as `play.example.com`, served over HTTPS: by a proxy on the machine, or by a Cloudflare Tunnel.
 - To send the emails that sign people in, an account on an SMTP server that takes a user name and a password. Without one you can
   still try the service: the codes are written in its log.
@@ -23,14 +23,15 @@ the campaigns it is the DM of, and so can one campaign, by its DM. Tell those yo
 No image is published: you build it from the source.
 
 ```sh
-git clone --recurse-submodules <address of this repository>
+git clone --recurse-submodules https://github.com/straycodelp/twentide.git
 cd twentide
-docker build -t twentide:$(git rev-parse --short HEAD) .
-echo "twentide:$(git rev-parse --short HEAD)"    # the name of the image, for .env
+IMAGE=twentide:$(git rev-parse --short HEAD)
+docker build -t $IMAGE .
+echo $IMAGE    # the name of the image, for .env
 cd deploy
 ```
 
-Every command below is run from the `deploy` folder.
+Every command below is run from the `deploy` folder. Some use `$IMAGE`: in a new shell, set it again with the third line.
 
 ### The secrets
 
@@ -41,7 +42,7 @@ files are given away you can no longer change them.
 
 ```sh
 mkdir secrets
-(umask 077 && docker run --rm twentide:<version> key > secrets/service.keys)
+(umask 077 && docker run --rm $IMAGE key > secrets/service.keys)
 nano secrets/smtp.password
 chmod 400 secrets/*
 chmod 750 secrets
@@ -53,7 +54,7 @@ sudo chown -R 1000:$(id -g) secrets
 Write them in `deploy/.env`:
 
 ```sh
-TWENTIDE_IMAGE=twentide:<version>
+TWENTIDE_IMAGE=twentide:1a2b3c4    # an example: write here the name that echo printed
 TWENTIDE_HOST=play.example.com
 
 TWENTIDE_MAIL=smtp
@@ -109,7 +110,7 @@ server {
 ```
 
 Any other proxy does the same two things: passes WebSockets, and writes `X-Forwarded-For` itself. If the proxy runs in a container,
-it cannot reach that port: connect it to the network `twentide-edge` with a fixed address, say that address in `TWENTIDE_PROXIES`,
+it cannot reach that port: connect it to the network `twentide-edge` with a fixed address, such as `172.31.250.4`, say that address in `TWENTIDE_PROXIES`,
 and send it to `service:8788`.
 
 #### Or a Cloudflare Tunnel
@@ -163,7 +164,7 @@ The data are all on this machine. Set up backups before anybody depends on them.
 two copies. Without it a backup cannot be opened, and nobody can make you another.
 
 ```sh
-(umask 077 && docker run --rm twentide:<version> backup-key > twentide-backup.key)
+(umask 077 && docker run --rm $IMAGE backup-key > twentide-backup.key)
 ```
 
 **2. Give the service the public key.** Add the `age1...` of the first line to `.env` as `TWENTIDE_BACKUP_TO`, and run
@@ -235,13 +236,13 @@ sudo install -d -m 700 -o 1000 -g 1000 /srv/twentide-restored
 # in .env: TWENTIDE_STORE=/srv/twentide-restored
 ```
 
-Then run the commands of [Restore](#restore) from `sudo install` on; the `secrets` folder stays as it is.
+Copy the private key and the backup into `deploy`, then run the commands of [Restore](#restore) from `sudo install` on; the `secrets` folder stays as it is.
 
 **Watch it.** `/health` answers 503 when the data cannot be read. To whoever sends a secret it also says `"mail":"failing"` when
 emails do not go out and `"disk":"low"` when space is short, which do not change the status. Make the secret:
 
 ```sh
-(umask 077 && docker run --rm twentide:<version> key > health.secret)    # move it, at the end, to where you watch from
+(umask 077 && docker run --rm $IMAGE key > health.secret)    # move it, at the end, to where you watch from
 sudo install -m 400 -o 1000 -g 1000 health.secret secrets/health.secret
 ```
 
@@ -289,6 +290,7 @@ In `deploy/.env`. Only the first two are required, and the emails'.
 | `TWENTIDE_HEALTH_SECRET_FILE` | | the secret that has `/health` tell of emails and the disk, such as `/secrets/health.secret` |
 | `TWENTIDE_AT` | `127.0.0.1:8788` | where the proxy finds the service; keep it on `127.0.0.1` |
 | `TWENTIDE_PROXIES` | the machine itself | the addresses believed on who connects |
+| `TWENTIDE_CLIENT_HEADER` | `x-forwarded-for` | the header in which they say it, or `cf-connecting-ip` |
 
 If you change the program and let others use your service, the [licence](../LICENSE) requires you to offer them your source. The "Source
 code" link in the app's settings leads to this repository: set `SOURCE_URL`, in

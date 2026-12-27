@@ -1,13 +1,16 @@
 # Twentide
 
-A companion app for people who play fifth edition around a table. The DM runs the program on a PC, and the players open their
+A companion app for tables that play fifth edition with the 2024 rules. The DM runs the program on a PC, and the players open their
 characters in the browser of their phones, over the local network. It needs no internet, no account and no server of ours. For a
 table that is not all in one place, the same program [runs on a server of your own](deploy/README.md).
+
+**It is in development, and there is no download yet.** To try it today, [build it from the source](#running-it-from-the-source). The
+DM's program runs on Windows, the server on Linux. The files it saves can still change.
 
 It is not a virtual tabletop: there are no maps or tokens. It is for a table that keeps its dice and miniatures, and wants the sheets,
 the spells and the order of a fight to take care of themselves.
 
-<img src=".github/images/fight.webp" width="800" alt="The DM's screen during a fight, in its second round: nine combatants in order of initiative, each with armor class and hit points. It is Vex's turn, Kara is poisoned, and a bugbear is marked as hidden.">
+<img src=".github/images/fight.webp" width="800" alt="The DM's screen during a fight, in its second round: nine combatants in order of initiative, each with armor class and hit points. It is Vex's turn, Kara is poisoned, Brom concentrates on Bless, and a bugbear is marked as hidden.">
 
 - **Sheets that explain themselves.** Every number is computed from the 2024 rules and says where it comes from. The DM can correct any
   of them by hand.
@@ -16,20 +19,18 @@ the spells and the order of a fight to take care of themselves.
 - **Players see only what they may.** Hidden monsters and other players' private data never reach their phones.
 - **Play:** hit points, spell slots, features and their uses, conditions, effects with a duration, concentration, inventory,
   encounters prepared in advance, initiative and turns.
-- **Content:** the whole SRD 5.2.1 in English and Italian, and your own content as [packs](packs/FORMAT.md): files you write, in any
+- **Monsters:** the DM reads the whole stat block during the fight. The damage panel takes the types from the monster's attack and
+  counts what each target resists. Attacks and damage are rolled with the dice on the table.
+- **Content:** the SRD 5.2.1 in English and Italian, with [a few gaps](packs/srd/README.md#known-gaps), and your own content as [packs](packs/FORMAT.md): files you write, in any
   language, and add to a campaign. `npm run check-pack` names the mistakes in one before you add it.
 
 On the players' phones:
 
 <p>
-  <img src=".github/images/sheet.webp" width="260" alt="Vex's sheet on a phone: an elf wizard of level 5 with 28 of 37 hit points, armor class, initiative, speed and passive Perception, and buttons for damage, healing and rests. A banner says it is Vex's turn.">
-  <img src=".github/images/turn.webp" width="260" alt="The same fight on Vex's phone: the party shows armor class and hit points, the goblins only their names, and the hidden bugbear is not there.">
+  <img src=".github/images/sheet.webp" width="260" alt="Vex's sheet on a phone: an elf wizard of level 5 with 28 of 37 hit points, armor class, initiative and speed, buttons for damage, healing and rests, and the hit dice. A banner says it is Vex's turn.">
+  <img src=".github/images/turn.webp" width="260" alt="The same fight on Vex's phone, during Vex's turn: hit points, armor class, speed and spell slots, and the actions, each with what to roll. The Goblin Boss shows only its name.">
   <img src=".github/images/explain.webp" width="260" alt="What Vex's Arcana bonus is made of: Intelligence +5, proficiency +3, expertise +3, total +11. Below it, the player can ask the DM to correct it.">
 </p>
-
-**It is in development.** It has had no release yet, and the files it saves can still change. The program for the DM runs on Windows,
-the server on Linux. A spell's range and duration are found by searching for it, not yet on the sheet. A monster in a fight has hit
-points, armor class and conditions; its attacks and the rest of its stat block are not in the app yet.
 
 ## At the table
 
@@ -44,8 +45,8 @@ folder: if the PC is lost, a backup opens on another one, where the players scan
 **If a phone cannot connect,** it is usually the firewall. The installer adds a rule for the local network; from the source, Windows may ask
 for it or block the program. The table listens on port 8787, or on the one in the `TWENTIDE_PORT` variable.
 
-Campaigns are in `%APPDATA%\Twentide\campaigns`; the program run from the source keeps its own in `Twentide-dev`. **To update,** run the
-new installer: it closes the program and keeps the campaigns. Uninstalling keeps them too: to remove them, delete that folder.
+Campaigns are in `%APPDATA%\Twentide\campaigns`; the program run from the source keeps its own in `Twentide-dev`. **To update,** build the
+installer again and run it: it closes the program and keeps the campaigns. Uninstalling keeps them too: to remove them, delete that folder.
 
 ## On a server of your own
 
@@ -59,7 +60,7 @@ the PC program and back.
 You need Node 24 or later and Git.
 
 ```sh
-git clone --recurse-submodules <address of this repository>
+git clone --recurse-submodules https://github.com/straycodelp/twentide.git
 cd twentide
 npm ci
 npm start
@@ -83,7 +84,7 @@ makes the Windows installer in `packages/desktop/release`.
 | `deploy` | what runs the service on a server, and [how](deploy/README.md) |
 | `vendor/srd-rules-engine` | the [rules engine](https://github.com/straycodelp/srd-rules-engine), a submodule |
 
-To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); to report a vulnerability, [SECURITY.md](SECURITY.md).
+Questions, bugs and ideas are welcome as [issues](https://github.com/straycodelp/twentide/issues). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); to report a vulnerability, [SECURITY.md](SECURITY.md).
 
 ## Licence
 

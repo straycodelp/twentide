@@ -3,7 +3,8 @@
 ## Reporting a vulnerability
 
 Please do not open a public issue. Use **Report a vulnerability** in the Security tab of this repository, and say how to reproduce
-it. Fixes go to the `main` branch.
+it. There is no release yet: fixes go to the `main` branch, the only
+version supported.
 
 ## What is protected, and what is not
 

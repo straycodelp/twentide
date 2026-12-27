@@ -12,7 +12,8 @@ To check a file without opening a campaign, in a copy of this repository after `
 npm run check-pack -- my-pack.twentide.json
 ```
 
-It names every mistake, and the entries with an effect that is not applied yet. After the file, add the packs it requires, if any
+It names the mistakes: first those in the shape of the file, five at a time, then every name that leads nowhere. It also names the
+entries with an effect that is not applied yet. After the file, add the packs it requires, if any
 besides the SRD's.
 
 ## What to put in a pack
@@ -116,9 +117,9 @@ Casting times, durations and the rolls a text speaks of are read from the words 
 An entry with none of `data`, `effects` and `use` is shown and not computed.
 
 Text keys are flat. `name` and `desc` are used by every kind; a spell also has `castingTime`, `range`, `duration`, `material`
-and `higherLevel`, a feat `prerequisite`, a monster `alignment`, `languages`, `immunities` and the texts of its
-[actions](#monsters). The program shows `name` and `desc`, in another [language](#languages) when theirs is missing; the other keys are kept and
-not shown yet.
+and `higherLevel`, a feat `prerequisite`, a language `note`, a monster `alignment`, `languages`, `immunities`,
+`resistances`, `vulnerabilities` and the texts of its [actions](#monsters). The program shows them, in another [language](#languages)
+when theirs is missing. A key it does not know is kept and not shown.
 
 ### Extending another pack's entry
 
@@ -311,7 +312,8 @@ spells has `spellSlots` and `spellsKnown` both.
 
 ### Monsters
 
-The shape of a monster's data is checked, not whether its numbers agree; a fight does not use them yet, except its hit points.
+The shape of a monster's data is checked, not whether its numbers agree. The DM reads all of it as a stat block. A fight
+uses the armor class, the hit points, the initiative, the damage types of attacks and saves, and what the monster resists.
 
 Required: `type`, `size` (also `medium or small`), `armorClass` `[{ value, armor? }]`, `hitPoints`, `hitDice`, `hitPointsRoll`, `speed` (`walk`, and `climb`,
 `swim`, `fly`, `burrow`, `hover`), `abilities`, `senses`, `passivePerception`, `challenge` (a number: `0.25`), `xp`,
@@ -470,8 +472,8 @@ These are accepted and not applied or shown yet, so say in `desc` what they do. 
 | `abilityBonus`, `spellAbility` | abilities |
 | `size` | sizes |
 
-Optional fields: `value` (the bonus of each `abilityBonus`); `chooseBy` (a column of `classSpecific` that gives the number, instead
-of `choose`); `featCategory` (feats of this category from other packs are offered too). For spells: `spellLevel`, `spellUpTo`,
+Optional fields: `value` (the bonus of each `abilityBonus`); `chooseBy` (a column of `classSpecific` that gives the number;
+`choose` is still required, and is not used then); `featCategory` (feats of this category from other packs are offered too). For spells: `spellLevel`, `spellUpTo`,
 `spellClass`, `spellClasses` and `ritual` say what is offered when `from` is empty, and one of the first two is needed (`spellLevel` is that level, `spellUpTo` that level and below); `free`, `rest` and `atWill` are those of
 `grantSpell`; `countsAsKnown` counts the picks among the spells the class knows.
 

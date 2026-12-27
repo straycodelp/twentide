@@ -1,7 +1,7 @@
 # SRD 5.2.1 pack
 
 The System Reference Document 5.2.1 as a [content pack](../FORMAT.md),
-in English and Italian: spells, classes, species, feats, items, monsters (DM-only) and the reference entries the
+in English and Italian: spells, classes, species, feats, items, monsters (the app shows them to the DM alone) and the reference entries the
 rules engine needs. 1,888 entries, 114 of them weapons with a bonus (`Longsword +1`), which the document describes once for every weapon.
 
 | File | What |
@@ -48,4 +48,5 @@ from Heroquill's Italian locale, which its documentation describes as the offici
 ## Updating
 
 After updating `vendor/srd-rules-engine`: `npm run build -w @twentide/srd`, then `npm run ids:update -w @twentide/srd`, then
-`npm run check`. A new version of the content gets a new `version` in `src/options.ts` and a new file name.
+`npm run check`. A new version of the content gets a new `version` in `src/options.ts` and a new file name, which
+replaces the old one everywhere: `git grep` finds where.

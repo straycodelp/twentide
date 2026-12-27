@@ -2,7 +2,7 @@
 
 Bug reports and ideas are welcome as issues. Before a large change, open an issue first, so nobody works for nothing.
 
-**Pull requests:** you can open one, but none is merged for now: the terms for contributions are still to be written.
+**Pull requests are not accepted yet:** the terms for contributions are still to be written. Until then, open an issue.
 
 ## Working on the code
 
